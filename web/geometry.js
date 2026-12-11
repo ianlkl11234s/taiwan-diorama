@@ -2,6 +2,7 @@
 // 座標約定（全專案一致）：資料包是 x＝東、y＝北（公尺，原點在中心）。
 // Three.js 世界：X＝東、Y＝上、Z＝南（所以 z = -y）。1 單位 = 1 km（S = 0.001）。
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const S = 0.001;
 
@@ -151,7 +152,54 @@ export function sampleE(E, half, N, x, y) {
 }
 
 // ---------- 頂面地形 ----------
-export function terrainGeometry(surf) {
+// ---------- 自適應三角網（RTIN，Martini 演算法） ----------
+// 規則網格在平地上有大量用不到的小三角形；小三角形在高解析度螢幕上很貴（像素著色以 2×2 為單位、MSAA 再乘上去）。
+// 依高程誤差把網格合併成大小不一的直角三角形：平地合成大塊，路面下切、坡度轉折、水岸保留原解析度。
+// 頂點仍是原網格的頂點（只換 index），所以高程、坡度、法線都沿用原網格算的值；外框一圈強制全解析度，和側牆不會有縫。
+// 網格邊長必須是 2^k（頂點 2^k+1）。
+export function rtinIndex(E, M, maxErr) {
+  const T = M - 1;
+  if ((T & (T - 1)) !== 0) throw new Error(`RTIN 需要 2^k+1 個頂點，現在是 ${M}`);
+  const numTri = T * T * 2 - 2, numParent = numTri - T * T;
+  const coords = new Uint16Array(numTri * 4);
+  for (let i = 0; i < numTri; i++) {
+    let id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0;
+    if (id & 1) { bx = by = cx = T; } else { ax = ay = cy = T; }
+    while ((id >>= 1) > 1) {
+      const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
+      if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; }
+      cx = mx; cy = my;
+    }
+    coords.set([ax, ay, bx, by], i * 4);
+  }
+  // 每個頂點的誤差：拿掉它時高程差多少（子三角形的誤差往上傳）；外框頂點設成無限大＝一定保留
+  const err = new Float32Array(M * M);
+  for (let i = numTri - 1; i >= 0; i--) {
+    const k = i * 4, ax = coords[k], ay = coords[k + 1], bx = coords[k + 2], by = coords[k + 3];
+    const mx = (ax + bx) >> 1, my = (ay + by) >> 1, cx = mx + my - ay, cy = my + ax - mx;
+    const mid = my * M + mx;
+    const e = (mx === 0 || my === 0 || mx === T || my === T) ? Infinity : Math.abs((E[ay * M + ax] + E[by * M + bx]) / 2 - E[mid]);
+    err[mid] = Math.max(err[mid], e);
+    if (i < numParent) err[mid] = Math.max(err[mid], err[((ay + cy) >> 1) * M + ((ax + cx) >> 1)], err[((by + cy) >> 1) * M + ((bx + cx) >> 1)]);
+  }
+  const out = [];
+  const tri = (ax, ay, bx, by, cx, cy) => {
+    const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
+    if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && err[my * M + mx] > maxErr) {
+      tri(cx, cy, ax, ay, mx, my);
+      tri(bx, by, cx, cy, mx, my);
+    } else {
+      // x＝欄 j（東）、y＝列 i（往南，世界 z 增加）；保持逆時針朝上
+      const a = ay * M + ax, b = by * M + bx, c = cy * M + cx;
+      if ((by - ay) * (cx - ax) - (bx - ax) * (cy - ay) > 0) out.push(a, b, c); else out.push(a, c, b);
+    }
+  };
+  tri(0, 0, T, T, T, 0);
+  tri(T, T, 0, 0, 0, T);
+  return new Uint32Array(out);
+}
+
+export function terrainGeometry(surf, maxErr = 0) {
   const { E, N, M, step, half } = surf;
   const pos = new Float32Array(M * M * 3), elev = new Float32Array(M * M), slope = new Float32Array(M * M);
   for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
@@ -176,9 +224,14 @@ export function terrainGeometry(surf) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aElev', new THREE.BufferAttribute(elev, 1));
   g.setAttribute('aSlope', new THREE.BufferAttribute(slope, 1));
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(M * M * 3).fill(1), 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();
+  g.computeVertexNormals();   // 法線用完整網格算（細節保留在法線上），再換成自適應的 index
+  if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr), 1));
+  // 環境遮蔽存成貼圖（每個網格點一個像素），不放在頂點色：三角形變大以後，建物腳下的暗部才不會被抹掉
+  const ao = new THREE.DataTexture(new Uint8Array(M * M).fill(255), M, M, THREE.RedFormat, THREE.UnsignedByteType);
+  ao.magFilter = ao.minFilter = THREE.LinearFilter;
+  ao.needsUpdate = true;
+  g.userData.aoTex = ao;
   return g;
 }
 
@@ -463,8 +516,11 @@ export function waterGeometry(water, surf) {
 // 每個點代表一格約 10 m 的樹冠：樹冠直徑約 8–11 m（示意），高度用 Meta 樹冠高。
 export function treeMesh(trees, surf, material) {
   const n = trees.length / 3;
-  const geo = new THREE.IcosahedronGeometry(1, 1);
+  // 樹冠：近看用 80 面的球、遠看用 20 面（main.js 依相機距離切換）。都合併共用頂點（原本每面各 3 個頂點，頂點數是 6 倍）
+  const ico = (d) => { const g = new THREE.IcosahedronGeometry(1, d); g.deleteAttribute('uv'); return mergeVertices(g); };
+  const geo = ico(1);
   const mesh = new THREE.InstancedMesh(geo, material, n);
+  mesh.userData.lod = { near: geo, far: ico(0) };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   const col = new THREE.Color();
   const { E, N, half } = surf;
@@ -504,7 +560,7 @@ export function bakeTerrainAO(surf, blds, exag, strength, geo) {
   const dirs = [];
   for (let d = 0; d < 8; d++) dirs.push([Math.cos((d * Math.PI) / 4), Math.sin((d * Math.PI) / 4)]);
   const dists = [1, 2, 4, 7, 12, 20, 32]; // 以格為單位
-  const col = geo.attributes.color.array;
+  const tex = geo.userData.aoTex, col = tex.image.data;   // 貼圖第 r 列＝網格第 N−r 列（貼圖 v 往北）
   for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
     const k = i * M + j, h0 = E[k] * exag;
     let occ = 0;
@@ -519,7 +575,7 @@ export function bakeTerrainAO(surf, blds, exag, strength, geo) {
       occ += best;
     }
     const ao = Math.max(0.25, 1 - strength * (occ / 8));
-    col[k * 3] = col[k * 3 + 1] = col[k * 3 + 2] = ao;
+    col[(N - i) * M + j] = Math.round(ao * 255);
   }
-  geo.attributes.color.needsUpdate = true;
+  tex.needsUpdate = true;
 }

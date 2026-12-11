@@ -13,7 +13,9 @@ import { strataTexture, contactShadowTexture, groundMaskTexture, streetLightText
 // 資料包：?pack=<名稱>（外層頁面用 iframe 載入時帶入；這是頁面之間的接線，不是給使用者切換用的選項）
 const PACK_NAME = new URLSearchParams(location.search).get('pack') || 'xiangshan-xinyi';
 const PACK = `../data/packs/${encodeURIComponent(PACK_NAME)}/`;
-const TERRAIN_SEG = 600;       // 頂面網格段數（2.4 km / 600 = 4 m；路面下切需要比 6 m 細）
+const TERRAIN_SEG = 512;       // 頂面網格段數（2^k，自適應三角網需要；3 km / 512 = 5.9 m，路面下切需要比 6 m 細）
+const TERRAIN_ERR = 0.5;       // 自適應三角網的高程誤差上限（公尺，誇大前）：比路面下切 0.9 m 小，路緣留著（1.0 會把路緣抹掉）
+const TREE_LOD_DIST = 2.2;     // 相機離目標超過這個距離（世界單位＝km）樹冠改用 20 面球
 const CURB_M = 0.9;            // 車道比街廓低多少公尺（實際尺度，再乘垂直誇大）
 const WALL_BOTTOM = -0.22;     // 剖面牆底（世界單位，不隨誇大）
 const DEFAULT_EXAG = 1.5;      // 舊資料包沒有 suggest_exag 時用
@@ -31,6 +33,7 @@ const [hBuf, blds, tBuf, water, roads, landuse, feats] = await Promise.all([
   getJSON(meta.osm?.landuse_file, []),
   getJSON(meta.features?.file, { elevated: [], tanks: [] }),
 ]);
+const T_FETCHED = performance.now();   // 效能量測：資料包下載完
 const grid = new HeightGrid(meta, hBuf);
 const half = meta.size_m / 2;
 // 顯示基準：所有高程減掉 base_m（日月潭這種高海拔的方塊才不會變成一根柱子）；畫面文字仍寫真實海拔
@@ -128,7 +131,7 @@ const solid = new THREE.Group();   // 不隨誇大縮放：側牆（自己重算
 const ground = new THREE.Group();  // 地板、投影（白色漂浮時整組緩慢上下，看起來像模型在浮）
 scene.add(model, solid, ground);
 
-const terrainGeo = terrainGeometry(surf);
+const terrainGeo = terrainGeometry(surf, TERRAIN_ERR);
 const terrain = new THREE.Mesh(terrainGeo);
 terrain.receiveShadow = true; terrain.castShadow = true;
 model.add(terrain);
@@ -302,7 +305,7 @@ const windowUniforms = {
 function terrainMaterial(st) {
   const t = st.terrain;
   // shadowSide 雙面：頂面是一張薄片，預設只畫背面進陰影貼圖，地板上的影子會破成點狀
-  const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, vertexColors: true, shadowSide: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
   const u = {
     uLow: { value: new THREE.Color(t.low) }, uHigh: { value: new THREE.Color(t.high) }, uSlopeC: { value: new THREE.Color(t.slope) },
     uMin: { value: Math.max(meta.height.min_m - BASE, SEA ?? -1e9) }, uMax: { value: meta.height.max_m - BASE },
@@ -310,6 +313,7 @@ function terrainMaterial(st) {
     uGreenC: { value: new THREE.Color(st.ground.green) }, uPavedC: { value: new THREE.Color(st.ground.paved) },
     uGrain: { value: st.ground.grain || 0 }, uCurb: { value: st.ground.curb ?? 0.35 },
     uLampC: { value: new THREE.Color(st.ground.lamp || '#ffcf8a') }, uLampI: { value: st.ground.lampI ?? 0.6 },
+    uAO: { value: terrainGeo.userData.aoTex }, uAON: { value: surf.N },
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, groundUniforms, { uNight: windowUniforms.uNight });
@@ -317,7 +321,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLampI, uNight; uniform sampler2D uGround, uLights; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLampI, uNight, uAON; uniform sampler2D uGround, uLights, uAO; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -340,6 +344,7 @@ function terrainMaterial(st) {
                            + texture2D(uGround, guv + vec2(0.0, px)).r + texture2D(uGround, guv - vec2(0.0, px)).r);
         float edge = clamp(abs(gm.r - rAvg) * 4.0, 0.0, 1.0) * (1.0 - isTrail);
         tc *= 1.0 - uCurb * edge;
+        tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;   // 環境遮蔽（每個網格點一個像素）
         diffuseColor.rgb = tc;
         #include <color_fragment>`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -701,8 +706,10 @@ controls.addEventListener('change', () => (dirty = true));
 // ---------- 迴圈：靜止時不重繪 ----------
 let dirty = true;
 let frames = 0;
+let perfRec = null;   // 量測中：每格的時間戳與 render() 的 CPU 毫秒
 function frame(now) {
   requestAnimationFrame(frame);
+  if (perfRec) { perfRec.t.push(now); perfRec.step?.(now); dirty = true; }
   if (tNight !== tTo) {
     const k = Math.min(1, (now - tStart) / TRANS_MS);
     tNight = k >= 1 ? tTo : tFrom + (tTo - tFrom) * (k * k * (3 - 2 * k));
@@ -722,9 +729,13 @@ function frame(now) {
   const bob = current.float && floatOn;
   if (bob) ground.position.y = 0.022 * Math.sin((now / 9000) * Math.PI * 2);
   const moved = controls.update();
+  const treeGeo = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? treeInst.userData.lod.far : treeInst.userData.lod.near;
+  if (treeInst.geometry !== treeGeo) treeInst.geometry = treeGeo;
   if (!dirty && !moved && !controls.autoRotate && !bob) return;
   dirty = false;
+  const c0 = performance.now();
   renderer.render(scene, camera);
+  if (perfRec) perfRec.cpu.push(performance.now() - c0);
   frames++;
 }
 
@@ -740,6 +751,8 @@ window.__diorama = {
   setCamera: (az, el, dist, target = [0, 0.06, 0]) => ((VIEWS._c = { az, el, dist, target }), setView('_c'), 'ok'),
   clean: (on = true) => (document.body.classList.toggle('clean', on), 'ok'),
   frames: () => frames,
+  _dbg: () => ({ THREE, renderer, scene, camera, terrain, buildings, treeInst, walls, waterMesh, key, model, solid, ground }),   // 量測時開關個別物件用
+  perf: (opt) => perfRun(opt).then((r) => JSON.stringify(r)),   // 量測：環繞 10 秒＋拉時間滑桿，回傳 JSON
   renderNow: () => { renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); return frames++; },
   // 效能概況：連續算 n 格的平均毫秒（含陰影重算時另計）
   bench: (n = 10) => {
@@ -753,10 +766,104 @@ window.__diorama = {
   },
 };
 
+// ---------- 效能量測（scripts/perf_bench.sh 會呼叫；網址加 ?perf=1 顯示面板） ----------
+const T_BUILT = performance.now();
+let T_READY = null;
+function frameStats(t, cpu) {
+  const d = []; for (let i = 1; i < t.length; i++) d.push(t[i] - t[i - 1]);
+  const s = [...d].sort((a, b) => a - b);
+  const avg = d.reduce((a, b) => a + b, 0) / d.length;
+  const worst1 = s.slice(Math.floor(s.length * 0.99)), low1 = worst1.reduce((a, b) => a + b, 0) / worst1.length;
+  const cs = [...cpu].sort((a, b) => a - b);
+  return { frames: d.length, fps_avg: +(1000 / avg).toFixed(1), fps_1pct_low: +(1000 / low1).toFixed(1),
+    ms_avg: +avg.toFixed(2), ms_p99: +s[Math.floor(s.length * 0.99)].toFixed(2), ms_max: +s[s.length - 1].toFixed(2),
+    cpu_render_ms_avg: +(cpu.reduce((a, b) => a + b, 0) / cpu.length).toFixed(2), cpu_render_ms_p99: +cs[Math.floor(cs.length * 0.99)].toFixed(2) };
+}
+function record(ms, step) {
+  return new Promise((done) => {
+    let t0 = null;
+    perfRec = { t: [], cpu: [], step: (now) => { t0 ??= now; if (now - t0 >= ms) { const r = perfRec; perfRec = null; done(frameStats(r.t, r.cpu)); } else step?.((now - t0) / ms); } };
+  });
+}
+function gpuMemoryMB() {
+  // 估計值：幾何緩衝＋貼圖（含 mipmap 約 ×1.33）＋離屏畫布＋陰影貼圖＋畫面緩衝（含 MSAA）
+  let geo = 0, tex = 0; const seenG = new Set(), seenT = new Set();
+  scene.traverse((o) => {
+    const g = o.geometry; if (g && !seenG.has(g)) { seenG.add(g); for (const a of Object.values(g.attributes)) geo += a.array.byteLength; if (g.index) geo += g.index.array.byteLength;
+      if (o.isInstancedMesh) geo += o.instanceMatrix.array.byteLength + (o.instanceColor?.array.byteLength || 0); }
+    for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture && !seenT.has(v)) { seenT.add(v);
+      const im = v.image; if (im?.width) tex += im.width * im.height * 4 * (v.generateMipmaps !== false ? 1.33 : 1); }
+  });
+  const rt = 5 * BAKE_N * BAKE_N * 8 + BAKE_N * BAKE_N * 4;
+  const sm = key.shadow.mapSize.x * key.shadow.mapSize.y * 4;
+  const px = renderer.domElement.width * renderer.domElement.height;
+  const fb = px * 4 * (renderer.getContext().getContextAttributes().antialias ? 4 + 1 : 1) + px * 4 * 2;
+  const MB = (b) => +(b / 1048576).toFixed(1);
+  return { geometry: MB(geo), textures: MB(tex), bake_targets: MB(rt), shadow_map: MB(sm), framebuffer: MB(fb), total: MB(geo + tex + rt + sm + fb) };
+}
+async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
+  // dpr：量測時強制像素比（自動化瀏覽器固定 1，用 2 模擬 Retina 螢幕的實際負載）
+  const dpr0 = renderer.getPixelRatio();
+  if (dpr) { renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight); }
+  const info = renderer.info;
+  const v = VIEWS.float, el = THREE.MathUtils.degToRad(v.el), az0 = THREE.MathUtils.degToRad(v.az);
+  setView('float');
+  await record(500);   // 暖身
+  info.reset(); info.autoReset = false;
+  // 環繞：10 秒轉 90°（固定仰角、距離），每格都重畫
+  const orbit = await record(orbitMs, (k) => {
+    const az = az0 + k * Math.PI / 2, d = v.dist;
+    camera.position.set(v.target[0] + d * Math.cos(el) * Math.sin(az), v.target[1] + d * Math.sin(el), v.target[2] - d * Math.cos(el) * Math.cos(az));
+    camera.lookAt(...v.target);
+  });
+  // 同步量 GPU 每格成本：連畫 n 格後讀回 1 像素（強迫等 GPU 做完），不受螢幕更新率與視窗節流影響
+  const gl = renderer.getContext(), px = new Uint8Array(4);
+  const finish = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  const syncBench = (n, fn) => {
+    fn(0); renderer.render(scene, camera); finish();
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) { fn(i / n); renderer.render(scene, camera); }
+    finish();
+    return +((performance.now() - t0) / n).toFixed(2);
+  };
+  const orbitAt = (k) => { const az = az0 + k * Math.PI / 2, d = v.dist;
+    camera.position.set(v.target[0] + d * Math.cos(el) * Math.sin(az), v.target[1] + d * Math.sin(el), v.target[2] - d * Math.cos(el) * Math.cos(az)); camera.lookAt(...v.target); };
+  orbit.gpu_ms_per_frame = syncBench(60, orbitAt);
+  orbit.fps_gpu_bound = +(1000 / orbit.gpu_ms_per_frame).toFixed(1);
+  const perFrame = { triangles: Math.round(info.render.triangles / Math.max(1, info.render.frame)), calls: Math.round(info.render.calls / Math.max(1, info.render.frame)) };
+  info.autoReset = true;
+  setView('float');
+  // 拉時間滑桿：從 0.25 掃到 0.75（每格都重烘地面投影與陰影貼圖）
+  const slider = current.timeOfDay ? await record(sliderMs, (k) => setTime(0.25 + 0.5 * k)) : null;
+  if (slider) { slider.gpu_ms_per_frame = syncBench(30, (k) => setTime(0.25 + 0.5 * k, true)); slider.fps_gpu_bound = +(1000 / slider.gpu_ms_per_frame).toFixed(1); }
+  if (slider) setTime(0.4, true);
+  renderer.render(scene, camera);
+  const mem = performance.memory;
+  const gpuMem = gpuMemoryMB();
+  if (dpr) { renderer.setPixelRatio(dpr0); renderer.setSize(innerWidth, innerHeight); }
+  return {
+    pack: PACK_NAME, style: current.id, glass: shellTarget === 1, float: !!(current.float && floatOn),
+    viewport: [innerWidth, innerHeight], pixel_ratio: dpr || dpr0,
+    gpu: (() => { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })(),
+    load_ms: { fetched: Math.round(T_FETCHED), built: Math.round(T_BUILT), interactive: Math.round(T_READY) },
+    orbit, slider, per_frame: perFrame,
+    renderer_info: { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs.length },
+    js_heap_mb: mem ? +(mem.usedJSHeapSize / 1048576).toFixed(1) : null,
+    gpu_mem_est_mb: gpuMem,
+  };
+}
+if (new URLSearchParams(location.search).has('perf')) {
+  const box = document.createElement('pre');
+  box.style.cssText = 'position:fixed;right:12px;top:60px;z-index:99;margin:0;padding:8px 10px;font:11px/1.4 ui-monospace,monospace;background:rgba(0,0,0,.6);color:#fff;pointer-events:none';
+  document.body.appendChild(box);
+  let last = performance.now(), n = 0;
+  (function tick(now) { n++; if (now - last > 500) { const i = renderer.info.render; box.textContent = `${(n * 1000 / (now - last)).toFixed(0)} fps\n${(i.triangles / 1000).toFixed(0)}k tri  ${i.calls} calls\nheap ${performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) : '?'} MB`; n = 0; last = now; } requestAnimationFrame(tick); })(last);
+}
+
 rebakeAO(true);
 setTime(0.4, true);
 setStyle('white');
 setView('float');
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 $('loading').remove();
-requestAnimationFrame((t) => { frame(t); window.__diorama.ready = true; });
+requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });
