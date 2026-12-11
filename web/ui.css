@@ -1,5 +1,7 @@
 /* 微縮地景：共用的字、色、間距（選地點頁與看模型頁一起用）。
-   主軸是「藝術品展間」：安靜、留白、字少；標題用明體、其餘用細的黑體；控制項是細線與膠囊形。
+   主軸是「藝術品展間」：安靜、留白、字少；標題用明體、其餘用細的黑體。
+   面板與按鈕是「方形的漂浮玻璃」：直角（圓角 ≤ 2 px）、半透明＋背景模糊、上緣一道 1 px 亮邊、很淡的影子，
+   像懸在空中的玻璃片，呼應模型的玻璃外殼。沒有膠囊形。
    深色背景（夜景、霧玻璃）用預設的淺字；淺色背景時 body.light 換成深字。 */
 :root {
   --serif: "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
@@ -7,42 +9,55 @@
   --ink: #efede8;
   --ink-soft: rgba(239, 237, 232, .62);
   --line: rgba(255, 255, 255, .16);
-  --panel: rgba(24, 25, 28, .42);
-  --chip: rgba(255, 255, 255, .1);
-  --chip-on: rgba(255, 255, 255, .9);
+  --panel: rgba(30, 32, 36, .38);
+  --chip: rgba(255, 255, 255, .06);
+  --chip-on: rgba(255, 255, 255, .88);
   --chip-on-ink: #1d1d1f;
-  --shadow: 0 10px 40px rgba(0, 0, 0, .18);
+  --edge: rgba(255, 255, 255, .22);          /* 玻璃片的亮邊 */
+  --edge-top: rgba(255, 255, 255, .42);      /* 上緣（迎光那一側）更亮一點 */
+  --shadow: 0 18px 50px rgba(0, 0, 0, .22);
+  --r: 2px;                                   /* 所有面板、按鈕的圓角 */
+  --blur: blur(16px) saturate(1.15);
 }
 body.light {
   --ink: #2a2a28;
   --ink-soft: rgba(42, 42, 40, .56);
   --line: rgba(0, 0, 0, .1);
-  --panel: rgba(255, 255, 255, .58);
-  --chip: rgba(0, 0, 0, .04);
+  --panel: rgba(255, 255, 255, .42);
+  --chip: rgba(0, 0, 0, .035);
   --chip-on: #2a2a28;
   --chip-on-ink: #fff;
-  --shadow: 0 10px 40px rgba(60, 50, 30, .08);
+  --edge: rgba(255, 255, 255, .75);
+  --edge-top: rgba(255, 255, 255, .95);
+  --shadow: 0 18px 50px rgba(60, 50, 30, .09), 0 1px 0 rgba(0, 0, 0, .04);
 }
+/* 玻璃片：半透明＋模糊＋1 px 亮邊＋淡影 */
+.glass { background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--edge); border-top-color: var(--edge-top); border-radius: var(--r); box-shadow: var(--shadow); }
 body { font-family: var(--sans); font-weight: 300; color: var(--ink); -webkit-font-smoothing: antialiased; }
 .ui { position: fixed; color: var(--ink); z-index: 5; }
 body.clean .ui:not(.keep) { display: none !important; }
 
 button { font: inherit; color: inherit; }
-.seg { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--chip); }
-.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 999px; cursor: pointer; letter-spacing: .06em; font-size: 12px; color: var(--ink); white-space: nowrap; }
+.seg { display: inline-flex; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); }
+.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 0; cursor: pointer; letter-spacing: .06em; font-size: 12px; color: var(--ink); white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--chip-on); color: var(--chip-on-ink); }
-.pill { border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 999px; padding: 6px 14px; font-size: 11.5px; letter-spacing: .1em; cursor: pointer; color: var(--ink); }
+/* 小按鈕（舊名 pill，現在是方形玻璃） */
+.pill { background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--edge); border-top-color: var(--edge-top); border-radius: var(--r); box-shadow: var(--shadow);
+  padding: 6px 14px; font-size: 11.5px; letter-spacing: .1em; cursor: pointer; color: var(--ink); }
 .pill:hover { border-color: var(--ink-soft); }
 
 /* 細線滑桿 */
 input[type=range] { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; }
 input[type=range]::-webkit-slider-runnable-track { height: 1px; background: var(--ink-soft); }
 input[type=range]::-moz-range-track { height: 1px; background: var(--ink-soft); }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; margin-top: -5px; border-radius: 50%; background: var(--ink); border: 0; }
-input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: var(--ink); border: 0; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 5px; height: 13px; margin-top: -6px; border-radius: 1px; background: var(--ink); border: 0; }
+input[type=range]::-moz-range-thumb { width: 5px; height: 13px; border-radius: 1px; background: var(--ink); border: 0; }
 
-/* 勾選：小圓點＋字 */
+/* 勾選：小方塊＋字 */
 .chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; letter-spacing: .06em; user-select: none; }
-.chk input { -webkit-appearance: none; appearance: none; width: 9px; height: 9px; margin: 0; border-radius: 50%; border: 1px solid var(--ink-soft); }
+.chk input { -webkit-appearance: none; appearance: none; width: 9px; height: 9px; margin: 0; border-radius: 1px; border: 1px solid var(--ink-soft); }
 .chk input:checked { background: var(--ink); border-color: var(--ink); }
 .toggles { gap: 14px !important; }
