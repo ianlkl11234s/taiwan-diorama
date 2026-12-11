@@ -640,21 +640,57 @@ def canopy_block(x, y):
 GAZ_FILES = [("moi_landmark_40454", "landmark.csv"), ("moi_settlement_53677", "settlement.csv"),
              ("moi_natural_40456", "natural.csv"), ("moi_admin_40281", "admin.csv")]
 TYPE_CODE = {"具有地標意義公共設施": "L", "聚落": "S", "自然地理實體": "N", "行政區域": "A"}
+GAZ_VERSION = 2          # 2：補 OSM 行政區＋正規化鍵（版本不同就重做這一階段）
+GAZ_DIR = WORK / "gaz"
+OSM_ADMIN_PLACES = ("city", "county", "town", "suburb")   # 臺灣 OSM 的縣市、鄉鎮市區地名點
+ADMIN_SUFFIX = ("縣", "市", "區", "鄉", "鎮")
+
+
+def norm_name(s):
+    """搜尋正規化（P2 前端要用同一套）：NFKC（全形英數、空白轉半形）→ 去掉所有空白 → 「台」換成「臺」→ 英文小寫。"""
+    import unicodedata
+    s = unicodedata.normalize("NFKC", s or "")
+    s = "".join(s.split())
+    return s.replace("台", "臺").lower()
+
+
+def _gaz_osm(budget):
+    """從全臺 pbf 取縣市、鄉鎮市區地名點，以及 admin_level 4／7 行政界（只用來標示所在縣市、鄉鎮，不產生座標）。"""
+    GAZ_DIR.mkdir(parents=True, exist_ok=True)
+    clean_parts(GAZ_DIR)
+    env = dict(os.environ, OSM_MAX_TMPFILE_SIZE="1024")
+    jobs = {
+        "places": ("points", "place IN ('city','county','town','suburb') AND name IS NOT NULL"),
+        "admin": ("multipolygons", "boundary='administrative' AND admin_level IN ('4','7') AND name IS NOT NULL"),
+    }
+    for k, (layer, where) in jobs.items():
+        dst = GAZ_DIR / f"{k}.geojsonl"
+        if is_done(dst) and dst.exists():
+            continue
+        if not budget.ok():
+            return False
+        part = dst.with_name(dst.name + ".part")
+        run(["ogr2ogr", "-f", "GeoJSONSeq", part, SRC["osm"], layer, "-where", where, "-lco", "COORDINATE_PRECISION=7"], env=env)
+        os.replace(part, dst)
+        mark_done(dst, {"features": sum(1 for _ in open(dst, encoding="utf-8"))})
+    return True
 
 
 def stage_gazetteer(args, pg, budget):
     dst = OUT / "placenames.json"
-    if is_done(dst):
+    if is_done(dst) and (read_done(dst) or {}).get("version") == GAZ_VERSION:
         info = read_done(dst)
         set_stage(pg, "gazetteer", done=1, total=1, finished=pg["stages"].get("gazetteer", {}).get("finished") or info.get("at")
                   or dt.datetime.fromtimestamp(dst.stat().st_mtime).isoformat(timespec="seconds"))
         return True
+    if not _gaz_osm(budget):
+        return False
     rows, skipped = [], defaultdict(int)
     seen = set()
     licenses = {}
     for d, fn in GAZ_FILES:
         rc = json.loads((SRC["gazetteer"] / d / "source_receipt.json").read_text())
-        licenses[d] = {"title": rc.get("release_title"), "publisher": rc.get("publisher"), "license": rc.get("license"),
+        licenses[d] = {"src": "moi", "title": rc.get("release_title"), "publisher": rc.get("publisher"), "license": rc.get("license"),
                        "url": rc.get("landing_page"), "retrieved_at": rc.get("retrieved_at")}
         with open(SRC["gazetteer"] / d / fn, encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
@@ -676,23 +712,88 @@ def stage_gazetteer(args, pg, budget):
                     continue
                 seen.add(key)
                 where = (r.get("County") or "") + (r.get("Town") or "")
-                rows.append([name, "|".join(alias), round(lon, 5), round(lat, 5), TYPE_CODE.get(r.get("Type"), "?"), where])
-    rows.sort(key=lambda r: (r[0], r[5]))
+                rows.append([name, "|".join(alias), round(lon, 5), round(lat, 5), TYPE_CODE.get(r.get("Type"), "?"), where, "moi"])
+
+    # ---- OSM 行政區地名點 ----
+    from shapely import STRtree
+    from shapely.geometry import Point, shape
+    admin = []
+    for line in open(GAZ_DIR / "admin.geojsonl", encoding="utf-8"):
+        f = json.loads(line)
+        if f.get("geometry"):
+            p = f["properties"]
+            admin.append((int(p.get("admin_level") or 0), p["name"], shape(f["geometry"]).buffer(0)))
+    tree = STRtree([g for _, _, g in admin])
+    moi_by_name = defaultdict(list)
+    for r in rows:
+        moi_by_name[norm_name(r[0])].append((r[2], r[3]))
+    cand = {}
+    n_osm_in = 0
+    for line in open(GAZ_DIR / "places.geojsonl", encoding="utf-8"):
+        f = json.loads(line)
+        p = f["properties"]
+        name = (p.get("name") or "").strip()
+        n_osm_in += 1
+        if p.get("place") not in OSM_ADMIN_PLACES or not name.endswith(ADMIN_SUFFIX):
+            skipped["osm：不是縣市或鄉鎮市區名稱"] += 1
+            continue
+        lon, lat = f["geometry"]["coordinates"][:2]
+        tags = BP.osm_tags(p.get("other_tags"))
+        pt = Point(lon, lat)
+        inside = sorted((lv, nm) for i in tree.query(pt) for lv, nm, g in [admin[i]] if nm != name and g.contains(pt))
+        # 所在：縣市層級（city／county）不標；鄉鎮市區只標所屬縣市（admin_level 4）
+        where = "" if p.get("place") in ("city", "county") else "".join(nm for lv, nm in inside if lv == 4)
+        k = norm_name(name)
+        # 規則 1：內政部已有同名（正規化後相同）且相距 3 km 內 → 用內政部那筆
+        if any(abs(lon - x) * 101 + abs(lat - y) * 111 < 3 for x, y in moi_by_name.get(k, [])):
+            skipped["osm：內政部已有同名同地"] += 1
+            continue
+        alias = [a for a in (tags.get("alt_name") or "").split(";") if a.strip() and a.strip() != name]
+        row = [name, "|".join(a.strip() for a in alias), round(lon, 5), round(lat, 5), "A", where, "osm"]
+        # 規則 2：OSM 同名且所在縣市鄉鎮相同（同一地重複標點）→ 留一筆：有 admin_level 標籤者優先，其次 OSM id 小者
+        rank = (0 if tags.get("admin_level") else 1, int(p.get("osm_id") or 0))
+        old = cand.get((k, where))
+        if old is None or rank < old[0]:
+            if old is not None:
+                skipped["osm：同名同區重複"] += 1
+            cand[(k, where)] = (rank, row)
+        else:
+            skipped["osm：同名同區重複"] += 1
+    osm_rows = [r for _, r in cand.values()]
+    rows += osm_rows
+
+    for r in rows:
+        k = norm_name(r[0])
+        r.append("" if k == r[0] else k)
+    rows.sort(key=lambda r: (r[7] or r[0], r[5]))
+    alias_index = sorted((norm_name(a), i) for i, r in enumerate(rows) for a in r[1].split("|") if a)
+    licenses["osm"] = {"src": "osm", "title": "OpenStreetMap place 節點（city／county／town／suburb，名稱以縣市區鄉鎮結尾）",
+                       "license": "ODbL 1.0（© OpenStreetMap contributors）", "url": "https://www.openstreetmap.org/copyright",
+                       "file": "taiwan-latest.osm.pbf（2026-06-22）"}
     doc = {
-        "_doc": "臺灣地名索引（內政部地名資料）。rows 依名稱排序，可二分搜尋做前綴比對；別名在 alias（以 | 分隔），"
-                "要搜別名請另建索引。type：L 地標／公共設施、S 聚落、N 自然地理、A 行政區域。",
-        "fields": ["name", "alias", "lon", "lat", "type", "where"],
+        "_doc": "臺灣地名索引：內政部地名資料（src=moi）＋OpenStreetMap 縣市、鄉鎮市區地名點（src=osm，補內政部沒有座標的行政區）。"
+                "座標都照來源，不推算。搜尋正規化 norm(s)＝NFKC（全形轉半形）→ 去掉所有空白 → 「台」換「臺」→ 英文小寫；"
+                "rows 依 (key 或 name) 排序，key 只在正規化結果與 name 不同時才有值（空字串表示 key＝name）。"
+                "前綴搜尋：對 norm(查詢字) 在 rows 上二分搜尋；別名用 alias_index（[norm(別名), rows 索引]，已排序）。"
+                "建議排序：名稱完全相同 → 名稱前綴命中（別名命中排後）→ 行政區（type A）→ 名稱短者。"
+                "type：L 地標／公共設施、S 聚落、N 自然地理、A 行政區域。where＝所在縣市＋鄉鎮（osm 的 where 由 OSM 行政界判斷）。",
+        "fields": ["name", "alias", "lon", "lat", "type", "where", "src", "key"],
+        "normalize": "NFKC → remove whitespace → 台→臺 → lowercase",
         "sources": licenses,
         "rows": rows,
+        "alias_index": alias_index,
     }
     data = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
     atomic_write(dst, data)
     import gzip
-    info = {"rows": len(rows), "bytes": len(data.encode()), "gzip_bytes": len(gzip.compress(data.encode())),
+    info = {"version": GAZ_VERSION, "rows": len(rows), "rows_osm": len(osm_rows), "osm_place_nodes": n_osm_in,
+            "bytes": len(data.encode()), "gzip_bytes": len(gzip.compress(data.encode())),
             "skipped": dict(skipped), "by_type": {t: sum(1 for r in rows if r[4] == t) for t in TYPE_CODE.values()}, "at": now()}
     mark_done(dst, info)
-    set_stage(pg, "gazetteer", done=1, total=1, finished=now(), **info)
-    log(f"地名：{len(rows)} 筆，{human(info['bytes'])}（gzip {human(info['gzip_bytes'])}）")
+    set_stage(pg, "gazetteer", done=1, total=1, finished=now(), rows=len(rows), rows_osm=len(osm_rows))
+    log(f"地名：{len(rows)} 筆（OSM 補 {len(osm_rows)}），{human(info['bytes'])}（gzip {human(info['gzip_bytes'])}）")
+    for f in GAZ_DIR.glob("*.geojsonl"):
+        f.unlink()     # 中間檔：驗證過就刪，留 .done
     return True
 
 
@@ -885,7 +986,7 @@ def write_doc(pg, blocks, pilot):
         f"| `buildings_z14.pmtiles` | 建物（圖層 buildings）：z16 碎片合併後的完整 footprint，z14 單一層級、不切邊（`--no-clipping`）、每棟有全域唯一 id；屬性 h（m）、f（樓層）、src、t（廟宇名）、bp（OSM 有高度的 building:part 數） | {b.get('buildings', '—')} 棟 | {human(b['bytes']) if b else '—'} | GlobalBuildingAtlas（TUM，CC BY-NC 4.0）＋OSM＋內政部實價登錄（經 Pulse `buildings_value_taiwan.pmtiles`）；廟宇標記來自 OSM（ODbL） | {b.get('at', '—')} |",
         f"| `osm_z14.pmtiles` | 圖層 roads（不切邊）、temples、building_part（不切邊）、landuse、water（切邊，同 id 碎片要合併） | 道路 {split.get('roads', '—')}、分區 {split.get('landuse', '—')}、水體 {split.get('water', '—')}、廟宇 {split.get('temples', '—')}、分段 {split.get('building_part', '—')} | {human(o['bytes']) if o else '—'} | OpenStreetMap `taiwan-latest.osm.pbf`（2026-06-22，ODbL，© OpenStreetMap contributors）；水體另含 lakes_ponds_osm（OSM 衍生） | {o.get('at', '—')} |",
         f"| `canopy_z14.pmtiles` | 樹冠高灰階 PNG（像素值＝公尺，0＝無資料／無樹），z14、256 px，只存有值的圖磚 | {c.get('tiles', '—')} 張 | {human(c['bytes']) if c else '—'} | Meta／WRI High Resolution Canopy Height（CC BY 4.0），`canopy_height_taiwan_10m.tif` | {c.get('at', '—')} |",
-        f"| `placenames.json` | 地名索引（名稱排序，可前綴二分搜尋） | {g.get('rows', '—')} 筆 | {human(g['bytes']) if g else '—'}（gzip {human(g['gzip_bytes']) if g else '—'}） | 內政部地名資料（地標、聚落、自然地理、行政區域），政府資料開放授權條款第 1 版 | {g.get('at') or pg['stages'].get('gazetteer', {}).get('finished') or '—'} |",
+        f"| `placenames.json` | 地名索引（依正規化鍵排序，可前綴二分搜尋；另有別名索引） | {g.get('rows', '—')} 筆（其中 OSM 補行政區 {g.get('rows_osm', 0)} 筆） | {human(g['bytes']) if g else '—'}（gzip {human(g['gzip_bytes']) if g else '—'}） | 內政部地名資料（地標、聚落、自然地理、行政區域，src=moi），政府資料開放授權條款第 1 版；縣市、鄉鎮市區地名點（src=osm）OpenStreetMap，ODbL | {g.get('at') or pg['stages'].get('gazetteer', {}).get('finished') or '—'} |",
         "",
         "## 規則與取捨",
         "",
@@ -899,7 +1000,13 @@ def write_doc(pg, blocks, pilot):
         "- **地面分區**：只留會被分成 green／paved 的面，保留原始 leisure／landuse／natural／amenity／highway／place 讓瀏覽器重算分類（和 `01_build_pack.py` 同一套）。",
         f"- **地名**：來源有 {sum(v for k, v in g.get('skipped', {}).items() if '沒有座標' in k)} 筆沒有經緯度（多是地名辭書條目、行政區），"
         f"{sum(v for k, v in g.get('skipped', {}).items() if '重複' in k)} 筆同名同點重複，都沒收進來；不自行補座標。連江縣地名檔沒有座標、街道檔沒有座標，未納入。"
-        "別名放在 alias 欄（| 分隔），前綴搜尋別名要在瀏覽器端另建索引。",
+        "別名放在 alias 欄（| 分隔），另有已排序的 alias_index。",
+        "- **地名：OSM 補行政區**：內政部的縣市、鄉鎮市區大多沒有座標，改從 OSM place 節點（city／county／town／suburb、名稱以縣市區鄉鎮結尾）補，"
+        "座標照 OSM、不推算；所在欄由 OSM admin_level 4 行政界判斷（縣市本身不標）。OGR 讀不到行政界關聯的 label／admin_centre 成員，所以只用 place 節點。"
+        "去重：(1) 內政部已有正規化後同名、相距 3 km 內的 → 用內政部那筆；(2) OSM 同名、所在縣市相同 → 留一筆（有 admin_level 標籤者優先，其次 OSM id 小者）。"
+        "22 個縣市都有；村里先不做。",
+        "- **搜尋正規化**（P2 前端用同一套，也寫在索引的 `_doc`／`normalize`）：NFKC（全形英數、全形空白轉半形）→ 去掉所有空白 → 「台」換「臺」→ 英文小寫。"
+        "rows 依正規化鍵排序（key 欄只在與 name 不同時有值）。建議排序：名稱完全相同 → 名稱前綴命中（別名命中排後）→ 行政區 → 名稱短者。查詢結果見 P1-VERIFY.md。",
         "- **圖磚裡少掉的幾筆**：全檔不重複 id 數和分層統計對過——建物、廟宇、building:part、水體完全相同；"
         "道路少 3 筆（長度不到 1 cm 的退化線段）、地面分區少 4 筆（面積 0 的農地），tippecanoe 丟掉，`01_build_pack.py` 本來也會濾掉（線 < 1 m、面 < 20 m²）。",
         "- **feature id**：OSM way → 2×id、relation → 2×id＋1；湖泊池塘檔 2^51＋序號；建物（區塊 x×4096＋y）×10^6＋序號。都小於 2^53。",

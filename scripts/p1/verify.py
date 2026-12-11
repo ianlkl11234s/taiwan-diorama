@@ -26,7 +26,40 @@ WORK = PROJ / "work/p1"
 OUT = WORK / "out"
 VDIR = WORK / "verify"
 sys.path.insert(0, str(HERE))
-from run import VERIFY  # noqa: E402
+from run import VERIFY, norm_name  # noqa: E402
+
+GAZ_QUERIES = ["信義區", "大安區", "台北", "臺中市", "花蓮", "台中", "大 安 區", "九份", "駁二", "日月潭"]
+
+
+def gaz_search(doc, q, limit=6):
+    """P2 前端要用的同一套規則：norm(查詢) 在 rows（依 key 或 name 排序）上二分搜尋前綴，再加別名索引的命中。"""
+    import bisect
+    rows = doc["rows"]
+    keys = [r[7] or r[0] for r in rows]
+    k = norm_name(q)
+    idx = []
+    i = bisect.bisect_left(keys, k)
+    while i < len(keys) and keys[i].startswith(k):
+        idx.append(i); i += 1
+    by_name = set(idx)
+    ai = doc["alias_index"]
+    j = bisect.bisect_left(ai, [k, -1])
+    while j < len(ai) and ai[j][0].startswith(k):
+        idx.append(ai[j][1]); j += 1
+    # 排序：完全相同 → 行政區 → 名稱短
+    idx = sorted(set(idx), key=lambda n: (norm_name(rows[n][0]) != k, n not in by_name, rows[n][4] != "A", len(rows[n][0]), rows[n][0]))
+    return [rows[n] for n in idx[:limit]]
+
+
+def gaz_section():
+    doc = json.loads((OUT / "placenames.json").read_text())
+    lines = ["## 地名索引查詢（前綴搜尋，正規化：全形轉半形、去空白、台＝臺、小寫）", "",
+             "| 查詢 | 命中（名稱／類型／來源／所在／經緯度），最多 6 筆 |", "|---|---|"]
+    for q in GAZ_QUERIES:
+        hs = gaz_search(doc, q)
+        cell = "<br>".join(f"{r[0]}／{r[4]}／{r[6]}／{r[5] or '—'}／{r[3]:.4f}°N {r[2]:.4f}°E" for r in hs) or "（查不到）"
+        lines.append(f"| {q} | {cell} |")
+    return lines + [""]
 
 
 def recipe_args(name, lon, lat, size):
@@ -290,6 +323,7 @@ def main():
     ap.add_argument("--only")
     ap.add_argument("--p1-one", nargs=argparse.REMAINDER, help=argparse.SUPPRESS)
     ap.add_argument("--skip-ref", action="store_true", help="參考包已有就不重跑")
+    ap.add_argument("--doc-only", action="store_true", help="只用既有 result.json 重寫文件（含地名查詢表）")
     a = ap.parse_args()
     if a.p1_one:
         p1_main(a.p1_one)
@@ -297,6 +331,9 @@ def main():
     for f in ("buildings_z14.pmtiles", "osm_z14.pmtiles", "canopy_z14.pmtiles"):
         if not (OUT / f).exists():
             sys.exit(f"缺 {f}，先跑 scripts/p1/run.py")
+    if a.doc_only:
+        write_doc(json.loads((VDIR / "result.json").read_text()))
+        return
     results = {}
     for name, lon, lat, size in VERIFY:
         if a.only and a.only != name:
@@ -340,6 +377,7 @@ def write_doc(results):
             flag = " ⚠️" if abs(x["diff_pct"]) > 5 else ""
             lines.append(f"| {x['item']} | {x['ref']:g} | {x['p1']:g} | {x['diff_pct']:+.2f}%{flag} |")
         lines.append("")
+    lines += gaz_section()
     notes = PROJ / "docs/P1-VERIFY-notes.md"
     if notes.exists():
         lines += [notes.read_text()]
