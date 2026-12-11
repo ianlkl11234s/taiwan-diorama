@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 PROJ = HERE.parent
 PACKS = PROJ / "data/packs"
-GAZ = Path(os.environ.get("DIORAMA_GIS_ROOT") or PROJ.parents[2]) / "taipei-gis-analytics/data/raw/base_map/gazetteer"
+GAZ = Path(os.environ.get("DIORAMA_GIS_ROOT") or (PROJ.parent if (PROJ.parent / "taipei-gis-analytics").exists() else PROJ.parents[2])) / "taipei-gis-analytics/data/raw/base_map/gazetteer"
 SIZE_MIN, SIZE_MAX = 800, 3000
 STAGES = ["高程", "水體", "道路與分區（OSM）", "建物", "樹", "寫出"]
 

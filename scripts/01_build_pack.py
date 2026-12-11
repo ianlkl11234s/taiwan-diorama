@@ -38,7 +38,7 @@ HERE = Path(__file__).resolve().parent
 PROJ = HERE.parent
 import os
 # 來源資料的根目錄：預設是本專案往上三層（GIS 工作區），獨立 clone 時用環境變數 DIORAMA_GIS_ROOT 指定
-GIS = Path(os.environ.get("DIORAMA_GIS_ROOT") or PROJ.parents[2])  # .../GIS
+GIS = Path(os.environ.get("DIORAMA_GIS_ROOT") or (PROJ.parent if (PROJ.parent / "taipei-gis-analytics").exists() else PROJ.parents[2]))  # .../GIS
 ANALYTICS = GIS / "taipei-gis-analytics"
 
 def _rel_gis(p):

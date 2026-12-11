@@ -1,3 +1,6 @@
 # 從網頁「生成」的資料包（名稱是 p<緯度>n<經度>e<邊長>）只留本機；要進 git 的地點寫進 recipe.json 用固定名稱
 data/packs/p[0-9]*/
 data/packs/.building-*/
+
+# 本機 Claude 設定
+.claude/settings.local.json

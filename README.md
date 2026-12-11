@@ -10,7 +10,7 @@
   # 開 http://127.0.0.1:4380/web/viewer.html?pack=xiangshan-xinyi（或 tamsui-estuary、jiufen、sun-moon-lake）
   ```
 - **生成新地點**：需要本機的來源資料（內政部 20 m DTM、建物 PMTiles、OSM 臺灣 pbf、Meta 樹冠高、GEBCO、內政部地名），以及 gdal／ogr CLI。用環境變數 `DIORAMA_GIS_ROOT` 指向放這些資料的根目錄（目錄結構見 `scripts/01_build_pack.py` 的 `DEFAULTS`），再跑 `python3 scripts/serve.py --port 4383`。資料包 `meta.json` 裡的 `<GIS>/…` 就是相對這個根目錄的路徑。
-- 下方「啟動」一節的指令是在原開發工作區（map-atelier 根目錄）執行的寫法。
+- 原始資料放在本 repo 的上一層（與 `taipei-gis-analytics/` 同層）時會自動找到，不必設環境變數。下方「啟動」一節的 `projects/2026-12-diorama/` 前綴是舊工作區的寫法，在本 repo 根目錄執行時去掉即可。
 
 ## 資料授權
 
