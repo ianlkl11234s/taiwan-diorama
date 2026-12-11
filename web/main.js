@@ -22,17 +22,23 @@ const DEFAULT_EXAG = 1.5;      // 舊資料包沒有 suggest_exag 時用
 const $ = (id) => document.getElementById(id);
 
 // ---------- 載入 ----------
-const meta = await (await fetch(PACK + 'meta.json')).json();
+// ?gen=<key>：外層頁在瀏覽器裡生成的資料包（window.parent.__dioramaPacks[key]），複製一份再用（下面會就地改高程）
+const GEN = new URLSearchParams(location.search).get('gen');
+const genPack = GEN ? structuredClone(window.parent?.__dioramaPacks?.[GEN]) : null;
+if (GEN && !genPack) throw new Error('找不到生成的資料包：' + GEN);
+const meta = genPack ? genPack.meta : await (await fetch(PACK + 'meta.json')).json();
 const getJSON = (f, dflt) => (f ? fetch(PACK + f).then((r) => r.json()) : Promise.resolve(dflt));
-const [hBuf, blds, tBuf, water, roads, landuse, feats] = await Promise.all([
-  fetch(PACK + meta.height.file).then((r) => r.arrayBuffer()),
-  getJSON(meta.buildings.file, []),
-  fetch(PACK + meta.trees.file).then((r) => r.arrayBuffer()),
-  getJSON(meta.water.file, []),
-  getJSON(meta.osm?.roads_file, []),
-  getJSON(meta.osm?.landuse_file, []),
-  getJSON(meta.features?.file, { elevated: [], tanks: [] }),
-]);
+const [hBuf, blds, tBuf, water, roads, landuse, feats] = genPack
+  ? [genPack.height, genPack.buildings, genPack.trees, genPack.water, genPack.roads, genPack.landuse, genPack.features]
+  : await Promise.all([
+    fetch(PACK + meta.height.file).then((r) => r.arrayBuffer()),
+    getJSON(meta.buildings.file, []),
+    fetch(PACK + meta.trees.file).then((r) => r.arrayBuffer()),
+    getJSON(meta.water.file, []),
+    getJSON(meta.osm?.roads_file, []),
+    getJSON(meta.osm?.landuse_file, []),
+    getJSON(meta.features?.file, { elevated: [], tanks: [] }),
+  ]);
 const T_FETCHED = performance.now();   // 效能量測：資料包下載完
 const grid = new HeightGrid(meta, hBuf);
 const half = meta.size_m / 2;
@@ -670,7 +676,9 @@ function updateCredits() {
     src.sea ? `海底：${src.sea.label}` : null,
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
     `地形高程與建物高度為真實資料；垂直誇大 ${exag.toFixed(1)}×（地形、建物、樹同倍率）${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
-    meta.build_seconds ? `資料包 ${meta.built}，建包 ${meta.build_seconds} 秒` : null,
+    ...(meta.missing || []).map((m) => `未涵蓋：${m}。`),
+    meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒；高程用 z13 圖磚，約 15 m 解析度）`
+      : meta.build_seconds ? `資料包 ${meta.built}，建包 ${meta.build_seconds} 秒` : null,
   ].filter(Boolean).join('<br>');
 }
 
@@ -743,6 +751,7 @@ function frame(now) {
 window.__diorama = {
   ready: false,
   setStyle: (id) => (setStyle(id), 'ok'),
+  style: () => current.id,
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),
@@ -842,7 +851,7 @@ async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
   const gpuMem = gpuMemoryMB();
   if (dpr) { renderer.setPixelRatio(dpr0); renderer.setSize(innerWidth, innerHeight); }
   return {
-    pack: PACK_NAME, style: current.id, glass: shellTarget === 1, float: !!(current.float && floatOn),
+    pack: GEN ? 'gen:' + GEN : PACK_NAME, style: current.id, glass: shellTarget === 1, float: !!(current.float && floatOn),
     viewport: [innerWidth, innerHeight], pixel_ratio: dpr || dpr0,
     gpu: (() => { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); })(),
     load_ms: { fetched: Math.round(T_FETCHED), built: Math.round(T_BUILT), interactive: Math.round(T_READY) },
@@ -862,7 +871,7 @@ if (new URLSearchParams(location.search).has('perf')) {
 
 rebakeAO(true);
 setTime(0.4, true);
-setStyle('white');
+setStyle(new URLSearchParams(location.search).get('style') || 'white');   // ?style＝外層頁的分享連結帶進來
 setView('float');
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 $('loading').remove();

@@ -1,7 +1,7 @@
 {
  "_doc": "地標表與地區預設（Python 01_build_pack.py 與瀏覽器生成共用）。landmarks：框內有才套用；kind=101 是台北 101 塔樓拆分＋竹節造型（at＝塔樓點 經度,緯度；side＝沒有 OSM building:part 時的方形塔樓邊長 m；podium_h＝裙樓高 m）。regions：中心落在 bbox 內時套用的預設（路名→路幅估計值，非測量）。",
  "landmarks": [
-  {"id": "taipei101", "name": "台北101", "kind": "101", "at": [121.5648, 25.0337], "side": 62, "podium_h": 30}
+  {"id": "taipei101", "name": "台北101", "kind": "101", "where": "臺北市信義區", "at": [121.5648, 25.0337], "side": 62, "podium_h": 30}
  ],
  "regions": [
   {

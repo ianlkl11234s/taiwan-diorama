@@ -103,15 +103,66 @@ def open_browser(a):
     raise RuntimeError("測試頁沒有載入")
 
 
+SHOTS = PROJ / "renders/preview"
+
+
+def shots(a, names):
+    """同角度截圖：同一個 viewer、同一個預設視角（hero），左 Python、右 JS；拼總覽。"""
+    from PIL import Image, ImageDraw, ImageFont
+    ab(a.session, "set", "viewport", "1280", "800", timeout=30)
+    tiles = []
+    for name, lon, lat, size in VERIFY:
+        if name not in names:
+            continue
+        pair = []
+        for side in ("py", "js"):
+            if side == "py":
+                js = f"__gen.loadDir('../../work/p2/ref/{name}/').then(p => __gen.show(p))"
+            else:
+                params = json.dumps({"lon": lon, "lat": lat, "size_m": size, "name": name})
+                js = f"__gen.run({params}).then(() => __gen.show(window.__last))"
+            ab_eval(a.session, js, timeout=180)
+            ab_eval(a.session, "(async () => { const w = document.getElementById('v').contentWindow; w.__diorama.setStyle('white'); w.__diorama.setTime(0.4); "
+                    "w.__diorama.setView('hero'); w.__diorama.clean(true); await new Promise(r => setTimeout(r, 1500)); w.__diorama.renderNow(); return 'ok'; })()", timeout=60)
+            out = SHOTS / f"r8_{name}_{side}.png"
+            ab(a.session, "screenshot", str(out), timeout=60)
+            pair.append(out)
+        tiles.append((name, pair))
+    W, H = 640, 400
+    FONT = Path("/System/Library/Fonts/STHeiti Medium.ttc")
+    font = ImageFont.truetype(str(FONT), 22) if FONT.exists() else None
+    sheet = Image.new("RGB", (W * 2, (H + 36) * len(tiles) + 40), "#f4f3f0")
+    d = ImageDraw.Draw(sheet)
+    d.text((16, 8), "左：Python 建包（20 m DTM）　右：瀏覽器生成（R2 圖磚，z13 高程）　同一個 viewer、同一個視角", fill="#2a2a28", font=font)
+    for i, (name, pair) in enumerate(tiles):
+        y = 40 + i * (H + 36)
+        d.text((16, y + 4), name, fill="#2a2a28", font=font)
+        for k, pth in enumerate(pair):
+            sheet.paste(Image.open(pth).convert("RGB").resize((W, H)), (k * W, y + 34))
+    out = SHOTS / "r8_compare_overview.png"
+    sheet.save(out)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only")
     ap.add_argument("--skip-ref", action="store_true")
     ap.add_argument("--url", default="http://127.0.0.1:4384/web/gen/test.html")
     ap.add_argument("--session", default="diorama-verify")
+    ap.add_argument("--shots-only", action="store_true", help="只拍同角度截圖（比對結果沿用 result.json）")
+    ap.add_argument("--doc-only", action="store_true", help="只用 result.json 重寫 docs/P2-VERIFY.md")
     a = ap.parse_args()
-    open_browser(a)
     results = json.loads((WORK / "result.json").read_text()) if (WORK / "result.json").exists() else {}
+    if a.doc_only:
+        return write_doc(results)
+    open_browser(a)
+    if a.shots_only:
+        try:
+            print(shots(a, [n for n, *_ in VERIFY if not a.only or n == a.only]))
+        finally:
+            ab(a.session, "close", timeout=30)
+        return
     try:
         for name, lon, lat, size in VERIFY:
             if a.only and a.only != name:
@@ -146,7 +197,7 @@ def write_doc(results):
     L = ["# P2 驗證：瀏覽器生成 vs Python", "",
          "> `python3 scripts/p2/verify.py` 自動產生。ref＝`01_build_pack.py`（原始來源）；js＝`web/gen/` 在 Chrome 的 Web Worker 裡生成（只讀 R2 圖磚）。",
          "> 差異 > 5% 標 ⚠️，原因見文末「已知差異」。", "",
-         "## 生成時間（這台 Mac，M3）", "",
+         "## 生成時間（開發用 Mac，家用網路）", "",
          "| 地點 | 冷開：總計（下載＋計算） | 暖快取：總計（下載＋計算） | 下載量 | Python 建包 |", "|---|---|---|---|---|"]
     for name, *_ in VERIFY:
         if name not in results:

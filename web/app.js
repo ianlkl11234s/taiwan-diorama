@@ -1,6 +1,8 @@
-// 微縮地景・外層頁面：選地點（MapLibre 淡色地圖＋可拖曳方框）→ 後端建包（進度）→ iframe 載入 viewer.html 看模型。
-// 後端是 scripts/serve.py（同一個 port 提供靜態檔與 /api）。
-// 沒有後端時（例如 GitHub Pages）進「靜態模式」：只列 data/packs/index.json 裡內附的地點，不能自由選點生成。
+// 微縮地景・外層頁面：選地點（MapLibre 淡色地圖＋可拖曳方框）→ 生成（進度）→ iframe 載入 viewer.html 看模型。
+// 沒有後端時（GitHub Pages，backend.json 是 {api:false}）＝「靜態模式」：在瀏覽器的 Web Worker 裡生成（web/gen/，
+// 只讀 R2 上的預烤圖磚），生成過的地點（參數＋縮圖）存在這台瀏覽器的 localStorage，模型每次重算。
+// 本機開發時 scripts/serve.py 提供 /api，生成改走後端（Python 建包）。
+// 分享連結：index.html?lon=&lat=&size=(km)&style= → 打開就直接生成。
 // 所有網址都是相對路徑，網站放在子路徑（/taiwan-diorama/web/）底下也能用。
 const $ = (id) => document.getElementById(id);
 const API = '../api/';
@@ -14,6 +16,11 @@ const PRESETS = [
 ];
 const STAGES = ['高程', '水體', '道路與分區（OSM）', '建物', '樹', '寫出'];
 const STAGE_LABEL = { '高程': '高程與海底', '水體': '海、河、湖', '道路與分區（OSM）': '道路與綠地', '建物': '建物', '樹': '樹', '寫出': '整理資料包' };
+// 瀏覽器生成的階段（worker 回報的名稱 → 畫面文字）
+const GEN_STAGES = ['下載圖磚', '高程', '水體', '道路與分區', '建物', '樹'];
+const GEN_LABEL = { '下載圖磚': '下載資料', '高程': '高程與海底', '水體': '海、河、湖', '道路與分區': '道路與綠地', '建物': '建物', '樹': '樹' };
+const SIZE_MIN = 0.8, SIZE_MAX = 3;
+const PLACES_KEY = 'diorama.places';
 
 const state = { lon: PRESETS[0].lon, lat: PRESETS[0].lat, size: 2.4, title: PRESETS[0].title, packs: [], current: null };
 let map = null;
@@ -36,12 +43,11 @@ function refresh() {
   $('size').value = state.size;
   $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}`;
   const hit = packFor(state);
-  $('go').textContent = hit ? '開啟模型' : STATIC ? '自由選地點即將推出' : '生成模型';
-  $('go').disabled = !hit && STATIC;
+  $('go').textContent = hit && !hit.local ? '開啟模型' : '生成模型';
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === hit?.name));
 }
 function packFor(s) {
-  return state.packs.find((p) => p.center && Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1);
+  return allPacks().find((p) => p.center && Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1);
 }
 function fitBox(animate = true) {
   const c = boxCoords(state.lon, state.lat, state.size);
@@ -78,8 +84,8 @@ function buildMap() {
     map.getCanvas().style.cursor = 'grabbing';
     map.dragPan.disable();
   };
-  map.on('mousedown', 'box-fill', (e) => { if (!STATIC) start(e); });
-  map.on('touchstart', 'box-fill', (e) => { if (!STATIC && e.points?.length === 1) start(e); });
+  map.on('mousedown', 'box-fill', start);
+  map.on('touchstart', 'box-fill', (e) => { if (e.points?.length === 1) start(e); });
   const move = (e) => {
     if (!drag) return;
     moved = true;
@@ -89,12 +95,11 @@ function buildMap() {
   map.on('mousemove', move); map.on('touchmove', move);
   const end = () => { if (!drag) return; drag = null; map.dragPan.enable(); map.getCanvas().style.cursor = ''; };
   map.on('mouseup', end); map.on('touchend', end);
-  map.on('mouseenter', 'box-fill', () => (map.getCanvas().style.cursor = STATIC ? '' : 'grab'));
+  map.on('mouseenter', 'box-fill', () => (map.getCanvas().style.cursor = 'grab'));
   map.on('mouseleave', 'box-fill', () => (map.getCanvas().style.cursor = ''));
   map.on('click', (e) => {
     if (moved) { moved = false; return; }
     if (map.queryRenderedFeatures(e.point, { layers: ['box-fill'] }).length) return;
-    if (STATIC) { hint(); return; }
     state.lon = e.lngLat.lng; state.lat = e.lngLat.lat; state.title = null;
     refresh();
   });
@@ -113,19 +118,57 @@ function renderPresets() {
   }
 }
 function shelfItem(p) {
-  const b = document.createElement('button');
+  const b = document.createElement('div');
   b.className = 'shelf-item';
-  b.innerHTML = `<div class="th" style="${p.thumb ? `background-image:url('${asset(p.thumb)}')` : ''}"></div><span>${p.title || p.name}</span>`;
-  b.title = `${p.title}　${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E　${(p.size_m / 1000).toFixed(1)} km`;
+  b.tabIndex = 0;
+  b.innerHTML = `<div class="th" style="${p.thumb ? `background-image:url('${asset(p.thumb)}')` : ''}"></div><span></span>`;
+  b.querySelector('span').textContent = p.title || `${p.center.lat.toFixed(3)}°N ${p.center.lon.toFixed(3)}°E`;
+  b.title = `${p.title || ''}　${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E　${(p.size_m / 1000).toFixed(1)} km${p.local ? '\n（存在這台瀏覽器；點一下重新生成）' : ''}`;
   b.onclick = () => openPack(p);
+  b.onkeydown = (e) => { if (e.key === 'Enter') openPack(p); };
+  if (p.local) {
+    const x = document.createElement('button');
+    x.className = 'del'; x.textContent = '×'; x.title = '從這台瀏覽器刪掉';
+    x.onclick = (e) => { e.stopPropagation(); savePlaces(localPlaces().filter((q) => q.name !== p.name)); renderShelves(); refresh(); };
+    b.appendChild(x);
+  }
   return b;
+}
+// ---------- 瀏覽器裡的收藏（localStorage：只放參數＋小縮圖，模型每次重算） ----------
+function localPlaces() {
+  try { return (JSON.parse(localStorage.getItem(PLACES_KEY)) || []).map((p) => ({ ...p, local: true })); } catch { return []; }
+}
+function savePlaces(list) {
+  const clean = list.map(({ local, ...p }) => p);
+  for (;;) {   // 存不下（容量滿）就丟最舊的縮圖
+    try { localStorage.setItem(PLACES_KEY, JSON.stringify(clean)); return; } catch {
+      const k = clean.findLastIndex((p) => p.thumb);
+      if (k < 0) return;
+      delete clean[k].thumb;
+    }
+  }
+}
+const placeKey = (lon, lat, km) => `g${lat.toFixed(4)}_${lon.toFixed(4)}_${Math.round(km * 1000)}`;
+function rememberPlace(p) {
+  const list = localPlaces().filter((q) => q.name !== p.name);
+  list.unshift({ name: p.name, title: p.title, center: p.center, size_m: p.size_m, thumb: p.thumb, t: Date.now() });
+  savePlaces(list.slice(0, 40));
+}
+const allPacks = () => (STATIC ? [...localPlaces(), ...state.packs] : state.packs);
+function renderShelves() {
+  const list = allPacks();
+  for (const el of [$('shelf'), $('shelf2')]) {
+    el.innerHTML = '';
+    if (!list.length) el.innerHTML = '<span style="font-size:11px;color:var(--ink-soft)">還沒有生成過的地點</span>';
+    list.forEach((p) => el.appendChild(shelfItem(p)));
+  }
 }
 async function loadPacks() {
   state.packs = [];
   try {
     // backend.json：靜態網站上是 {api:false}；本機後端會改回 {api:true}
     const be = await (await fetch('./backend.json', { cache: 'no-store' })).json();
-    if (!be.api) throw new Error('static');
+    if (!be.api || new URLSearchParams(location.search).has('static')) throw new Error('static');   // ?static＝本機測靜態模式用
     state.packs = await (await fetch(API + 'packs')).json();
   } catch {
     // 沒有後端：讀內附地點的靜態清單
@@ -133,13 +176,49 @@ async function loadPacks() {
     document.body.classList.add('static');
     try { state.packs = (await (await fetch('../data/packs/index.json')).json()).packs; } catch { state.packs = []; }
   }
-  for (const el of [$('shelf'), $('shelf2')]) {
-    el.innerHTML = '';
-    if (!state.packs.length) el.innerHTML = '<span style="font-size:11px;color:var(--ink-soft)">還沒有生成過的地點</span>';
-    state.packs.forEach((p) => el.appendChild(shelfItem(p)));
-  }
+  renderShelves();
   renderPresets();
   refresh();
+}
+// 地名搜尋：讀 R2 上的 placenames.json（內政部地名＋OSM 行政區，約 3.7 萬筆；第一次打字時才下載）
+const PLACENAMES = 'https://data.itsmigu.com/diorama/v1/placenames.json';
+const TYPE_LABEL = { L: '地標', S: '聚落', N: '自然', A: '行政區' };
+const normName = (s) => (s || '').normalize('NFKC').replace(/\s+/g, '').replace(/台/g, '臺').toLowerCase();
+let gaz = null;
+function loadGaz() {
+  return (gaz ||= Promise.all([
+    fetch(PLACENAMES).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    fetch('./landmarks.json').then((r) => r.json()).catch(() => ({ landmarks: [] })),
+  ]).then(([d, lm]) => {
+    // 地標表的地點（例如台北101；內政部地名沒有）也能搜到
+    for (const l of lm.landmarks) d.rows.push([l.name, '', l.at[0], l.at[1], 'L', l.where || '', 'landmark', '']);
+    d.keys = d.rows.map((r) => normName(r[7] || r[0]));
+    return d;
+  }).catch((e) => { gaz = null; throw e; }));
+}
+// 排序：名稱完全相同 → 名稱前綴 → 別名前綴 → 名稱包含；同級內行政區優先、名稱短者優先
+function searchGaz(d, q, limit = 12) {
+  const n = normName(q);
+  if (!n) return [];
+  const score = new Map();
+  const put = (i, s) => { if (!score.has(i) || score.get(i) > s) score.set(i, s); };
+  d.keys.forEach((k, i) => { if (k === n) put(i, 0); else if (k.startsWith(n)) put(i, 1); else if (n.length >= 2 && k.includes(n)) put(i, 3); });
+  for (const [a, i] of d.alias_index) if (a.startsWith(n)) put(i, 2);
+  return [...score].map(([i, s]) => [d.rows[i], s])
+    .sort((x, y) => x[1] - y[1] || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
+    .slice(0, limit).map(([r]) => ({ name: r[0], alias: r[1], lon: r[2], lat: r[3], type: r[4], where: r[5] }));
+}
+// 沒有名稱的方框：用最近的地名當標題（1.5 km 內；找不到就留空，顯示經緯度）
+async function nearestName(lon, lat) {
+  let d;
+  try { d = await loadGaz(); } catch { return ''; }
+  const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110574;
+  let best = null, bd = 1500 ** 2;
+  for (const r of d.rows) {
+    const dd = ((r[2] - lon) * kx) ** 2 + ((r[3] - lat) * ky) ** 2;
+    if (dd < bd) { bd = dd; best = r; }
+  }
+  return best ? `${best[0]}附近` : '';
 }
 let qTimer = null;
 $('q').oninput = () => {
@@ -148,7 +227,11 @@ $('q').oninput = () => {
     const q = $('q').value.trim();
     const box = $('results');
     if (!q) { box.classList.remove('on'); return; }
-    const rows = await (await fetch(API + 'search?q=' + encodeURIComponent(q))).json();
+    let rows;
+    try { rows = searchGaz(await loadGaz(), q); } catch {
+      box.innerHTML = '<div><small>地名資料下載失敗（網路），稍後再試</small></div>'; box.classList.add('on'); return;
+    }
+    if ($('q').value.trim() !== q) return;
     const seen = new Set();
     box.innerHTML = '';
     for (const r of rows) {
@@ -156,28 +239,31 @@ $('q').oninput = () => {
       if (seen.has(k)) continue;
       seen.add(k);
       const d = document.createElement('div');
-      d.innerHTML = `<span>${r.name}</span><small>${r.county}${r.town}・${r.type}</small>`;
+      d.innerHTML = '<span></span><small></small>';
+      d.firstChild.textContent = r.name;
+      d.lastChild.textContent = `${r.where ? r.where + '・' : ''}${TYPE_LABEL[r.type] || ''}`;
       d.onclick = () => { Object.assign(state, { lon: r.lon, lat: r.lat, title: r.name }); box.classList.remove('on'); $('q').value = r.name; refresh(); fitBox(); };
       box.appendChild(d);
     }
-    if (!box.children.length) box.innerHTML = '<div><small>找不到（只查本機的內政部地名資料）</small></div>';
+    if (!box.children.length) box.innerHTML = '<div><small>找不到這個地名（內政部地名資料＋OSM 行政區）</small></div>';
     box.classList.add('on');
   }, 220);
 };
 $('size').oninput = (e) => { state.size = +e.target.value; refresh(); };
 // 靜態模式：點地圖或按鈕時的提示（幾秒後自己消失）
 let hintTimer = null;
-function hint() {
+function hint(text, ms = 3200) {
+  $('hint').textContent = text;
   $('hint').classList.add('on');
   clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => $('hint').classList.remove('on'), 2600);
+  hintTimer = setTimeout(() => $('hint').classList.remove('on'), ms);
 }
 
 // ---------- 生成 ----------
 $('go').onclick = async () => {
   const hit = packFor(state);
   if (hit) return openPack(hit);
-  if (STATIC) return hint();
+  if (STATIC) return generate({ name: placeKey(state.lon, state.lat, state.size), title: state.title || '', center: { lon: state.lon, lat: state.lat }, size_m: Math.round(state.size * 1000), local: true });
   $('go').disabled = true;
   const title = state.title || '';
   try {
@@ -190,10 +276,10 @@ $('go').onclick = async () => {
     setTimeout(() => $('progress').classList.remove('on'), 5000);
   } finally { $('go').disabled = false; }
 };
-function showProgress(title) {
+function showProgress(title, stages = STAGES, labels = STAGE_LABEL) {
   $('pTitle').textContent = title;
   $('pMeta').textContent = `${state.lat.toFixed(4)}°N ${state.lon.toFixed(4)}°E・${state.size.toFixed(1)} km 見方`;
-  $('steps').innerHTML = STAGES.map((s) => `<li data-s="${s}">${STAGE_LABEL[s]}</li>`).join('');
+  $('steps').innerHTML = stages.map((s) => `<li data-s="${s}">${labels[s]}</li>`).join('');
   $('err').style.display = 'none';
   $('bar').firstElementChild.style.width = '0';
   $('elapsed').textContent = '排隊中';
@@ -222,11 +308,95 @@ function watchJob(id, title) {
   });
 }
 
+// ---------- 瀏覽器生成（Web Worker） ----------
+// 生成好的資料包放在 window.__dioramaPacks[name]，viewer.html?gen=name 從 parent 取（只留最近 2 個，省記憶體）
+window.__dioramaPacks = {};
+let worker = null, genSeq = 0;
+const genWait = new Map();
+function getWorker() {
+  if (worker) return worker;
+  worker = new Worker('./gen/worker.js', { type: 'module' });
+  worker.onmessage = (e) => { const m = e.data, w = genWait.get(m.id); if (w) w(m); };
+  worker.onerror = (e) => { for (const w of genWait.values()) w({ type: 'error', code: 'internal', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
+  return worker;
+}
+async function generate(p) {
+  if (window.__dioramaPacks[p.name]) return showPack(p);
+  $('go').disabled = true;
+  Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000 });
+  if (!p.title) p.title = await nearestName(p.center.lon, p.center.lat);
+  const label = p.title || `${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E`;
+  showProgress(label, GEN_STAGES, GEN_LABEL);
+  const t0 = performance.now();
+  const id = ++genSeq;
+  const tick = setInterval(() => ($('elapsed').textContent = `已經 ${((performance.now() - t0) / 1000).toFixed(0)} 秒・通常 2–15 秒`), 500);
+  try {
+    const m = await new Promise((resolve) => {
+      genWait.set(id, (m) => {
+        if (m.type !== 'progress') { genWait.delete(id); resolve(m); return; }
+        const idx = GEN_STAGES.indexOf(m.stage);
+        document.querySelectorAll('#steps li').forEach((li, i) => (li.className = i < idx || m.stage === '完成' ? 'done' : i === idx ? 'cur' : ''));
+        $('bar').firstElementChild.style.width = `${Math.max(4, m.frac * 100)}%`;
+      });
+      getWorker().postMessage({ id, params: { lon: p.center.lon, lat: p.center.lat, size_m: p.size_m, name: p.name, title: label } });
+    });
+    if (m.type === 'error') throw m;
+    const keep = Object.keys(window.__dioramaPacks).slice(-1);
+    window.__dioramaPacks = Object.fromEntries(keep.map((k) => [k, window.__dioramaPacks[k]]));
+    window.__dioramaPacks[p.name] = m.pack;
+    $('elapsed').textContent = `完成，用了 ${(m.pack.meta.timing_ms.total / 1000).toFixed(1)} 秒`;
+    rememberPlace({ ...p, thumb: localPlaces().find((q) => q.name === p.name)?.thumb });
+    renderShelves();
+    setTimeout(() => { $('progress').classList.remove('on'); showPack(p); }, 400);
+  } catch (e) {
+    $('progress').classList.remove('on');
+    refresh(); if (map) fitBox();
+    // 安靜的提示：沒有陸地、網路失敗；其他錯誤才在進度框顯示細節
+    if (e.code === 'sea' || e.code === 'size') hint(e.message, 4200);
+    else if (e.code === 'network') hint('連不上資料來源（網路問題），稍後再試一次。', 4200);
+    else { showProgress(label, GEN_STAGES, GEN_LABEL); $('err').style.display = 'block'; $('err').textContent = `生成失敗：${e.message || e}`; console.warn(e.stack || e); setTimeout(() => $('progress').classList.remove('on'), 6000); }
+  } finally { clearInterval(tick); $('go').disabled = false; }
+}
+function shareURL(p, style) {
+  const u = new URL(location.href.split('?')[0].split('#')[0]);
+  u.search = new URLSearchParams({ lon: p.center.lon.toFixed(5), lat: p.center.lat.toFixed(5), size: (p.size_m / 1000).toFixed(1), ...(style ? { style } : {}) });
+  return u.toString();
+}
+$('share').onclick = async () => {
+  const p = state.current;
+  if (!p) return;
+  let style = null; try { style = $('viewer').contentWindow.__diorama?.style?.(); } catch { /* 跨來源讀不到就不帶 */ }
+  const url = shareURL(p, style && style !== 'white' ? style : null);
+  try { await navigator.clipboard.writeText(url); hint('已複製分享連結：打開就會在對方的瀏覽器生成同一塊模型。'); }
+  catch { prompt('複製這個連結：', url); }
+};
+// 分享連結進站：?lon=&lat=&size=(km)&style=
+function fromShareLink() {
+  const q = new URLSearchParams(location.search);
+  const lon = parseFloat(q.get('lon')), lat = parseFloat(q.get('lat'));
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
+  let km = parseFloat(q.get('size'));
+  if (!Number.isFinite(km)) km = 2.4;
+  const clamped = Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(km * 10) / 10));
+  if (clamped !== km) setTimeout(() => hint(`邊長只能 ${SIZE_MIN}–${SIZE_MAX} km，已改成 ${clamped.toFixed(1)} km。`, 4200), 300);
+  Object.assign(state, { lon, lat, size: clamped, title: null });
+  state.style = q.get('style') || null;
+  const hit = packFor(state);
+  if (hit) openPack(hit);
+  else generate({ name: placeKey(lon, lat, clamped), title: '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
+  return true;
+}
+
 // ---------- 看模型 ----------
 let themeObs = null;
 function openPack(p) {
   if (!p) return;
+  if (p.local) return generate(p);
+  showPack(p);
+}
+function showPack(p) {
   state.current = p;
+  if (STATIC) history.replaceState(null, '', shareURL(p, state.style));   // 網址列就是分享連結
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });
   $('switcher').classList.remove('on');
   $('cTitle').textContent = p.title || p.name;
@@ -237,20 +407,23 @@ function openPack(p) {
   f.src = 'about:blank';
   setTimeout(() => {
     if (map) { map.remove(); map = null; }
-    f.src = `viewer.html?pack=${encodeURIComponent(p.name)}`;
+    f.src = `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}`;
+    state.style = null;
   }, map ? 650 : 0);
   clearInterval(openPack.wait);
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;
     // 確認已經是新的模型頁（換地點時舊頁的 ready 還在）
-    if (!w?.__diorama?.ready || !w.location.search.includes(`pack=${encodeURIComponent(p.name)}`)) return;
+    if (!w?.__diorama?.ready || !w.location.search.includes(`${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}`)) return;
     clearInterval(wait);
     document.body.classList.add('loaded');
     syncTheme(w.document.body);
     themeObs?.disconnect();
     themeObs = new MutationObserver(() => syncTheme(w.document.body));
     themeObs.observe(w.document.body, { attributes: true, attributeFilter: ['class'] });
-    if (!p.thumb && !STATIC) setTimeout(() => saveThumb(p, w), 900);
+    if (!p.thumb && (!STATIC || p.local)) setTimeout(() => saveThumb(p, w), 900);
+    const miss = window.__dioramaPacks[p.name]?.meta.missing;
+    if (p.local && miss?.length) hint(`未涵蓋：${miss.join('；')}。`, 7000);
   }, 250));
 }
 function syncTheme(b) { document.body.classList.toggle('light', b.classList.contains('light')); }
@@ -261,6 +434,13 @@ async function saveThumb(p, w) {
     c.width = 312; c.height = 224;
     const s = Math.min(src.width / 1.6, src.height / 1.15);   // 取中間偏上一塊（模型通常在畫面中央）
     c.getContext('2d').drawImage(src, (src.width - s * 1.393) / 2, (src.height - s) / 2, s * 1.393, s, 0, 0, 312, 224);
+    if (p.local) {   // 瀏覽器收藏：縮小的 JPEG 存進 localStorage
+      const d = document.createElement('canvas'); d.width = 156; d.height = 112;
+      const g = d.getContext('2d'); g.fillStyle = '#f4f3f0'; g.fillRect(0, 0, 156, 112); g.drawImage(c, 0, 0, 156, 112);
+      const list = localPlaces(), q = list.find((x) => x.name === p.name);
+      if (q) { q.thumb = d.toDataURL('image/jpeg', 0.8); savePlaces(list); renderShelves(); }
+      return;
+    }
     await fetch(API + 'thumb/' + p.name, { method: 'POST', body: c.toDataURL('image/png') });
     loadPacks();
   } catch (e) { console.warn('縮圖沒存成', e); }
@@ -272,6 +452,7 @@ function backToMap() {
   document.body.classList.add('light');
   $('switcher').classList.remove('on');
   $('viewer').src = 'about:blank';
+  if (STATIC) history.replaceState(null, '', location.pathname);
   if (!map) makeMap();
   refresh();
 }
@@ -294,7 +475,7 @@ $('toSwitch').onclick = () => {
 const viewerUI = () => { try { return $('viewer').contentWindow.__ui; } catch { return null; } };
 // 右上角收合：只留一顆方形小鈕（記在 localStorage）
 function setNavFolded(f) {
-  for (const id of ['toSwitch', 'toMap', 'switcher']) $(id).classList.toggle('folded', f);
+  for (const id of ['toSwitch', 'toMap', 'share', 'switcher']) $(id).classList.toggle('folded', f);
   $('navFold').textContent = f ? '＋' : '－';
   $('navFold').title = f ? '展開：換地點、回到地圖' : '收合右上角';
   localStorage.setItem('diorama.navFolded', f ? '1' : '');
@@ -305,7 +486,7 @@ $('navFold').onclick = () => setNavFolded(!$('toMap').classList.contains('folded
 setNavFolded(!!localStorage.getItem('diorama.navFolded'));
 
 // 給截圖腳本用
-window.__app = { state, openPack: (name) => openPack(state.packs.find((p) => p.name === name)), backToMap, showProgress, loadPacks };
+window.__app = { state, openPack: (name) => openPack(allPacks().find((p) => p.name === name)), backToMap, showProgress, loadPacks, generate, searchGaz: async (q) => searchGaz(await loadGaz(), q) };
 
-loadPacks();
+loadPacks().then(() => { if (STATIC) fromShareLink(); });
 makeMap();

@@ -2,7 +2,9 @@
 <meta charset="utf-8">
 <title>生成器測試</title>
 <link rel="icon" href="data:,">
+<style>body{margin:0} #log{margin:8px;font:12px ui-monospace,monospace} #v{position:fixed;inset:0;width:100%;height:100%;border:0;display:none;background:#f4f3f0}</style>
 <pre id="log">ready</pre>
+<iframe id="v" title="模型"></iframe>
 <script type="module">
 // 比對腳本用：await __gen.run({lon, lat, size_m, name}) 回傳時間；__gen.dump() 回傳整包 JSON（高程與樹點 base64）
 const log = (s) => (document.getElementById('log').textContent += '\n' + s);
@@ -23,6 +25,22 @@ window.__gen = {
     w.postMessage({ id, params });
     return p.then((pack) => { pack.meta.timing_ms.wall = Math.round(performance.now() - t0); window.__last = pack; return pack.meta.timing_ms; },
       (err) => { window.__last = { error: err.code, message: err.message, stack: err.stack }; return window.__last; });
+  },
+  // 比對截圖：把資料包（JS 剛生成的，或 Python 資料包目錄）交給 viewer.html?gen=v，回傳 promise（模型 ready）
+  async loadDir(dir) {
+    const meta = await (await fetch(dir + 'meta.json')).json();
+    const j = (f, d) => (f ? fetch(dir + f).then((r) => r.json()) : Promise.resolve(d));
+    const [height, buildings, trees, water, roads, landuse, features] = await Promise.all([
+      fetch(dir + meta.height.file).then((r) => r.arrayBuffer()), j(meta.buildings.file, []), fetch(dir + meta.trees.file).then((r) => r.arrayBuffer()),
+      j(meta.water.file, []), j(meta.osm?.roads_file, []), j(meta.osm?.landuse_file, []), j(meta.features?.file, { elevated: [], tanks: [] })]);
+    return { meta, height, buildings, trees, water, roads, landuse, features };
+  },
+  show(pack) {
+    window.__dioramaPacks = { v: pack };
+    const f = document.getElementById('v');
+    f.style.display = 'block';
+    f.src = `../viewer.html?gen=v&r=${Math.random()}`;
+    return new Promise((res) => { const t = setInterval(() => { const w = f.contentWindow; if (w?.__diorama?.ready) { clearInterval(t); res('ready'); } }, 200); });
   },
   dump() {
     const p = window.__last;

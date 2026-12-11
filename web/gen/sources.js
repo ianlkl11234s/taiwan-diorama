@@ -38,7 +38,7 @@ export async function readVector(key, layers, bb, z = 14) {
   const out = Object.fromEntries(layers.map((l) => [l, new Map()]));
   await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
     let r;
-    try { r = await timed(p.getZxy(z, x, y)); } catch (e) { throw new NetError(`${key} 圖磚下載失敗：${e.message || e}`); }
+    try { r = await timed(p.getZxy(z, x, y)); } catch (e) { delete pm[key]; throw new NetError(`${key} 圖磚下載失敗：${e.message || e}`); }
     if (!r || !r.data) return;
     stats.bytes += r.data.byteLength;
     const vt = new VectorTile(new Pbf(new Uint8Array(r.data)));
@@ -69,7 +69,7 @@ export async function readCanopy(bb, z = 14) {
   const p = getPM('canopy'), out = new Map();
   await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
     let r;
-    try { r = await timed(p.getZxy(z, x, y)); } catch (e) { throw new NetError(`樹冠圖磚下載失敗：${e.message || e}`); }
+    try { r = await timed(p.getZxy(z, x, y)); } catch (e) { delete pm.canopy; throw new NetError(`樹冠圖磚下載失敗：${e.message || e}`); }
     if (!r || !r.data) return;
     stats.bytes += r.data.byteLength;
     const { w, rgba } = await decodePNG(r.data);

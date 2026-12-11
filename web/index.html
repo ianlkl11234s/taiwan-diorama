@@ -59,6 +59,10 @@
   .shelf-item .th { width: 78px; height: 56px; border-radius: 2px; background: #e9e6df center/cover no-repeat; outline: 1px solid var(--line); }
   .shelf-item span { display: block; margin-top: 5px; font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shelf-item:hover .th { outline-color: var(--ink); }
+  .shelf-item { position: relative; }
+  .shelf-item .del { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+    background: rgba(255,255,255,.9); color: var(--ink-soft); font-size: 11px; line-height: 15px; cursor: pointer; opacity: 0; transition: opacity .2s; }
+  .shelf-item:hover .del, .shelf-item:focus-within .del { opacity: 1; }
   .fine { font-size: 9.5px; line-height: 1.7; color: var(--ink-soft); }
 
   /* 生成中 */
@@ -98,8 +102,9 @@
 
   body:not(.static) .static-only, body.static .dyn-only { display: none !important; }
   #hint { left: 50%; bottom: 34px; transform: translate(-50%, 8px); padding: 10px 18px; font-size: 12px; letter-spacing: .08em;
-    opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; z-index: 8; white-space: nowrap; }
+    opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; z-index: 30; width: max-content; max-width: min(560px, 86vw); line-height: 1.6; text-align: center; }
   #hint.on { opacity: 1; transform: translate(-50%, 0); }
+  body.viewing #hint { bottom: auto; top: 76px; }   /* 看模型時改在上方，不蓋住下方控制列 */
   .maplibregl-ctrl-attrib { font-size: 10px; background: rgba(255,255,255,.6) !important; }
   @media (max-width: 700px) {
     #panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56vh; border-radius: 0; padding: 22px 20px 14px; gap: 16px; }
@@ -119,9 +124,9 @@
     <div class="eyebrow">MINIATURE LANDSCAPE</div>
     <h1>微縮地景</h1>
     <p class="lead dyn-only">在地圖上放一個方框，把那塊地做成一座白色的小模型。拖曳方框移動，或點地圖換位置。</p>
-    <p class="lead static-only">把一塊臺灣做成玻璃箱裡的白色小模型。先挑一個內附的地點看看；自由選地點即將推出。</p>
+    <p class="lead static-only">把一塊臺灣做成玻璃箱裡的白色小模型。搜尋地名或點地圖放一個方框，模型就在你的瀏覽器裡生成。</p>
   </div>
-  <div id="search" class="dyn-only">
+  <div id="search">
     <div class="sec-t">找地方</div>
     <input id="q" placeholder="地名，例如 九份、象山、龜山島" autocomplete="off">
     <div id="results" class="glass"></div>
@@ -130,7 +135,7 @@
     <div class="sec-t">預設地點</div>
     <div id="presets"></div>
   </div>
-  <div class="dyn-only">
+  <div>
     <div class="size-row"><span class="sec-t" style="margin:0">方框邊長</span><output id="sizeOut">2.4 km</output></div>
     <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
     <div id="coords"></div>
@@ -140,10 +145,10 @@
     <div class="sec-t">收藏</div>
     <div id="shelf"></div>
   </div>
-  <div class="fine"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">示範版：目前只有四個內附地點。</span>底圖 © OpenFreeMap、© OpenMapTiles、© OpenStreetMap contributors；地名：內政部地名資訊。模型資料來源在每個模型的「資料來源與推估」。</div>
+  <div class="fine"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物與樹只涵蓋臺灣本島。</span>底圖 © OpenFreeMap、© OpenMapTiles、© OpenStreetMap contributors；地名：內政部地名資訊。模型資料來源在每個模型的「資料來源與推估」。</div>
 </aside>
 
-<div id="hint" class="ui glass">自由選地點即將推出，目前請從內附的四個地點挑選。</div>
+<div id="hint" class="ui glass"></div>
 <div id="progress" class="ui">
   <div class="box glass">
     <h2 id="pTitle"></h2>
@@ -159,6 +164,7 @@
 <nav id="nav" class="ui">
   <button class="pill fold" id="toSwitch">換地點</button>
   <button class="pill fold" id="toMap">回到地圖</button>
+  <button class="pill fold static-only" id="share" title="複製這個模型的連結">分享</button>
   <button class="pill sq" id="navFold" title="收合右上角">－</button>
 </nav>
 <div id="switcher" class="ui glass fold">

@@ -14,11 +14,24 @@
 | # | 內容 | 狀態 |
 |---|---|---|
 | 1 | landmarks.json、Python 抽籤改每棟獨立亂數 | ✅ |
-| 2 | JS 生成器（worker）＋測試頁 | 進行中 |
-| 3 | 網頁接線：靜態模式自由選地點、生成、地名搜尋、瀏覽器收藏、分享連結、錯誤提示 | 待做 |
-| 4 | 比對腳本 `scripts/p2/verify.py`＋5 地點比對、截圖、時間 → `docs/P2-VERIFY.md` | 待做 |
+| 2 | JS 生成器（worker）＋測試頁 `web/gen/test.html` | ✅ |
+| 3 | 網頁接線：靜態模式自由選地點、生成、地名搜尋（placenames.json＋地標表）、瀏覽器收藏（localStorage，可刪）、分享連結、錯誤提示（海上、未涵蓋、邊長、網路） | ✅ |
+| 4 | 比對腳本 `scripts/p2/verify.py`＋5 地點比對、截圖、時間 → `docs/P2-VERIFY.md` | ✅ |
+
+## 結果摘要
+
+- 5 個地點建物、101、廟、高架、水體逐一相同；道路段數 −0.4～−1%（總長 ±0.03%）；樹點 ±2%；水塔 99–100%、加蓋 97–100% 位置相同。
+- 高程陸地平均絕對差 0.3–3.2 m（z13 圖磚對 20 m DTM），近岸海底較淺；細節見 `docs/P2-VERIFY.md` 文末。
+- 生成時間：冷開 1.3–1.7 秒、暖快取 0.2–0.6 秒（目標 ≤ 15 秒）。
+- 截圖：`renders/preview/r8_compare_overview.png`（同角度 Python／瀏覽器並排）、`r8_overview_ui.png`（介面與邊界情況）。
+
+## 還沒做／留給下一輪
+
+- 內附四個地點（`data/packs/`）仍是舊的 Python 資料包（舊的屋頂亂數規則），網站照常能開；要不要改成也在瀏覽器生成、或重建一次，待決定。
+- three、pmtiles 等程式庫仍從 jsDelivr 載入（P3 再打包）。
 
 ## 接續
 
 - 看 `git log --oneline` 最新幾筆與本表狀態，從第一個不是 ✅ 的階段接著做。
-- 本機測試：`python3 scripts/serve.py --port 4384` 後開 `http://127.0.0.1:4384/web/`（靜態模式測試：同一個伺服器，backend.json 改不了，所以用 `?static=1`）。
+- 本機測試：`python3 scripts/serve.py --port 4384` 後開 `http://127.0.0.1:4384/web/index.html?static=1`（`?static` 讓本機也走瀏覽器生成；GitHub Pages 上 backend.json 本來就是 api:false，不需要）。
+- 重跑比對：`python3 scripts/p2/verify.py`（全部，約 2 分鐘）、`--only jiufen`、`--shots-only`（只拍同角度截圖）、`--doc-only`（只重寫文件）。需要 agent-browser 與上面的本機伺服器。
