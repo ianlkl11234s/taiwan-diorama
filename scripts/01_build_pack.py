@@ -58,21 +58,15 @@ DEFAULTS = {
     "gebco": ANALYTICS / "data/raw/base_map/gebco_2025/gebco_2025_taiwan_subset.tif",
 }
 
-# 地區性預設（只在方框中心落在 bbox 內、而且命令列沒有另外指定時套用）。
-# 路名在臺灣很多城市重複（信義路、仁愛路、福德街…），所以路名→路幅表只在這個範圍內用；101 拆塔樓同理。
+# 地區性預設與地標表：正本在 web/landmarks.json（瀏覽器生成也讀同一份）。
+# 中心落在 region bbox 內、而且命令列沒有另外指定時套用路名路幅表與該區地標（101 拆塔樓）。
+_LM = json.loads((PROJ / "web/landmarks.json").read_text())
+_LM_BY_ID = {l["id"]: l for l in _LM["landmarks"]}
 REGIONAL = [
-    {
-        "name": "臺北市東區（信義、大安、松山）",
-        "bbox": [121.53, 25.00, 121.62, 25.07],
-        "road_name_widths": {
-            "_doc": "路名→路幅（m），估計值（含人行道的大概實際路幅，非測量）；只套本路與「本路＋X段」，分向單行的一側取一半",
-            "信義路": 40, "基隆路": 40, "忠孝東路": 40, "仁愛路": 40, "松仁路": 40, "光復南路": 40,
-            "市府路": 30, "松高路": 30, "松壽路": 30, "松德路": 30, "和平東路": 30,
-            "松智路": 25, "松山路": 25, "松隆路": 20, "逸仙路": 20,
-            "莊敬路": 15, "延吉街": 15, "福德街": 15, "吳興街": 12,
-        },
-        "tower_split": ["台北101:121.5648,25.0337:62:30"],
-    },
+    {"name": r["name"], "bbox": r["bbox"], "road_name_widths": r["road_name_widths"],
+     "tower_split": [f"{_LM_BY_ID[i]['name']}:{_LM_BY_ID[i]['at'][0]},{_LM_BY_ID[i]['at'][1]}:{_LM_BY_ID[i]['side']}:{_LM_BY_ID[i]['podium_h']}"
+                     for i in r.get("landmarks", []) if _LM_BY_ID[i]["kind"] == "101"]}
+    for r in _LM["regions"]
 ]
 
 
@@ -506,12 +500,38 @@ def mark_landmarks(blds, temples):
     return {"101": n101, "temples": sum(1 for b in blds if b.get("t"))}
 
 
-def build_roofs(args, blds, rng):
-    """頂樓水塔與頂樓加蓋（固定亂數種子，可重現）：
+def mulberry32(seed):
+    """與瀏覽器版（web/gen/build.js）相同的小亂數產生器：回傳 0–1 的 float。"""
+    st = [seed & 0xFFFFFFFF]
+    def nxt():
+        st[0] = (st[0] + 0x6D2B79F5) & 0xFFFFFFFF
+        t = st[0]
+        t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
+        t ^= (t + (((t ^ (t >> 7)) * (t | 61)) & 0xFFFFFFFF)) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+    return nxt
+
+
+def fnv1a(s):
+    h = 0x811C9DC5
+    for b in s.encode():
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return h
+
+
+def roof_rng(seed, g, h):
+    """每棟一個獨立亂數序列（種子＝全域種子＋重心取整到 1 m＋高度），與建物先後無關；Python 與瀏覽器版結果相同。"""
+    c = g.centroid
+    r = lambda v: int(np.floor(v + 0.5))
+    return mulberry32(fnv1a(f"{seed}:{r(c.x)}:{r(c.y)}:{r(h * 10)}"))
+
+
+def build_roofs(args, blds, rng=None):
+    """頂樓水塔與頂樓加蓋（示意；每棟用自己的亂數序列，同一地點每次相同）：
       對象：低層公寓（h ≤ roof_max_h、樓層 ≤ 7 或缺值）、footprint 60–800 m²、不是地標／廟／拆分出來的量體。
-      - 加蓋：機率 roof_add_p；原 footprint 以重心縮 0.55–0.7 倍、往隨機方向偏移，裁在 footprint 內縮 0.6 m 內；高 3 m。
-        以「疊在父建物屋頂上」的建物條目輸出（on＝父建物索引）。
-      - 水塔：機率 tank_p；直徑 1.5–2.0 m、高 1.6–2.2 m（含 0.5 m 支架），放在屋頂（或加蓋屋頂）內縮 1.2 m 的隨機點。"""
+      - 加蓋：機率 roof_add_p；原 footprint 以重心縮 0.55–0.7 倍、往隨機方向偏移，與 footprint 取交集後
+        再以自身重心縮到每邊約內縮 0.6 m（面積 ≥ 15 m² 才留）；高 3 m。以「疊在父建物屋頂上」的建物條目輸出（on＝父建物索引）。
+      - 水塔：機率 tank_p；直徑 1.5–2.0 m、高 1.6–2.2 m（含 0.5 m 支架），放在屋頂（或加蓋屋頂）內、離邊 ≥ 1.2 m 的隨機點（最多試 12 次）。"""
     from shapely import affinity
     from shapely.geometry import Point
     adds, tanks = [], []
@@ -523,28 +543,34 @@ def build_roofs(args, blds, rng):
             continue
         if not (60 <= g.area <= 800):
             continue
+        R = roof_rng(args.seed, g, b["h"])
         host, host_g = i, g
-        if rng.random() < args.roof_add_p:
-            k = rng.uniform(0.55, 0.7)
+        if R() < args.roof_add_p:
+            k = 0.55 + 0.15 * R()
+            ang = 2 * np.pi * R()
             a = affinity.scale(g, k, k, origin=g.centroid)
-            ang = rng.uniform(0, 2 * np.pi)
             d = np.sqrt(g.area) * (1 - k) * 0.45
-            a = affinity.translate(a, d * np.cos(ang), d * np.sin(ang)).intersection(g.buffer(-0.6, join_style="mitre"))
+            a = affinity.translate(a, d * np.cos(ang), d * np.sin(ang)).intersection(g)
+            if a.geom_type == "Polygon" and a.area > 0:
+                s_ = max(0.5, 1 - 1.2 / np.sqrt(a.area))
+                a = affinity.scale(a, s_, s_, origin=a.centroid)
             if a.geom_type == "Polygon" and a.area >= 15:
                 a = a.simplify(0.3)
                 blds.append({"h": 3.0, "f": 1, "src": "roof_add", "base": b["base"], "rings": rings_of(a), "_geom": a, "on": i})
                 adds.append(len(blds) - 1)
                 host, host_g = len(blds) - 1, a
-        if rng.random() < args.tank_p:
-            inner = host_g.buffer(-1.2)
-            if inner.is_empty:
+        if R() < args.tank_p:
+            minx, miny, maxx, maxy = host_g.bounds
+            minx, miny, maxx, maxy = minx + 1.2, miny + 1.2, maxx - 1.2, maxy - 1.2
+            if minx >= maxx or miny >= maxy:
                 continue
-            minx, miny, maxx, maxy = inner.bounds
+            edge = host_g.exterior
             for _ in range(12):
-                x, y = rng.uniform(minx, maxx), rng.uniform(miny, maxy)
-                if inner.contains(Point(x, y)):
-                    tanks.append([round(x, 2), round(y, 2), round(rng.uniform(0.75, 1.0), 2), round(rng.uniform(1.6, 2.2), 2),
-                                  host, int(rng.random() < 0.3)])  # 最後一欄：1＝方形水塔
+                x, y = minx + (maxx - minx) * R(), miny + (maxy - miny) * R()
+                p = Point(x, y)
+                if host_g.contains(p) and edge.distance(p) >= 1.2:
+                    tanks.append([round(x, 2), round(y, 2), round(0.75 + 0.25 * R(), 2), round(1.6 + 0.6 * R(), 2),
+                                  host, int(R() < 0.3)])  # 最後一欄：1＝方形水塔
                     break
     return adds, tanks
 
@@ -835,7 +861,7 @@ def main():
         blds, n_pieces, splits = build_buildings(args, srs, half, dem, ext, res, tmp, parts)
         lm_stats = mark_landmarks(blds, temples)
         elevated = build_elevated(args, bridges, ground_nodes, blds)
-        roof_adds, tanks = build_roofs(args, blds, np.random.default_rng(args.seed + 1))
+        roof_adds, tanks = build_roofs(args, blds)
         stage("樹")
         trees, tree_stats = build_trees(args, srs, half, blds, roads, land, tmp, rng)
         trees.tofile(out / "trees.f32")
