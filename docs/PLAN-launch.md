@@ -24,15 +24,16 @@
 |---|---|---|
 | MapLibre GL JS | ✅ BSD-3 開源函式庫，免費，不是付費服務 | 照用 |
 | 底圖 OpenFreeMap | ⚠️ 免費、免金鑰、可商用，須署名；但沒有服務保證，靠捐款營運 | 上線先用；備案：Protomaps 臺灣範圍底圖 PMTiles 放自己的 R2（幾百 MB，完全自管）。程式裡底圖網址做成一個設定，換備案只改一處 |
-| three.js／MapLibre 走 jsDelivr CDN | ⚠️ 外部 CDN 掛了網站就掛 | 改用 Vite 打包進網站 |
+| three.js／MapLibre 走 jsDelivr CDN | ✅ 2026-12-11 已改成 Vite 打包（npm 依賴），不再連 CDN | `vite.config.js`；部署 `.github/workflows/pages.yml` |
 | 建物資料授權（GlobalBuildingAtlas，CC BY-NC 4.0） | ⚠️ 只能非商業使用 | 網站不放廣告、不收費；頁面署名 |
 | OSM（ODbL） | ✅ 須署名「© OpenStreetMap contributors」；公開的衍生圖磚屬 share-alike，照 ODbL 提供即可 | 頁面與 README 署名 |
 | 內政部 DTM、Meta 樹冠高（CC BY 4.0）、GEBCO | ✅ 署名即可 | 頁面署名 |
 | 費用 | ✅ 新增圖磚約 0.5–0.8 GB，R2 儲存每月約 0.01 美元；下載流量（egress）免費；讀取每百萬次 0.36 美元（每塊模型約 50 次讀取，1 萬塊／月 ≈ 0.2 美元）；靜態網站託管免費 | — |
 | 很多人同時用 | ✅ 計算在使用者電腦，伺服器不會塞車 | 不需要排隊或限流 |
 | 手機 | 不支援 | 偵測手機（觸控＋螢幕寬）或 WebGL2 不可用 → 顯示「請用電腦開啟」＋作品圖 |
-| 瀏覽器 | 需 WebGL2 | 驗 Chrome／Edge／Safari／Firefox |
-| 推估與示意 | 水塔、頂樓加蓋、部分路幅、高架高度、河湖深度是推估 | 模型頁「資料來源與推估」照實列出 |
+| 瀏覽器 | 需 WebGL2 | ✅ Chrome、Firefox、WebKit 自動跑過（`scripts/p3/browsers.mjs`）；Edge 與 Safari.app 照 `docs/P3-PROGRESS.md` 手動清單 |
+| 推估與示意 | 水塔、頂樓加蓋、部分路幅、高架高度、河湖深度是推估 | 模型頁「資料來源與推估」照實列出（瀏覽器生成依實際地形來源寫 DTM＋GEBCO 或只有 GEBCO） |
+| R2 跨網域讀取 | ✅ 2026-12-11 實測：`data.itsmigu.com/diorama/` 回 `Access-Control-Allow-Origin: *`、允許 Range、預檢 204 | GitHub Pages 網域可直接讀 |
 | 隱私 | 不登入、不收集個資 | 之後若要統計，只用匿名計數 |
 
 ## 3. 分階段
@@ -42,7 +43,7 @@
 | **P0 效能**（✅ 2026-12-11 完成，待站主看過） | 在真實 GPU 量基準（載入時間、轉動 FPS、三角形數、記憶體），依量測結果優化 | 象山在 MacBook 上轉動穩定 60 fps 或接近；優化前後數字並列。結果：M3、Retina 解析度下環繞 GPU 每格 11.2 → 5.9 ms、每格三角形 102 萬 → 30 萬、載入與記憶體不變，見 `docs/PERF.md`。另完成：桌機限定門口、沒有後端時的靜態模式（GitHub Pages 測試站） |
 | P1 預烤資料（✅ 2026-12-11 已上傳 R2 `data.itsmigu.com/diorama/v1/`） | 建物、OSM、樹冠高圖磚與地名索引，全臺產生 → 上傳 R2（**上傳前站主同意**） | 抽 5 個地點，圖磚內容與本機 Python 版一致。結果：四份共約 234 MB；5 個地點建物逐棟 100% 相同、道路與水體差 < 0.1%、樹點差 < 1%，見 `docs/P1-PROGRESS.md`、`docs/P1-VERIFY.md` |
 | P2 瀏覽器生成（✅ 2026-12-11 完成，待站主看過） | 建包流程改寫成 JS＋Web Worker | 同一地點，瀏覽器版與 Python 版模型對照截圖差異可接受；生成時間 ≤ 15 秒（一般桌機）。結果：5 個地點建物、101、廟、高架、水體逐一相同，道路段數差 ≤ 1%、樹點 ≤ 2%，高程陸地平均差 0.3–3.2 m；同角度截圖看不出差別；生成 0.6–1.7 秒（只測 Chrome）。另完成：靜態模式自由選點、地名搜尋、瀏覽器收藏、分享連結、錯誤提示（P3 的部分項目提前做）。見 `docs/P2-PROGRESS.md`、`docs/P2-VERIFY.md` |
-| P3 網站化 | Vite 打包、桌機限定畫面、分享連結、熱門地點、錯誤處理、署名頁 | 四種瀏覽器開過；錯誤畫面實際觸發過 |
+| P3 網站化（✅ 2026-12-11 完成，待站主設定 Pages 來源） | Vite 打包、桌機限定畫面、分享連結、熱門地點、錯誤處理、署名頁 | 四種瀏覽器開過；錯誤畫面實際觸發過。結果：Chrome、Firefox、WebKit 各 8 項全過（子路徑、搜尋、生成、收藏縮圖、分享、R2 404、Worker 失敗），WebGL 不可用用 Chrome 關 3D 觸發過；Edge、Safari.app 待手動。見 `docs/P3-PROGRESS.md` |
 | P4 上線 | 部署靜態網站、網域（建議 `diorama.itsmigu.com`） | 正式網址從另一台電腦冷開成功；**部署前站主同意** |
 
 ## 4. 待站主決定

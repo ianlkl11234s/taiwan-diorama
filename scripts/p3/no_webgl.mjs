@@ -22,5 +22,6 @@ await q.waitForFunction(() => window.__app?.state.packs.length > 0, null, { time
 await q.evaluate(() => window.__app.openPack('jiufen'));
 await q.waitForFunction(() => document.getElementById('hint').classList.contains('on'), null, { timeout: 30000 });
 console.log('viewer fail:', await q.evaluate(() => [document.getElementById('hint').textContent, document.body.className].join(' | ')));
+await q.waitForTimeout(1200);   // 等地圖面板淡入完
 await q.screenshot({ path: process.argv[2] + '/r9_edge_no_webgl_viewer.png' });
 await b2.close();
