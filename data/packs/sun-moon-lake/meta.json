@@ -31,7 +31,7 @@
  },
  "buildings": {
   "file": "buildings.json",
-  "count": 199,
+  "count": 193,
   "tile_pieces_in": 185,
   "tallest": {
    "h": 33.1,
@@ -39,6 +39,11 @@
    "base": 750.88
   },
   "tower_splits": [],
+  "holes": {
+   "holes_removed": 0,
+   "holes_kept": 0,
+   "rule": "web/build-rules.json building_holes"
+  },
   "seam_close_m": 0.35,
   "simplify_m": 0.3,
   "base_note": "base＝footprint 頂點與重心處 DTM 雙線性取樣的最低值（m）"
@@ -74,8 +79,8 @@
   ],
   "elev_road_m": 9.0,
   "elev_foot_m": 6.5,
-  "water_tanks": 41,
-  "roof_additions": 27,
+  "water_tanks": 48,
+  "roof_additions": 21,
   "101": 0,
   "temples": 3,
   "temple_names": [
@@ -129,7 +134,7 @@
   "高架高度（每層車道 9.0 m／人行 6.5 m；跨水橋車道 4 m／人行 2.5 m，推估）",
   "頂樓水塔與加蓋（依規則隨機擺放的示意）"
  ],
- "build_seconds": 21.5,
+ "build_seconds": 1.7,
  "water": {
   "file": "water.json",
   "count": 2,
@@ -201,6 +206,6 @@
   "sea_level_m": 0.3,
   "min_water_area": 40.0,
   "seed": 20261211,
-  "out": "<GIS>/map-atelier/projects/2026-12-diorama/data/packs"
+  "out": "<GIS>/taiwan-diorama/data/packs"
  }
 }

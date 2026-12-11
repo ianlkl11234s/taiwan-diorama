@@ -9,7 +9,7 @@
    },
    "size_m": 2400.0,
    "built": "2026-12-11",
-   "build_seconds": 2.0,
+   "build_seconds": 1.7,
    "thumb": "data/packs/jiufen/thumb.png"
   },
   {
@@ -21,7 +21,7 @@
    },
    "size_m": 2400.0,
    "built": "2026-12-11",
-   "build_seconds": 21.5,
+   "build_seconds": 1.7,
    "thumb": "data/packs/sun-moon-lake/thumb.png"
   },
   {
@@ -33,7 +33,7 @@
    },
    "size_m": 3000.0,
    "built": "2026-12-11",
-   "build_seconds": 2.5,
+   "build_seconds": 2.0,
    "thumb": "data/packs/tamsui-estuary/thumb.png"
   },
   {
@@ -45,7 +45,7 @@
    },
    "size_m": 2400.0,
    "built": "2026-12-11",
-   "build_seconds": 4.3,
+   "build_seconds": 3.5,
    "thumb": "data/packs/xiangshan-xinyi/thumb.png"
   }
  ]
