@@ -5,3 +5,9 @@ data/packs/.building-*/
 # 本機 Claude 設定
 .claude/settings.local.json
 __pycache__/
+
+# P1 預烤資料的工作目錄（中間檔與輸出，不進 git）
+work/
+
+# 01_build_pack.py 的 OSM 裁切快取
+data/cache/
