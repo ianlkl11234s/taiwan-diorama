@@ -26,6 +26,7 @@
 | 底圖 OpenFreeMap | ⚠️ 免費、免金鑰、可商用，須署名；但沒有服務保證，靠捐款營運 | 上線先用；備案：Protomaps 臺灣範圍底圖 PMTiles 放自己的 R2（幾百 MB，完全自管）。程式裡底圖網址做成一個設定，換備案只改一處 |
 | three.js／MapLibre 走 jsDelivr CDN | ✅ 2026-12-11 已改成 Vite 打包（npm 依賴），不再連 CDN | `vite.config.js`；部署 `.github/workflows/pages.yml` |
 | 建物資料授權（GlobalBuildingAtlas，CC BY-NC 4.0） | ⚠️ 只能非商業使用 | 網站不放廣告、不收費；頁面署名 |
+| 臺中建物改用臺中市建物圖（建物 v2，政府資料開放授權條款第 1 版，可商用） | ⚠️ 臺中以外與臺中少數保留的建物仍是 GBA，整站仍非商業 | 上線前先把 `v2/buildings_z14.pmtiles` 傳上 R2，再部署（網站已改讀 v2，沒傳會 404） |
 | OSM（ODbL） | ✅ 須署名「© OpenStreetMap contributors」；公開的衍生圖磚屬 share-alike，照 ODbL 提供即可 | 頁面與 README 署名 |
 | 內政部 DTM、Meta 樹冠高（CC BY 4.0）、GEBCO | ✅ 署名即可 | 頁面署名 |
 | 費用 | ✅ 新增圖磚約 0.5–0.8 GB，R2 儲存每月約 0.01 美元；下載流量（egress）免費；讀取每百萬次 0.36 美元（每塊模型約 50 次讀取，1 萬塊／月 ≈ 0.2 美元）；靜態網站託管免費 | — |

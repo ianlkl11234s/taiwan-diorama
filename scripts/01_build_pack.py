@@ -289,7 +289,7 @@ def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
             xs, ys = np.array(g.exterior.coords).T
             base = float(np.nanmin(sample_bilinear(dem, ext, res, np.r_[xs, g.centroid.x], np.r_[ys, g.centroid.y])))
             out_list.append({
-                "h": round(float(h), 1), "f": fl, "src": src, **({"oid": oid} if oid is not None else {}), "base": round(base, 2),
+                "h": round(float(h), 1), "f": fl, "src": src, "base": round(base, 2),
                 "rings": rings_of(g), "_geom": g,
             })
     splits = apply_tower_splits(args, srs, out_list, dem, ext, res, osm_parts)
@@ -635,10 +635,8 @@ def fnv1a(s):
     return h
 
 
-def roof_rng(seed, g, h, oid=None):
+def roof_rng(seed, g, h):
     """每棟一個獨立亂數序列（種子＝全域種子＋重心取整到 1 m＋高度），與建物先後無關；Python 與瀏覽器版結果相同。"""
-    if oid is not None:   # 官方建物：用原始建物編號（圖磚量化、簡化不會讓重心取整跨格，兩邊一定相同）
-        return mulberry32(fnv1a(f"{seed}:o{oid}"))
     c = g.centroid
     r = lambda v: int(np.floor(v + 0.5))
     return mulberry32(fnv1a(f"{seed}:{r(c.x)}:{r(c.y)}:{r(h * 10)}"))
@@ -661,7 +659,7 @@ def build_roofs(args, blds, rng=None):
             continue
         if not (60 <= g.area <= 800):
             continue
-        R = roof_rng(args.seed, g, b["h"], b.get("oid"))
+        R = roof_rng(args.seed, g, b["h"])
         host, host_g = i, g
         if R() < args.roof_add_p:
             k = 0.55 + 0.15 * R()

@@ -63,19 +63,25 @@ def run_js(session, base, name, lon, lat, size):
 
 
 def exact_roofs(ref, js):
-    """水塔與加蓋改成每棟獨立亂數後，兩邊應逐一相同：水塔比位置（取到 0.1 m），加蓋比重心（取到 0.5 m）。"""
+    """水塔與加蓋改成每棟獨立亂數後，兩邊應逐一相同：Python 的每一個在瀏覽器版找最近的一個，
+    水塔位置差 ≤ 0.1 m、加蓋重心差 ≤ 0.5 m 算相同（舊版用取整後比集合，剛好跨格的會被誤判不同）。"""
+    from scipy.spatial import cKDTree
+
     def load(d):
         b = json.loads((d / "buildings.json").read_text()); f = json.loads((d / "features.json").read_text())
-        t = {(round(x[0], 1), round(x[1], 1)) for x in f.get("tanks", [])}
-        adds = set()
-        for x in b:
-            if x.get("src") == "roof_add":
-                r = np.asarray(x["rings"][0]); adds.add((round(r[:, 0].mean() * 2) / 2, round(r[:, 1].mean() * 2) / 2))
-        return t, adds
+        t = np.array([x[:2] for x in f.get("tanks", [])], float).reshape(-1, 2)
+        a = np.array([np.asarray(x["rings"][0])[:, :2].mean(0) for x in b if x.get("src") == "roof_add"], float).reshape(-1, 2)
+        return t, a
+
+    def hit(a, b, tol):
+        if not len(a) or not len(b):
+            return 0
+        return int((cKDTree(b).query(a)[0] <= tol).sum())
     (tr, ar), (tj, aj) = load(ref), load(js)
-    pct = lambda a, b: round(len(a & b) / len(a) * 100 - 100, 2) if a else 0.0
-    return [{"item": "水塔逐一相同（位置 0.1 m）", "ref": len(tr), "p1": len(tr & tj), "diff_pct": pct(tr, tj), "note": ""},
-            {"item": "加蓋逐一相同（頂點平均 0.5 m）", "ref": len(ar), "p1": len(ar & aj), "diff_pct": pct(ar, aj), "note": ""}]
+    nt, na = hit(tr, tj, 0.1), hit(ar, aj, 0.5)
+    pct = lambda n, a: round(n / len(a) * 100 - 100, 2) if len(a) else 0.0
+    return [{"item": "水塔逐一相同（最近的一個 ≤ 0.1 m）", "ref": len(tr), "p1": nt, "diff_pct": pct(nt, tr), "note": f"瀏覽器版 {len(tj)} 個"},
+            {"item": "加蓋逐一相同（重心最近 ≤ 0.5 m）", "ref": len(ar), "p1": na, "diff_pct": pct(na, ar), "note": f"瀏覽器版 {len(aj)} 個"}]
 
 
 def height_stats(ref, js):

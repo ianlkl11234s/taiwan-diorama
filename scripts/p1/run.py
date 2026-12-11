@@ -1006,7 +1006,7 @@ def stage_tiles_buildings(args, pg, budget, blocks, v2=False):
     tippe(["-o", part, "-l", "buildings", "--no-clipping",
            "-n", "Taiwan diorama buildings (merged, unclipped)" + (" v2: Taichung official buildings" if v2 else ""),
            "-A", attrib,
-           "-y", "h", "-y", "f", "-y", "src", "-y", "t", "-y", "bp"] + (["-y", "oid"] if v2 else []) + TIPPE_COMMON + files,
+           "-y", "h", "-y", "f", "-y", "src", "-y", "t", "-y", "bp"] + TIPPE_COMMON + files,
           "建物" + (" v2" if v2 else ""))
     os.replace(WORK / part, dst)
     stats = defaultdict(int)
@@ -1282,7 +1282,7 @@ def main():
             if ok:
                 # 官方檔或規則變了：v2 區塊全部重做
                 sig = {k: official_rule_sig(k) for k in BP.RULES["official_buildings"] if not k.startswith("_")}
-                sig["_format"] = 2   # 區塊檔格式：2＝官方建物帶 oid（頂樓亂數種子用）；改格式就加一，區塊全部重做
+                sig["_format"] = 3   # 區塊檔格式（改了就加一，區塊全部重做）。3＝oid 不進圖磚（加了檔案大 10%，只換到頂樓裝飾逐一相同，不划算）
                 sigf = BLD_DIR_V2 / "official_sig.json"
                 if sigf.exists() and json.loads(sigf.read_text()) != sig:
                     for f in BLD_DIR_V2.glob("b_*"):

@@ -488,7 +488,7 @@ function buildBuildings(o, P, half, bmap, dem, sampleBil, rules) {
       const c = centroid(q);
       let base = Infinity;
       for (const [x, y] of [...q[0], c]) base = Math.min(base, sampleBil(dem, x, y));
-      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, ...(p.oid != null ? { oid: p.oid } : {}), base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
+      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
     }
   }
   return { blds: out, n: nIn, holes };
@@ -595,7 +595,7 @@ function buildRoofs(o, blds) {
     if (!(A >= 60 && A <= 800)) continue;
     const c = centroid(g);
     // 官方建物用原始建物編號當種子（與 Python roof_rng 相同）
-    const R = mulberry32(fnv1a(b.oid != null ? `${o.seed}:o${b.oid}` : `${o.seed}:${R1(c[0])}:${R1(c[1])}:${R1(b.h * 10)}`));
+    const R = mulberry32(fnv1a(`${o.seed}:${R1(c[0])}:${R1(c[1])}:${R1(b.h * 10)}`));
     let host = i, hg = g;
     if (R() < o.roof_add_p) {
       const k = 0.55 + 0.15 * R(), ang = 2 * Math.PI * R();
