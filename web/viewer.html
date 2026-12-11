@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微縮地景</title>
+<link rel="stylesheet" href="./ui.css">
+<style>
+  /* ---------- 看模型：模型是主角，控制收在一條低調的工具列 ---------- */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.26) 100%); }
+  body.seamless #vignette { display: none; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #bbb; font: 300 13px var(--sans); letter-spacing: .2em; }
+
+  /* 展品標籤（左上） */
+  #label { top: 26px; left: 30px; max-width: min(380px, 70vw); }
+  #label h1 { margin: 0; font: 400 22px/1.25 var(--serif); letter-spacing: .12em; }
+  #label .sub { margin-top: 8px; font-size: 11.5px; color: var(--ink-soft); letter-spacing: .04em; font-variant-numeric: tabular-nums; line-height: 1.6; }
+  #label summary { margin-top: 10px; font-size: 11px; color: var(--ink-soft); cursor: pointer; list-style: none; letter-spacing: .08em; }
+  #label summary::-webkit-details-marker { display: none; }
+  #label summary::before { content: "＋ "; }
+  #label details[open] summary::before { content: "－ "; }
+  #credits { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: var(--panel); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 10.5px; line-height: 1.7; color: var(--ink); max-height: 40vh; overflow: auto; }   /* 展開時墊一層霧面底，壓在模型上也讀得到 */
+
+  /* 工具列：版面 A 底部一條、版面 B 右側直欄 */
+  #bar { display: flex; align-items: center; gap: 18px; padding: 10px 16px; border-radius: 999px; background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow); font-size: 12px; transition: opacity .35s, transform .35s; }
+  #bar .grp { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  #bar .lbl { color: var(--ink-soft); letter-spacing: .08em; font-size: 11px; }
+  #bar .sep { width: 1px; align-self: stretch; background: var(--line); }
+  #bar input[type=range] { width: 110px; }
+  #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 11px; min-width: 3.2em; }
+  body.layout-a #bar { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: 24px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; flex-wrap: wrap; justify-content: center; }
+  #bar .row { display: flex; gap: 6px; align-items: baseline; }
+  body.layout-b #bar { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); flex-direction: column; align-items: stretch; border-radius: 18px; padding: 18px 16px; width: 236px; box-sizing: border-box; gap: 14px; }
+  body.layout-b #bar .grp { flex-direction: column; align-items: stretch; gap: 6px; }
+  body.layout-b #bar .sep { width: auto; height: 1px; }
+  body.layout-b #bar input[type=range] { width: 100%; }
+  body.layout-b #bar .seg { display: flex; }
+  body.layout-b #bar .seg button { flex: 1; padding: 5px 6px; }
+  body.layout-b #bar .row { display: flex; justify-content: space-between; align-items: baseline; }
+  body.bar-hidden #bar { opacity: 0; pointer-events: none; }
+  body.layout-a.bar-hidden #bar { transform: translateY(14px); }
+  body.layout-b.bar-hidden #bar { transform: translate(14px, -50%); }
+  #barToggle { position: fixed; right: 24px; bottom: 24px; }
+  #layoutPick { position: fixed; right: 24px; bottom: 64px; display: flex; gap: 2px; font-size: 10.5px; }
+  #layoutPick button { padding: 4px 9px; }
+
+  @media (max-width: 700px) {
+    #bar .sep { display: none; }
+    #label { top: 16px; left: 18px; }
+    #label h1 { font-size: 18px; }
+    body.layout-a #bar, body.layout-b #bar { left: 12px; right: 12px; bottom: 12px; top: auto; transform: none; width: auto !important; max-width: none; margin: 0; flex-direction: row; flex-wrap: wrap; border-radius: 16px; gap: 10px 14px; padding: 12px; }
+    body.layout-b #bar .grp { flex-direction: row; }
+    #layoutPick { display: none; }
+    #barToggle { bottom: auto; top: 16px; right: 16px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="layout-a">
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="loading">模型載入中</div>
+
+<div id="label" class="ui">
+  <h1 id="titleText"></h1>
+  <div class="sub" id="subText"></div>
+  <details><summary>資料來源與推估</summary><div id="credits"></div></details>
+</div>
+
+<div id="bar" class="ui">
+  <div class="grp"><span class="lbl">風格</span><div class="seg" id="picker"></div></div>
+  <div class="sep"></div>
+  <div class="grp" id="timeRow"><div class="row"><span class="lbl">時間</span><span id="timeLabel"></span></div><input type="range" id="time" min="0" max="1" step="0.005" value="0.4" title="日出→正午→日落→夜；太陽軌跡為示意，非實際日期"></div>
+  <div class="grp" id="dayNight"><span class="lbl">光線</span><div class="seg"><button data-v="0" class="on">白天</button><button data-v="1">晚上</button></div></div>
+  <div class="sep"></div>
+  <div class="grp"><div class="row"><span class="lbl">垂直</span><span id="exagLabel"></span></div><input type="range" id="exag" min="1" max="3" step="0.1" value="1.5"></div>
+  <div class="sep"></div>
+  <div class="grp toggles">
+    <label class="chk" id="glassRow"><input type="checkbox" id="glass" checked><span>玻璃</span></label>
+    <label class="chk" id="floatRow"><input type="checkbox" id="floatChk" checked><span>浮動</span></label>
+    <label class="chk"><input type="checkbox" id="autoRot"><span>慢轉</span></label>
+  </div>
+</div>
+
+<!-- 兩種版面拿不定：畫面上直接切（記在 localStorage，不用網址參數） -->
+<div id="layoutPick" class="ui seg" title="工具列版面">
+  <button data-l="a" class="on">底部</button><button data-l="b">側邊</button>
+</div>
+<button id="barToggle" class="ui pill" title="收合／展開工具列">收合</button>
+
+<script>
+  // 版面與收合：純 UI 狀態，先於 main.js 套上，避免閃一下
+  (function () {
+    const l = localStorage.getItem('diorama.layout') || 'a';
+    document.body.classList.replace('layout-a', 'layout-' + l);
+    document.querySelectorAll('#layoutPick button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.l === l);
+      b.onclick = () => {
+        document.body.classList.remove('layout-a', 'layout-b');
+        document.body.classList.add('layout-' + b.dataset.l);
+        localStorage.setItem('diorama.layout', b.dataset.l);
+        document.querySelectorAll('#layoutPick button').forEach((x) => x.classList.toggle('on', x === b));
+      };
+    });
+    const t = document.getElementById('barToggle');
+    t.onclick = () => { const h = document.body.classList.toggle('bar-hidden'); t.textContent = h ? '調整' : '收合'; };
+  })();
+</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

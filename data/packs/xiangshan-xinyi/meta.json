@@ -1,0 +1,278 @@
+{
+ "name": "xiangshan-xinyi",
+ "title": "象山・信義",
+ "center": {
+  "lon": 121.5704,
+  "lat": 25.0306
+ },
+ "size_m": 2400.0,
+ "crs": "+proj=tmerc +lat_0=25.0306 +lon_0=121.5704 +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs",
+ "axes": "x＝東、y＝北（公尺，原點在中心）；height.f32 列由北到南、行由西到東",
+ "height": {
+  "file": "height.f32",
+  "dtype": "float32-le",
+  "res_m": 20,
+  "pad_cells": 3,
+  "n": 127,
+  "extent_m": 1260.0,
+  "min_m": 1.59,
+  "max_m": 184.77,
+  "peak": {
+   "x": 1200.0,
+   "y": -740.0,
+   "z": 184.77
+  },
+  "low": {
+   "x": -160.0,
+   "y": 660.0,
+   "z": 1.59
+  },
+  "nodata_filled_cells": 0
+ },
+ "buildings": {
+  "file": "buildings.json",
+  "count": 4809,
+  "tile_pieces_in": 5443,
+  "tallest": {
+   "h": 508.0,
+   "f": 101,
+   "base": 7.26
+  },
+  "tower_splits": [
+   {
+    "name": "台北101",
+    "lon": 121.5648,
+    "lat": 25.0337,
+    "method": "OSM building:part",
+    "orig_area_m2": 14558,
+    "orig_h": 508.0,
+    "tower_area_m2": 5269,
+    "podium_h": [
+     30.0
+    ],
+    "podium_names": [
+     "台北101購物中心"
+    ]
+   }
+  ],
+  "seam_close_m": 0.35,
+  "simplify_m": 0.3,
+  "base_note": "base＝footprint 頂點與重心處 DTM 雙線性取樣的最低值（m）"
+ },
+ "trees": {
+  "file": "trees.f32",
+  "layout": "float32-le 交錯 [x, y, h]",
+  "count": 13052,
+  "min_h_m": 3.0,
+  "min_h_urban_m": 6.0,
+  "keep_prob": 0.7,
+  "canopy_res_m": 10,
+  "candidates": 16714,
+  "dropped_in_buildings": 815,
+  "dropped_on_roads": 1497,
+  "dropped_on_paved": 73,
+  "dropped_urban_low": 1277,
+  "canopy_cells": 33856,
+  "cells_ge_min_h": 24141
+ },
+ "features": {
+  "file": "features.json",
+  "elevated_pieces": 35,
+  "elevated_by_class": {
+   "footway": 32,
+   "trunk": 2,
+   "trunk_link": 1
+  },
+  "elevated_heights_m": [
+   2.5,
+   6.5,
+   9.0
+  ],
+  "elev_road_m": 9.0,
+  "elev_foot_m": 6.5,
+  "water_tanks": 1403,
+  "roof_additions": 662,
+  "101": 1,
+  "temples": 26,
+  "temple_names": [
+   "主母殿",
+   "修聖寺",
+   "北台慈惠堂",
+   "北星寶宮",
+   "台北龍興宮",
+   "吉福宮",
+   "大廣禪寺",
+   "天寶聖道宮",
+   "天寶聖道院",
+   "天玉寺",
+   "寒山寺",
+   "山神洞",
+   "廟",
+   "松山寺",
+   "松山靈隱寺",
+   "福德宮",
+   "聖天宮",
+   "萬壽宮",
+   "觀音岩",
+   "觀音廟",
+   "許氏宗祠",
+   "顏子廟"
+  ]
+ },
+ "osm": {
+  "roads_file": "roads.json",
+  "landuse_file": "landuse.json",
+  "roads": 2004,
+  "pbf_date": "2026-06-22（檔案修改日）",
+  "by_class": {
+   "secondary": 64,
+   "tertiary": 66,
+   "footway": 636,
+   "service": 518,
+   "unclassified": 20,
+   "residential": 283,
+   "path": 139,
+   "pedestrian": 27,
+   "trunk_link": 10,
+   "trunk": 8,
+   "steps": 200,
+   "cycleway": 7,
+   "primary": 21,
+   "track": 4,
+   "primary_link": 1
+  },
+  "skipped_tunnel": 49,
+  "skipped_sidewalk": 591,
+  "bridges_draped": 38,
+  "width_from": {
+   "name": 160,
+   "class": 1783,
+   "width": 9,
+   "lanes": 52
+  },
+  "bridges_over_water": 5,
+  "landuse": {
+   "green": 748,
+   "paved": 68
+  },
+  "building_parts": 9,
+  "temples_osm": 32,
+  "road_note": "隧道（tunnel=yes／building_passage／culvert）不畫；高架（車道橋、人行空橋、≥30 m 步道橋）另做立體橋面＋橋墩（features.json），其餘短橋貼地畫；貼車道的人行道（footway=sidewalk／crossing）不畫，免得路面看起來重複變寬"
+ },
+ "base_m": 0.0,
+ "suggest_exag": 1.7,
+ "relief_m": 183.2,
+ "sea": null,
+ "region_defaults": "臺北市東區（信義、大安、松山）",
+ "estimates": [
+  "建物高度（GBA 推估值與 OSM 標註混合）",
+  "樹冠大小為示意",
+  "湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）",
+  "高架高度（每層車道 9.0 m／人行 6.5 m；跨水橋車道 4 m／人行 2.5 m，推估）",
+  "主幹道路幅（路名覆寫表，估計值）",
+  "101 塔樓竹節比例（依外觀推估）",
+  "頂樓水塔與加蓋（依規則隨機擺放的示意）"
+ ],
+ "build_seconds": 4.3,
+ "water": {
+  "file": "water.json",
+  "count": 27,
+  "names": [
+   "映池",
+   "永春陂",
+   "翠湖"
+  ]
+ },
+ "checks": [
+  {
+   "name": "台北101",
+   "lon": 121.5648,
+   "lat": 25.0337,
+   "x": -565.2,
+   "y": 343.4,
+   "z_dtm_point": 7.74,
+   "z_grid": 8.3,
+   "inside": true
+  },
+  {
+   "name": "象山",
+   "lon": 121.5762,
+   "lat": 25.0272,
+   "x": 585.4,
+   "y": -376.6,
+   "z_dtm_point": 169.83,
+   "z_grid": 174.62,
+   "inside": true
+  }
+ ],
+ "sources": {
+  "dem": {
+   "label": "內政部 20 m 數值地形模型（DTM）2024",
+   "license": "政府資料開放授權條款第 1 版",
+   "path": "taipei-gis-analytics/data/raw/base_map/dtm_20m/不分幅_台灣20MDEM(2024).tif"
+  },
+  "buildings": {
+   "label": "GlobalBuildingAtlas（TUM）＋OpenStreetMap 建物高度",
+   "license": "CC BY-NC 4.0（GBA，非商用）／ODbL（OSM）",
+   "path": "mini-taiwan-pulse/public/urban/buildings_value_taiwan.pmtiles"
+  },
+  "canopy": {
+   "label": "Meta × WRI Global Canopy Height Map v2",
+   "license": "CC BY 4.0（Tolan et al. 2024）",
+   "path": "taipei-gis-analytics/data/processed/forestry/canopy_height_meta/canopy_height_taiwan_10m.tif"
+  },
+  "osm": {
+   "label": "OpenStreetMap 道路、地面分區、building:part",
+   "license": "ODbL（© OpenStreetMap contributors）",
+   "path": "taipei-gis-analytics/data/raw/osm/taiwan-latest.osm.pbf"
+  },
+  "water": {
+   "label": "OpenStreetMap 水體（湖泊、池塘、水庫、河面）",
+   "license": "ODbL",
+   "path": "taipei-gis-analytics/data/processed/water_resources/lakes_ponds_osm/lakes_ponds_osm.fgb"
+  },
+  "sea": null
+ },
+ "built": "2026-12-11",
+ "args": {
+  "name": "xiangshan-xinyi",
+  "title": "象山・信義",
+  "lon": 121.5704,
+  "lat": 25.0306,
+  "size": 2400.0,
+  "check": [
+   "台北101:121.5648,25.0337",
+   "象山:121.5762,25.0272"
+  ],
+  "dem": "<GIS>/taipei-gis-analytics/data/raw/base_map/dtm_20m/不分幅_台灣20MDEM(2024).tif",
+  "dem_res": 20,
+  "pad": 3,
+  "buildings": "<GIS>/mini-taiwan-pulse/public/urban/buildings_value_taiwan.pmtiles",
+  "tower_split": [
+   "台北101:121.5648,25.0337:62:30"
+  ],
+  "seam_m": 0.35,
+  "simplify_m": 0.3,
+  "min_bld_area": 4.0,
+  "canopy": "<GIS>/taipei-gis-analytics/data/processed/forestry/canopy_height_meta/canopy_height_taiwan_10m.tif",
+  "canopy_res": 10,
+  "tree_min_h": 3.0,
+  "tree_keep": 0.7,
+  "tree_min_h_urban": 6.0,
+  "osm": "<GIS>/taipei-gis-analytics/data/raw/osm/taiwan-latest.osm.pbf",
+  "osm_refresh": false,
+  "road_widths": "{\"motorway\": 30, \"trunk\": 26, \"primary\": 24, \"secondary\": 20, \"tertiary\": 14, \"motorway_link\": 9, \"trunk_link\": 9, \"primary_link\": 9, \"secondary_link\": 8, \"tertiary_link\": 7, \"unclassified\": 8, \"residential\": 6, \"living_street\": 5, \"service\": 4.5, \"pedestrian\": 6, \"track\": 3, \"cycleway\": 2.5, \"footway\": 2, \"steps\": 2, \"path\": 1.5, \"bridleway\": 2}",
+  "road_name_widths": "{\"_doc\": \"路名→路幅（m），估計值（含人行道的大概實際路幅，非測量）；路名開頭相符即套用，分向單行的一側取一半\", \"信義路\": 40, \"基隆路\": 40, \"忠孝東路\": 40, \"仁愛路\": 40, \"松仁路\": 40, \"光復南路\": 40, \"市府路\": 30, \"松高路\": 30, \"松壽路\": 30, \"松德路\": 30, \"和平東路\": 30, \"松智路\": 25, \"松山路\": 25, \"松隆路\": 20, \"逸仙路\": 20, \"莊敬路\": 15, \"延吉街\": 15, \"福德街\": 15, \"吳興街\": 12}",
+  "elev_road_m": 9.0,
+  "elev_foot_m": 6.5,
+  "roof_max_h": 22.0,
+  "roof_add_p": 0.22,
+  "tank_p": 0.45,
+  "water": "<GIS>/taipei-gis-analytics/data/processed/water_resources/lakes_ponds_osm/lakes_ponds_osm.fgb",
+  "gebco": "<GIS>/taipei-gis-analytics/data/raw/base_map/gebco_2025/gebco_2025_taiwan_subset.tif",
+  "sea_level_m": 0.3,
+  "min_water_area": 40.0,
+  "seed": 20261211,
+  "out": "<GIS>/map-atelier/projects/2026-12-diorama/data/packs"
+ }
+}

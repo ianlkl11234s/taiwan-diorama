@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>微縮地景</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./ui.css">
+<style>
+  /* 兩段式：選地點（地圖＋左側面板）→ 看模型（全螢幕 iframe＋右上角導覽） */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f4f3f0; }
+  #map { position: fixed; inset: 0; transition: opacity .7s ease; }
+  body.viewing #map { opacity: 0; pointer-events: none; }
+
+  /* 面板：白紙卡片 */
+  #panel { top: 22px; left: 22px; bottom: 22px; width: 330px; display: flex; flex-direction: column; gap: 22px; padding: 30px 28px 20px;
+    background: rgba(251, 250, 247, .985); border-radius: 4px; box-shadow: 0 18px 60px rgba(60, 50, 30, .12); overflow-y: auto; transition: opacity .5s, transform .5s; }
+  body.viewing #panel { opacity: 0; transform: translateX(-12px); pointer-events: none; }
+  .eyebrow { font-size: 10px; letter-spacing: .32em; color: var(--ink-soft); }
+  #panel h1 { margin: 6px 0 0; font: 400 28px/1.2 var(--serif); letter-spacing: .14em; }
+  #panel p.lead { margin: 10px 0 0; font-size: 12.5px; line-height: 1.8; color: var(--ink-soft); }
+  .sec-t { font-size: 10.5px; letter-spacing: .22em; color: var(--ink-soft); margin-bottom: 10px; }
+  #search { position: relative; }
+  #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 8px 0; font: 300 14px var(--sans); color: var(--ink); outline: none; }
+  #q:focus { border-bottom-color: var(--ink); }
+  #results { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; background: #fff; box-shadow: 0 12px 30px rgba(0,0,0,.1); max-height: 260px; overflow: auto; display: none; }
+  #results.on { display: block; }
+  #results div { padding: 8px 12px; font-size: 12.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  #results div:hover { background: #f3f1ec; }
+  #results small { color: var(--ink-soft); font-size: 10.5px; white-space: nowrap; }
+  #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { border: 1px solid var(--line); border-radius: 3px; padding: 10px 12px; cursor: pointer; background: transparent; text-align: left; transition: border-color .2s, background .2s; }
+  .card:hover { border-color: rgba(0,0,0,.35); }
+  .card.on { border-color: var(--ink); background: #fff; }
+  .card b { display: block; font: 400 14px var(--serif); letter-spacing: .1em; }
+  .card small { display: block; margin-top: 4px; font-size: 10px; color: var(--ink-soft); letter-spacing: .03em; }
+  .card i { font-style: normal; font-size: 9.5px; color: #7a8a6a; margin-left: 4px; }
+  .size-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
+  .size-row output { font: 400 18px var(--serif); font-variant-numeric: tabular-nums; }
+  #size { width: 100%; }
+  #coords { font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+  #go { margin-top: 2px; width: 100%; padding: 13px; border: 0; border-radius: 999px; background: #2a2a28; color: #fff; font-size: 13px; letter-spacing: .3em; cursor: pointer; }
+  #go:hover { background: #000; }
+  #go:disabled { opacity: .4; cursor: default; }
+  #shelf { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .shelf-item { flex: 0 0 auto; width: 78px; cursor: pointer; text-align: center; border: 0; background: none; padding: 0; }
+  .shelf-item .th { width: 78px; height: 56px; border-radius: 2px; background: #e9e6df center/cover no-repeat; outline: 1px solid var(--line); }
+  .shelf-item span { display: block; margin-top: 5px; font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shelf-item:hover .th { outline-color: var(--ink); }
+  .fine { margin-top: auto; font-size: 9.5px; line-height: 1.7; color: var(--ink-soft); }
+
+  /* 生成中 */
+  #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
+  #progress.on { display: flex; }
+  #progress .box { width: 320px; text-align: center; }
+  #progress h2 { margin: 0; font: 400 24px var(--serif); letter-spacing: .16em; }
+  #progress .meta { margin-top: 6px; font-size: 11px; color: var(--ink-soft); letter-spacing: .05em; }
+  #steps { list-style: none; padding: 0; margin: 26px 0 18px; text-align: left; font-size: 12.5px; line-height: 2.1; }
+  #steps li { color: rgba(42,42,40,.3); display: flex; justify-content: space-between; }
+  #steps li.done { color: var(--ink-soft); }
+  #steps li.cur { color: var(--ink); }
+  #steps li.cur::after { content: "…"; }
+  #steps li.done::after { content: "完成"; font-size: 10.5px; }
+  #bar { height: 1px; background: rgba(0,0,0,.1); position: relative; overflow: hidden; }
+  #bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #2a2a28; transition: width .6s; }
+  #elapsed { margin-top: 10px; font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  #err { margin-top: 14px; font-size: 11px; color: #9a3b2a; white-space: pre-wrap; text-align: left; display: none; }
+
+  /* 看模型 */
+  #viewer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .9s ease; pointer-events: none; }
+  body.viewing #viewer { pointer-events: auto; }
+  body.viewing.loaded #viewer { opacity: 1; }
+  #curtain { inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 8px; pointer-events: none; z-index: 4; }
+  body.viewing:not(.loaded) #curtain { display: flex; }
+  #curtain b { font: 400 26px var(--serif); letter-spacing: .2em; }
+  #curtain small { font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
+  #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
+  body.viewing #nav { display: flex; }
+  #switcher { top: 62px; right: 24px; width: 260px; padding: 16px; border-radius: 12px; background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow); display: none; z-index: 6; }
+  #switcher.on { display: block; }
+  #switcher .shelf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  #switcher .shelf-item, #switcher .shelf-item .th { width: 100%; }
+  #switcher .shelf-item .th { height: 52px; }
+  #switcher .more { margin-top: 12px; width: 100%; }
+
+  .maplibregl-ctrl-attrib { font-size: 10px; background: rgba(255,255,255,.6) !important; }
+  @media (max-width: 700px) {
+    #panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56vh; border-radius: 14px 14px 0 0; padding: 22px 20px 14px; gap: 16px; }
+    #panel h1 { font-size: 22px; }
+    #nav { top: 14px; right: 14px; }
+    #switcher { right: 14px; left: 14px; width: auto; }
+  }
+</style>
+</head>
+<body class="light">
+<div id="map"></div>
+<iframe id="viewer" title="模型"></iframe>
+
+<aside id="panel" class="ui">
+  <div>
+    <div class="eyebrow">MINIATURE LANDSCAPE</div>
+    <h1>微縮地景</h1>
+    <p class="lead">在地圖上放一個方框，把那塊地做成一座白色的小模型。拖曳方框移動，或點地圖換位置。</p>
+  </div>
+  <div id="search">
+    <div class="sec-t">找地方</div>
+    <input id="q" placeholder="地名，例如 九份、象山、龜山島" autocomplete="off">
+    <div id="results"></div>
+  </div>
+  <div>
+    <div class="sec-t">預設地點</div>
+    <div id="presets"></div>
+  </div>
+  <div>
+    <div class="size-row"><span class="sec-t" style="margin:0">方框邊長</span><output id="sizeOut">2.4 km</output></div>
+    <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
+    <div id="coords"></div>
+  </div>
+  <button id="go">生成模型</button>
+  <div>
+    <div class="sec-t">收藏</div>
+    <div id="shelf"></div>
+  </div>
+  <div class="fine">內部版：資料包由本機後端（scripts/serve.py）產生。底圖 © OpenFreeMap、© OpenMapTiles、© OpenStreetMap contributors；地名：內政部地名資訊。</div>
+</aside>
+
+<div id="progress" class="ui">
+  <div class="box">
+    <h2 id="pTitle"></h2>
+    <div class="meta" id="pMeta"></div>
+    <ul id="steps"></ul>
+    <div id="bar"><i style="width:0"></i></div>
+    <div id="elapsed"></div>
+    <div id="err"></div>
+  </div>
+</div>
+
+<div id="curtain" class="ui"><b id="cTitle"></b><small>模型載入中</small></div>
+<nav id="nav" class="ui">
+  <button class="pill" id="toSwitch">換地點</button>
+  <button class="pill" id="toMap">回到地圖</button>
+</nav>
+<div id="switcher" class="ui">
+  <div class="sec-t">收藏</div>
+  <div class="shelf-grid" id="shelf2"></div>
+  <button class="pill more" id="toMap2">在地圖上選新地點</button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

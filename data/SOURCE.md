@@ -1,0 +1,21 @@
+# 資料來源（diorama／象山・信義）
+
+產生日期：2026-12-11（`scripts/01_build_pack.py`，參數見 `recipe.json`）。原始大檔都留在上游 repo，這裡只放衍生的資料包（約 830 KB）。
+
+| 資料 | 來源 | 授權 | 口徑 |
+|---|---|---|---|
+| 高程 | 內政部 20 m 數值地形模型（DTM）2024，`taipei-gis-analytics/data/raw/base_map/dtm_20m/不分幅_台灣20MDEM(2024).tif` | 政府資料開放授權條款第 1 版 | TWD97 TM2 → 局部 TM（中心原點），cubic 重採樣 20 m，外圈多留 3 格給上採樣。框內 1.6–184.8 m；nodata 0 格 |
+| 建物 | GlobalBuildingAtlas（TUM）＋OpenStreetMap，Pulse 的 `public/urban/buildings_value_taiwan.pmtiles`（layer `buildings`，z16） | GBA：CC BY-NC 4.0（**非商用**）；OSM：ODbL | h＝高度（m）。這一塊 5,443 片圖磚切片 → 合併成 4,148 棟（屬性相同者 union＋±0.35 m buffer 閉合細縫），裁到方框內；簡化 0.3 m。本塊 src 多為 osm（4,095 片），GBA（ours2）268 片 |
+| 樹 | Meta × WRI Global Canopy Height Map v2（`canopy_height_taiwan_10m.tif`，EPSG:3857、10 m 格＝地面約 9 m） | CC BY 4.0（Tolan et al. 2024） | 樹冠高 ≥ 3 m 的格以 0.7 機率撒一點（格內隨機偏移），第二輪起再排除道路帶（車道半寬＋1 m）1,200 點、鋪面 74 點、城區低矮雜點（非綠地、離建物 20 m 內、樹冠 < 6 m）1,339 點；連同建物內 815 點，剩 13,286 點。樹冠直徑約 8–11 m 為示意 |
+| 道路、地面分區、101 裙樓 | OpenStreetMap，`taipei-gis-analytics/data/raw/osm/taiwan-latest.osm.pbf`（檔案日期 2026-06-22；用 ogr2ogr OSM driver 裁出 lines／multipolygons，快取在 `data/cache/`，不進 git） | ODbL，**© OpenStreetMap contributors**（頁面左下已署名） | 道路 2,518 段（footway 1,147、service 518、residential 283、steps 200、path 139、tertiary 66、secondary 64、primary 21、pedestrian 27、unclassified 20、trunk 10、trunk_link 11、其他 12）。寬度：有 `width` 標籤用它（13 段），有 `lanes` 用 lanes×3.3＋2（141 段），其餘依等級預設（見 `ROAD_WIDTHS`）；單行分向的主要道路 ×0.6。第三輪起：主幹道改用**路名覆寫表**（recipe `--road-name-widths`，估計的實際路幅、含人行道，160 段套用；分向道路單側畫一半）；貼車道的人行道（sidewalk／crossing）591 段不畫；本次道路剩 2,009 段。隧道（tunnel／building_passage／culvert）49 段不畫；高架 30 段另做立體（見下一列），其餘短橋 43 段貼地畫。綠地 748 塊（park、garden、grass、pitch…）、鋪面 68 塊（parking、square…） |
+| 高架、廟宇（第三輪） | 同上 OSM | ODbL | 高架 30 段（人行空橋 27、信義快速道路 2、匝道 1）做立體橋面，高度＝`height` 標籤，否則 layer × 9 m（車道）／6.5 m（人行），**推估**；廟宇 26 棟（`building=temple` 或 religion＝道教／佛教／民間信仰，與建物重疊 ≥ 50%）。輸出 `features.json` |
+| 頂樓水塔、加蓋（第三輪） | **沒有資料來源，是依規則隨機擺放的示意** | — | 水塔 1,403、加蓋 662（固定亂數種子；條件見 notes/DECISIONS.md 第三輪） |
+| 水面 | OpenStreetMap 湖泊／池塘（`lakes_ponds_osm.fgb`） | ODbL | 框內 27 塊 ≥ 40 m²，含翠湖（國父紀念館，跨西牆）、永春陂；水位＝邊界最低地面 −0.3 m。`water_river_polygons` 在框內 0 筆 |
+
+## 手動修正
+
+- **台北 101 塔樓／裙樓拆分**：建物圖層把 101 整個基地（塔樓＋購物中心，14,558 m²）當一個 footprint、h=508。第二輪改用 OSM 的 building:part「台北101購物中心」（height=30、building:levels=6）當裙樓，塔樓＝footprint 扣掉裙樓（5,269 m²，h=508）。第一輪的 62 m 方形手動近似只在 OSM 沒有 part 時當退路。
+
+## 畫面上的標示
+
+推估值（主幹道路幅、高架高度、101 竹節比例、車道下切 0.9 m）與示意（水塔、加蓋、樹冠大小）都寫在頁面左下。地形與建物高度為真實資料；垂直誇大預設 1.5×，**地形、建物、樹同倍率**（畫面右上與左下都寫明目前倍率）。地表另加了 ±2 m 以內、只在坡地出現的程序化細節噪聲（平地為 0）。

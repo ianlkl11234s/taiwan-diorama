@@ -1,0 +1,206 @@
+{
+ "name": "sun-moon-lake",
+ "title": "日月潭",
+ "center": {
+  "lon": 120.91,
+  "lat": 23.865
+ },
+ "size_m": 2400.0,
+ "crs": "+proj=tmerc +lat_0=23.865 +lon_0=120.91 +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs",
+ "axes": "x＝東、y＝北（公尺，原點在中心）；height.f32 列由北到南、行由西到東",
+ "height": {
+  "file": "height.f32",
+  "dtype": "float32-le",
+  "res_m": 20,
+  "pad_cells": 3,
+  "n": 127,
+  "extent_m": 1260.0,
+  "min_m": 649.42,
+  "max_m": 940.01,
+  "peak": {
+   "x": -140.0,
+   "y": 1200.0,
+   "z": 940.01
+  },
+  "low": {
+   "x": -1200.0,
+   "y": 740.0,
+   "z": 649.42
+  },
+  "nodata_filled_cells": 0
+ },
+ "buildings": {
+  "file": "buildings.json",
+  "count": 199,
+  "tile_pieces_in": 185,
+  "tallest": {
+   "h": 33.1,
+   "f": 10,
+   "base": 750.88
+  },
+  "tower_splits": [],
+  "seam_close_m": 0.35,
+  "simplify_m": 0.3,
+  "base_note": "base＝footprint 頂點與重心處 DTM 雙線性取樣的最低值（m）"
+ },
+ "trees": {
+  "file": "trees.f32",
+  "layout": "float32-le 交錯 [x, y, h]",
+  "count": 17121,
+  "min_h_m": 3.0,
+  "min_h_urban_m": 6.0,
+  "keep_prob": 0.7,
+  "canopy_res_m": 10,
+  "candidates": 18274,
+  "dropped_in_buildings": 90,
+  "dropped_on_roads": 665,
+  "dropped_on_paved": 23,
+  "dropped_urban_low": 375,
+  "canopy_cells": 28652,
+  "cells_ge_min_h": 26322
+ },
+ "features": {
+  "file": "features.json",
+  "elevated_pieces": 13,
+  "elevated_by_class": {
+   "cycleway": 10,
+   "footway": 1,
+   "primary": 2
+  },
+  "elevated_heights_m": [
+   2.5,
+   6.5,
+   9.0
+  ],
+  "elev_road_m": 9.0,
+  "elev_foot_m": 6.5,
+  "water_tanks": 41,
+  "roof_additions": 27,
+  "101": 0,
+  "temples": 3,
+  "temple_names": [
+   "月下老人祠",
+   "黃帝廟",
+   "龍鳳宮"
+  ]
+ },
+ "osm": {
+  "roads_file": "roads.json",
+  "landuse_file": "landuse.json",
+  "roads": 195,
+  "pbf_date": "2026-06-22（檔案修改日）",
+  "by_class": {
+   "service": 69,
+   "path": 5,
+   "steps": 27,
+   "footway": 38,
+   "residential": 10,
+   "primary": 14,
+   "unclassified": 4,
+   "cycleway": 24,
+   "track": 4
+  },
+  "skipped_tunnel": 1,
+  "skipped_sidewalk": 6,
+  "bridges_draped": 1,
+  "width_from": {
+   "class": 175,
+   "lanes": 19,
+   "width": 1
+  },
+  "bridges_over_water": 3,
+  "landuse": {
+   "green": 18,
+   "paved": 17
+  },
+  "building_parts": 0,
+  "temples_osm": 3,
+  "road_note": "隧道（tunnel=yes／building_passage／culvert）不畫；高架（車道橋、人行空橋、≥30 m 步道橋）另做立體橋面＋橋墩（features.json），其餘短橋貼地畫；貼車道的人行道（footway=sidewalk／crossing）不畫，免得路面看起來重複變寬"
+ },
+ "base_m": 610.0,
+ "suggest_exag": 1.2,
+ "relief_m": 290.6,
+ "sea": null,
+ "region_defaults": null,
+ "estimates": [
+  "建物高度（GBA 推估值與 OSM 標註混合）",
+  "樹冠大小為示意",
+  "湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）",
+  "高架高度（每層車道 9.0 m／人行 6.5 m；跨水橋車道 4 m／人行 2.5 m，推估）",
+  "頂樓水塔與加蓋（依規則隨機擺放的示意）"
+ ],
+ "build_seconds": 21.5,
+ "water": {
+  "file": "water.json",
+  "count": 2,
+  "names": [
+   "日月潭"
+  ]
+ },
+ "checks": [],
+ "sources": {
+  "dem": {
+   "label": "內政部 20 m 數值地形模型（DTM）2024",
+   "license": "政府資料開放授權條款第 1 版",
+   "path": "taipei-gis-analytics/data/raw/base_map/dtm_20m/不分幅_台灣20MDEM(2024).tif"
+  },
+  "buildings": {
+   "label": "GlobalBuildingAtlas（TUM）＋OpenStreetMap 建物高度",
+   "license": "CC BY-NC 4.0（GBA，非商用）／ODbL（OSM）",
+   "path": "mini-taiwan-pulse/public/urban/buildings_value_taiwan.pmtiles"
+  },
+  "canopy": {
+   "label": "Meta × WRI Global Canopy Height Map v2",
+   "license": "CC BY 4.0（Tolan et al. 2024）",
+   "path": "taipei-gis-analytics/data/processed/forestry/canopy_height_meta/canopy_height_taiwan_10m.tif"
+  },
+  "osm": {
+   "label": "OpenStreetMap 道路、地面分區、building:part",
+   "license": "ODbL（© OpenStreetMap contributors）",
+   "path": "taipei-gis-analytics/data/raw/osm/taiwan-latest.osm.pbf"
+  },
+  "water": {
+   "label": "OpenStreetMap 水體（湖泊、池塘、水庫、河面）",
+   "license": "ODbL",
+   "path": "taipei-gis-analytics/data/processed/water_resources/lakes_ponds_osm/lakes_ponds_osm.fgb"
+  },
+  "sea": null
+ },
+ "built": "2026-12-11",
+ "args": {
+  "name": "sun-moon-lake",
+  "title": "日月潭",
+  "lon": 120.91,
+  "lat": 23.865,
+  "size": 2400.0,
+  "check": [],
+  "dem": "<GIS>/taipei-gis-analytics/data/raw/base_map/dtm_20m/不分幅_台灣20MDEM(2024).tif",
+  "dem_res": 20,
+  "pad": 3,
+  "buildings": "<GIS>/mini-taiwan-pulse/public/urban/buildings_value_taiwan.pmtiles",
+  "tower_split": [],
+  "seam_m": 0.35,
+  "simplify_m": 0.3,
+  "min_bld_area": 4.0,
+  "canopy": "<GIS>/taipei-gis-analytics/data/processed/forestry/canopy_height_meta/canopy_height_taiwan_10m.tif",
+  "canopy_res": 10,
+  "tree_min_h": 3.0,
+  "tree_keep": 0.7,
+  "tree_min_h_urban": 6.0,
+  "osm": "<GIS>/taipei-gis-analytics/data/raw/osm/taiwan-latest.osm.pbf",
+  "osm_refresh": false,
+  "road_widths": "{\"motorway\": 30, \"trunk\": 26, \"primary\": 24, \"secondary\": 20, \"tertiary\": 14, \"motorway_link\": 9, \"trunk_link\": 9, \"primary_link\": 9, \"secondary_link\": 8, \"tertiary_link\": 7, \"unclassified\": 8, \"residential\": 6, \"living_street\": 5, \"service\": 4.5, \"pedestrian\": 6, \"track\": 3, \"cycleway\": 2.5, \"footway\": 2, \"steps\": 2, \"path\": 1.5, \"bridleway\": 2}",
+  "road_name_widths": "{}",
+  "elev_road_m": 9.0,
+  "elev_foot_m": 6.5,
+  "roof_max_h": 22.0,
+  "roof_add_p": 0.22,
+  "tank_p": 0.45,
+  "water": "<GIS>/taipei-gis-analytics/data/processed/water_resources/lakes_ponds_osm/lakes_ponds_osm.fgb",
+  "gebco": "<GIS>/taipei-gis-analytics/data/raw/base_map/gebco_2025/gebco_2025_taiwan_subset.tif",
+  "sea_level_m": 0.3,
+  "min_water_area": 40.0,
+  "seed": 20261211,
+  "out": "<GIS>/map-atelier/projects/2026-12-diorama/data/packs"
+ }
+}

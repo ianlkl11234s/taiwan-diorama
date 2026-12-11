@@ -1,0 +1,59 @@
+# 互動微縮地景模型（diorama）
+
+把一塊臺灣的地形＋建物做成玻璃箱裡的小模型：實心方塊、頂面是真實地形與建物、四面是剖面地層，可旋轉、可切三種風格（白色漂浮、霧玻璃箱、樹脂沙層）與時間。第一塊：台北信義區象山＋台北 101（2.4 km 見方）。
+
+## 獨立 clone 時
+
+- **只看內附的四塊模型**（象山・信義、淡水河口、九份、日月潭）：不需要任何來源資料。
+  ```bash
+  python3 -m http.server 4380 --bind 127.0.0.1
+  # 開 http://127.0.0.1:4380/web/viewer.html?pack=xiangshan-xinyi（或 tamsui-estuary、jiufen、sun-moon-lake）
+  ```
+- **生成新地點**：需要本機的來源資料（內政部 20 m DTM、建物 PMTiles、OSM 臺灣 pbf、Meta 樹冠高、GEBCO、內政部地名），以及 gdal／ogr CLI。用環境變數 `DIORAMA_GIS_ROOT` 指向放這些資料的根目錄（目錄結構見 `scripts/01_build_pack.py` 的 `DEFAULTS`），再跑 `python3 scripts/serve.py --port 4383`。資料包 `meta.json` 裡的 `<GIS>/…` 就是相對這個根目錄的路徑。
+- 下方「啟動」一節的指令是在原開發工作區（map-atelier 根目錄）執行的寫法。
+
+## 資料授權
+
+資料包（`data/packs/`）由以下資料衍生，使用時請一併署名，詳細口徑見 `data/SOURCE.md`：
+
+| 資料 | 授權 |
+|---|---|
+| 內政部 20 m 數值地形模型（2024） | 政府資料開放授權條款第 1 版 |
+| GlobalBuildingAtlas（TUM, Zhu et al. 2025） | **CC BY-NC 4.0（僅限非商業使用）** |
+| OpenStreetMap（道路、水體、建物、地面分區） | ODbL，© OpenStreetMap contributors |
+| Meta × WRI Global Canopy Height Map v2 | CC BY 4.0 |
+| GEBCO 2025 | GEBCO 使用條款（署名） |
+
+因為含 CC BY-NC 的建物資料，本專案資料包與成品**不可商業使用**。水塔、頂樓加蓋、部分路幅、高架高度、河湖深度是推估或示意，清單見 `notes/DECISIONS.md`。
+
+## 啟動（內部版，只在本機跑）
+
+```bash
+# 在 map-atelier 根目錄：一個 port 同時提供網頁與建包 API（只綁 127.0.0.1）
+python3 projects/2026-12-diorama/scripts/serve.py --port 4383
+# 瀏覽器開 http://127.0.0.1:4383/web/
+```
+
+- **選地點**（`web/index.html`）：淡色地圖上拖曳方框、調邊長（0.8–3 km）、搜尋地名（本機內政部地名 CSV）、或點四張預設地點卡；按「生成模型」後端跑 `01_build_pack.py`，畫面顯示各階段與秒數，完成後轉場進模型。生成過的地點留在「收藏」列（縮圖在第一次開模型時自動存）。同參數不重建。
+- **看模型**（`web/viewer.html?pack=<name>`，也可單獨開）：左上展品標籤（地名、座標、邊長、海拔；「資料來源與推估」可展開）；下方工具列：風格、時間或日夜、垂直誇大（預設＝資料包建議值）、玻璃／浮動／慢轉；右下可切「底部／側邊」兩種版面、收合工具列；右上「換地點」「回到地圖」。
+- 只看既有資料包、不需要建包時，靜態伺服器也行：`python3 -m http.server 4380 --bind 127.0.0.1 --directory projects/2026-12-diorama`，開 `/web/viewer.html?pack=jiufen`。
+- 後端 API：`GET /api/packs`、`POST /api/build {lon,lat,size_m,title}`、`GET /api/job/<id>`、`GET /api/search?q=`、`POST /api/thumb/<name>`。建包一次一個，先寫到 `data/packs/.building-*` 再換名。
+- 從網頁生成的新地點名稱是 `p<緯度>n<經度>e<邊長>`，只留本機（已 gitignore）；要進 git 的地點寫進 `recipe.json` 用固定名稱。
+
+Three.js 0.170 與 MapLibre 4.7 從 jsDelivr 載，底圖是 OpenFreeMap Positron（免金鑰），要有網路。
+
+## 檔案
+
+| 位置 | 內容 |
+|---|---|
+| `recipe.json` | 各區塊（pack）的參數 |
+| `scripts/01_build_pack.py` | 中心經緯度＋邊長 → 資料包。`python3 scripts/01_build_pack.py --recipe recipe.json xiangshan-xinyi` |
+| `scripts/02_capture.sh` | 用 agent-browser 拍各風格 × 日夜（要先開伺服器；`VIEW=close STYLES=… DNS=day PREFIX=… URL=…` 可改視角與範圍） |
+| `scripts/03_contact_sheet.py` | 8 張拼 2×4 對照圖 |
+| `scripts/04_before_after.py` | 兩張圖左右並排的前後對照（第二輪道路） |
+| `data/packs/<name>/` | 資料包（meta.json、height.f32、buildings.json、trees.f32、water.json、roads.json、landuse.json、features.json＝高架與頂樓水塔） |
+| `scripts/serve.py` | 本機後端：靜態檔＋建包排隊／進度／快取＋地名搜尋＋縮圖 |
+| `web/` | index.html＋app.js（選地點外層）、viewer.html＋main.js（模型檢視）、ui.css（共用字體與元件）、geometry.js（幾何與 AO）、styles.js（風格 preset）、textures.js（程序化貼圖） |
+| `renders/preview/` | 第一輪 8 張＋對照圖；第二輪道路前後；第三輪 `r3_*`（白色漂浮時間序列、玻璃開關、特寫、`r3_overview.png` 總覽）；第四輪 `r4_*`；第五輪 `r5_*`（新地點、介面、`r5_overview.png`） |
+
+換區塊：網頁上選，或在 recipe.json 加一個 pack 跑 01（`--recipe recipe.json <name>`），再開 `viewer.html?pack=<name>`。第五輪 recipe 有四塊：象山・信義、淡水河口、九份、日月潭。
