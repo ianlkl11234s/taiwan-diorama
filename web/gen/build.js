@@ -164,7 +164,8 @@ export async function build(params, progress = () => {}, env = {}) {
   const base_m = sea || zmin < 60 ? 0 : Math.floor((zmin - 30) / 10) * 10;
   const relief = Math.max(30, zmax - Math.min(zmin, sea ? Math.max(zmin, 0) : zmin));
   const suggest = round(Math.min(3, Math.max(1.2, 320 / relief)), 1);
-  const estimates = ['建物高度（GBA 推估值與 OSM 標註混合）', '樹冠大小為示意'];
+  const bsrc = buildingSources(blds, env.rules);
+  const estimates = [bsrc.estimate, '樹冠大小為示意'];
   if (sea) estimates.push('海底深度（GEBCO＋離岸斜坡，推估）');
   if (water.length) estimates.push('湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）');
   if (elevated.length) estimates.push(`高架高度（每層車道 ${o.elev_road_m} m／人行 ${o.elev_foot_m} m；跨水橋車道 4 m／人行 2.5 m，推估）`);
@@ -190,7 +191,7 @@ export async function build(params, progress = () => {}, env = {}) {
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
       source: coarse ? 'terrarium z13（此處只有 GEBCO）' : 'terrarium z13（內政部 20 m DTM＋GEBCO）',
     },
-    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, covered: coveredAll ? true : covered ? 'partial' : false },
+    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
     features: {
       file: 'features.json', elevated_pieces: elevated.length, water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
@@ -205,7 +206,8 @@ export async function build(params, progress = () => {}, env = {}) {
     checks: [],
     sources: {
       dem: { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025（terrarium 圖磚 z13）', license: '政府資料開放授權條款第 1 版／GEBCO' },
-      buildings: { label: 'GlobalBuildingAtlas（TUM）＋OpenStreetMap 建物高度', license: 'CC BY-NC 4.0（GBA，非商用）／ODbL（OSM）' },
+      buildings: bsrc.rest ? { label: 'GlobalBuildingAtlas（TUM）＋OpenStreetMap 建物高度', license: 'CC BY-NC 4.0（GBA，非商用）／ODbL（OSM）' } : null,
+      ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
       canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
     },
@@ -448,6 +450,28 @@ function dropSmallHoles(q, rule, stat) {
   });
   return [q[0], ...keep];
 }
+// 模型裡建物的來源統計與說明文字（Python 01_build_pack.py building_sources 同一套）
+function buildingSources(blds, rules) {
+  const by = {};
+  for (const b of blds) { const k = b.src || '?'; by[k] = (by[k] || 0) + 1; }
+  const R = Object.fromEntries(Object.entries(rules.official_buildings || {}).filter(([k]) => !k.startsWith('_')));
+  const official = {}, parts = [];
+  let rest = 0;
+  const keys = Object.keys(by).sort();
+  for (const k of keys) {
+    const key = k.endsWith('_est') ? k.slice(0, -4) : k;
+    if (R[key]) official[key] = { label: R[key].label, license: R[key].license };
+    else if (k !== 'roof_add') rest += by[k];
+  }
+  for (const key of Object.keys(official)) {
+    const r = R[key], nEst = by[`${key}_est`] || 0;
+    parts.push(`${r.region}官方建物＝地上樓層 × ${r.floor_m} m` + (nEst ? `，樓層缺值的 ${nEst} 棟依房屋型態給預設樓層` : ''));
+  }
+  const estimate = Object.keys(official).length
+    ? '建物高度（' + parts.join('；') + (rest ? '；其餘為 GBA 推估值與 OSM 標註混合' : '') + '）'
+    : '建物高度（GBA 推估值與 OSM 標註混合）';
+  return { by_src: Object.fromEntries(keys.map((k) => [k, by[k]])), official, rest, estimate };
+}
 function buildBuildings(o, P, half, bmap, dem, sampleBil, rules) {
   const clip = boxPoly(half)[0], out = [];
   const holes = { holes_removed: 0, holes_kept: 0 };
@@ -464,7 +488,7 @@ function buildBuildings(o, P, half, bmap, dem, sampleBil, rules) {
       const c = centroid(q);
       let base = Infinity;
       for (const [x, y] of [...q[0], c]) base = Math.min(base, sampleBil(dem, x, y));
-      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
+      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, ...(p.oid != null ? { oid: p.oid } : {}), base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
     }
   }
   return { blds: out, n: nIn, holes };
@@ -570,7 +594,8 @@ function buildRoofs(o, blds) {
     if (b.lm || b.t || b.split || b.h > o.roof_max_h || (b.f || 0) > 7) continue;
     if (!(A >= 60 && A <= 800)) continue;
     const c = centroid(g);
-    const R = mulberry32(fnv1a(`${o.seed}:${R1(c[0])}:${R1(c[1])}:${R1(b.h * 10)}`));
+    // 官方建物用原始建物編號當種子（與 Python roof_rng 相同）
+    const R = mulberry32(fnv1a(b.oid != null ? `${o.seed}:o${b.oid}` : `${o.seed}:${R1(c[0])}:${R1(c[1])}:${R1(b.h * 10)}`));
     let host = i, hg = g;
     if (R() < o.roof_add_p) {
       const k = 0.55 + 0.15 * R(), ang = 2 * Math.PI * R();

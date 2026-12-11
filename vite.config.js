@@ -5,7 +5,7 @@
 //   /api 與 /web/backend.json 會轉給它。沒開後端時網頁自動走瀏覽器生成。
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
-import { cpSync, mkdirSync } from 'node:fs';
+import { cpSync, mkdirSync, statSync, createReadStream } from 'node:fs';
 
 const ROOT = import.meta.dirname;
 // 執行時以相對網址讀取、不經過打包的檔案（來源 → dist 內的同一個位置）
@@ -19,6 +19,32 @@ const COPY = [
   'data/packs',                       // 內附四個地點的資料包與縮圖
   'renders/preview/r4_white_t4_evening.png',   // 桌機門口的作品圖
 ];
+
+// 開發用：/local-data/<v1|v2>/<檔名> 提供 work/p1/out（v1）、work/p1/out_v2（v2）的本機預烤檔（支援 Range），
+// 讓還沒上傳 R2 的版本也能在瀏覽器測。搭配 VITE_DIORAMA_DATA=/local-data/ npm run dev；只掛在開發伺服器。
+function localData() {
+  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2' };
+  return {
+    name: 'local-data',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/local-data/', (req, res, next) => {
+        const m = req.url.match(/^\/(v\d+)\/([\w.-]+)$/);
+        if (!m || !dirs[m[1]]) return next();
+        let f = resolve(ROOT, dirs[m[1]], m[2]);
+        if (m[1] === 'v2') { try { statSync(f); } catch { f = resolve(ROOT, dirs.v1, m[2]); } }   // v2 只有建物，其他檔退回 v1
+        let st; try { st = statSync(f); } catch { res.statusCode = 404; return res.end(); }
+        const r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+        const start = r ? +r[1] : 0, end = r && r[2] ? Math.min(+r[2], st.size - 1) : st.size - 1;
+        res.statusCode = r ? 206 : 200;
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Content-Length', end - start + 1);
+        if (r) res.setHeader('Content-Range', `bytes ${start}-${end}/${st.size}`);
+        createReadStream(f, { start, end }).pipe(res);
+      });
+    },
+  };
+}
 
 function copyRuntimeFiles() {
   let outDir;
@@ -49,7 +75,7 @@ export default defineConfig({
     },
   },
   worker: { format: 'es' },
-  plugins: [copyRuntimeFiles()],
+  plugins: [copyRuntimeFiles(), localData()],
   server: {
     port: 4385,
     strictPort: true,

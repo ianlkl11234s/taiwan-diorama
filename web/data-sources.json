@@ -1,0 +1,10 @@
+{
+ "_doc": "瀏覽器生成讀的預烤資料（R2）。每份檔案各自的版本寫在路徑裡，換版本只改這裡；檔名各版相同。v2 建物＝臺中改用官方建物（scripts/p1/run.py 的 buildings_v2）。本機測試未上傳的版本：VITE_DIORAMA_DATA=/local-data/ npm run dev（vite.config.js 從 work/p1/out、out_v2 提供，只在開發模式有效）。",
+ "base": "https://data.itsmigu.com/diorama/",
+ "files": {
+  "buildings": "v2/buildings_z14.pmtiles",
+  "osm": "v1/osm_z14.pmtiles",
+  "canopy": "v1/canopy_z14.pmtiles",
+  "placenames": "v1/placenames.json"
+ }
+}

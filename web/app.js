@@ -184,7 +184,8 @@ async function loadPacks() {
   refresh();
 }
 // 地名搜尋：讀 R2 上的 placenames.json（內政部地名＋OSM 行政區，約 3.7 萬筆；第一次打字時才下載）
-const PLACENAMES = 'https://data.itsmigu.com/diorama/v1/placenames.json';
+import { base as DATA_BASE, files as DATA_FILES } from './data-sources.json';
+const PLACENAMES = DATA_BASE + DATA_FILES.placenames;   // 版本在 web/data-sources.json
 const TYPE_LABEL = { L: '地標', S: '聚落', N: '自然', A: '行政區' };
 const normName = (s) => (s || '').normalize('NFKC').replace(/\s+/g, '').replace(/台/g, '臺').toLowerCase();
 let gaz = null;

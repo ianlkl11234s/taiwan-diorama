@@ -5,7 +5,7 @@
   python3 scripts/p2/verify.py --only jiufen   # 只跑一個
   python3 scripts/p2/verify.py --skip-ref      # Python 參考包已有就不重跑
 
-需要：Vite 開發伺服器（npm run dev，port 4385）＋agent-browser（有視窗的 Chrome；--session 預設 diorama-verify）。
+需要：Vite 開發伺服器（npm run dev，port 4385；R2 還沒有的版本用 VITE_DIORAMA_DATA=/local-data/ npm run dev 讀本機檔）＋agent-browser（有視窗的 Chrome；--session 預設 diorama-verify）。
 流程：
   ref：01_build_pack.py（原始來源：20 m DTM、z16 建物碎片、全臺 pbf、樹冠 tif）→ work/p2/ref/<地點>/
   js ：瀏覽器開 web/gen/test.html，跑 worker（只讀 R2 上的 P1 圖磚與 bathy 高程）→ 存成同格式 → work/p2/js/<地點>/
@@ -28,6 +28,8 @@ WORK = PROJ / "work/p2"
 sys.path.insert(0, str(PROJ / "scripts/p1"))
 from verify import compare, recipe_args  # noqa: E402
 from run import VERIFY  # noqa: E402
+# 建物 v2（臺中官方建物）多驗兩塊：臺中車站一帶、跨臺中市界（霧峰／草屯一帶）。原本五個地點都在臺中外。
+VERIFY = VERIFY + [("taichung-station", 120.6847, 24.1372, 1800), ("taichung-border", 120.6975, 24.0068, 1800)]
 
 
 def ab(session, *args, timeout=120):
@@ -152,10 +154,11 @@ def main():
     ap.add_argument("--session", default="diorama-verify")
     ap.add_argument("--shots-only", action="store_true", help="只拍同角度截圖（比對結果沿用 result.json）")
     ap.add_argument("--doc-only", action="store_true", help="只用 result.json 重寫 docs/P2-VERIFY.md")
+    ap.add_argument("--local-data", action="store_true", help="開發伺服器用 VITE_DIORAMA_DATA=/local-data/ 讀本機檔（文件註明下載時間不是 R2）")
     a = ap.parse_args()
     results = json.loads((WORK / "result.json").read_text()) if (WORK / "result.json").exists() else {}
     if a.doc_only:
-        return write_doc(results)
+        return write_doc(results, a.local_data)
     open_browser(a)
     if a.shots_only:
         try:
@@ -190,14 +193,14 @@ def main():
             ab(a.session, "close", timeout=30)
         except Exception:
             pass
-    write_doc(results)
+    write_doc(results, a.local_data)
 
 
-def write_doc(results):
+def write_doc(results, local_data=False):
     L = ["# P2 驗證：瀏覽器生成 vs Python", "",
          "> `python3 scripts/p2/verify.py` 自動產生。ref＝`01_build_pack.py`（原始來源）；js＝`web/gen/` 在 Chrome 的 Web Worker 裡生成（只讀 R2 圖磚）。",
          "> 差異 > 5% 標 ⚠️，原因見文末「已知差異」。", "",
-         "## 生成時間（開發用 Mac，家用網路）", "",
+         "## 生成時間（開發用 Mac，" + ("圖磚讀本機檔（/local-data），下載時間不代表 R2）" if local_data else "家用網路）"), "",
          "| 地點 | 冷開：總計（下載＋計算） | 暖快取：總計（下載＋計算） | 下載量 | Python 建包 |", "|---|---|---|---|---|"]
     for name, *_ in VERIFY:
         if name not in results:

@@ -672,7 +672,9 @@ function updateCredits() {
     meta.generator !== 'browser' ? `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`
       : /只有 GEBCO/.test(meta.height?.source || '') ? '地形：GEBCO 2025 全球海底地形（此處沒有 20 m 數值地形）'
       : '地形：內政部 20 m 數值地形模型（2024）＋GEBCO 2025 海底地形',
-    '建物：GlobalBuildingAtlas（TUM）＋OpenStreetMap，CC BY-NC 4.0（非商用）／ODbL',
+    // 官方建物（例：臺中市建物圖）照實列出；GBA＋OSM 只在模型裡還有它們的建物時列（舊資料包沒有 by_src，照舊列）
+    ...Object.keys(src).filter((k) => k.startsWith('buildings_')).map((k) => `建物：${src[k].label}，${src[k].license}（可商用）`),
+    src.buildings !== null ? `建物${Object.keys(src).some((k) => k.startsWith('buildings_')) ? '（其餘）' : ''}：GlobalBuildingAtlas（TUM）＋OpenStreetMap，CC BY-NC 4.0（非商用）／ODbL` : null,
     '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇：© OpenStreetMap contributors（ODbL${date}）`,
     src.sea ? `海底：${src.sea.label}` : null,

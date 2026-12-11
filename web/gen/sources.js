@@ -3,10 +3,15 @@ import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 
+import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   // 具名匯入：說明文字不進打包
+
+// 各檔版本在 web/data-sources.json；開發模式可用 VITE_DIORAMA_DATA 改讀本機檔（正式建置不會帶這段）
+const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
+export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
-  buildings: 'https://data.itsmigu.com/diorama/v1/buildings_z14.pmtiles',
-  osm: 'https://data.itsmigu.com/diorama/v1/osm_z14.pmtiles',
-  canopy: 'https://data.itsmigu.com/diorama/v1/canopy_z14.pmtiles',
+  buildings: dataURL('buildings'),
+  osm: dataURL('osm'),
+  canopy: dataURL('canopy'),
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
