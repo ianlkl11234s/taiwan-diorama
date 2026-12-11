@@ -129,6 +129,12 @@
   })();
 </script>
 <script src="./gate.js"></script>
-<script type="module">dioramaGate(() => import('./main.js'));   // 過了桌機門口才載入 3D</script>
+<script type="module">
+  // 過了桌機門口才載入 3D；建不起來（例如強制進入但 WebGL 不可用）時告訴外層頁，不要一直停在「載入中」
+  dioramaGate(() => import('./main.js').catch((e) => {
+    console.warn(e);
+    window.__diorama = { failed: /WebGL|context/i.test(String(e)) ? '這個瀏覽器的 WebGL 不可用，模型無法顯示。' : '模型沒有建起來：' + (e.message || e) };
+  }));
+</script>
 </body>
 </html>

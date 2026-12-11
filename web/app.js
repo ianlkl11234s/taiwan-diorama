@@ -325,7 +325,7 @@ function getWorker() {
   if (worker) return worker;
   worker = new Worker(new URL('./gen/worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data, w = genWait.get(m.id); if (w) w(m); };
-  worker.onerror = (e) => { for (const w of genWait.values()) w({ type: 'error', code: 'internal', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
+  worker.onerror = (e) => { e.preventDefault?.(); for (const w of genWait.values()) w({ type: 'error', code: 'worker', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
 }
 async function generate(p) {
@@ -361,7 +361,8 @@ async function generate(p) {
     refresh(); if (map) fitBox();
     // 安靜的提示：沒有陸地、網路失敗；其他錯誤才在進度框顯示細節
     if (e.code === 'sea' || e.code === 'size') hint(e.message, 4200);
-    else if (e.code === 'network') hint('連不上資料來源（網路問題），稍後再試一次。', 4200);
+    else if (e.code === 'network') hint('連不上資料來源（網路或資料伺服器問題），稍後再試一次。', 4200);
+    else if (e.code === 'worker') hint('生成程式沒有載入成功，請重新整理頁面再試一次。', 5200);
     else { showProgress(label, GEN_STAGES, GEN_LABEL); $('err').style.display = 'block'; $('err').textContent = `生成失敗：${e.message || e}`; console.warn(e.stack || e); setTimeout(() => $('progress').classList.remove('on'), 6000); }
   } finally { clearInterval(tick); $('go').disabled = false; }
 }
@@ -422,6 +423,7 @@ function showPack(p) {
   clearInterval(openPack.wait);
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;
+    if (w?.__diorama?.failed) { clearInterval(openPack.wait); backToMap(); hint(w.__diorama.failed, 6000); return; }
     // 確認已經是新的模型頁（換地點時舊頁的 ready 還在）
     if (!w?.__diorama?.ready || !w.location.search.includes(`${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}`)) return;
     clearInterval(wait);

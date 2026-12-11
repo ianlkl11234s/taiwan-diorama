@@ -33,7 +33,7 @@
     g.innerHTML = `
       <img src="../renders/preview/r4_white_t4_evening.png" alt="白色漂浮的象山・信義微縮模型（傍晚）">
       <div class="eyebrow">MINIATURE LANDSCAPE</div>
-      <h1>請用電腦開啟</h1>
+      <h1>${/WebGL/.test(msg) ? '這個瀏覽器無法顯示模型' : '請用電腦開啟'}</h1>
       <p>${msg}<br>用電腦的 Chrome、Edge、Safari 或 Firefox 開這個網址就能看。</p>
       <a id="gateForce">仍要嘗試</a>`;
     document.body.appendChild(g);

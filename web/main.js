@@ -667,9 +667,11 @@ function setGlass(on, instant = false) {
 function updateCredits() {
   const src = meta.sources || {};
   const date = meta.osm?.pbf_date ? '，' + meta.osm.pbf_date.slice(0, 10) : '';
-  const est = (meta.estimates || []).concat(meta.estimates ? [] : ['主幹道路幅、高架高度、101 竹節比例、水塔與加蓋（示意）']);
+  const est = (meta.estimates || []).map((e) => e.replace(/，見 water\.json 各塊 est/, '')).concat(meta.estimates ? [] : ['主幹道路幅、高架高度、101 竹節比例、水塔與加蓋（示意）']);
   $('credits').innerHTML = [
-    `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`,
+    meta.generator !== 'browser' ? `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`
+      : /只有 GEBCO/.test(meta.height?.source || '') ? '地形：GEBCO 2025 全球海底地形（此處沒有 20 m 數值地形）'
+      : '地形：內政部 20 m 數值地形模型（2024）＋GEBCO 2025 海底地形',
     '建物：GlobalBuildingAtlas（TUM）＋OpenStreetMap，CC BY-NC 4.0（非商用）／ODbL',
     '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇：© OpenStreetMap contributors（ODbL${date}）`,
@@ -677,7 +679,7 @@ function updateCredits() {
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
     `地形高程與建物高度為真實資料；垂直誇大 ${exag.toFixed(1)}×（地形、建物、樹同倍率）${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
     ...(meta.missing || []).map((m) => `未涵蓋：${m}。`),
-    meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒；高程用 z13 圖磚，約 15 m 解析度）`
+    meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒；高程用 z13 圖磚，約 17 m 一格）`
       : meta.build_seconds ? `資料包 ${meta.built}，建包 ${meta.build_seconds} 秒` : null,
   ].filter(Boolean).join('<br>');
 }
