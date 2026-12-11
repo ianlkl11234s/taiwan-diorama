@@ -4,3 +4,4 @@ data/packs/.building-*/
 
 # 本機 Claude 設定
 .claude/settings.local.json
+__pycache__/

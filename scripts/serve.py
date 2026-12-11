@@ -32,6 +32,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from pack_index import write_index  # noqa: E402
 PROJ = HERE.parent
 PACKS = PROJ / "data/packs"
 GAZ = Path(os.environ.get("DIORAMA_GIS_ROOT") or (PROJ.parent if (PROJ.parent / "taipei-gis-analytics").exists() else PROJ.parents[2])) / "taipei-gis-analytics/data/raw/base_map/gazetteer"
@@ -74,7 +76,8 @@ def pack_summary(d):
     st = d.stat().st_mtime
     return {"name": d.name, "title": m.get("title"), "center": m.get("center"), "size_m": m.get("size_m"),
             "built": m.get("built"), "build_seconds": m.get("build_seconds"),
-            "thumb": f"/data/packs/{d.name}/thumb.png?{int((d / 'thumb.png').stat().st_mtime)}" if (d / "thumb.png").exists() else None,
+            # 相對 repo 根目錄（網頁在 web/ 底下會自己補 ../）
+            "thumb": f"data/packs/{d.name}/thumb.png?{int((d / 'thumb.png').stat().st_mtime)}" if (d / "thumb.png").exists() else None,
             "mtime": st}
 
 
@@ -144,6 +147,7 @@ def run_build(job):
             if dst.exists():
                 shutil.rmtree(dst)
             (tmp / name).rename(dst)
+            write_index()   # 靜態清單（本機生成的 p… 地點不列）
             job["state"] = "done"
         except Exception as e:  # noqa: BLE001 —— 錯誤原文交給前端顯示
             job["state"] = "error"
@@ -187,6 +191,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Location", "/web/")
             self.end_headers()
             return
+        if u.path == "/web/backend.json":
+            return self.send_json({"api": True})   # 靜態網站上這個檔寫的是 false：網頁靠它判斷有沒有後端
         if u.path == "/api/packs":
             items = [s for d in sorted(PACKS.iterdir()) if d.is_dir() and not d.name.startswith(".") for s in [pack_summary(d)] if s]
             items.sort(key=lambda s: -s["mtime"])
@@ -241,6 +247,7 @@ class Handler(SimpleHTTPRequestHandler):
             if len(png) > 3_000_000:
                 return self.send_json({"error": "太大"}, 413)
             (d / "thumb.png").write_bytes(png)
+            write_index()
             return self.send_json({"ok": True})
         return self.send_json({"error": "not found"}, 404)
 

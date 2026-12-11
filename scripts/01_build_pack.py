@@ -954,6 +954,11 @@ def main():
     print(f"  樹點 {len(trees)}；水面 {len(water)} 塊 {meta['water']['names']}")
     for f in sorted(out.iterdir()):
         print(f"  {f.name}: {f.stat().st_size/1024:.0f} KB")
+    # 寫在 data/packs 底下（不是後端的暫存資料夾）時，順便更新靜態清單 data/packs/index.json
+    if out.parent.resolve() == (HERE.parent / "data/packs").resolve() and not out.name.startswith("."):
+        sys.path.insert(0, str(HERE))
+        from pack_index import write_index
+        write_index()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,52 @@
+{
+ "packs": [
+  {
+   "name": "jiufen",
+   "title": "九份",
+   "center": {
+    "lon": 121.844,
+    "lat": 25.109
+   },
+   "size_m": 2400.0,
+   "built": "2026-12-11",
+   "build_seconds": 2.0,
+   "thumb": "data/packs/jiufen/thumb.png"
+  },
+  {
+   "name": "sun-moon-lake",
+   "title": "日月潭",
+   "center": {
+    "lon": 120.91,
+    "lat": 23.865
+   },
+   "size_m": 2400.0,
+   "built": "2026-12-11",
+   "build_seconds": 21.5,
+   "thumb": "data/packs/sun-moon-lake/thumb.png"
+  },
+  {
+   "name": "tamsui-estuary",
+   "title": "淡水河口",
+   "center": {
+    "lon": 121.428,
+    "lat": 25.166
+   },
+   "size_m": 3000.0,
+   "built": "2026-12-11",
+   "build_seconds": 2.5,
+   "thumb": "data/packs/tamsui-estuary/thumb.png"
+  },
+  {
+   "name": "xiangshan-xinyi",
+   "title": "象山・信義",
+   "center": {
+    "lon": 121.5704,
+    "lat": 25.0306
+   },
+   "size_m": 2400.0,
+   "built": "2026-12-11",
+   "build_seconds": 4.3,
+   "thumb": "data/packs/xiangshan-xinyi/thumb.png"
+  }
+ ]
+}

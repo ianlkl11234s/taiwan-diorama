@@ -1,6 +1,11 @@
 // 微縮地景・外層頁面：選地點（MapLibre 淡色地圖＋可拖曳方框）→ 後端建包（進度）→ iframe 載入 viewer.html 看模型。
 // 後端是 scripts/serve.py（同一個 port 提供靜態檔與 /api）。
+// 沒有後端時（例如 GitHub Pages）進「靜態模式」：只列 data/packs/index.json 裡內附的地點，不能自由選點生成。
+// 所有網址都是相對路徑，網站放在子路徑（/taiwan-diorama/web/）底下也能用。
 const $ = (id) => document.getElementById(id);
+const API = '../api/';
+let STATIC = false;
+const asset = (u) => (!u || /^(\/|https?:|data:)/.test(u) ? u : '../' + u);   // 資料包裡的路徑以 repo 根目錄為基準
 const PRESETS = [
   { name: 'xiangshan-xinyi', title: '象山・信義', lon: 121.5704, lat: 25.0306, size: 2.4 },
   { name: 'tamsui-estuary', title: '淡水河口', lon: 121.428, lat: 25.166, size: 3.0 },
@@ -31,7 +36,8 @@ function refresh() {
   $('size').value = state.size;
   $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}`;
   const hit = packFor(state);
-  $('go').textContent = hit ? '開啟模型' : '生成模型';
+  $('go').textContent = hit ? '開啟模型' : STATIC ? '自由選地點即將推出' : '生成模型';
+  $('go').disabled = !hit && STATIC;
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === hit?.name));
 }
 function packFor(s) {
@@ -72,8 +78,8 @@ function buildMap() {
     map.getCanvas().style.cursor = 'grabbing';
     map.dragPan.disable();
   };
-  map.on('mousedown', 'box-fill', start);
-  map.on('touchstart', 'box-fill', (e) => { if (e.points?.length === 1) start(e); });
+  map.on('mousedown', 'box-fill', (e) => { if (!STATIC) start(e); });
+  map.on('touchstart', 'box-fill', (e) => { if (!STATIC && e.points?.length === 1) start(e); });
   const move = (e) => {
     if (!drag) return;
     moved = true;
@@ -83,11 +89,12 @@ function buildMap() {
   map.on('mousemove', move); map.on('touchmove', move);
   const end = () => { if (!drag) return; drag = null; map.dragPan.enable(); map.getCanvas().style.cursor = ''; };
   map.on('mouseup', end); map.on('touchend', end);
-  map.on('mouseenter', 'box-fill', () => (map.getCanvas().style.cursor = 'grab'));
+  map.on('mouseenter', 'box-fill', () => (map.getCanvas().style.cursor = STATIC ? '' : 'grab'));
   map.on('mouseleave', 'box-fill', () => (map.getCanvas().style.cursor = ''));
   map.on('click', (e) => {
     if (moved) { moved = false; return; }
     if (map.queryRenderedFeatures(e.point, { layers: ['box-fill'] }).length) return;
+    if (STATIC) { hint(); return; }
     state.lon = e.lngLat.lng; state.lat = e.lngLat.lat; state.title = null;
     refresh();
   });
@@ -108,13 +115,24 @@ function renderPresets() {
 function shelfItem(p) {
   const b = document.createElement('button');
   b.className = 'shelf-item';
-  b.innerHTML = `<div class="th" style="${p.thumb ? `background-image:url('${p.thumb}')` : ''}"></div><span>${p.title || p.name}</span>`;
+  b.innerHTML = `<div class="th" style="${p.thumb ? `background-image:url('${asset(p.thumb)}')` : ''}"></div><span>${p.title || p.name}</span>`;
   b.title = `${p.title}　${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E　${(p.size_m / 1000).toFixed(1)} km`;
   b.onclick = () => openPack(p);
   return b;
 }
 async function loadPacks() {
-  try { state.packs = await (await fetch('/api/packs')).json(); } catch { state.packs = []; }
+  state.packs = [];
+  try {
+    // backend.json：靜態網站上是 {api:false}；本機後端會改回 {api:true}
+    const be = await (await fetch('./backend.json', { cache: 'no-store' })).json();
+    if (!be.api) throw new Error('static');
+    state.packs = await (await fetch(API + 'packs')).json();
+  } catch {
+    // 沒有後端：讀內附地點的靜態清單
+    STATIC = true;
+    document.body.classList.add('static');
+    try { state.packs = (await (await fetch('../data/packs/index.json')).json()).packs; } catch { state.packs = []; }
+  }
   for (const el of [$('shelf'), $('shelf2')]) {
     el.innerHTML = '';
     if (!state.packs.length) el.innerHTML = '<span style="font-size:11px;color:var(--ink-soft)">還沒有生成過的地點</span>';
@@ -130,7 +148,7 @@ $('q').oninput = () => {
     const q = $('q').value.trim();
     const box = $('results');
     if (!q) { box.classList.remove('on'); return; }
-    const rows = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
+    const rows = await (await fetch(API + 'search?q=' + encodeURIComponent(q))).json();
     const seen = new Set();
     box.innerHTML = '';
     for (const r of rows) {
@@ -147,15 +165,23 @@ $('q').oninput = () => {
   }, 220);
 };
 $('size').oninput = (e) => { state.size = +e.target.value; refresh(); };
+// 靜態模式：點地圖或按鈕時的提示（幾秒後自己消失）
+let hintTimer = null;
+function hint() {
+  $('hint').classList.add('on');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => $('hint').classList.remove('on'), 2600);
+}
 
 // ---------- 生成 ----------
 $('go').onclick = async () => {
   const hit = packFor(state);
   if (hit) return openPack(hit);
+  if (STATIC) return hint();
   $('go').disabled = true;
   const title = state.title || '';
   try {
-    const r = await (await fetch('/api/build', { method: 'POST', body: JSON.stringify({ lon: state.lon, lat: state.lat, size_m: Math.round(state.size * 1000), title }) })).json();
+    const r = await (await fetch(API + 'build', { method: 'POST', body: JSON.stringify({ lon: state.lon, lat: state.lat, size_m: Math.round(state.size * 1000), title }) })).json();
     if (r.error) throw new Error(r.error);
     if (r.cached) { await loadPacks(); return openPack(r.summary); }
     await watchJob(r.job, title || `${state.lat.toFixed(4)}°N ${state.lon.toFixed(4)}°E`);
@@ -178,7 +204,7 @@ function watchJob(id, title) {
   return new Promise((resolve, reject) => {
     const tick = async () => {
       let j;
-      try { j = await (await fetch('/api/job/' + id)).json(); } catch (e) { return reject(e); }
+      try { j = await (await fetch(API + 'job/' + id)).json(); } catch (e) { return reject(e); }
       const idx = j.stage_index;
       document.querySelectorAll('#steps li').forEach((li, i) => { li.className = i < idx || j.state === 'done' ? 'done' : i === idx ? 'cur' : ''; });
       $('bar').firstElementChild.style.width = `${j.state === 'done' ? 100 : Math.max(4, ((idx + 0.5) / j.stage_count) * 100)}%`;
@@ -224,7 +250,7 @@ function openPack(p) {
     themeObs?.disconnect();
     themeObs = new MutationObserver(() => syncTheme(w.document.body));
     themeObs.observe(w.document.body, { attributes: true, attributeFilter: ['class'] });
-    if (!p.thumb) setTimeout(() => saveThumb(p, w), 900);
+    if (!p.thumb && !STATIC) setTimeout(() => saveThumb(p, w), 900);
   }, 250));
 }
 function syncTheme(b) { document.body.classList.toggle('light', b.classList.contains('light')); }
@@ -235,7 +261,7 @@ async function saveThumb(p, w) {
     c.width = 312; c.height = 224;
     const s = Math.min(src.width / 1.6, src.height / 1.15);   // 取中間偏上一塊（模型通常在畫面中央）
     c.getContext('2d').drawImage(src, (src.width - s * 1.393) / 2, (src.height - s) / 2, s * 1.393, s, 0, 0, 312, 224);
-    await fetch('/api/thumb/' + p.name, { method: 'POST', body: c.toDataURL('image/png') });
+    await fetch(API + 'thumb/' + p.name, { method: 'POST', body: c.toDataURL('image/png') });
     loadPacks();
   } catch (e) { console.warn('縮圖沒存成', e); }
 }
