@@ -15,3 +15,6 @@ data/cache/
 # Vite 打包（npm run build）產物與依賴
 node_modules/
 dist/
+
+# 預覽截圖（2026-12-12 起新圖不進 git，給站主看的圖放 ~/Desktop/Pulse圖片/）
+renders/preview/
