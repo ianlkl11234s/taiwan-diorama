@@ -16,7 +16,7 @@
 | 上傳 R2 | 站主本機上傳工具的 `diorama-put` 子指令（預設 dry-run；可指定版本；同名不覆寫，上傳後逐檔核對）。**寫 R2 前要站主同意** |
 | 臺中官方建物原檔 | `GIS/taipei-gis-analytics/data/raw/base_map/taichung_buildings_114/`（含 SOURCE.md，gitignored）；處理檔 `work/p1/official/tc114.gpkg`（337 MB） |
 | 原始資料（Python 建包用） | DEM、GBA 建物、OSM、樹冠在 `GIS/` 其他 repo，路徑見 `README.md`「獨立 clone 時」（可用 `DIORAMA_GIS_ROOT` 指定） |
-| 建物資料研究筆記 | analytics 分支 `docs/official-buildings-diorama`（worktree `taipei-gis-analytics/.worktrees/docs-official-buildings/`）：`docs/topic-research/official_buildings_for_diorama.md`、`open_buildings_sources_for_diorama.md`，**3 筆 commit 未 push** |
+| 建物資料研究筆記 | analytics 分支 `docs/official-buildings-diorama`（worktree `taipei-gis-analytics/.worktrees/docs-official-buildings/`）：`docs/topic-research/official_buildings_for_diorama.md`、`open_buildings_sources_for_diorama.md`，已 push（未開 PR） |
 | 給站主看的截圖 | `~/Desktop/Pulse圖片/2026-12-11_象山微縮模型/`（各輪子資料夾）、`~/Desktop/Pulse圖片/2026-12-11_微縮地景開放建物來源/`；repo 內 `renders/preview/`（新圖不進 git） |
 
 ## 現況
@@ -32,7 +32,7 @@
 4. 要不要另開「規則推估高度」實驗（用臺中官方樓層訓練、驗證）：要（推薦）——不做就一直不能商用。
 5. 改 Overture 後南部建物變稀（屏東總面積 −38%）：接受並用航照抽查（推薦）／保留 GBA。
 6. 上線：網域（建議 `diorama.itsmigu.com`）、託管（建議 Cloudflare Pages）、P4 部署同意。
-7. analytics 研究筆記分支要不要 push／開 PR。
+7. analytics 研究筆記分支要不要開 PR 合進 master（已 push）。
 
 ## 待辦
 
