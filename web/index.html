@@ -17,6 +17,14 @@
   #panel { top: 22px; left: 22px; max-height: calc(100vh - 44px); box-sizing: border-box; width: 386px; display: flex; flex-direction: column; gap: 22px; padding: 30px 28px 20px;
     --panel: rgba(250, 249, 246, .72); overflow-y: auto; transition: opacity .5s, transform .5s; }
   body.viewing #panel { opacity: 0; transform: translateX(-12px); pointer-events: none; }
+  /* 收合：只留一條窄的標題條「微縮地景」＋展開鈕，地圖全露出 */
+  #panelFold { position: absolute; top: 16px; right: 16px; z-index: 2; }
+  #panel.mini { width: auto; padding: 12px 58px 12px 18px; gap: 0; overflow: hidden; }
+  #panel.mini > :not(#panelHead):not(#panelFold), #panel.mini .eyebrow, #panel.mini .lead { display: none; }
+  #panel.mini h1 { margin: 0; font-size: 17px; line-height: 30px; }
+  #panel.mini #panelFold { top: 12px; right: 12px; }
+  #panel > *, #panel h1 { animation: panelIn .25s ease; }
+  @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
   .eyebrow { font-size: 10px; letter-spacing: .32em; color: var(--ink-soft); }
   #panel h1 { margin: 6px 0 0; font: 400 28px/1.2 var(--serif); letter-spacing: .14em; }
   #panel p.lead { margin: 10px 0 0; font-size: 12.5px; line-height: 1.8; color: var(--ink-soft); }
@@ -43,8 +51,11 @@
   #go { margin-top: 2px; width: 100%; padding: 13px; border: 0; border-radius: var(--r); background: #2a2a28; color: #fff; font-size: 13px; letter-spacing: .3em; cursor: pointer; }
   #go:hover { background: #000; }
   #go:disabled { opacity: .4; cursor: default; }
-  #shelf { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; }
+  /* 收藏：依面板寬度換行（不再橫向捲動，最後一張不會被切掉） */
+  #shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 10px; }
   .shelf-item { flex: 0 0 auto; width: 78px; cursor: pointer; text-align: center; border: 0; background: none; padding: 0; }
+  #shelf .shelf-item { width: auto; min-width: 0; }
+  #shelf .shelf-item .th { width: 100%; height: auto; aspect-ratio: 78 / 56; }
   .shelf-item .th { width: 78px; height: 56px; border-radius: 2px; background: #e9e6df center/cover no-repeat; outline: 1px solid var(--line); }
   .shelf-item span { display: block; margin-top: 5px; font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shelf-item:hover .th { outline-color: var(--ink); }
@@ -103,7 +114,8 @@
 <iframe id="viewer" title="模型"></iframe>
 
 <aside id="panel" class="ui glass">
-  <div>
+  <button class="pill sq" id="panelFold" title="收合面板">－</button>
+  <div id="panelHead">
     <div class="eyebrow">MINIATURE LANDSCAPE</div>
     <h1>微縮地景</h1>
     <p class="lead dyn-only">在地圖上放一個方框，把那塊地做成一座白色的小模型。拖曳方框移動，或點地圖換位置。</p>

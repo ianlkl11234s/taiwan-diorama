@@ -277,6 +277,15 @@ function backToMap() {
 }
 $('toMap').onclick = backToMap;
 $('toMap2').onclick = backToMap;
+// 選地點頁的大面板：可收成標題條＋方鈕（記在 localStorage）
+function setPanelFolded(f) {
+  $('panel').classList.toggle('mini', f);   // 不用 .folded（ui.css 的 .folded 是整個淡出）
+  $('panelFold').textContent = f ? '＋' : '－';
+  $('panelFold').title = f ? '展開面板' : '收合面板';
+  localStorage.setItem('diorama.panelFolded', f ? '1' : '');
+}
+$('panelFold').onclick = () => setPanelFolded(!$('panel').classList.contains('mini'));
+setPanelFolded(!!localStorage.getItem('diorama.panelFolded'));
 $('toSwitch').onclick = () => {
   // 側邊版面時模型頁右側有控制面板：收藏面板改開在它左邊，不疊在一起
   $('switcher').classList.toggle('side', viewerUI()?.layout() === 'b');
