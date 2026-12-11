@@ -8,7 +8,7 @@
 <script type="module">
 // 比對腳本用：await __gen.run({lon, lat, size_m, name}) 回傳時間；__gen.dump() 回傳整包 JSON（高程與樹點 base64）
 const log = (s) => (document.getElementById('log').textContent += '\n' + s);
-const w = new Worker('./worker.js', { type: 'module' });
+const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 let seq = 0;
 const pend = new Map();
 w.onmessage = (e) => {

@@ -4,6 +4,9 @@
 // 本機開發時 scripts/serve.py 提供 /api，生成改走後端（Python 建包）。
 // 分享連結：index.html?lon=&lat=&size=(km)&style= → 打開就直接生成。
 // 所有網址都是相對路徑，網站放在子路徑（/taiwan-diorama/web/）底下也能用。
+import maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+
 const $ = (id) => document.getElementById(id);
 const API = '../api/';
 let STATIC = false;
@@ -121,7 +124,7 @@ function shelfItem(p) {
   const b = document.createElement('div');
   b.className = 'shelf-item';
   b.tabIndex = 0;
-  b.innerHTML = `<div class="th" style="${p.thumb ? `background-image:url('${asset(p.thumb)}')` : ''}"></div><span></span>`;
+  b.innerHTML = `<div class="th${p.thumb ? '' : ' empty'}" style="${p.thumb ? `background-image:url('${asset(p.thumb)}')` : ''}">${p.thumb ? '' : `<i>${(p.size_m / 1000).toFixed(1)} km</i>`}</div><span></span>`;
   b.querySelector('span').textContent = p.title || `${p.center.lat.toFixed(3)}°N ${p.center.lon.toFixed(3)}°E`;
   b.title = `${p.title || ''}　${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E　${(p.size_m / 1000).toFixed(1)} km${p.local ? '\n（存在這台瀏覽器；點一下重新生成）' : ''}`;
   b.onclick = () => openPack(p);
@@ -189,14 +192,19 @@ function loadGaz() {
   return (gaz ||= Promise.all([
     fetch(PLACENAMES).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
     fetch('./landmarks.json').then((r) => r.json()).catch(() => ({ landmarks: [] })),
-  ]).then(([d, lm]) => {
+    fetch('./placename-fame.json').then((r) => r.json()).catch(() => ({ rows: [] })),
+  ]).then(([d, lm, fame]) => {
     // 地標表的地點（例如台北101；內政部地名沒有）也能搜到
     for (const l of lm.landmarks) d.rows.push([l.name, '', l.at[0], l.at[1], 'L', l.where || '', 'landmark', '']);
     d.keys = d.rows.map((r) => normName(r[7] || r[0]));
+    // 知名度（同名地點排序用，scripts/p3/placename_fame.py 由 OSM 標籤算出）：以名稱＋座標對到列
+    const fm = new Map(fame.rows.map(([n, lo, la, s]) => [`${n}|${lo}|${la}`, s]));
+    d.fame = d.rows.map((r) => fm.get(`${r[0]}|${r[2]}|${r[3]}`) || 0);
     return d;
   }).catch((e) => { gaz = null; throw e; }));
 }
-// 排序：名稱完全相同 → 名稱前綴 → 別名前綴 → 名稱包含；同級內行政區優先、名稱短者優先
+// 排序：名稱完全相同 → 名稱前綴 → 別名前綴 → 名稱包含；同級內知名度高者（OSM 聚落等級、有維基條目）優先，
+// 再來行政區優先、名稱短者優先
 function searchGaz(d, q, limit = 12) {
   const n = normName(q);
   if (!n) return [];
@@ -204,8 +212,8 @@ function searchGaz(d, q, limit = 12) {
   const put = (i, s) => { if (!score.has(i) || score.get(i) > s) score.set(i, s); };
   d.keys.forEach((k, i) => { if (k === n) put(i, 0); else if (k.startsWith(n)) put(i, 1); else if (n.length >= 2 && k.includes(n)) put(i, 3); });
   for (const [a, i] of d.alias_index) if (a.startsWith(n)) put(i, 2);
-  return [...score].map(([i, s]) => [d.rows[i], s])
-    .sort((x, y) => x[1] - y[1] || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
+  return [...score].map(([i, s]) => [d.rows[i], s, d.fame[i]])
+    .sort((x, y) => x[1] - y[1] || y[2] - x[2] || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
     .slice(0, limit).map(([r]) => ({ name: r[0], alias: r[1], lon: r[2], lat: r[3], type: r[4], where: r[5] }));
 }
 // 沒有名稱的方框：用最近的地名當標題（1.5 km 內；找不到就留空，顯示經緯度）
@@ -315,7 +323,7 @@ let worker = null, genSeq = 0;
 const genWait = new Map();
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker('./gen/worker.js', { type: 'module' });
+  worker = new Worker(new URL('./gen/worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => { const m = e.data, w = genWait.get(m.id); if (w) w(m); };
   worker.onerror = (e) => { for (const w of genWait.values()) w({ type: 'error', code: 'internal', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
@@ -377,6 +385,7 @@ function fromShareLink() {
   if (!Number.isFinite(lon) || !Number.isFinite(lat)) return false;
   let km = parseFloat(q.get('size'));
   if (!Number.isFinite(km)) km = 2.4;
+  if (km >= 100) km /= 1000;   // 也接受公尺（size=1800 → 1.8 km）；分享連結本身寫公里
   const clamped = Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(km * 10) / 10));
   if (clamped !== km) setTimeout(() => hint(`邊長只能 ${SIZE_MIN}–${SIZE_MAX} km，已改成 ${clamped.toFixed(1)} km。`, 4200), 300);
   Object.assign(state, { lon, lat, size: clamped, title: null });
@@ -427,13 +436,22 @@ function showPack(p) {
   }, 250));
 }
 function syncTheme(b) { document.body.classList.toggle('light', b.classList.contains('light')); }
-async function saveThumb(p, w) {
+// 縮圖幾乎是單一顏色＝模型還沒畫出來（canvas 尺寸 0、第一格還沒算好）：等一下再拍，最多 6 次
+function isBlank(canvas) {
+  const g = canvas.getContext('2d'), d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+  let mn = 255, mx = 0;
+  for (let i = 0; i < d.length; i += 16) { const v = d[i] + d[i + 1] + d[i + 2]; if (v < mn) mn = v; if (v > mx) mx = v; }
+  return mx - mn < 24;
+}
+async function saveThumb(p, w, tries = 0) {
   try {
     const src = w.document.getElementById('c');
+    if (!src?.width || !src?.height) throw new Error('canvas 還沒有尺寸');
     const c = document.createElement('canvas');
     c.width = 312; c.height = 224;
     const s = Math.min(src.width / 1.6, src.height / 1.15);   // 取中間偏上一塊（模型通常在畫面中央）
     c.getContext('2d').drawImage(src, (src.width - s * 1.393) / 2, (src.height - s) / 2, s * 1.393, s, 0, 0, 312, 224);
+    if (isBlank(c)) throw new Error('畫面還是空的');
     if (p.local) {   // 瀏覽器收藏：縮小的 JPEG 存進 localStorage
       const d = document.createElement('canvas'); d.width = 156; d.height = 112;
       const g = d.getContext('2d'); g.fillStyle = '#f4f3f0'; g.fillRect(0, 0, 156, 112); g.drawImage(c, 0, 0, 156, 112);
@@ -443,7 +461,11 @@ async function saveThumb(p, w) {
     }
     await fetch(API + 'thumb/' + p.name, { method: 'POST', body: c.toDataURL('image/png') });
     loadPacks();
-  } catch (e) { console.warn('縮圖沒存成', e); }
+  } catch (e) {
+    // 使用者已經離開這個模型就不再拍
+    if (tries < 5 && state.current?.name === p.name && document.body.classList.contains('viewing')) setTimeout(() => saveThumb(p, w, tries + 1), 1000);
+    else console.warn('縮圖沒存成', e);
+  }
 }
 function backToMap() {
   themeObs?.disconnect();

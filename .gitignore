@@ -11,3 +11,7 @@ work/
 
 # 01_build_pack.py 的 OSM 裁切快取
 data/cache/
+
+# Vite 打包（npm run build）產物與依賴
+node_modules/
+dist/

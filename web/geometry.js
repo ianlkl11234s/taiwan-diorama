@@ -2,7 +2,7 @@
 // 座標約定（全專案一致）：資料包是 x＝東、y＝北（公尺，原點在中心）。
 // Three.js 世界：X＝東、Y＝上、Z＝南（所以 z = -y）。1 單位 = 1 km（S = 0.001）。
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const S = 0.001;
 

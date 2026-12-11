@@ -62,12 +62,6 @@
     #barToggle { bottom: auto; top: 16px; right: 16px; }
   }
 </style>
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
-</script>
 </head>
 <body class="layout-a">
 <canvas id="c"></canvas>
@@ -135,6 +129,6 @@
   })();
 </script>
 <script src="./gate.js"></script>
-<script>dioramaGate(() => import('./main.js'));   // 過了桌機門口才載入 3D</script>
+<script type="module">dioramaGate(() => import('./main.js'));   // 過了桌機門口才載入 3D</script>
 </body>
 </html>

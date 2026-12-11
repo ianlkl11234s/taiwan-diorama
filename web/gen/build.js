@@ -1,7 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，只讀 R2 上的靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
-import pc from 'https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/+esm';
+import pc from 'polygon-clipping';
 import {
   tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,

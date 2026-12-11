@@ -5,7 +5,6 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>微縮地景</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./ui.css">
 <style>
   /* 兩段式：選地點（地圖＋左側面板）→ 看模型（全螢幕 iframe＋右上角導覽） */
@@ -60,6 +59,9 @@
   .shelf-item .th { width: 78px; height: 56px; border-radius: 2px; background: #e9e6df center/cover no-repeat; outline: 1px solid var(--line); }
   .shelf-item span { display: block; margin-top: 5px; font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shelf-item:hover .th { outline-color: var(--ink); }
+  /* 還沒拍縮圖（生成後太快離開）：畫一個淡淡的方框＋邊長，下次打開模型會補拍 */
+  .shelf-item .th.empty { display: flex; align-items: center; justify-content: center; background-image: linear-gradient(135deg, #efede8, #e4e1da); }
+  .shelf-item .th.empty i { font-style: normal; font-size: 9.5px; letter-spacing: .08em; color: var(--ink-soft); border: 1px solid var(--line); padding: 3px 6px; }
   .shelf-item { position: relative; }
   .shelf-item .del { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
     background: rgba(255,255,255,.9); color: var(--ink-soft); font-size: 11px; line-height: 15px; cursor: pointer; opacity: 0; transition: opacity .2s; }
@@ -175,14 +177,9 @@
 </div>
 
 <script src="./gate.js"></script>
-<script>
-  // 過了桌機門口才載入地圖與程式
-  dioramaGate(() => {
-    const m = document.createElement('script');
-    m.src = 'https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';
-    m.onload = () => { const a = document.createElement('script'); a.src = './app.js'; document.body.appendChild(a); };
-    document.body.appendChild(m);
-  });
+<script type="module">
+  // 過了桌機門口才載入地圖與程式（three、MapLibre 等由 Vite 打包，不走 CDN）
+  dioramaGate(() => import('./app.js'));
 </script>
 </body>
 </html>

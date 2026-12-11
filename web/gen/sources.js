@@ -1,7 +1,7 @@
 // 生成器的資料來源：只抓框內的圖磚（PMTiles 用 HTTP Range），全部是靜態檔，不需要後端。
-import { PMTiles } from 'https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/+esm';
-import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@3.0.0/+esm';
-import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
+import { PMTiles } from 'pmtiles';
+import { VectorTile } from '@mapbox/vector-tile';
+import Pbf from 'pbf';
 
 export const DATA = {
   buildings: 'https://data.itsmigu.com/diorama/v1/buildings_z14.pmtiles',

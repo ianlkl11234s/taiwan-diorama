@@ -1,8 +1,8 @@
 // 互動微縮地景模型：載資料包 → 建實心塊（頂面地形＋建物＋樹、四面剖面、外殼）→ 風格／時間（日夜）／誇大。
 // 第三輪：風格只留「白色漂浮」（主打）、霧玻璃箱、樹脂沙層；道路下切、高架、101 竹節、廟宇、水塔與加蓋。
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
   waterGeometry, waterWallGeometry, treeMesh, bakeTerrainAO, cutRoads,

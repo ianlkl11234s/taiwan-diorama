@@ -5,7 +5,7 @@
   python3 scripts/p2/verify.py --only jiufen   # 只跑一個
   python3 scripts/p2/verify.py --skip-ref      # Python 參考包已有就不重跑
 
-需要：本機伺服器（python3 scripts/serve.py --port 4384）＋agent-browser（有視窗的 Chrome；--session 預設 diorama-verify）。
+需要：Vite 開發伺服器（npm run dev，port 4385）＋agent-browser（有視窗的 Chrome；--session 預設 diorama-verify）。
 流程：
   ref：01_build_pack.py（原始來源：20 m DTM、z16 建物碎片、全臺 pbf、樹冠 tif）→ work/p2/ref/<地點>/
   js ：瀏覽器開 web/gen/test.html，跑 worker（只讀 R2 上的 P1 圖磚與 bathy 高程）→ 存成同格式 → work/p2/js/<地點>/
@@ -148,7 +148,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only")
     ap.add_argument("--skip-ref", action="store_true")
-    ap.add_argument("--url", default="http://127.0.0.1:4384/web/gen/test.html")
+    ap.add_argument("--url", default="http://localhost:4385/web/gen/test.html")   # npm run dev（Vite）
     ap.add_argument("--session", default="diorama-verify")
     ap.add_argument("--shots-only", action="store_true", help="只拍同角度截圖（比對結果沿用 result.json）")
     ap.add_argument("--doc-only", action="store_true", help="只用 result.json 重寫 docs/P2-VERIFY.md")
