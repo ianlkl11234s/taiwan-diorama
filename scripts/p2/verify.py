@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""P2 驗證：瀏覽器版生成器（web/gen/）vs Python 01_build_pack.py，5 個地點。
+
+  python3 scripts/p2/verify.py                 # 5 個地點都跑
+  python3 scripts/p2/verify.py --only jiufen   # 只跑一個
+  python3 scripts/p2/verify.py --skip-ref      # Python 參考包已有就不重跑
+
+需要：本機伺服器（python3 scripts/serve.py --port 4384）＋agent-browser（有視窗的 Chrome；--session 預設 diorama-verify）。
+流程：
+  ref：01_build_pack.py（原始來源：20 m DTM、z16 建物碎片、全臺 pbf、樹冠 tif）→ work/p2/ref/<地點>/
+  js ：瀏覽器開 web/gen/test.html，跑 worker（只讀 R2 上的 P1 圖磚與 bathy 高程）→ 存成同格式 → work/p2/js/<地點>/
+  比對：沿用 scripts/p1/verify.py 的 compare（建物、道路、分區、水體、樹點、水塔、加蓋），加上高程差異統計與生成時間。
+每個地點重開一次瀏覽器（新設定檔、沒有快取）跑兩次 JS：第一次＝冷開（PMTiles 目錄、圖磚、CDN 套件都要下載），第二次＝暖快取。
+"""
+import argparse
+import base64
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+PROJ = HERE.parents[1]
+WORK = PROJ / "work/p2"
+sys.path.insert(0, str(PROJ / "scripts/p1"))
+from verify import compare, recipe_args  # noqa: E402
+from run import VERIFY  # noqa: E402
+
+
+def ab(session, *args, timeout=120):
+    r = subprocess.run(["perl", "-e", "alarm shift; exec @ARGV", str(timeout), "agent-browser", "--session", session, *args],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"agent-browser {args[:1]} 失敗：{r.stderr[-500:]}")
+    return r.stdout.strip()
+
+
+def ab_eval(session, js, timeout=120):
+    out = ab(session, "eval", js, timeout=timeout)
+    v = json.loads(out.splitlines()[-1])
+    return json.loads(v) if isinstance(v, str) and v[:1] in "{[" else v
+
+
+def run_js(session, base, name, lon, lat, size):
+    params = json.dumps({"lon": lon, "lat": lat, "size_m": size, "name": name})
+    cold = ab_eval(session, f"__gen.run({params}).then(t => JSON.stringify(t))", timeout=180)
+    warm = ab_eval(session, f"__gen.run({params}).then(t => JSON.stringify(t))", timeout=180)
+    if "error" in warm:
+        raise RuntimeError(f"{name}：JS 生成失敗 {warm}")
+    pack = ab_eval(session, "__gen.dump()", timeout=120)
+    d = WORK / "js" / name
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "height.f32").write_bytes(base64.b64decode(pack["height"]))
+    (d / "trees.f32").write_bytes(base64.b64decode(pack["trees"]))
+    for k in ("buildings", "roads", "landuse", "water", "features", "meta"):
+        (d / f"{k}.json").write_text(json.dumps(pack[k], ensure_ascii=False))
+    return cold, warm
+
+
+def exact_roofs(ref, js):
+    """水塔與加蓋改成每棟獨立亂數後，兩邊應逐一相同：水塔比位置（取到 0.1 m），加蓋比重心（取到 0.5 m）。"""
+    def load(d):
+        b = json.loads((d / "buildings.json").read_text()); f = json.loads((d / "features.json").read_text())
+        t = {(round(x[0], 1), round(x[1], 1)) for x in f.get("tanks", [])}
+        adds = set()
+        for x in b:
+            if x.get("src") == "roof_add":
+                r = np.asarray(x["rings"][0]); adds.add((round(r[:, 0].mean() * 2) / 2, round(r[:, 1].mean() * 2) / 2))
+        return t, adds
+    (tr, ar), (tj, aj) = load(ref), load(js)
+    pct = lambda a, b: round(len(a & b) / len(a) * 100 - 100, 2) if a else 0.0
+    return [{"item": "水塔逐一相同（位置 0.1 m）", "ref": len(tr), "p1": len(tr & tj), "diff_pct": pct(tr, tj), "note": ""},
+            {"item": "加蓋逐一相同（頂點平均 0.5 m）", "ref": len(ar), "p1": len(ar & aj), "diff_pct": pct(ar, aj), "note": ""}]
+
+
+def height_stats(ref, js):
+    mr = json.loads((ref / "meta.json").read_text()); mj = json.loads((js / "meta.json").read_text())
+    n = mr["height"]["n"]; p = mr["height"]["pad_cells"]
+    a = np.fromfile(ref / "height.f32", "<f4").reshape(n, n)[p:-p, p:-p]
+    b = np.fromfile(js / "height.f32", "<f4").reshape(n, n)[p:-p, p:-p]
+    d = b - a
+    land = a > 0.3
+    q = lambda x: round(float(x), 2)
+    return {"n": n, "mean": q(d.mean()), "mae": q(np.abs(d).mean()), "p95_abs": q(np.percentile(np.abs(d), 95)),
+            "max_abs": q(np.abs(d).max()), "land_mae": q(np.abs(d[land]).mean()) if land.any() else None,
+            "ref_range": [q(a.min()), q(a.max())], "js_range": [q(b.min()), q(b.max())],
+            "exag": [mr.get("suggest_exag"), mj.get("suggest_exag")], "base": [mr.get("base_m"), mj.get("base_m")],
+            "sea": [bool(mr.get("sea")), bool(mj.get("sea"))]}
+
+
+def open_browser(a):
+    ab(a.session, "--headed", "--args", "--disable-backgrounding-occluded-windows,--disable-renderer-backgrounding,--disable-background-timer-throttling",
+       "open", f"{a.url}?r={os.urandom(3).hex()}", timeout=60)
+    for _ in range(50):  # 等 test.html 的 module 載完
+        try:
+            if ab_eval(a.session, "typeof __gen", timeout=10) == "object":
+                return
+        except Exception:
+            pass
+    raise RuntimeError("測試頁沒有載入")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only")
+    ap.add_argument("--skip-ref", action="store_true")
+    ap.add_argument("--url", default="http://127.0.0.1:4384/web/gen/test.html")
+    ap.add_argument("--session", default="diorama-verify")
+    a = ap.parse_args()
+    open_browser(a)
+    results = json.loads((WORK / "result.json").read_text()) if (WORK / "result.json").exists() else {}
+    try:
+        for name, lon, lat, size in VERIFY:
+            if a.only and a.only != name:
+                continue
+            base = recipe_args(name, lon, lat, size)
+            ref = WORK / "ref"
+            if not (a.skip_ref and (ref / name / "meta.json").exists()):
+                print(f"[{name}] Python", flush=True)
+                subprocess.run([sys.executable, str(PROJ / "scripts/01_build_pack.py")] + base + ["--out", str(ref)], check=True, capture_output=True)
+            print(f"[{name}] JS", flush=True)
+            # 每個地點重開瀏覽器（新的設定檔＝沒有 HTTP 快取）：第一次＝冷開，第二次＝暖快取
+            ab(a.session, "close", timeout=30)
+            open_browser(a)
+            cold, warm = run_js(a.session, base, name, lon, lat, size)
+            rows = compare(ref / name, WORK / "js" / name)
+            rows += exact_roofs(ref / name, WORK / "js" / name)
+            pyt = json.loads((ref / name / "meta.json").read_text()).get("build_seconds")
+            results[name] = {"rows": rows, "height": height_stats(ref / name, WORK / "js" / name),
+                             "time": {"cold": cold, "warm": warm, "python_s": pyt}}
+            bad = [x for x in rows if abs(x["diff_pct"]) > 5]
+            print(f"[{name}] 超過 5%：{len(bad)}；冷開 {cold.get('wall')} ms（下載 {cold.get('download')}）、暖 {warm.get('wall')} ms", flush=True)
+            (WORK / "result.json").write_text(json.dumps(results, ensure_ascii=False, indent=1))
+    finally:
+        try:
+            ab(a.session, "close", timeout=30)
+        except Exception:
+            pass
+    write_doc(results)
+
+
+def write_doc(results):
+    L = ["# P2 驗證：瀏覽器生成 vs Python", "",
+         "> `python3 scripts/p2/verify.py` 自動產生。ref＝`01_build_pack.py`（原始來源）；js＝`web/gen/` 在 Chrome 的 Web Worker 裡生成（只讀 R2 圖磚）。",
+         "> 差異 > 5% 標 ⚠️，原因見文末「已知差異」。", "",
+         "## 生成時間（這台 Mac，M3）", "",
+         "| 地點 | 冷開：總計（下載＋計算） | 暖快取：總計（下載＋計算） | 下載量 | Python 建包 |", "|---|---|---|---|---|"]
+    for name, *_ in VERIFY:
+        if name not in results:
+            continue
+        t = results[name]["time"]; c, w = t["cold"], t["warm"]
+        L.append(f"| {name} | {c['wall'] / 1000:.1f} s（{c['download'] / 1000:.1f}＋{c['compute'] / 1000:.1f}） | "
+                 f"{w['wall'] / 1000:.1f} s（{w['download'] / 1000:.1f}＋{w['compute'] / 1000:.1f}） | {c['bytes'] / 1e6:.1f} MB／{c['requests']} 次 | {t['python_s']} s |")
+    L += ["", "## 高程（JS：terrarium z13 雙線性；Python：20 m DTM 三次摺積＋GEBCO）", "",
+          "| 地點 | 平均差 | 平均絕對差 | 陸地平均絕對差 | 95% 絕對差 | 最大絕對差 | 範圍 ref → js | 建議誇大 ref／js | 基準 ref／js | 海 |", "|---|---|---|---|---|---|---|---|---|---|"]
+    for name, *_ in VERIFY:
+        if name not in results:
+            continue
+        h = results[name]["height"]
+        L.append(f"| {name} | {h['mean']:+.2f} m | {h['mae']} m | {h['land_mae']} m | {h['p95_abs']} m | {h['max_abs']} m | "
+                 f"{h['ref_range']} → {h['js_range']} | {h['exag'][0]}／{h['exag'][1]} | {h['base'][0]}／{h['base'][1]} | {h['sea'][0]}／{h['sea'][1]} |")
+    L.append("")
+    for name, *_ in VERIFY:
+        if name not in results:
+            continue
+        L += [f"## {name}", "", "| 項目 | Python | JS | 差異 |", "|---|---:|---:|---:|"]
+        for x in results[name]["rows"]:
+            flag = " ⚠️" if abs(x["diff_pct"]) > 5 else ""
+            L.append(f"| {x['item']} | {x['ref']:g} | {x['p1']:g} | {x['diff_pct']:+.2f}%{flag} |")
+        L.append("")
+    notes = PROJ / "docs/P2-VERIFY-notes.md"
+    if notes.exists():
+        L.append(notes.read_text())
+    (PROJ / "docs/P2-VERIFY.md").write_text("\n".join(L))
+
+
+if __name__ == "__main__":
+    main()

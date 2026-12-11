@@ -1,0 +1,637 @@
+// 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，只讀 R2 上的靜態圖磚，
+// 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features）。
+// 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import pc from 'https://cdn.jsdelivr.net/npm/polygon-clipping@0.15.7/+esm';
+import {
+  tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
+  interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
+} from './geom.js';
+import { readVector, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
+
+export const DEFAULTS = {
+  dem_res: 20, pad: 3, seam_m: 0.35, simplify_m: 0.3, min_bld_area: 4, canopy_res: 10, tree_min_h: 3, tree_keep: 0.7,
+  tree_min_h_urban: 6, elev_road_m: 9, elev_foot_m: 6.5, roof_max_h: 22, roof_add_p: 0.22, tank_p: 0.45,
+  sea_level_m: 0.3, min_water_area: 40, seed: 20261211,
+};
+const ROAD_WIDTHS = {
+  motorway: 30, trunk: 26, primary: 24, secondary: 20, tertiary: 14,
+  motorway_link: 9, trunk_link: 9, primary_link: 9, secondary_link: 8, tertiary_link: 7,
+  unclassified: 8, residential: 6, living_street: 5, service: 4.5, pedestrian: 6,
+  track: 3, cycleway: 2.5, footway: 2, steps: 2, path: 1.5, bridleway: 2,
+};
+const TRAIL = new Set(['footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian']);
+const ROAD_SKIP = new Set(['construction', 'proposed', 'platform', 'elevator', 'corridor', 'ladder', 'abandoned', 'raceway', 'bus_stop']);
+const GREEN = new Set(['park', 'garden', 'grass', 'meadow', 'recreation_ground', 'village_green', 'common', 'playground',
+  'pitch', 'farmland', 'forest', 'wood', 'scrub', 'cemetery', 'golf_course', 'dog_park', 'nature_reserve']);
+const PAVED = new Set(['parking', 'parking_space', 'motorcycle_parking', 'bicycle_parking', 'marketplace', 'square',
+  'pedestrian', 'fuel', 'track']);
+const RIVER = new Set(['river', 'riverbank', 'canal', 'stream', 'tidal']);
+
+export class BuildError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+
+// ---------- 幾何轉換 ----------
+// GeoJSON（經緯度）→ 局部座標的多邊形清單（每個是 rings）
+function geoPolys(g, P) {
+  const conv = (rings) => rings.map((r) => r.map(([lo, la]) => P.fwd(lo, la)));
+  if (g.type === 'Polygon') return [conv(g.coordinates)];
+  if (g.type === 'MultiPolygon') return g.coordinates.map(conv);
+  return [];
+}
+function geoLines(g, P) {
+  const conv = (r) => r.map(([lo, la]) => P.fwd(lo, la));
+  if (g.type === 'LineString') return [conv(g.coordinates)];
+  if (g.type === 'MultiLineString') return g.coordinates.map(conv);
+  return [];
+}
+const toMP = (polys) => polys.map((rs) => rs.map((r) => r.map((p) => [p[0], p[1]])));
+const fromMP = (mp) => mp.map((rs) => rs.map((r) => (r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r.slice(0, -1) : r)));
+const safe = (f, dflt) => { try { return f(); } catch { return dflt; } };
+const union = (polys) => (polys.length ? fromMP(safe(() => pc.union(...toMP(polys).map((p) => [p])), toMP(polys))) : []);
+const intersect = (polys, box) => fromMP(safe(() => pc.intersection(toMP(polys), [box]), []));
+const difference = (polys, minus) => fromMP(safe(() => pc.difference(toMP(polys), ...toMP(minus).map((p) => [p])), toMP(polys)));
+const boxPoly = (h) => [[[-h, -h], [h, -h], [h, h], [-h, h]]];
+const ringsOut = (rings, nd = 1) => rings.map((r) => r.map(([x, y]) => [round(x, nd), round(y, nd)]));
+const median = (a) => { const s = Float64Array.from(a).sort(); const n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+
+// 每個 id 一份：線（不切邊）取第一份；面（可能被圖磚切開）合併
+function byId(map, kind) {
+  const out = [];
+  for (const [id, fs] of map) {
+    if (kind === 'line' || fs.length === 1 || !/Polygon/.test(fs[0].geometry.type)) { out.push({ id, ...fs[0] }); continue; }
+    out.push({ id, ...fs[0], merge: fs.map((f) => f.geometry) });
+  }
+  return out;
+}
+
+// ---------- 主流程 ----------
+export async function build(params, progress = () => {}, env = {}) {
+  const t0 = performance.now();
+  const o = { ...DEFAULTS, ...params };
+  const { lon, lat } = o;
+  const size = o.size_m;
+  if (!(size >= 800 && size <= 3000)) throw new BuildError('size', '邊長要在 0.8–3 km 之間');
+  const half = size / 2;
+  const P = tmerc(lon, lat);
+  const lm = env.landmarks || { landmarks: [], regions: [] };
+  const region = lm.regions.find((r) => r.bbox[0] <= lon && lon <= r.bbox[2] && r.bbox[1] <= lat && lat <= r.bbox[3]);
+  const nameWidths = o.road_name_widths || region?.road_name_widths || {};
+  // 經緯度外包（多留 10%）
+  const dlat = (half * 1.1) / 110574, dlon = (half * 1.1) / (111320 * Math.cos((lat * Math.PI) / 180));
+  const bb = [lon - dlon, lat - dlat, lon + dlon, lat + dlat];
+  // 涵蓋：建物與樹冠只有 P1 的 z12 區塊（臺灣本島）
+  const cov = new Set(env.coverage?.blocks || []);
+  const z12 = [];
+  for (let x = Math.floor(lon2x(bb[0], 12)); x <= Math.floor(lon2x(bb[2], 12)); x++)
+    for (let y = Math.floor(lat2y(bb[3], 12)); y <= Math.floor(lat2y(bb[1], 12)); y++) z12.push(cov.has(`${x}/${y}`));
+  const covered = z12.some(Boolean), coveredAll = z12.every(Boolean);
+  const T = { t0 };
+  const mark = (k) => (T[k] = performance.now());
+
+  // 1) 下載（平行）
+  progress('下載圖磚', 0.05);
+  netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
+  const tDl = performance.now();
+  const [dem, osm, bv, can] = await Promise.all([
+    readDEM(bb),
+    readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], bb),
+    covered ? readVector('buildings', ['buildings'], bb) : Promise.resolve(null),
+    covered ? readCanopy(bb) : Promise.resolve(null),
+  ]);
+  const dlMs = performance.now() - tDl;
+  progress('高程', 0.35);
+
+  // 2) 高程格網（格點語意，含外圈 pad）
+  const res = o.dem_res, pad = o.pad, ext = half + pad * res;
+  const n = Math.round((2 * ext + res) / res);
+  const demA = new Float32Array(n * n);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const [lo, la] = P.inv(-ext + c * res, ext - r * res);
+    demA[r * n + c] = sampleDEM(dem, lo, la);
+  }
+  const demRaw = demA.slice();
+  let validLand = 0;
+  for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) if (demA[r * n + c] > o.sea_level_m) validLand++;
+  if (!validLand) throw new BuildError('sea', '這個方框裡沒有陸地（整塊是海），換個地方試試。');
+  const sea = buildSea(o, demA, n, pad, res);
+  // 剩下的 nodata：用最近有效值補（BFS）
+  let nodata = 0;
+  for (let i = 0; i < n * n; i++) if (Number.isNaN(demA[i])) nodata++;
+  if (nodata) fillNearest(demA, n);
+  const sampleBil = (arr, x, y) => {
+    let cc = (x + ext) / res, rr = (ext - y) / res;
+    const c0 = Math.min(Math.max(Math.floor(cc), 0), n - 2), r0 = Math.min(Math.max(Math.floor(rr), 0), n - 2);
+    const fc = cc - c0, fr = rr - r0;
+    const a = arr[r0 * n + c0] * (1 - fc) + arr[r0 * n + c0 + 1] * fc, b = arr[(r0 + 1) * n + c0] * (1 - fc) + arr[(r0 + 1) * n + c0 + 1] * fc;
+    return a * (1 - fr) + b * fr;
+  };
+  mark('dem');
+
+  // 3) 水
+  progress('水體', 0.45);
+  const water = buildWater(o, P, half, osm.water, demRaw, n, ext, res, sea, sampleBil);
+  const overWater = makeOverWater(water, sea, n, ext, res);
+  mark('water');
+
+  // 4) OSM
+  progress('道路與分區', 0.55);
+  const os = buildOSM(o, P, half, osm, nameWidths, overWater);
+  mark('osm');
+
+  // 5) 建物
+  progress('建物', 0.65);
+  let blds = [], nPieces = 0;
+  if (bv) {
+    const r = buildBuildings(o, P, half, bv.buildings, demA, sampleBil);
+    blds = r.blds; nPieces = r.n;
+  }
+  const splits = applyLandmarks(lm, region, P, half, blds, os.parts, o);
+  blds.sort((a, b) => b.h - a.h);
+  const lmStats = markLandmarks(blds, os.temples);
+  const elevated = buildElevated(o, os.bridges, os.groundNodes, blds);
+  const { adds, tanks } = buildRoofs(o, blds);
+  mark('bld');
+
+  // 6) 樹
+  progress('樹', 0.85);
+  const { trees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land) : { trees: new Float32Array(0), stats: {} };
+  mark('trees');
+
+  // 7) meta
+  const inner = []; for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) inner.push([demA[r * n + c], r - pad, c - pad]);
+  let mx = inner[0], mn = inner[0]; for (const v of inner) { if (v[0] > mx[0]) mx = v; if (v[0] < mn[0]) mn = v; }
+  const lows = [mn[0], ...water.map((w) => w.bottom)];
+  const zmin = Math.min(...lows), zmax = mx[0];
+  const base_m = sea || zmin < 60 ? 0 : Math.floor((zmin - 30) / 10) * 10;
+  const relief = Math.max(30, zmax - Math.min(zmin, sea ? Math.max(zmin, 0) : zmin));
+  const suggest = round(Math.min(3, Math.max(1.2, 320 / relief)), 1);
+  const estimates = ['建物高度（GBA 推估值與 OSM 標註混合）', '樹冠大小為示意'];
+  if (sea) estimates.push('海底深度（GEBCO＋離岸斜坡，推估）');
+  if (water.length) estimates.push('湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）');
+  if (elevated.length) estimates.push(`高架高度（每層車道 ${o.elev_road_m} m／人行 ${o.elev_foot_m} m；跨水橋車道 4 m／人行 2.5 m，推估）`);
+  if (Object.keys(nameWidths).some((k) => !k.startsWith('_'))) estimates.push('主幹道路幅（路名覆寫表，估計值）');
+  if (splits.length) estimates.push('101 塔樓竹節比例（依外觀推估）');
+  if (tanks.length) estimates.push('頂樓水塔與加蓋（依規則隨機擺放的示意）');
+  const missing = [];
+  if (!coveredAll) missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外（只涵蓋臺灣本島），那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內（只涵蓋臺灣本島；澎湖、金門、馬祖、離島未涵蓋），模型只有地形、道路與水體');
+  const bld = blds.map(({ _g, ...b }) => b);
+  const meta = {
+    name: o.name || `p${lat.toFixed(4)}n${lon.toFixed(4)}e${Math.round(size)}`,
+    title: o.title || `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E`,
+    center: { lon, lat }, size_m: size,
+    crs: `+proj=tmerc +lat_0=${lat} +lon_0=${lon} +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs`,
+    generator: 'browser',
+    height: {
+      file: 'height.f32', dtype: 'float32-le', res_m: res, pad_cells: pad, n, extent_m: ext,
+      min_m: round(mn[0], 2), max_m: round(mx[0], 2),
+      peak: { x: round(-half + mx[2] * res), y: round(half - mx[1] * res), z: round(mx[0], 2) },
+      low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
+      source: 'terrarium z13（內政部 20 m DTM＋GEBCO）',
+    },
+    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, covered: coveredAll ? true : covered ? 'partial' : false },
+    trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
+    features: {
+      file: 'features.json', elevated_pieces: elevated.length, water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
+      temple_names: [...new Set(bld.filter((b) => b.t).map((b) => b.t))].sort(),
+    },
+    osm: { roads_file: os.roads.length ? 'roads.json' : null, landuse_file: os.roads.length ? 'landuse.json' : null, roads: os.roads.length, pbf_date: '2026-06-22', ...os.stats },
+    base_m, suggest_exag: suggest, relief_m: round(relief, 1),
+    sea: sea ? { level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m } : null,
+    region_defaults: region?.name || null,
+    estimates, missing,
+    water: { file: water.length ? 'water.json' : null, count: water.length, names: [...new Set(water.map((w) => w.name).filter(Boolean))].sort() },
+    checks: [],
+    sources: {
+      dem: { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025（terrarium 圖磚 z13）', license: '政府資料開放授權條款第 1 版／GEBCO' },
+      buildings: { label: 'GlobalBuildingAtlas（TUM）＋OpenStreetMap 建物高度', license: 'CC BY-NC 4.0（GBA，非商用）／ODbL（OSM）' },
+      canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
+      osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
+    },
+    built: new Date().toISOString().slice(0, 10),
+    timing_ms: { download: Math.round(dlMs), total: 0, bytes: netStats.bytes, requests: netStats.requests },
+    args: { ...o, road_name_widths: undefined },
+  };
+  meta.timing_ms.total = Math.round(performance.now() - t0);
+  meta.timing_ms.compute = meta.timing_ms.total - meta.timing_ms.download;
+  meta.build_seconds = round(meta.timing_ms.total / 1000, 1);
+  progress('完成', 1);
+  return {
+    meta, height: demA.buffer, buildings: bld, trees: trees.buffer,
+    water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
+    features: { elevated, tanks },
+  };
+}
+
+// ---------- 海 ----------
+function buildSea(o, dem, n, pad, res) {
+  const low = new Uint8Array(n * n);
+  for (let i = 0; i < n * n; i++) low[i] = Number.isNaN(dem[i]) || dem[i] <= o.sea_level_m ? 1 : 0;
+  // 4 連通標記（同 scipy.ndimage.label 預設）
+  const lab = new Int32Array(n * n); let L = 0; const keep = new Set(); const q = new Int32Array(n * n);
+  for (let s = 0; s < n * n; s++) {
+    if (!low[s] || lab[s]) continue;
+    L++; let h = 0, t = 0; q[t++] = s; lab[s] = L; let k = false;
+    while (h < t) {
+      const i = q[h++], r = (i / n) | 0, c = i % n;
+      if (r === 0 || c === 0 || r === n - 1 || c === n - 1 || Number.isNaN(dem[i])) k = true;
+      for (const j of [c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1, r > 0 ? i - n : -1, r < n - 1 ? i + n : -1])
+        if (j >= 0 && low[j] && !lab[j]) { lab[j] = L; q[t++] = j; }
+    }
+    if (k) keep.add(L);
+  }
+  const sea = new Uint8Array(n * n); let innerCnt = 0;
+  for (let i = 0; i < n * n; i++) if (lab[i] && keep.has(lab[i])) {
+    sea[i] = 1; const r = (i / n) | 0, c = i % n;
+    if (r >= pad && r < n - pad && c >= pad && c < n - pad) innerCnt++;
+  }
+  if (innerCnt < 50) return null;
+  const dist = edt(sea, n);
+  let maxD = 0;
+  for (let i = 0; i < n * n; i++) if (sea[i]) {
+    const g = Number.isNaN(dem[i]) ? -5 : dem[i];
+    const depth = Math.min(Math.max(-g, 1.5), 1.5 + dist[i] * res * 0.04);
+    dem[i] = -depth; maxD = Math.max(maxD, depth);
+  }
+  return { mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1) };
+}
+// 歐氏距離轉換（到最近的 0 格，單位＝格；Felzenszwalb）
+function edt(mask, n) {
+  const INF = 1e20, f = new Float64Array(n * n);
+  for (let i = 0; i < n * n; i++) f[i] = mask[i] ? INF : 0;
+  const d1 = (src, len) => {
+    const d = new Float64Array(len), v = new Int32Array(len), z = new Float64Array(len + 1); let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s;
+      do { const p = v[k]; s = (src[q] + q * q - (src[p] + p * p)) / (2 * q - 2 * p); } while (s <= z[k] && --k >= 0);
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0; for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + src[v[k]]; }
+    return d;
+  };
+  const col = new Float64Array(n);
+  for (let c = 0; c < n; c++) { for (let r = 0; r < n; r++) col[r] = f[r * n + c]; const d = d1(col, n); for (let r = 0; r < n; r++) f[r * n + c] = d[r]; }
+  for (let r = 0; r < n; r++) { const d = d1(f.subarray(r * n, r * n + n), n); for (let c = 0; c < n; c++) f[r * n + c] = d[c]; }
+  return f.map(Math.sqrt);
+}
+function fillNearest(a, n) {
+  const q = []; const seen = new Uint8Array(n * n);
+  for (let i = 0; i < n * n; i++) if (!Number.isNaN(a[i])) { q.push(i); seen[i] = 1; }
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], r = (i / n) | 0, c = i % n;
+    for (const j of [c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1, r > 0 ? i - n : -1, r < n - 1 ? i + n : -1])
+      if (j >= 0 && !seen[j]) { seen[j] = 1; a[j] = a[i]; q.push(j); }
+  }
+}
+
+// ---------- 水 ----------
+function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil) {
+  const clip = boxPoly(half);
+  const srcs = [];
+  for (const f of byId(wmap, 'poly')) {
+    const p = f.properties;
+    const geoms = f.merge || [f.geometry];
+    let polys = union(geoms.flatMap((g) => geoPolys(g, P)));
+    polys = intersect(polys, clip);
+    if (!polys.length) continue;
+    const kind = p.src === 'osm' ? (p.water || p.natural || p.landuse) : (p.water || p.natural);
+    srcs.push({ polys, name: p.name || null, kind: kind || null });
+  }
+  if (!srcs.length) return [];
+  const merged = union(srcs.flatMap((s) => s.polys));
+  const out = [];
+  for (let poly of merged) {
+    if (polyArea(poly) < o.min_water_area) continue;
+    poly = simplifyPoly(poly, 0.5); if (!poly) continue;
+    const [x0, y0, x1, y1] = bbox(poly);
+    const inside = [];
+    for (let r = 0; r < n; r++) { const y = ext - r * res; if (y < y0 || y > y1) continue;
+      for (let c = 0; c < n; c++) { const x = -ext + c * res; if (x >= x0 && x <= x1 && inRing(x, y, poly[0])) inside.push(r * n + c); } }
+    if (sea && inside.length && inside.reduce((t, i) => t + sea.mask[i], 0) / inside.length > 0.5) continue;
+    const vals = inside.map((i) => demRaw[i]).filter((v) => !Number.isNaN(v));
+    let level, how;
+    if (vals.length >= 4) { level = median(vals); how = '框內 DTM 中位數'; }
+    else {
+      const z0 = Float32Array.from(demRaw, (v) => (Number.isNaN(v) ? 0 : v));
+      level = median(poly[0].map(([x, y]) => sampleBil(z0, x, y))) - 0.3; how = '邊界 DTM 中位數 −0.3 m';
+    }
+    // 名稱與種類：取重疊面積最大的來源
+    let best = [0, null, null];
+    const pb = bbox(poly);
+    for (const s of srcs) {
+      const sb = bbox(s.polys.flatMap((q) => q));
+      if (sb[0] > pb[2] || sb[2] < pb[0] || sb[1] > pb[3] || sb[3] < pb[1]) continue;
+      const a = intersect(s.polys, poly[0]).reduce((t, q) => t + polyArea(q), 0);
+      if (a > best[0]) best = [a, s.name, s.kind];
+    }
+    const area = polyArea(poly);
+    const river = RIVER.has(best[2]);
+    const depth = Math.min(Math.max((river ? 0.004 : 0.03) * Math.sqrt(area), 1.5), river ? 8 : 25);
+    if (sea && inside.some((i) => sea.mask[i]) && level < 3) { level = 0; how = '接海的感潮水面＝海平面 0 m'; }
+    out.push({ name: best[1], kind: best[2], area: Math.round(area), level: round(level, 2), bottom: round(level - depth, 2),
+      est: `水位＝${how}；池底平底、深 ${depth.toFixed(1)} m（推估）`, rings: ringsOut(poly), _g: poly });
+  }
+  return out;
+}
+function makeOverWater(water, sea, n, ext, res) {
+  const g = new Grid(50); water.forEach((w) => g.insert(bbox(w._g), w._g));
+  return (pts) => {
+    const L = lineLength(pts);
+    if (L < 1 || (!water.length && !sea)) return 0;
+    const k = Math.max(2, Math.floor(L / 5) + 1); let hit = 0;
+    for (let i = 0; i < k; i++) {
+      const [x, y] = interpolate(pts, (L * i) / (k - 1));
+      let h = false;
+      for (const w of g.query([x, y, x, y])) if (inPoly(x, y, w)) { h = true; break; }
+      if (!h && sea) { const c = Math.round((x + ext) / res), r = Math.round((ext - y) / res); h = r >= 0 && r < n && c >= 0 && c < n && !!sea.mask[r * n + c]; }
+      hit += h;
+    }
+    return hit / k;
+  };
+}
+
+// ---------- OSM ----------
+function roadWidth(hw, t, nameWidths, name) {
+  const base0 = hw.replace('_link', '');
+  const oneway = t.oneway === 'yes' && ['trunk', 'primary', 'secondary', 'tertiary'].includes(base0);
+  if (name) for (const [k, v] of Object.entries(nameWidths)) {
+    if (!k.startsWith('_') && name.startsWith(k) && /^([一二三四五六七八九十]+段)?$/.test(name.slice(k.length))) return [oneway ? v * 0.5 : v, 'name'];
+  }
+  const wv = parseFloat(String(t.width ?? '').replace('m', '').trim());
+  if (Number.isFinite(wv) && wv >= 1 && wv <= 80 && /^\s*[0-9.]+\s*m?\s*$/.test(String(t.width))) return [wv, 'width'];
+  if (/^\d+$/.test(String(t.lanes ?? ''))) return [parseInt(t.lanes) * 3.3 + 2, 'lanes'];
+  let b = ROAD_WIDTHS[hw] ?? ROAD_WIDTHS[base0 + '_link'] ?? 4;
+  if (oneway) b *= 0.6;
+  return [b, 'class'];
+}
+function isElevated(hw, t, name, length) {
+  if (t.bridge === 'boardwalk') return false;
+  if (['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(hw.replace('_link', ''))) return true;
+  if (['footway', 'path', 'cycleway', 'pedestrian', 'steps'].includes(hw))
+    return !!(name && ['空橋', '天橋', '陸橋', '彩虹橋'].some((k) => name.includes(k))) || length >= 30;
+  return false;
+}
+function buildOSM(o, P, half, osm, nameWidths, overWater) {
+  const roads = [], bridges = [], groundNodes = [];
+  const stats = { by_class: {}, skipped_tunnel: 0, skipped_sidewalk: 0, bridges_draped: 0, width_from: {} };
+  for (const f of byId(osm.roads, 'line')) {
+    const t = f.properties, hw = t.highway;
+    if (!hw || ROAD_SKIP.has(hw) || t.indoor === 'yes' || t.area === 'yes') continue;
+    if (['yes', 'building_passage', 'culvert'].includes(t.tunnel) || t.location === 'underground') { stats.skipped_tunnel++; continue; }
+    if (!(hw in ROAD_WIDTHS) && !(hw.replace('_link', '') in ROAD_WIDTHS)) continue;
+    if (hw === 'footway' && ['sidewalk', 'crossing'].includes(t.footway)) { stats.skipped_sidewalk++; continue; }
+    for (const full of geoLines(f.geometry, P)) {
+      const pieces = clipLine(full, half);
+      if (!pieces.length) continue;
+      const name = t.name || null;
+      const [w, src] = roadWidth(hw, t, nameWidths, name);
+      const bridge = t.bridge != null && t.bridge !== 'no';
+      const fullLen = lineLength(full);
+      if (bridge && isElevated(hw, t, name, fullLen)) {
+        for (const ln of pieces) if (lineLength(ln) >= 2) bridges.push({ c: hw, w: round(w), name, layer: t.layer ?? null, height_tag: t.height ?? null, pts: ln });
+        continue;
+      }
+      if (bridge && t.bridge !== 'boardwalk' && overWater(full) >= 0.3) {
+        for (const ln of pieces) if (lineLength(ln) >= 2) bridges.push({ c: hw, w: round(w), name, layer: t.layer ?? null, height_tag: null, pts: ln, over_water: true });
+        stats.bridges_over_water = (stats.bridges_over_water || 0) + 1;
+        continue;
+      }
+      stats.bridges_draped += bridge ? 1 : 0;
+      for (const ln of pieces) groundNodes.push(...ln);
+      for (const ln0 of pieces) {
+        if (lineLength(ln0) < 1) continue;
+        const ln = simplifyLine(ln0, 0.5);
+        roads.push({ c: hw, w: round(w), b: bridge ? 1 : 0, name, pts: ln.map(([x, y]) => [round(x), round(y)]), _g: ln });
+        stats.by_class[hw] = (stats.by_class[hw] || 0) + 1;
+        stats.width_from[src] = (stats.width_from[src] || 0) + 1;
+      }
+    }
+  }
+  const clip = boxPoly(half);
+  const land = [], parts = [], temples = [];
+  for (const f of byId(osm.building_part, 'poly')) {
+    const t = f.properties;
+    let h = parseFloat(String(t.height ?? '').replace('m', '').trim()); if (!Number.isFinite(h)) h = null;
+    parts.push({ h, name: t.name || null, polys: union((f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P))) });
+  }
+  for (const f of byId(osm.temples, 'poly')) {
+    const polys = union((f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P)));
+    if (intersect(polys, clip[0]).length) temples.push({ name: f.properties.name || null, religion: f.properties.religion || null, polys });
+  }
+  for (const f of byId(osm.landuse, 'poly')) {
+    const t = f.properties;
+    const kinds = [t.leisure, t.landuse, t.natural, t.amenity, t.highway, t.place];
+    const c = kinds.some((k) => k && GREEN.has(k)) ? 'green' : kinds.some((k) => k && PAVED.has(k)) ? 'paved' : null;
+    if (!c) continue;
+    const polys = intersect(union((f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P))), clip[0]);
+    for (let q of polys) {
+      if (polyArea(q) < 20) continue;
+      q = simplifyPoly(q, 0.5); if (!q) continue;
+      land.push({ c, k: kinds.find(Boolean), rings: ringsOut(q), _g: q });
+    }
+  }
+  stats.landuse = { green: land.filter((l) => l.c === 'green').length, paved: land.filter((l) => l.c === 'paved').length };
+  stats.building_parts = parts.length; stats.temples_osm = temples.length;
+  return { roads, land, parts, temples, bridges, groundNodes, stats };
+}
+
+// ---------- 建物 ----------
+function buildBuildings(o, P, half, bmap, dem, sampleBil) {
+  const clip = boxPoly(half)[0], out = [];
+  let nIn = 0;
+  for (const f of byId(bmap, 'line')) {
+    nIn++;
+    const p = f.properties;
+    if (!p.h || p.h <= 0) continue;
+    const polys = geoPolys(f.geometry, P);
+    for (const q0 of intersect(polys, clip)) {
+      if (polyArea(q0) < o.min_bld_area) continue;
+      const q = simplifyPoly(q0, o.simplify_m); if (!q || polyArea(q) <= 0) continue;
+      const c = centroid(q);
+      let base = Infinity;
+      for (const [x, y] of [...q[0], c]) base = Math.min(base, sampleBil(dem, x, y));
+      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
+    }
+  }
+  return { blds: out, n: nIn };
+}
+
+// 地標表：101 塔樓拆分（OSM building:part 有高度的當裙樓，否則方形近似）
+function applyLandmarks(lm, region, P, half, blds, parts, o) {
+  const done = [];
+  for (const L of lm.landmarks || []) {
+    if (L.kind !== '101') continue;
+    const [x, y] = P.fwd(L.at[0], L.at[1]);
+    if (Math.abs(x) > half || Math.abs(y) > half) continue;
+    const b = blds.find((b) => inPoly(x, y, b._g));
+    if (!b) continue;
+    const g = b._g, ga = polyArea(g);
+    const ps = parts.filter((q) => q.h && !q.polys.some((pp) => inPoly(x, y, pp)) &&
+      intersect(q.polys, g[0]).reduce((t, r) => t + polyArea(r), 0) > 0.6 * q.polys.reduce((t, r) => t + polyArea(r), 0));
+    let tower, podiums, method;
+    if (ps.length) {
+      method = 'OSM building:part';
+      podiums = ps.map((q) => [intersect(q.polys, g[0]), q.h, q.name]);
+      const rest = difference([g], podiums.flatMap((pp) => pp[0])).filter((r) => polyArea(r) > 1);
+      tower = rest.find((r) => inPoly(x, y, r)) || rest.sort((a, c) => polyArea(c) - polyArea(a))[0];
+    } else {
+      method = '手動近似（方形）';
+      const s = L.side / 2;
+      tower = intersect([g], [[x - s, y - s], [x + s, y - s], [x + s, y + s], [x - s, y + s]])[0];
+      podiums = [[difference([g], [tower]), L.podium_h, null]];
+    }
+    if (!tower) continue;
+    blds.splice(blds.indexOf(b), 1);
+    blds.push({ ...b, rings: ringsOut(tower), _g: tower, split: `${L.name} 塔樓（${method}）` });
+    for (const [pg, ph, pn] of podiums) for (const q of pg) if (polyArea(q) > o.min_bld_area)
+      blds.push({ ...b, h: ph, f: null, rings: ringsOut(q), _g: q, split: `${L.name} 裙樓（${method}${pn ? '：' + pn : ''}）` });
+    done.push({ name: L.name, id: L.id, method, orig_area_m2: Math.round(ga), orig_h: b.h, tower_area_m2: Math.round(polyArea(tower)), podium_h: podiums.map((p) => p[1]) });
+  }
+  return done;
+}
+function markLandmarks(blds, temples) {
+  let n101 = 0;
+  for (const b of blds) if (b.h >= 500 && (b.split || '').includes('塔樓')) { b.lm = '101'; b.rect = minRect(b._g); n101++; }
+  if (temples.length) {
+    const g = new Grid(50); temples.forEach((t, i) => t.polys.forEach((p) => g.insert(bbox(p), [i, p])));
+    for (const b of blds) {
+      if (b.lm) continue;
+      const ba = polyArea(b._g);
+      for (const [i, tpoly] of g.query(bbox(b._g))) {
+        const t = temples[i], ta = t.polys.reduce((s, p) => s + polyArea(p), 0);
+        const inter = intersect([b._g], tpoly).reduce((s, p) => s + polyArea(p), 0);
+        if (inter >= 0.5 * Math.min(ba, ta)) { b.t = t.name || '廟'; b.rect = minRect(b._g); break; }
+      }
+    }
+  }
+  return { 101: n101, temples: blds.filter((b) => b.t).length };
+}
+
+function buildElevated(o, bridges, groundNodes, blds) {
+  const gg = new Grid(20); groundNodes.forEach((p) => gg.insert([p[0], p[1], p[0], p[1]], p));
+  const ends = bridges.flatMap((b) => [b.pts[0], b.pts[b.pts.length - 1]]);
+  const bg = new Grid(50); blds.forEach((b) => bg.insert(bbox(b._g), b._g));
+  const out = [];
+  for (const b of bridges) {
+    const foot = TRAIL.has(b.c);
+    let H, src;
+    const ht = parseFloat(String(b.height_tag ?? '').replace('m', ''));
+    if (b.height_tag != null && Number.isFinite(ht) && /^\s*-?[0-9.]+\s*m?\s*$/.test(String(b.height_tag))) { H = ht; src = 'height'; }
+    else { const lay = /^-?\d+$/.test(String(b.layer ?? '')) ? parseInt(b.layer) : 1; H = Math.max(1, lay) * (foot ? o.elev_foot_m : o.elev_road_m); src = 'layer'; }
+    let ramp = foot ? 15 : 80;
+    if (b.over_water) { H = foot ? 2.5 : 4; src = 'over_water'; ramp = 0; }
+    const grounded = ([x, y]) => {
+      for (const p of gg.query([x - 1.5, y - 1.5, x + 1.5, y + 1.5])) if (Math.hypot(p[0] - x, p[1] - y) <= 1.5) {
+        return ends.filter((e) => Math.hypot(e[0] - x, e[1] - y) < 1.5).length <= 1;
+      }
+      return false;
+    };
+    const ln = b.pts, L = lineLength(ln);
+    const [g0, g1] = b.over_water ? [false, false] : [grounded(ln[0]), grounded(ln[ln.length - 1])];
+    const k = Math.max(2, Math.floor(L / 4) + 1);
+    const ss = Array.from({ length: k }, (_, i) => (L * i) / (k - 1));
+    const pts = ss.map((t) => interpolate(ln, t));
+    const hs = ss.map((t) => { let f = 1; if (g0) f = Math.min(f, t / Math.min(ramp, L / 2)); if (g1) f = Math.min(f, (L - t) / Math.min(ramp, L / 2)); return H * Math.max(0, Math.min(1, f)); });
+    let run = [];
+    const flush = () => { if (run.length >= 2) out.push({ c: b.c, w: b.w, name: b.name, H, src, foot: foot ? 1 : 0, pts: run }); run = []; };
+    for (let i = 0; i < k - 1; i++) {
+      const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+      let inside = false;
+      for (const g of bg.query([mx, my, mx, my])) if (inPoly(mx, my, g)) { inside = true; break; }
+      if (inside) { flush(); continue; }
+      if (!run.length) run.push([round(pts[i][0]), round(pts[i][1]), round(hs[i], 2)]);
+      run.push([round(pts[i + 1][0]), round(pts[i + 1][1]), round(hs[i + 1], 2)]);
+    }
+    flush();
+  }
+  return out;
+}
+
+// 頂樓水塔與加蓋：每棟一個亂數序列（與 Python roof_rng 相同）
+function buildRoofs(o, blds) {
+  const adds = [], tanks = [], n0 = blds.length;
+  const R1 = (v) => Math.floor(v + 0.5);
+  for (let i = 0; i < n0; i++) {
+    const b = blds[i], g = b._g, A = polyArea(g);
+    if (b.lm || b.t || b.split || b.h > o.roof_max_h || (b.f || 0) > 7) continue;
+    if (!(A >= 60 && A <= 800)) continue;
+    const c = centroid(g);
+    const R = mulberry32(fnv1a(`${o.seed}:${R1(c[0])}:${R1(c[1])}:${R1(b.h * 10)}`));
+    let host = i, hg = g;
+    if (R() < o.roof_add_p) {
+      const k = 0.55 + 0.15 * R(), ang = 2 * Math.PI * R();
+      const d = Math.sqrt(A) * (1 - k) * 0.45, dx = d * Math.cos(ang), dy = d * Math.sin(ang);
+      const sc = g.map((r) => r.map(([x, y]) => [c[0] + (x - c[0]) * k + dx, c[1] + (y - c[1]) * k + dy]));
+      let a = intersect([sc], g[0]);
+      if (a.length === 1 && polyArea(a[0]) > 0) {
+        const s = Math.max(0.5, 1 - 1.2 / Math.sqrt(polyArea(a[0]))), ac = centroid(a[0]);
+        a = [a[0].map((r) => r.map(([x, y]) => [ac[0] + (x - ac[0]) * s, ac[1] + (y - ac[1]) * s]))];
+      }
+      if (a.length === 1 && polyArea(a[0]) >= 15) {
+        const q = simplifyPoly(a[0], 0.3);
+        if (q) {
+          blds.push({ h: 3, f: 1, src: 'roof_add', base: b.base, rings: ringsOut(q), _g: q, on: i });
+          adds.push(blds.length - 1); host = blds.length - 1; hg = q;
+        }
+      }
+    }
+    if (R() < o.tank_p) {
+      let [x0, y0, x1, y1] = bbox(hg); x0 += 1.2; y0 += 1.2; x1 -= 1.2; y1 -= 1.2;
+      if (x0 >= x1 || y0 >= y1) continue;
+      for (let t = 0; t < 12; t++) {
+        const x = x0 + (x1 - x0) * R(), y = y0 + (y1 - y0) * R();
+        if (inPoly(x, y, hg) && distRings(x, y, [hg[0]]) >= 1.2) {
+          tanks.push([round(x, 2), round(y, 2), round(0.75 + 0.25 * R(), 2), round(1.6 + 0.6 * R(), 2), host, R() < 0.3 ? 1 : 0]);
+          break;
+        }
+      }
+    }
+  }
+  return { adds, tanks };
+}
+
+// ---------- 樹 ----------
+function buildTrees(o, P, half, can, blds, roads, land) {
+  const res = o.canopy_res, ext = half, n = Math.round((2 * ext + res) / res), z = can.z;
+  const rng = mulberry32(o.seed);
+  const cand = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const [lo, la] = P.inv(-ext + c * res, ext - r * res);
+    const X = lon2x(lo, z) * 256, Y = lat2y(la, z) * 256;
+    const tx = Math.floor(X / 256), ty = Math.floor(Y / 256);
+    const t = can.tiles.get(`${tx}/${ty}`);
+    const v = t ? t[Math.floor(Y - ty * 256) * 256 + Math.floor(X - tx * 256)] : 0;
+    if (v >= o.tree_min_h) cand.push([c, r, v]);
+  }
+  const stats = { candidates: 0, dropped_in_buildings: 0, dropped_on_roads: 0, dropped_on_paved: 0, dropped_urban_low: 0, cells_ge_min_h: cand.length };
+  const bg = new Grid(40); blds.forEach((b) => bg.insert(bbox(b._g), b._g));
+  const rg = new Grid(40);
+  for (const r of roads) if (!TRAIL.has(r.c)) { const rad = r.w / 2 + 1, b = bbox([r._g]); rg.insert([b[0] - rad, b[1] - rad, b[2] + rad, b[3] + rad], [r._g, rad]); }
+  const pg = new Grid(40), gg = new Grid(40);
+  for (const l of land) (l.c === 'paved' ? pg : gg).insert(bbox(l._g), l._g);
+  const inAny = (grid, x, y) => { for (const g of grid.query([x, y, x, y])) if (inPoly(x, y, g)) return true; return false; };
+  const onRoad = (x, y) => {
+    for (const [ln, rad] of rg.query([x, y, x, y])) {
+      // 平頭端點（flat cap）：只算投影落在線段內的距離＋中間轉折點的距離
+      for (let i = 1; i < ln.length; i++) {
+        const [ax, ay] = ln[i - 1], [bx, by] = ln[i], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+        const t = L2 ? ((x - ax) * dx + (y - ay) * dy) / L2 : 0;
+        if (t >= 0 && t <= 1 && Math.hypot(x - ax - t * dx, y - ay - t * dy) < rad) return true;
+        if (i < ln.length - 1 && Math.hypot(x - bx, y - by) < rad) return true;
+      }
+    }
+    return false;
+  };
+  const nearBld = (x, y) => { for (const g of bg.query([x - 20, y - 20, x + 20, y + 20])) if (inPoly(x, y, g) || distRings(x, y, g) <= 20) return true; return false; };
+  const out = [];
+  for (const [c, r, h] of cand) {
+    const x = -ext + c * res + (rng() - 0.5) * res, y = ext - r * res + (rng() - 0.5) * res;
+    const keep = Math.abs(x) < half - 2 && Math.abs(y) < half - 2 && rng() < o.tree_keep;
+    if (!keep) continue;
+    stats.candidates++;
+    if (inAny(bg, x, y)) { stats.dropped_in_buildings++; continue; }
+    if (onRoad(x, y)) { stats.dropped_on_roads++; continue; }
+    if (inAny(pg, x, y)) { stats.dropped_on_paved++; continue; }
+    if (h < o.tree_min_h_urban && !inAny(gg, x, y) && nearBld(x, y)) { stats.dropped_urban_low++; continue; }
+    out.push(x, y, h);
+  }
+  return { trees: Float32Array.from(out), stats };
+}

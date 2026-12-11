@@ -1,0 +1,128 @@
+// 生成器的資料來源：只抓框內的圖磚（PMTiles 用 HTTP Range），全部是靜態檔，不需要後端。
+import { PMTiles } from 'https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/+esm';
+import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@3.0.0/+esm';
+import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
+
+export const DATA = {
+  buildings: 'https://data.itsmigu.com/diorama/v1/buildings_z14.pmtiles',
+  osm: 'https://data.itsmigu.com/diorama/v1/osm_z14.pmtiles',
+  canopy: 'https://data.itsmigu.com/diorama/v1/canopy_z14.pmtiles',
+  bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
+};
+
+const pm = {};
+const getPM = (k) => (pm[k] ||= new PMTiles(DATA[k]));
+
+export const lon2x = (lon, z) => ((lon + 180) / 360) * 2 ** z;
+export const lat2y = (lat, z) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z;
+
+export function tilesFor(bb, z) {
+  const [w, s, e, n] = bb, out = [];
+  for (let x = Math.floor(lon2x(w, z)); x <= Math.floor(lon2x(e, z)); x++)
+    for (let y = Math.floor(lat2y(n, z)); y <= Math.floor(lat2y(s, z)); y++) out.push([x, y]);
+  return out;
+}
+
+export class NetError extends Error {}
+
+// 下載量統計（給「下載／計算分開計時」用）
+export const stats = { bytes: 0, requests: 0, ms: 0 };
+async function timed(p) {
+  const t0 = performance.now();
+  try { return await p; } finally { stats.ms += performance.now() - t0; stats.requests++; }
+}
+
+// 向量圖層：回傳 { layer: Map(id → [GeoJSON feature,…]) }（同一 id 可能在多張圖磚出現）
+export async function readVector(key, layers, bb, z = 14) {
+  const p = getPM(key);
+  const out = Object.fromEntries(layers.map((l) => [l, new Map()]));
+  await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
+    let r;
+    try { r = await timed(p.getZxy(z, x, y)); } catch (e) { throw new NetError(`${key} 圖磚下載失敗：${e.message || e}`); }
+    if (!r || !r.data) return;
+    stats.bytes += r.data.byteLength;
+    const vt = new VectorTile(new Pbf(new Uint8Array(r.data)));
+    for (const l of layers) {
+      const L = vt.layers[l];
+      if (!L) continue;
+      for (let i = 0; i < L.length; i++) {
+        const f = L.feature(i);
+        const g = f.toGeoJSON(x, y, z);
+        const id = f.id ?? `${x}/${y}/${i}`;
+        let a = out[l].get(id); if (!a) out[l].set(id, (a = [])); a.push(g);
+      }
+    }
+  }));
+  return out;
+}
+
+async function decodePNG(buf) {
+  const bmp = await createImageBitmap(new Blob([buf], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0);
+  return { w: bmp.width, h: bmp.height, rgba: ctx.getImageData(0, 0, bmp.width, bmp.height).data };
+}
+
+// 樹冠高：z14 灰階 PNG → Map("x/y" → Uint8Array 256²)；沒有圖磚＝無資料／無樹
+export async function readCanopy(bb, z = 14) {
+  const p = getPM('canopy'), out = new Map();
+  await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
+    let r;
+    try { r = await timed(p.getZxy(z, x, y)); } catch (e) { throw new NetError(`樹冠圖磚下載失敗：${e.message || e}`); }
+    if (!r || !r.data) return;
+    stats.bytes += r.data.byteLength;
+    const { w, rgba } = await decodePNG(r.data);
+    const a = new Uint8Array(w * w);
+    for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4];
+    out.set(`${x}/${y}`, a);
+  }));
+  return { z, tiles: out };
+}
+
+// 高程：terrarium z13；404（純海）退到 z12 父圖磚的對應象限；RGB(0,0,0)＝無資料（NaN）
+async function fetchBathy(z, x, y) {
+  let res;
+  try { res = await timed(fetch(DATA.bathy(z, x, y))); } catch (e) { throw new NetError(`高程圖磚下載失敗：${e.message || e}`); }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new NetError(`高程圖磚 HTTP ${res.status}`);
+  const buf = await res.arrayBuffer();
+  stats.bytes += buf.byteLength;
+  const { w, rgba } = await decodePNG(buf);
+  const d = new Float32Array(w * w);
+  for (let i = 0; i < d.length; i++) {
+    const r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
+    d[i] = r === 0 && g === 0 && b === 0 ? NaN : r * 256 + g + b / 256 - 32768;
+  }
+  return { w, d };
+}
+export async function readDEM(bb, z = 13) {
+  const tiles = new Map(), missing = [];
+  await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
+    const t = await fetchBathy(z, x, y);
+    if (t) tiles.set(`${x}/${y}`, { ...t, z, ox: x, oy: y, scale: 1 });
+    else missing.push([x, y]);
+  }));
+  // 父圖磚（z12）當作純海格的替代：取樣時座標換算到父圖磚
+  await Promise.all(missing.map(async ([x, y]) => {
+    const t = await fetchBathy(z - 1, x >> 1, y >> 1);
+    if (t) tiles.set(`${x}/${y}`, { ...t, z: z - 1, ox: x >> 1, oy: y >> 1, scale: 0.5 });
+  }));
+  return { z, tiles, missing: missing.length };
+}
+// 在 (lon, lat) 取高程（雙線性；跨圖磚時逐點各自取）
+export function sampleDEM(dem, lon, lat) {
+  const z = dem.z, X = lon2x(lon, z) * 256 - 0.5, Y = lat2y(lat, z) * 256 - 0.5;
+  const px = (ix, iy) => {
+    const tx = Math.floor(ix / 256), ty = Math.floor(iy / 256);
+    const t = dem.tiles.get(`${tx}/${ty}`);
+    if (!t) return NaN;
+    if (t.scale === 1) return t.d[(iy - ty * 256) * 256 + (ix - tx * 256)];
+    // 父圖磚：子格像素對到父圖磚像素（最近鄰）
+    const fx = Math.floor((ix + 0.5) / 2) - t.ox * 256, fy = Math.floor((iy + 0.5) / 2) - t.oy * 256;
+    return t.d[Math.min(255, Math.max(0, fy)) * 256 + Math.min(255, Math.max(0, fx))];
+  };
+  const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0;
+  const a = px(x0, y0), b = px(x0 + 1, y0), c = px(x0, y0 + 1), d = px(x0 + 1, y0 + 1);
+  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+}
