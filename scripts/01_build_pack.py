@@ -29,7 +29,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
-from shapely.geometry import box, mapping, shape
+from shapely.geometry import Polygon, box, mapping, shape
 from shapely.ops import unary_union
 from shapely.prepared import prep
 from shapely import STRtree
@@ -141,6 +141,25 @@ def rings_of(poly, nd=1):
     return [ring(poly.exterior.coords)] + [ring(r.coords) for r in poly.interiors]
 
 
+RULES = json.loads((PROJ / "web/build-rules.json").read_text())
+
+
+def drop_small_holes(g, stat):
+    """拿掉建物的小破洞（規則在 web/build-rules.json，瀏覽器版同一套）：面積太小、或三角形／四邊形且不大的洞補成實心。"""
+    if not g.interiors:
+        return g
+    r = RULES["building_holes"]
+    keep = []
+    for h in g.interiors:
+        a, nv = Polygon(h).area, len(h.coords) - 1
+        if a < r["min_area_m2"] or (nv <= r["few_vertices_max"] and a < r["few_vertices_area_m2"]):
+            stat["holes_removed"] += 1
+        else:
+            keep.append(h)
+    stat["holes_kept"] += len(keep)
+    return Polygon(g.exterior, keep) if len(keep) != len(g.interiors) else g
+
+
 def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
     """讀建物圖磚 → 合併被圖磚切開的同一棟 → 裁到方框內。"""
     w, s, e, n = lonlat_bbox(args.lon, args.lat, half)
@@ -160,6 +179,7 @@ def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
         groups[key].append(shape(f["geometry"]))
     clip = box(-half, -half, half, half)
     out_list = []
+    hole_stat = {"holes_removed": 0, "holes_kept": 0}
     for (h, fl, src, _v), geoms in groups.items():
         merged = unary_union(geoms)
         if len(geoms) > 1:
@@ -172,6 +192,7 @@ def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
             g = g.simplify(args.simplify_m, preserve_topology=True)
             if g.is_empty or g.geom_type != "Polygon":
                 continue
+            g = drop_small_holes(g, hole_stat)
             xs, ys = np.array(g.exterior.coords).T
             base = float(np.nanmin(sample_bilinear(dem, ext, res, np.r_[xs, g.centroid.x], np.r_[ys, g.centroid.y])))
             out_list.append({
@@ -180,6 +201,7 @@ def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
             })
     splits = apply_tower_splits(args, srs, out_list, dem, ext, res, osm_parts)
     out_list.sort(key=lambda b: -b["h"])
+    build_buildings.hole_stat = hole_stat   # 給 meta.buildings 記錄（清掉幾個小洞）
     return out_list, n_pieces, splits
 
 
@@ -922,6 +944,7 @@ def main():
             "file": "buildings.json", "count": len(blds), "tile_pieces_in": n_pieces,
             "tallest": {"h": tallest["h"], "f": tallest["f"], "base": tallest["base"]} if tallest else None,
             "tower_splits": splits,
+            "holes": {**getattr(build_buildings, "hole_stat", {}), "rule": "web/build-rules.json building_holes"},
             "seam_close_m": args.seam_m, "simplify_m": args.simplify_m,
             "base_note": "base＝footprint 頂點與重心處 DTM 雙線性取樣的最低值（m）",
         },

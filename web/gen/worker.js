@@ -5,11 +5,12 @@ import { NetError } from './sources.js';
 let ctx = null;
 async function loadCtx() {
   if (ctx) return ctx;
-  const [landmarks, coverage] = await Promise.all([
+  const [landmarks, coverage, rules] = await Promise.all([
     fetch(new URL('../landmarks.json', import.meta.url)).then((r) => r.json()),
     fetch(new URL('./coverage.json', import.meta.url)).then((r) => r.json()),
+    fetch(new URL('../build-rules.json', import.meta.url)).then((r) => r.json()),
   ]);
-  return (ctx = { landmarks, coverage });
+  return (ctx = { landmarks, coverage, rules });
 }
 
 self.onmessage = async (e) => {

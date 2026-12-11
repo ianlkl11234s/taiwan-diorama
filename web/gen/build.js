@@ -139,10 +139,10 @@ export async function build(params, progress = () => {}, env = {}) {
 
   // 5) 建物
   progress('建物', 0.65);
-  let blds = [], nPieces = 0;
+  let blds = [], nPieces = 0, holeStat = null;
   if (bv) {
-    const r = buildBuildings(o, P, half, bv.buildings, demA, sampleBil);
-    blds = r.blds; nPieces = r.n;
+    const r = buildBuildings(o, P, half, bv.buildings, demA, sampleBil, env.rules);
+    blds = r.blds; nPieces = r.n; holeStat = r.holes;
   }
   const splits = applyLandmarks(lm, region, P, half, blds, os.parts, o);
   blds.sort((a, b) => b.h - a.h);
@@ -190,7 +190,7 @@ export async function build(params, progress = () => {}, env = {}) {
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
       source: coarse ? 'terrarium z13（此處只有 GEBCO）' : 'terrarium z13（內政部 20 m DTM＋GEBCO）',
     },
-    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, covered: coveredAll ? true : covered ? 'partial' : false },
+    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
     features: {
       file: 'features.json', elevated_pieces: elevated.length, water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
@@ -437,8 +437,20 @@ function buildOSM(o, P, half, osm, nameWidths, overWater) {
 }
 
 // ---------- 建物 ----------
-function buildBuildings(o, P, half, bmap, dem, sampleBil) {
+// 建物小破洞：規則與 Python drop_small_holes 相同（web/build-rules.json）
+function dropSmallHoles(q, rule, stat) {
+  if (q.length === 1) return q;
+  const keep = q.slice(1).filter((h) => {
+    const a = Math.abs(polyArea([h]));
+    const drop = a < rule.min_area_m2 || (h.length <= rule.few_vertices_max && a < rule.few_vertices_area_m2);
+    stat[drop ? 'holes_removed' : 'holes_kept']++;
+    return !drop;
+  });
+  return [q[0], ...keep];
+}
+function buildBuildings(o, P, half, bmap, dem, sampleBil, rules) {
   const clip = boxPoly(half)[0], out = [];
+  const holes = { holes_removed: 0, holes_kept: 0 };
   let nIn = 0;
   for (const f of byId(bmap, 'line')) {
     nIn++;
@@ -447,14 +459,15 @@ function buildBuildings(o, P, half, bmap, dem, sampleBil) {
     const polys = geoPolys(f.geometry, P);
     for (const q0 of intersect(polys, clip)) {
       if (polyArea(q0) < o.min_bld_area) continue;
-      const q = simplifyPoly(q0, o.simplify_m); if (!q || polyArea(q) <= 0) continue;
+      let q = simplifyPoly(q0, o.simplify_m); if (!q || polyArea(q) <= 0) continue;
+      if (rules) q = dropSmallHoles(q, rules.building_holes, holes);
       const c = centroid(q);
       let base = Infinity;
       for (const [x, y] of [...q[0], c]) base = Math.min(base, sampleBil(dem, x, y));
       out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
     }
   }
-  return { blds: out, n: nIn };
+  return { blds: out, n: nIn, holes };
 }
 
 // 地標表：101 塔樓拆分（OSM building:part 有高度的當裙樓，否則方形近似）

@@ -1,0 +1,9 @@
+{
+ "_doc": "建包規則（Python 01_build_pack.py 與瀏覽器 web/gen/build.js 共用）。理由與門檻的取捨見 notes/DECISIONS.md「建物小洞」。",
+ "building_holes": {
+  "_doc": "建物輪廓的內環（洞）：來源（GBA 衛星判讀、OSM）有很多三角形、四邊形的小破洞，模型上看起來像破圖。簡化後，面積 < min_area_m2 的洞、或頂點數 ≤ few_vertices_max 且面積 < few_vertices_area_m2 的洞拿掉（補成實心）；其餘（大中庭）保留。",
+  "min_area_m2": 40,
+  "few_vertices_max": 4,
+  "few_vertices_area_m2": 200
+ }
+}
