@@ -859,8 +859,8 @@ def write_doc(pg, blocks, pilot):
         "python3 scripts/p1/verify.py         # 5 個地點比對（輸出 docs/P1-VERIFY.md）",
         "```",
         "",
-        "清空重來：刪掉 `work/p1/` 整個資料夾。各階段驗證過的中間檔（區塊 GeoJSONSeq、樹冠 sqlite、OSM 分層檔）會在打包完成後刪除、"
-        "只留 `.done` 標記，所以要改規則重做某一階段時，連同該階段的 `.done` 一起刪。",
+        "重做：各階段驗證過的中間檔（區塊 GeoJSONSeq、樹冠 sqlite、OSM 分層檔）會在打包完成後刪除、只留 `.done` 標記，"
+        "所以改了規則要重做時，刪掉 `work/p1/` 整個資料夾重跑（全部約 7 分鐘）。全臺成品已在時，`--pilot` 會拒絕執行（免得蓋成試點範圍）。",
         "",
         "實測耗時（2026-12-11，M3 MacBook、2 路平行）：OSM 讀檔＋分層約 1 分鐘、建物 528 區塊約 2 分鐘、樹冠約 30 秒、"
         "三份打包約 2.5 分鐘、地名 1 秒；全部約 6–7 分鐘。驗證 5 個地點約 1.5 分鐘。",
@@ -900,6 +900,8 @@ def write_doc(pg, blocks, pilot):
         f"- **地名**：來源有 {sum(v for k, v in g.get('skipped', {}).items() if '沒有座標' in k)} 筆沒有經緯度（多是地名辭書條目、行政區），"
         f"{sum(v for k, v in g.get('skipped', {}).items() if '重複' in k)} 筆同名同點重複，都沒收進來；不自行補座標。連江縣地名檔沒有座標、街道檔沒有座標，未納入。"
         "別名放在 alias 欄（| 分隔），前綴搜尋別名要在瀏覽器端另建索引。",
+        "- **圖磚裡少掉的幾筆**：全檔不重複 id 數和分層統計對過——建物、廟宇、building:part、水體完全相同；"
+        "道路少 3 筆（長度不到 1 cm 的退化線段）、地面分區少 4 筆（面積 0 的農地），tippecanoe 丟掉，`01_build_pack.py` 本來也會濾掉（線 < 1 m、面 < 20 m²）。",
         "- **feature id**：OSM way → 2×id、relation → 2×id＋1；湖泊池塘檔 2^51＋序號；建物（區塊 x×4096＋y）×10^6＋序號。都小於 2^53。",
         "- **DEM 不在這四份裡**：瀏覽器用既有的 `tiles.itsmigu.com/bathy` terrarium 圖磚；驗證時水位、海、跨水橋仍讀原 DTM（見 P1-VERIFY.md）。",
         "",
@@ -958,6 +960,9 @@ def main():
     if args.pilot:
         blocks = pilot_blocks(blocks)
         log(f"試點：{len(blocks)} 個區塊")
+        full = read_done(OUT / "buildings_z14.pmtiles") or {}
+        if full.get("n_blocks", 0) > len(blocks):
+            raise SystemExit("out/ 已經是全臺成品，--pilot 會把它蓋成試點範圍；要重做試點請先移走 work/p1/out/")
     want = STAGES if args.stage == "all" else [args.stage]
     complete = True
     for st in want:
