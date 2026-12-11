@@ -36,10 +36,12 @@ async function timed(p) {
 export async function readVector(key, layers, bb, z = 14) {
   const p = getPM(key);
   const out = Object.fromEntries(layers.map((l) => [l, new Map()]));
-  await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
+  // 先各自解碼，再依圖磚固定順序合併：輸出順序和圖磚抵達先後無關（同一地點每次結果一樣）
+  const per = await Promise.all(tilesFor(bb, z).map(async ([x, y]) => {
+    const got = [];
     let r;
     try { r = await timed(p.getZxy(z, x, y)); } catch (e) { delete pm[key]; throw new NetError(`${key} 圖磚下載失敗：${e.message || e}`); }
-    if (!r || !r.data) return;
+    if (!r || !r.data) return got;
     stats.bytes += r.data.byteLength;
     const vt = new VectorTile(new Pbf(new Uint8Array(r.data)));
     for (const l of layers) {
@@ -47,12 +49,12 @@ export async function readVector(key, layers, bb, z = 14) {
       if (!L) continue;
       for (let i = 0; i < L.length; i++) {
         const f = L.feature(i);
-        const g = f.toGeoJSON(x, y, z);
-        const id = f.id ?? `${x}/${y}/${i}`;
-        let a = out[l].get(id); if (!a) out[l].set(id, (a = [])); a.push(g);
+        got.push([l, f.id ?? `${x}/${y}/${i}`, f.toGeoJSON(x, y, z)]);
       }
     }
+    return got;
   }));
+  for (const got of per) for (const [l, id, g] of got) { let a = out[l].get(id); if (!a) out[l].set(id, (a = [])); a.push(g); }
   return out;
 }
 
@@ -108,7 +110,10 @@ export async function readDEM(bb, z = 13) {
     const t = await fetchBathy(z - 1, x >> 1, y >> 1);
     if (t) tiles.set(`${x}/${y}`, { ...t, z: z - 1, ox: x >> 1, oy: y >> 1, scale: 0.5 });
   }));
-  return { z, tiles, missing: missing.length };
+  // 陸地像素幾乎全是整數公尺＝只有 GEBCO（20 m DTM 解出來帶小數）
+  let land = 0, frac = 0;
+  for (const t of tiles.values()) for (const v of t.d) if (v > 0) { land++; if (v !== Math.round(v)) frac++; }
+  return { z, tiles, missing: missing.length, land_px: land, coarse: land > 200 && frac < 0.02 * land };
 }
 // 在 (lon, lat) 取高程（雙線性；跨圖磚時逐點各自取）
 export function sampleDEM(dem, lon, lat) {

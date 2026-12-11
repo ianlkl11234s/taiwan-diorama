@@ -172,6 +172,9 @@ export async function build(params, progress = () => {}, env = {}) {
   if (splits.length) estimates.push('101 塔樓竹節比例（依外觀推估）');
   if (tanks.length) estimates.push('頂樓水塔與加蓋（依規則隨機擺放的示意）');
   const missing = [];
+  // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
+  const coarse = dem.coarse;
+  if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
   if (!coveredAll) missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外（只涵蓋臺灣本島），那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內（只涵蓋臺灣本島；澎湖、金門、馬祖、離島未涵蓋），模型只有地形、道路與水體');
   const bld = blds.map(({ _g, ...b }) => b);
   const meta = {
@@ -185,7 +188,7 @@ export async function build(params, progress = () => {}, env = {}) {
       min_m: round(mn[0], 2), max_m: round(mx[0], 2),
       peak: { x: round(-half + mx[2] * res), y: round(half - mx[1] * res), z: round(mx[0], 2) },
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
-      source: 'terrarium z13（內政部 20 m DTM＋GEBCO）',
+      source: coarse ? 'terrarium z13（此處只有 GEBCO）' : 'terrarium z13（內政部 20 m DTM＋GEBCO）',
     },
     buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
