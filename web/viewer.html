@@ -42,8 +42,12 @@
   body.layout-b #bar .row { display: flex; justify-content: space-between; align-items: baseline; }
   body.bar-hidden #bar { opacity: 0; pointer-events: none; }
   body.layout-a.bar-hidden #bar { transform: translateY(14px); }
-  body.layout-b.bar-hidden #bar { transform: translate(14px, -50%); }
+  body.layout-b.bar-hidden #bar { transform: translateY(-6px); }
   #barToggle { position: fixed; right: 24px; bottom: 24px; }
+  /* 側邊版面：控制面板放右上（外層導覽列下方），收合鈕在面板右上角，收起來只剩這顆方鈕 */
+  body.layout-b #bar { top: 112px; transform: none; max-height: calc(100vh - 136px); overflow-y: auto; }
+  body.layout-b #barToggle { top: 72px; bottom: auto; }
+  body.embedded.layout-b #barToggle { display: none; }   /* 外層右上角那顆方鈕一起管 */
   #layoutPick { position: fixed; right: 24px; bottom: 64px; display: flex; font-size: 10.5px; }
   #layoutPick.seg { background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-color: var(--edge); }
   #layoutPick button { padding: 4px 9px; }
@@ -95,11 +99,15 @@
 <div id="layoutPick" class="ui seg" title="工具列版面">
   <button data-l="a" class="on">底部</button><button data-l="b">側邊</button>
 </div>
-<button id="barToggle" class="ui pill" title="收合／展開工具列">收合</button>
+<button id="barToggle" class="ui pill sq" title="收合工具列">－</button>
 
 <script>
   // 版面與收合：純 UI 狀態，先於 main.js 套上，避免閃一下
   (function () {
+    // 放在外層頁的 iframe 裡時：側邊版面的面板與外層右上角一起收合（只留外層那一顆方鈕）
+    const embedded = window.parent !== window;
+    if (embedded) document.body.classList.add('embedded');
+    const syncEmbedded = () => { if (embedded && document.body.classList.contains('layout-b')) fold(!!localStorage.getItem('diorama.navFolded'), false); };
     const l = localStorage.getItem('diorama.layout') || 'a';
     document.body.classList.replace('layout-a', 'layout-' + l);
     document.querySelectorAll('#layoutPick button').forEach((b) => {
@@ -109,10 +117,21 @@
         document.body.classList.add('layout-' + b.dataset.l);
         localStorage.setItem('diorama.layout', b.dataset.l);
         document.querySelectorAll('#layoutPick button').forEach((x) => x.classList.toggle('on', x === b));
+        if (b.dataset.l === 'b') syncEmbedded(); else fold(!!localStorage.getItem('diorama.barHidden'), false);
       };
     });
     const t = document.getElementById('barToggle');
-    t.onclick = () => { const h = document.body.classList.toggle('bar-hidden'); t.textContent = h ? '調整' : '收合'; };
+    // 收合狀態記在 localStorage；收起來只剩一顆方鈕
+    function fold(h, remember = true) {
+      document.body.classList.toggle('bar-hidden', h);
+      t.textContent = h ? '＋' : '－';
+      t.title = h ? '展開工具列' : '收合工具列';
+      if (remember) localStorage.setItem('diorama.barHidden', h ? '1' : '');
+    }
+    t.onclick = () => fold(!document.body.classList.contains('bar-hidden'));
+    fold(!!localStorage.getItem('diorama.barHidden'), false);
+    syncEmbedded();
+    window.__ui = { fold: (h) => fold(h, false), layout: () => (document.body.classList.contains('layout-b') ? 'b' : 'a') };
   })();
 </script>
 <script src="./gate.js"></script>

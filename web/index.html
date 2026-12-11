@@ -79,6 +79,7 @@
   body.viewing #nav { display: flex; }
   #switcher { top: 62px; right: 24px; width: 260px; padding: 16px; display: none; z-index: 6; }
   #switcher.on { display: block; }
+  #switcher.side { right: 272px; }
   #switcher .shelf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   #switcher .shelf-item, #switcher .shelf-item .th { width: 100%; }
   #switcher .shelf-item .th { height: 52px; }
@@ -144,10 +145,11 @@
 
 <div id="curtain" class="ui"><b id="cTitle"></b><small>模型載入中</small></div>
 <nav id="nav" class="ui">
-  <button class="pill" id="toSwitch">換地點</button>
-  <button class="pill" id="toMap">回到地圖</button>
+  <button class="pill fold" id="toSwitch">換地點</button>
+  <button class="pill fold" id="toMap">回到地圖</button>
+  <button class="pill sq" id="navFold" title="收合右上角">－</button>
 </nav>
-<div id="switcher" class="ui glass">
+<div id="switcher" class="ui glass fold">
   <div class="sec-t">收藏</div>
   <div class="shelf-grid" id="shelf2"></div>
   <button class="pill more" id="toMap2">在地圖上選新地點</button>

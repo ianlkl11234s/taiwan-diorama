@@ -277,7 +277,23 @@ function backToMap() {
 }
 $('toMap').onclick = backToMap;
 $('toMap2').onclick = backToMap;
-$('toSwitch').onclick = () => $('switcher').classList.toggle('on');
+$('toSwitch').onclick = () => {
+  // 側邊版面時模型頁右側有控制面板：收藏面板改開在它左邊，不疊在一起
+  $('switcher').classList.toggle('side', viewerUI()?.layout() === 'b');
+  $('switcher').classList.toggle('on');
+};
+const viewerUI = () => { try { return $('viewer').contentWindow.__ui; } catch { return null; } };
+// 右上角收合：只留一顆方形小鈕（記在 localStorage）
+function setNavFolded(f) {
+  for (const id of ['toSwitch', 'toMap', 'switcher']) $(id).classList.toggle('folded', f);
+  $('navFold').textContent = f ? '＋' : '－';
+  $('navFold').title = f ? '展開：換地點、回到地圖' : '收合右上角';
+  localStorage.setItem('diorama.navFolded', f ? '1' : '');
+  const ui = viewerUI();
+  if (ui?.layout() === 'b') ui.fold(f);   // 側邊版面：模型頁的控制面板跟著收
+}
+$('navFold').onclick = () => setNavFolded(!$('toMap').classList.contains('folded'));
+setNavFolded(!!localStorage.getItem('diorama.navFolded'));
 
 // 給截圖腳本用
 window.__app = { state, openPack: (name) => openPack(state.packs.find((p) => p.name === name)), backToMap, showProgress, loadPacks };
