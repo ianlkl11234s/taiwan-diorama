@@ -408,6 +408,11 @@ def osm_split(raw):
 # ---------------- 階段 2：建物（逐區塊） ----------------
 
 BLD_DIR = WORK / "buildings"
+BLD_DIR_V2 = WORK / "buildings_v2"   # 建物 v2：臺中改用官方建物（其餘與 v1 相同）
+OUT_V2 = WORK / "out_v2"
+OFF_DIR = WORK / "official"
+# 官方建物原檔（analytics data/raw，不進 git；SOURCE.md 在同一目錄）
+OFFICIAL_RAW = {"tc114": BP.ANALYTICS / "data/raw/base_map/taichung_buildings_114/01-SHP/114期末_B0001_1216n.shp"}
 _OSM_SMALL = None
 
 
@@ -428,16 +433,20 @@ def _load_osm_small():
     return _OSM_SMALL
 
 
-def building_block(x, y):
+def building_block(x, y, v2=False):
     """外擴 400 m 不夠（有建物碰到外擴邊界、重心又在本區塊＝可能被截斷）就加大到 1200、3000 m 重做。"""
     for margin in (BLD_MARGIN_M, 1200, 3000):
-        info = _building_block(x, y, margin)
+        info = _building_block(x, y, margin, v2)
         if info["edge_cut_in_core"] == 0:
             break
     return info
 
 
-def _building_block(x, y, margin):
+def building_block_v2(x, y):
+    return building_block(x, y, v2=True)
+
+
+def _building_block(x, y, margin, v2=False):
     """一個 z12 區塊：讀 z16 建物碎片（外擴 margin m）→ 依 01_build_pack 的規則合併 → 代表點（重心）落在本區塊才收。
     輸出經緯度 GeoJSONSeq，屬性 h、f、src，加上 t（廟宇名）、bp（OSM 有高度的 building:part 數）。"""
     import numpy as np
@@ -447,7 +456,7 @@ def _building_block(x, y, margin):
     from shapely.geometry import box, mapping, shape
     from shapely.ops import unary_union
 
-    dst = BLD_DIR / f"b_{x}_{y}.geojsonl"
+    dst = (BLD_DIR_V2 if v2 else BLD_DIR) / f"b_{x}_{y}.geojsonl"
     w, s, e, n = tile_bounds(ZB, x, y)
     lat0, lon0 = (s + n) / 2, (w + e) / 2
     dlat = margin / 110574
@@ -499,6 +508,38 @@ def _building_block(x, y, margin):
                 edge_cut += 1
             kept.append({"h": round(float(h), 1), "f": fl, "src": src, "_g": g})
 
+    # id：區塊內依重心排序編號（v1 規則）。v2 先替既有建物照 v1 編號、官方建物另編（區塊 id＋500000 起），
+    # 這樣跨市界的區塊裡，沒被取代的建物 id 和 v1 一樣，界外圖磚內容完全不變
+    base_id = (x * 4096 + y) * 1_000_000
+    kept.sort(key=lambda b: (round(b["_g"].centroid.y, 1), round(b["_g"].centroid.x, 1)))
+    for i, b in enumerate(kept):
+        b["_id"] = base_id + i
+    # v2：官方建物取代（規則與 01_build_pack.build_buildings 相同：用完整輪廓判斷覆蓋比例，再收重心在本區塊的官方建物）
+    off_info = {}
+    if v2:
+        sets = BP.official_sets(W, S, E, N)
+        if sets:
+            tmpd = TMP / f"off_{x}_{y}"   # 每個區塊自己的暫存目錄（平行跑不會互蓋）
+            tmpd.mkdir(parents=True, exist_ok=True)
+            official = BP.read_official(sets, W, S, E, N, srs, tmpd)
+            tmpd.rmdir()
+            items = [(b, b["_g"]) for b in kept]
+            items, dropped = BP.replace_by_official(items, official, sets[0][1]["replace_cover"])
+            kept = [b for b, _ in items]
+            mine = []
+            for p, g in official:
+                c = g.centroid
+                lo, la = to_ll.transform(c.x, c.y)
+                if w <= lo < e and s <= la < n:
+                    mine.append({"h": p["h"], "f": p.get("f"), "src": p["src"], "oid": p.get("oid"), "_g": g})
+            mine.sort(key=lambda b: (round(b["_g"].centroid.y, 1), round(b["_g"].centroid.x, 1)))
+            assert len(mine) < 500_000 and len(kept) < 500_000
+            for j, b in enumerate(mine):
+                b["_id"] = base_id + 500_000 + j
+            kept += mine
+            added = len(mine)
+            off_info = {"official_added": added, "replaced": dropped}
+
     # 廟宇與 building:part（局部座標）
     osm = _load_osm_small()
     def local_feats(name):
@@ -529,19 +570,19 @@ def _building_block(x, y, margin):
             if nbp:
                 b["bp"] = nbp
 
-    kept.sort(key=lambda b: (round(b["_g"].centroid.y, 1), round(b["_g"].centroid.x, 1)))
-    base_id = (x * 4096 + y) * 1_000_000
+    kept.sort(key=lambda b: b["_id"])
     lines = []
-    for i, b in enumerate(kept):
+    for b in kept:
+        fid = b.pop("_id")
         g = ll(b.pop("_g"))
         geom = mapping(g)
         geom["coordinates"] = [[[round(c[0], 7), round(c[1], 7)] for c in ring] for ring in geom["coordinates"]]
         props = {k: v for k, v in b.items() if v is not None}
-        lines.append(json.dumps({"type": "Feature", "id": base_id + i, "properties": props, "geometry": geom},
+        lines.append(json.dumps({"type": "Feature", "id": fid, "properties": props, "geometry": geom},
                                 ensure_ascii=False, separators=(",", ":")))
     atomic_write(dst, "\n".join(lines) + ("\n" if lines else ""))
     info = {"pieces_in": len(feats), "buildings": len(kept), "edge_cut_in_core": edge_cut,
-            "temples": sum(1 for b in kept if b.get("t")), "with_parts": sum(1 for b in kept if b.get("bp")), "margin_m": margin}
+            "temples": sum(1 for b in kept if b.get("t")), "with_parts": sum(1 for b in kept if b.get("bp")), "margin_m": margin, **off_info}
     mark_done(dst, info)
     return info
 
@@ -589,6 +630,127 @@ def run_blocks(name, fn, blocks, out_dir, suffix, pg, budget, workers):
     remaining = len(todo) - done_now
     set_stage(pg, name, done=total - remaining)
     return remaining == 0
+
+
+# ---------------- 階段 2b：官方建物（v2） ----------------
+
+def _file_sig(p):
+    st = Path(p).stat()
+    return f"{st.st_size}:{int(st.st_mtime)}"
+
+
+def official_rule_sig(key):
+    """官方建物規則＋原檔的指紋：規則或原檔變了就重做官方檔與 v2 圖磚。"""
+    rule = BP.RULES["official_buildings"][key]
+    return hashlib.sha1(json.dumps([rule, _file_sig(OFFICIAL_RAW[key])], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:10]
+
+
+def stage_official(args, pg, budget):
+    """官方建物原檔 → work/p1/official/<key>.gpkg（EPSG:4326，屬性 h、f、src、oid）。規則在 web/build-rules.json official_buildings：
+    - 幾何：去 Z、make valid、多部件拆開，面積 < min_area_m2 丟掉
+    - 高度＝地上樓層 × floor_m；樓層 0／空值依房屋型態給預設樓層，src 標 <key>_est、f 留空
+    - 自身重疊：被另一棟蓋住 ≥ self_overlap（以較小那棟的面積計）的兩棟，留高的（同高留面積大的）"""
+    import numpy as np
+    import shapely
+    from osgeo import ogr
+    from pyproj import Transformer
+    ogr.UseExceptions()
+    OFF_DIR.mkdir(parents=True, exist_ok=True)
+    clean_parts(OFF_DIR)
+    keys = [k for k in BP.RULES.get("official_buildings", {}) if not k.startswith("_")]
+    set_stage(pg, "official", total=len(keys), done=sum((read_done(OFF_DIR / f"{k}.gpkg") or {}).get("sig") == official_rule_sig(k) for k in keys))
+    for key in keys:
+        dst = OFF_DIR / f"{key}.gpkg"
+        sig = official_rule_sig(key)
+        if (read_done(dst) or {}).get("sig") == sig:
+            continue
+        if not budget.ok():
+            return False
+        rule = BP.RULES["official_buildings"][key]
+        log(f"官方建物 {key}：讀原檔")
+        t0 = time.time()
+        ds = ogr.Open(str(OFFICIAL_RAW[key]))
+        ly = ds.GetLayer()
+        srs_wkt = ly.GetSpatialRef().ExportToWkt()
+        wkb, oid, floors, btype = [], [], [], []
+        stat = defaultdict(int)
+        for f in ly:
+            g = f.GetGeometryRef()
+            stat["raw"] += 1
+            if g is None or g.IsEmpty():
+                stat["empty"] += 1
+                continue
+            g.FlattenTo2D()
+            wkb.append(bytes(g.ExportToWkb()))
+            oid.append(f.GetField("ID")); floors.append(f.GetField("B1D") or 0); btype.append(f.GetField("B1B") or "")
+        geoms = shapely.from_wkb(wkb)
+        stat["invalid"] = int((~shapely.is_valid(geoms)).sum())
+        geoms = shapely.make_valid(geoms)
+        # 拆成單一多邊形（make_valid 可能產生 GeometryCollection；線、點丟掉）
+        polys, idx = shapely.get_parts(geoms, return_index=True)
+        isp = shapely.get_type_id(polys) == 3
+        polys, idx = polys[isp], idx[isp]
+        area = shapely.area(polys)
+        big = area >= rule["min_area_m2"]
+        stat["parts"] = int(len(polys)); stat["small_dropped"] = int((~big).sum())
+        polys, idx, area = polys[big], idx[big], area[big]
+        fl = np.array(floors)[idx]; bt = np.array(btype)[idx]
+        est = fl <= 0
+        dflt = np.array([rule["missing_floors"]["by_type"].get(t, rule["missing_floors"]["default"]) for t in bt])
+        use_fl = np.where(est, dflt, fl)
+        h = np.round(use_fl * rule["floor_m"], 1)
+        stat["floors_missing"] = int(est.sum())
+        # 自身重疊：被另一棟蓋住 ≥ 一半（以較小那棟計）→ 留高的、同高留面積大的
+        tree = shapely.STRtree(polys)
+        a_i, b_i = tree.query(polys, predicate="intersects")
+        m = a_i < b_i
+        a_i, b_i = a_i[m], b_i[m]
+        inter = shapely.area(shapely.intersection(polys[a_i], polys[b_i]))
+        hit = inter >= rule["self_overlap"] * np.minimum(area[a_i], area[b_i])
+        drop = np.zeros(len(polys), bool)
+        for i, j in sorted(zip(a_i[hit].tolist(), b_i[hit].tolist())):
+            if drop[i] or drop[j]:
+                continue
+            lose = j if (h[i], area[i], -i) > (h[j], area[j], -j) else i
+            drop[lose] = True
+        stat["self_overlap_dropped"] = int(drop.sum())
+        keep = ~drop
+        polys, h, fl, est, oids = polys[keep], h[keep], fl[keep], est[keep], np.array(oid)[idx][keep]
+        tr = Transformer.from_crs(srs_wkt, "EPSG:4326", always_xy=True)
+        polys = shapely.transform(polys, lambda c: np.round(np.column_stack(tr.transform(c[:, 0], c[:, 1])), 7))
+        # 座標取到 7 位小數（約 1 cm）後少數會自我相交：修好，拆開時取最大的那塊
+        bad = ~shapely.is_valid(polys)
+        stat["invalid_after_rounding"] = int(bad.sum())
+        for i in np.where(bad)[0]:
+            fixed = [q for q in shapely.get_parts(shapely.make_valid(polys[i])) if shapely.get_type_id(q) == 3]
+            polys[i] = max(fixed, key=lambda q: q.area) if fixed else polys[i].buffer(0)
+        part = OFF_DIR / f"{key}.geojsonl.part"
+        with open(part, "w", encoding="utf-8") as fh:
+            for g, hh, ff, ee, oo in zip(polys, h.tolist(), fl.tolist(), est.tolist(), oids.tolist()):
+                geom = shapely.geometry.mapping(g)
+                geom["coordinates"] = [[[round(c[0], 7), round(c[1], 7)] for c in ring] for ring in geom["coordinates"]]
+                props = {"h": hh, "f": None if ee else int(ff), "src": f"{key}_est" if ee else key, "oid": int(oo)}
+                fh.write(json.dumps({"type": "Feature", "properties": props, "geometry": geom}, ensure_ascii=False, separators=(",", ":")) + "\n")
+        fgb_part = OFF_DIR / f"{key}.part.gpkg"
+        fgb_part.unlink(missing_ok=True)
+        run(["ogr2ogr", "-f", "GPKG", fgb_part, part, "-nln", key, "-a_srs", "EPSG:4326"])   # FlatGeobuf 在查詢框沒有資料時會回傳空殼（GDAL 3.13 實測），改用 GPKG
+        part.unlink()
+        os.replace(fgb_part, dst)
+        stat.update(buildings=int(len(polys)), sig=sig, sec=round(time.time() - t0))
+        mark_done(dst, dict(stat))
+        log("  " + "、".join(f"{k} {v}" for k, v in stat.items()))
+    set_stage(pg, "official", done=len(keys), finished=now(), **{k: read_done(OFF_DIR / f"{k}.gpkg") for k in keys})
+    return True
+
+
+def ensure_osm_small(args, pg, budget):
+    """建物區塊要 OSM 的廟宇與 building:part；cleanup 之後這兩層已刪，就重做 OSM 分層（約 1–2 分鐘）。"""
+    if all((OSM_DIR / f"{n}.geojsonl").exists() for n in ("temples", "building_part")):
+        return True
+    log("廟宇／building:part 中間檔已清掉，重做 OSM 分層")
+    for st in ("lines", "multipolygons", "lakes", "split"):
+        Path(str(OSM_DIR / st) + ".done").unlink(missing_ok=True)
+    return stage_osm(args, pg, budget)
 
 
 # ---------------- 階段 3：樹冠高（逐區塊） ----------------
@@ -821,35 +983,45 @@ def tippe(args_, label):
     log(f"  {label}：{time.time() - t0:.0f} 秒")
 
 
-def stage_tiles_buildings(args, pg, budget, blocks):
-    dst = OUT / "buildings_z14.pmtiles"
-    h = blocks_hash(blocks, BLD_DIR, "b_{x}_{y}.geojsonl")
+def stage_tiles_buildings(args, pg, budget, blocks, v2=False):
+    out_dir, bdir = (OUT_V2, BLD_DIR_V2) if v2 else (OUT, BLD_DIR)
+    dst = out_dir / "buildings_z14.pmtiles"
+    h = blocks_hash(blocks, bdir, "b_{x}_{y}.geojsonl")
+    if v2:   # 區塊檔的官方規則指紋與格式也算進來（區塊統計不變、內容變了也要重打包）
+        h = hashlib.sha1((h + (bdir / "official_sig.json").read_text()).encode()).hexdigest()[:10]
     if (read_done(dst) or {}).get("blocks") == h:
         return True
-    files = [f"buildings/b_{b['x']}_{b['y']}.geojsonl" for b in blocks]
+    files = [f"{bdir.name}/b_{b['x']}_{b['y']}.geojsonl" for b in blocks]
     missing = [f for f in files if not is_done(WORK / f)]
     if missing:
         log(f"建物區塊還沒做完（缺 {len(missing)}），先跑 --stage buildings")
         return False
     if not budget.ok():
         return False
-    OUT.mkdir(parents=True, exist_ok=True)
-    part = "out/buildings_z14.part.pmtiles"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    part = f"{out_dir.name}/buildings_z14.part.pmtiles"
+    attrib = "GlobalBuildingAtlas (TUM, Zhu et al. 2025, CC BY-NC 4.0) + OSM (© OpenStreetMap contributors, ODbL) + 內政部實價登錄"
+    if v2:
+        attrib += " + 臺中市政府 臺中市建物圖(114年版)，政府資料開放授權條款-第1版"
     tippe(["-o", part, "-l", "buildings", "--no-clipping",
-           "-n", "Taiwan diorama buildings (merged, unclipped)",
-           "-A", "GlobalBuildingAtlas (TUM, Zhu et al. 2025, CC BY-NC 4.0) + OSM (© OpenStreetMap contributors, ODbL) + 內政部實價登錄",
-           "-y", "h", "-y", "f", "-y", "src", "-y", "t", "-y", "bp"] + TIPPE_COMMON + files, "建物")
+           "-n", "Taiwan diorama buildings (merged, unclipped)" + (" v2: Taichung official buildings" if v2 else ""),
+           "-A", attrib,
+           "-y", "h", "-y", "f", "-y", "src", "-y", "t", "-y", "bp"] + (["-y", "oid"] if v2 else []) + TIPPE_COMMON + files,
+          "建物" + (" v2" if v2 else ""))
     os.replace(WORK / part, dst)
     stats = defaultdict(int)
     for b in blocks:
-        for k, v in read_done(BLD_DIR / f"b_{b['x']}_{b['y']}.geojsonl").items():
+        for k, v in read_done(bdir / f"b_{b['x']}_{b['y']}.geojsonl").items():
             if k == "margin_m":
                 stats["blocks_margin_enlarged"] += int(v > BLD_MARGIN_M)
             else:
                 stats[k] += v
     info = dict(stats, blocks=h, n_blocks=len(blocks), bytes=dst.stat().st_size, at=now())
+    if v2:
+        info["official"] = {k: {"sig": official_rule_sig(k), "buildings": (read_done(OFF_DIR / f"{k}.gpkg") or {}).get("buildings")}
+                            for k in BP.RULES["official_buildings"] if not k.startswith("_")}
     mark_done(dst, info)
-    set_stage(pg, "tiles_buildings", done=1, total=1, finished=now(), **{k: v for k, v in info.items() if k != "blocks"})
+    set_stage(pg, "tiles_buildings_v2" if v2 else "tiles_buildings", done=1, total=1, finished=now(), **{k: v for k, v in info.items() if k != "blocks"})
     return True
 
 
@@ -976,6 +1148,7 @@ def write_doc(pg, blocks, pilot):
         f"| canopy | {prog('canopy')} | 逐區塊切 z14 樹冠高 PNG |",
         f"| gazetteer | {prog('gazetteer')} | 地名索引 |",
         f"| tiles_buildings／tiles_osm／tiles_canopy | {prog('tiles_buildings')}／{prog('tiles_osm')}／{prog('tiles_canopy')} | tippecanoe／pmtiles 打包 |",
+        f"| official／buildings_v2／tiles_buildings_v2 | {prog('official')}／{prog('buildings_v2')}／{prog('tiles_buildings_v2')} | 建物 v2：臺中改用官方建物（`work/p1/out_v2/`，規則見 notes/DECISIONS.md 第十輪） |",
         "",
         f"磁碟：工作目錄 {human(dir_size(WORK))}，輸出合計 {human(total_out)}，可用 {free_gb():.1f} GB（{now()}）。",
         "",
@@ -1020,7 +1193,8 @@ def write_doc(pg, blocks, pilot):
 
 # ---------------- 主程式 ----------------
 
-STAGES = ["blocks", "osm", "buildings", "canopy", "gazetteer", "tiles_osm", "tiles_buildings", "tiles_canopy", "cleanup"]
+STAGES = ["blocks", "osm", "buildings", "canopy", "gazetteer", "tiles_osm", "tiles_buildings", "tiles_canopy",
+          "official", "buildings_v2", "tiles_buildings_v2", "cleanup"]
 
 
 def stage_cleanup(args, pg, budget, blocks):
@@ -1030,7 +1204,12 @@ def stage_cleanup(args, pg, budget, blocks):
     if not all(is_done(OUT / f) for f in ("buildings_z14.pmtiles", "osm_z14.pmtiles", "canopy_z14.pmtiles")):
         return True
     freed = 0
-    for pat, d in (("b_*.geojsonl", BLD_DIR), ("c_*.sqlite", CAN_DIR), ("*.geojsonl", OSM_DIR)):
+    dirs = [("b_*.geojsonl", BLD_DIR), ("c_*.sqlite", CAN_DIR), ("*.geojsonl", OSM_DIR)]
+    if is_done(OUT_V2 / "buildings_z14.pmtiles"):   # v2 打包好了才清 v2 區塊檔
+        dirs.append(("b_*.geojsonl", BLD_DIR_V2))
+    elif BLD_DIR_V2.exists() and any(BLD_DIR_V2.glob("b_*.geojsonl")):
+        dirs = [d for d in dirs if d[1] != OSM_DIR]     # v2 還沒做完：廟宇／building:part 還要用
+    for pat, d in dirs:
         for f in d.glob(pat):
             freed += f.stat().st_size
             f.unlink()
@@ -1096,9 +1275,26 @@ def main():
             ok = stage_tiles_buildings(args, pg, budget, blocks)
         elif st == "tiles_canopy":
             ok = stage_tiles_canopy(args, pg, budget, blocks)
+        elif st == "official":
+            ok = stage_official(args, pg, budget)
+        elif st == "buildings_v2":
+            ok = stage_official(args, pg, budget) and ensure_osm_small(args, pg, budget)
+            if ok:
+                # 官方檔或規則變了：v2 區塊全部重做
+                sig = {k: official_rule_sig(k) for k in BP.RULES["official_buildings"] if not k.startswith("_")}
+                sig["_format"] = 2   # 區塊檔格式：2＝官方建物帶 oid（頂樓亂數種子用）；改格式就加一，區塊全部重做
+                sigf = BLD_DIR_V2 / "official_sig.json"
+                if sigf.exists() and json.loads(sigf.read_text()) != sig:
+                    for f in BLD_DIR_V2.glob("b_*"):
+                        f.unlink()
+                BLD_DIR_V2.mkdir(parents=True, exist_ok=True)
+                atomic_write(sigf, json.dumps(sig))
+                ok = run_blocks("buildings_v2", building_block_v2, blocks, BLD_DIR_V2, "b", pg, budget, args.workers)
+        elif st == "tiles_buildings_v2":
+            ok = stage_tiles_buildings(args, pg, budget, blocks, v2=True)
         elif st == "cleanup":
             ok = stage_cleanup(args, pg, budget, blocks)
-        if st in ("buildings", "canopy") and ok and not pg["stages"].get(st, {}).get("finished"):
+        if st in ("buildings", "canopy", "buildings_v2") and ok and not pg["stages"].get(st, {}).get("finished"):
             set_stage(pg, st, finished=now())
         write_doc(pg, blocks, args.pilot)
         if not ok:

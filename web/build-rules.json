@@ -5,5 +5,35 @@
   "min_area_m2": 40,
   "few_vertices_max": 4,
   "few_vertices_area_m2": 200
+ },
+ "official_buildings": {
+  "_doc": "官方建物（逐棟、有樓層）取代 GBA＋OSM 的規則。P1 預烤（scripts/p1/run.py 的 official、buildings_v2 階段）與 Python 建包共用；瀏覽器只讀成品圖磚，這裡的 label／license 給「資料來源與推估」用。取捨見 notes/DECISIONS.md「臺中官方建物」。",
+  "tc114": {
+   "label": "臺中市政府 臺中市建物圖（114 年版，1/1000 地形圖建物層）",
+   "license": "政府資料開放授權條款－第 1 版",
+   "region": "臺中市",
+   "bbox": [
+    120.45,
+    23.99,
+    121.46,
+    24.45
+   ],
+   "_bbox_doc": "臺中市界（內政部 1140318 版）外包框，外擴約 1 km；方框碰到這裡就需要官方建物檔，沒有就報錯（不安靜退回 GBA）。",
+   "floor_m": 3.2,
+   "_floors_doc": "高度＝地上樓層（B1D）× floor_m。B1D 為 0 或空值：依房屋型態（B1B）給預設樓層（公寓 4、大廈 6，其餘 1），src 標成 tc114_est、f 留空。",
+   "missing_floors": {
+    "default": 1,
+    "by_type": {
+     "4": 4,
+     "5": 4,
+     "6": 6
+    }
+   },
+   "min_area_m2": 4,
+   "self_overlap": 0.5,
+   "_self_overlap_doc": "官方資料自己重疊（被另一棟蓋住 ≥ 一半的較小那棟）：留高的、同高留面積大的，避免近景屋頂閃爍。",
+   "replace_cover": 0.1,
+   "_replace_doc": "既有建物（GBA＋OSM）被官方建物蓋住 ≥ 10% 面積就拿掉；不到 10%（官方沒畫到的新建物、廠房）保留。界外沒有官方建物，所以照舊。"
+  }
  }
 }

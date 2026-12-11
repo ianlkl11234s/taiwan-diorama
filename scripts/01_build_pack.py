@@ -56,6 +56,8 @@ DEFAULTS = {
     "water": ANALYTICS / "data/processed/water_resources/lakes_ponds_osm/lakes_ponds_osm.fgb",
     "osm": ANALYTICS / "data/raw/osm/taiwan-latest.osm.pbf",
     "gebco": ANALYTICS / "data/raw/base_map/gebco_2025/gebco_2025_taiwan_subset.tif",
+    # 官方建物（P1 official 階段從臺中市建物圖原檔產生；規則在 web/build-rules.json official_buildings）
+    "official_tc114": PROJ / "work/p1/official/tc114.gpkg",
 }
 
 # 地區性預設與地標表：正本在 web/landmarks.json（瀏覽器生成也讀同一份）。
@@ -144,6 +146,82 @@ def rings_of(poly, nd=1):
 RULES = json.loads((PROJ / "web/build-rules.json").read_text())
 
 
+def building_sources(blds):
+    """模型裡建物的來源統計與說明文字（瀏覽器 build.js buildingSources 同一套）：
+    by_src＝各 src 棟數；official＝用到的官方建物 {key: {label, license}}；rest＝GBA／OSM 棟數（不含頂樓加蓋）。"""
+    by_src = {}
+    for b in blds:
+        k = b.get("src") or "?"
+        by_src[k] = by_src.get(k, 0) + 1
+    official, parts, rest = {}, [], 0
+    rules = {k: v for k, v in RULES.get("official_buildings", {}).items() if not k.startswith("_")}
+    for k, n in sorted(by_src.items()):
+        key = k[:-4] if k.endswith("_est") else k
+        if key in rules:
+            official[key] = {"label": rules[key]["label"], "license": rules[key]["license"]}
+        elif k != "roof_add":
+            rest += n
+    for key in official:
+        r = rules[key]
+        n_est = by_src.get(f"{key}_est", 0)
+        parts.append(f"{r['region']}官方建物＝地上樓層 × {r['floor_m']} m" + (f"，樓層缺值的 {n_est} 棟依房屋型態給預設樓層" if n_est else ""))
+    if not official:
+        est = "建物高度（GBA 推估值與 OSM 標註混合）"
+    else:
+        est = "建物高度（" + "；".join(parts) + ("；其餘為 GBA 推估值與 OSM 標註混合" if rest else "") + "）"
+    return {"by_src": dict(sorted(by_src.items())), "official": official, "rest": rest, "estimate": est}
+
+
+def official_sets(w, s, e, n):
+    """方框（經緯度）碰到哪些官方建物範圍：[(key, 規則, 檔案)]。碰到但檔案不在就報錯，不安靜退回 GBA。"""
+    out = []
+    for key, rule in RULES.get("official_buildings", {}).items():
+        if key.startswith("_"):
+            continue
+        bw, bs, be, bn = rule["bbox"]
+        if e < bw or w > be or n < bs or s > bn:
+            continue
+        path = Path(DEFAULTS[f"official_{key}"])
+        if not path.exists():
+            raise SystemExit(f"方框碰到{rule['region']}，需要官方建物檔 {path.name}（work/p1/official/；先跑 python3 scripts/p1/run.py --stage official）")
+        out.append((key, rule, path))
+    return out
+
+
+def read_official(sets, w, s, e, n, srs, tmp):
+    """讀框內（經緯度 w,s,e,n，相交即收、不裁切）的官方建物，轉到局部座標：[(props, geom)]，依檔案順序。"""
+    res = []
+    for key, _rule, path in sets:
+        out = Path(tmp) / f"official_{key}.geojson"
+        out.unlink(missing_ok=True)
+        run(["ogr2ogr", "-f", "GeoJSON", out, path, "-spat", w, s, e, n, "-t_srs", srs])
+        for f in json.loads(out.read_text())["features"]:
+            g = shape(f["geometry"])
+            if not g.is_valid:   # 投影到局部座標後偶爾出現的極小自我相交：修好，拆開時取最大塊
+                g = g.buffer(0)
+                g = max(getattr(g, "geoms", [g]), key=lambda q: q.area)
+            res.append((f["properties"], g))
+        out.unlink()
+    return res
+
+
+def replace_by_official(items, official, cover):
+    """既有建物 items（[(…, geom)]，geom 在最後）被官方建物蓋住 ≥ cover 比例的面積就拿掉。回傳 (留下的, 拿掉幾棟)。"""
+    if not official:
+        return items, 0
+    from shapely import STRtree
+    tree = STRtree([g for _, g in official])
+    keep, dropped = [], 0
+    for it in items:
+        g = it[-1]
+        a = sum(g.intersection(official[i][1]).area for i in tree.query(g, predicate="intersects"))
+        if a >= cover * g.area:
+            dropped += 1
+        else:
+            keep.append(it)
+    return keep, dropped
+
+
 def drop_small_holes(g, stat):
     """拿掉建物的小破洞（規則在 web/build-rules.json，瀏覽器版同一套）：面積太小、或三角形／四邊形且不大的洞補成實心。"""
     if not g.interiors:
@@ -180,11 +258,26 @@ def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
     clip = box(-half, -half, half, half)
     out_list = []
     hole_stat = {"holes_removed": 0, "holes_kept": 0}
+    # 先合併（不裁切），官方建物取代要用完整輪廓判斷，和 P1 預烤一致
+    whole = []
     for (h, fl, src, _v), geoms in groups.items():
         merged = unary_union(geoms)
         if len(geoms) > 1:
             merged = merged.buffer(args.seam_m, join_style="mitre").buffer(-args.seam_m, join_style="mitre")
-        merged = merged.intersection(clip)
+        for g in getattr(merged, "geoms", [merged]):
+            if g.geom_type == "Polygon":
+                whole.append((h, fl, src, None, g))
+    sets = [] if args.no_official else official_sets(w, s, e, n)
+    off_stat = None
+    if sets:
+        mw, ms, me, mn = lonlat_bbox(args.lon, args.lat, half + 300)   # 外擴：框邊的既有建物也要看得到旁邊的官方建物
+        official = read_official(sets, mw, ms, me, mn, srs, tmp)
+        whole, dropped = replace_by_official(whole, official, sets[0][1]["replace_cover"])
+        whole += [(p["h"], p.get("f"), p["src"], p.get("oid"), g) for p, g in official if g.intersects(clip)]
+        off_stat = {"official_in": sum(1 for _, g in official if g.intersects(clip)), "replaced": dropped,
+                    "sets": [k for k, _, _ in sets]}
+    for h, fl, src, oid, g0 in whole:
+        merged = g0.intersection(clip)
         parts = getattr(merged, "geoms", [merged])
         for g in parts:
             if g.geom_type != "Polygon" or g.area < args.min_bld_area:
@@ -196,12 +289,13 @@ def build_buildings(args, srs, half, dem, ext, res, tmp, osm_parts=()):
             xs, ys = np.array(g.exterior.coords).T
             base = float(np.nanmin(sample_bilinear(dem, ext, res, np.r_[xs, g.centroid.x], np.r_[ys, g.centroid.y])))
             out_list.append({
-                "h": round(float(h), 1), "f": fl, "src": src, "base": round(base, 2),
+                "h": round(float(h), 1), "f": fl, "src": src, **({"oid": oid} if oid is not None else {}), "base": round(base, 2),
                 "rings": rings_of(g), "_geom": g,
             })
     splits = apply_tower_splits(args, srs, out_list, dem, ext, res, osm_parts)
     out_list.sort(key=lambda b: -b["h"])
     build_buildings.hole_stat = hole_stat   # 給 meta.buildings 記錄（清掉幾個小洞）
+    build_buildings.official = off_stat
     return out_list, n_pieces, splits
 
 
@@ -541,8 +635,10 @@ def fnv1a(s):
     return h
 
 
-def roof_rng(seed, g, h):
+def roof_rng(seed, g, h, oid=None):
     """每棟一個獨立亂數序列（種子＝全域種子＋重心取整到 1 m＋高度），與建物先後無關；Python 與瀏覽器版結果相同。"""
+    if oid is not None:   # 官方建物：用原始建物編號（圖磚量化、簡化不會讓重心取整跨格，兩邊一定相同）
+        return mulberry32(fnv1a(f"{seed}:o{oid}"))
     c = g.centroid
     r = lambda v: int(np.floor(v + 0.5))
     return mulberry32(fnv1a(f"{seed}:{r(c.x)}:{r(c.y)}:{r(h * 10)}"))
@@ -565,7 +661,7 @@ def build_roofs(args, blds, rng=None):
             continue
         if not (60 <= g.area <= 800):
             continue
-        R = roof_rng(args.seed, g, b["h"])
+        R = roof_rng(args.seed, g, b["h"], b.get("oid"))
         host, host_g = i, g
         if R() < args.roof_add_p:
             k = 0.55 + 0.15 * R()
@@ -789,6 +885,7 @@ def main():
     ap.add_argument("--tower-split", action="append", default=[],
                     help="名稱:lon,lat:塔樓邊長m:裙樓高m（手動拆塔樓與裙樓，見 apply_tower_splits）")
     ap.add_argument("--seam-m", type=float, default=0.35, help="閉合圖磚切縫的 buffer 寬度")
+    ap.add_argument("--no-official", action="store_true", help="不用官方建物（臺中市建物圖），只用 GBA＋OSM（v1 對照用）")
     ap.add_argument("--simplify-m", type=float, default=0.3)
     ap.add_argument("--min-bld-area", type=float, default=4.0)
     ap.add_argument("--canopy", default=DEFAULTS["canopy"])
@@ -913,7 +1010,8 @@ def main():
     base_m = 0.0 if (sea or zmin < 60) else float(np.floor((zmin - 30) / 10) * 10)
     relief = max(30.0, zmax - min(zmin, max(zmin, 0.0) if sea else zmin))
     suggest_exag = round(float(np.clip(320.0 / relief, 1.2, 3.0)), 1)
-    estimates = ["建物高度（GBA 推估值與 OSM 標註混合）", "樹冠大小為示意"]
+    bsrc = building_sources(blds)
+    estimates = [bsrc["estimate"], "樹冠大小為示意"]
     if sea:
         estimates.append("海底深度（GEBCO＋離岸斜坡，推估）")
     if water:
@@ -945,6 +1043,8 @@ def main():
             "tallest": {"h": tallest["h"], "f": tallest["f"], "base": tallest["base"]} if tallest else None,
             "tower_splits": splits,
             "holes": {**getattr(build_buildings, "hole_stat", {}), "rule": "web/build-rules.json building_holes"},
+            "by_src": bsrc["by_src"],
+            "official_replace": getattr(build_buildings, "official", None),
             "seam_close_m": args.seam_m, "simplify_m": args.simplify_m,
             "base_note": "base＝footprint 頂點與重心處 DTM 雙線性取樣的最低值（m）",
         },
@@ -974,7 +1074,8 @@ def main():
             "dem": {"label": "內政部 20 m 數值地形模型（DTM）2024", "license": "政府資料開放授權條款第 1 版",
                     "path": str(Path(args.dem).relative_to(GIS)) if str(args.dem).startswith(str(GIS)) else str(args.dem)},
             "buildings": {"label": "GlobalBuildingAtlas（TUM）＋OpenStreetMap 建物高度", "license": "CC BY-NC 4.0（GBA，非商用）／ODbL（OSM）",
-                          "path": str(Path(args.buildings).relative_to(GIS))},
+                          "path": str(Path(args.buildings).relative_to(GIS))} if bsrc["rest"] else None,
+            **{f"buildings_{k}": v for k, v in bsrc["official"].items()},
             "canopy": {"label": "Meta × WRI Global Canopy Height Map v2", "license": "CC BY 4.0（Tolan et al. 2024）",
                        "path": str(Path(args.canopy).relative_to(GIS))},
             "osm": {"label": "OpenStreetMap 道路、地面分區、building:part", "license": "ODbL（© OpenStreetMap contributors）",
