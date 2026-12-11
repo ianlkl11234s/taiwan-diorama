@@ -203,8 +203,8 @@ function loadGaz() {
     return d;
   }).catch((e) => { gaz = null; throw e; }));
 }
-// 排序：名稱完全相同 → 名稱前綴 → 別名前綴 → 名稱包含；同級內知名度高者（OSM 聚落等級、有維基條目）優先，
-// 再來行政區優先、名稱短者優先
+// 排序：名稱完全相同 → 名稱前綴 → 別名前綴 → 名稱包含；名稱完全相同的同名地點依知名度（OSM 聚落等級、有維基條目）排，
+// 其餘同級內行政區優先、名稱短者優先
 function searchGaz(d, q, limit = 12) {
   const n = normName(q);
   if (!n) return [];
@@ -213,7 +213,7 @@ function searchGaz(d, q, limit = 12) {
   d.keys.forEach((k, i) => { if (k === n) put(i, 0); else if (k.startsWith(n)) put(i, 1); else if (n.length >= 2 && k.includes(n)) put(i, 3); });
   for (const [a, i] of d.alias_index) if (a.startsWith(n)) put(i, 2);
   return [...score].map(([i, s]) => [d.rows[i], s, d.fame[i]])
-    .sort((x, y) => x[1] - y[1] || y[2] - x[2] || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
+    .sort((x, y) => x[1] - y[1] || (x[1] === 0 ? y[2] - x[2] : 0) || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
     .slice(0, limit).map(([r]) => ({ name: r[0], alias: r[1], lon: r[2], lat: r[3], type: r[4], where: r[5] }));
 }
 // 沒有名稱的方框：用最近的地名當標題（1.5 km 內；找不到就留空，顯示經緯度）
@@ -458,7 +458,7 @@ async function saveThumb(p, w, tries = 0) {
       const d = document.createElement('canvas'); d.width = 156; d.height = 112;
       const g = d.getContext('2d'); g.fillStyle = '#f4f3f0'; g.fillRect(0, 0, 156, 112); g.drawImage(c, 0, 0, 156, 112);
       const list = localPlaces(), q = list.find((x) => x.name === p.name);
-      if (q) { q.thumb = d.toDataURL('image/jpeg', 0.8); savePlaces(list); renderShelves(); }
+      if (q) { q.thumb = d.toDataURL('image/jpeg', 0.8); savePlaces(list); renderShelves(); console.debug(`縮圖存好（第 ${tries + 1} 次）`); }
       return;
     }
     await fetch(API + 'thumb/' + p.name, { method: 'POST', body: c.toDataURL('image/png') });
