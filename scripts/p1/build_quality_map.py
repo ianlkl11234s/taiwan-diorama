@@ -88,12 +88,12 @@ def main() -> None:
         ])
 
     doc = {
-        "_doc": "全臺 z13 網格建物精細度摘要（由 v3 建物圖磚統計）。cells 格式：[x, y, tier(0基礎/1良好/2很完整OSM/3極完整官方), total, off_pct, osm_pct, osm_h_pct]",
+        "_doc": "全臺（含澎湖、金門、馬祖、小琉球、綠島、蘭嶼）z13 網格建物精細度摘要（由 v4 建物圖磚統計）。cells 格式：[x, y, tier(0基礎/1良好/2很完整OSM/3極完整官方), total, off_pct, osm_pct, osm_h_pct]",
         "z": ZQ,
         "tiers": [
             {"id": 3, "name": "極完整", "short": "官方逐棟", "color": "#268259", "desc": "官方 1/1000 逐棟測繪＋實測樓層（臺中市）"},
-            {"id": 2, "name": "很完整", "short": "OSM 精細", "color": "#2f78b8", "desc": "OSM 人工精繪輪廓為主（無破洞、街廓清晰）"},
-            {"id": 1, "name": "良好", "short": "AI 混合", "color": "#c98f2e", "desc": "Overture AI＋OSM 輪廓＋GBA 高度回填"},
+            {"id": 2, "name": "很完整", "short": "OSM 精細", "color": "#2f78b8", "desc": "OSM／建照／門牌精細輪廓與實測樓層為主"},
+            {"id": 1, "name": "良好", "short": "AI 混合", "color": "#c98f2e", "desc": "Overture 真實輪廓＋門牌補棟＋GBA 高度回填"},
             {"id": 0, "name": "基礎", "short": "衛星補底", "color": "#9b968c", "desc": "GBA 衛星補底為主或山區建物較少"},
         ],
         "highlights": [
@@ -101,8 +101,8 @@ def main() -> None:
             {"title": "臺北信義・101", "tag": "建照＋門牌精細", "tier": 2, "lon": 121.5645, "lat": 25.0337, "size": 2.0},
             {"title": "高雄愛河灣・駁二", "tag": "OSM＋門牌精細", "tier": 2, "lon": 120.2855, "lat": 22.6205, "size": 1.8},
             {"title": "臺南中西區・赤崁", "tag": "OSM＋門牌精細", "tier": 2, "lon": 120.2025, "lat": 22.9975, "size": 1.6},
-            {"title": "鹿港老街", "tag": "OSM 精細", "tier": 2, "lon": 120.4325, "lat": 24.0568, "size": 1.4},
-            {"title": "澎湖馬公港城", "tag": "門牌解鎖", "tier": 1, "lon": 119.5680, "lat": 23.5685, "size": 1.6},
+            {"title": "澎湖馬公港城", "tag": "真實輪廓＋門牌", "tier": 1, "lon": 119.5680, "lat": 23.5685, "size": 1.6},
+            {"title": "馬祖南竿・介壽", "tag": "Overture 解鎖", "tier": 1, "lon": 119.9515, "lat": 26.1580, "size": 1.6},
         ],
         "cells": cells_out,
     }

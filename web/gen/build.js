@@ -205,7 +205,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const coarse = dem.coarse;
   if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
   if (!coveredAll) {
-    if (blds.length) missing.push('這裡不在本島樹冠資料範圍內（沒有樹冠，建物由官方門牌坐標對齊道路網生成）');
+    if (blds.length) missing.push('這裡不在本島樹冠資料範圍內（沒有樹冠；建物由 Overture 開放圖資／官方門牌坐標整合生成）');
     else missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外，那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內，模型只有地形、道路與水體');
   }
   const bld = blds.map(({ _g, ...b }) => b);

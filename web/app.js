@@ -580,7 +580,7 @@ function setQualityOverlay(on, fitTaiwan = false) {
   syncQualityLayer();
   if (qualityOn && fitTaiwan && map) {
     const narrow = innerWidth < 700;
-    map.fitBounds([[118.22, 21.85], [122.12, 25.35]], {
+    map.fitBounds([[118.18, 21.85], [122.15, 26.42]], {
       padding: narrow ? { top: 60, bottom: innerHeight * 0.56, left: 20, right: 20 } : { top: 60, bottom: 40, left: 340, right: 290 },
       duration: 850,
     });

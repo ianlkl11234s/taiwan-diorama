@@ -1,8 +1,8 @@
 {
- "_doc": "瀏覽器生成讀的預烤資料（R2）。每份檔案各自的版本寫在路徑裡，換版本只改這裡；檔名各版相同。v2 建物＝臺中改用官方建物；poi＝迷你台灣＋OSM 九大類 POI 圖磚（上 R2 前本機透過 VITE_DIORAMA_DATA=/local-data/ 讀取，遠端 404 時自動降級）。",
+ "_doc": "瀏覽器生成讀的預烤資料（R2）。每份檔案各自的版本寫在路徑裡，換版本只改這裡；檔名各版相同。v4 建物＝臺中官方 114＋Overture（含馬祖／金門／澎湖／小琉球／綠島真實輪廓）＋15 縣市門牌樓層／切塊／補棟＋臺北建照＋GBA；v2 poi＝迷你台灣九大類 POI；v2 rail＝全臺 38 條軌道光帶。",
  "base": "https://data.itsmigu.com/diorama/",
  "files": {
-  "buildings": "v2/buildings_z14.pmtiles",
+  "buildings": "v4/buildings_z14.pmtiles",
   "osm": "v1/osm_z14.pmtiles",
   "canopy": "v1/canopy_z14.pmtiles",
   "poi": "v2/poi_z14.pmtiles",

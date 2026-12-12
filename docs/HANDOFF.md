@@ -10,9 +10,9 @@
 | 測試站 | https://ianlkl11234s.github.io/taiwan-diorama/ （push main → GitHub Actions `pages.yml` 自動建置部署） |
 | 網頁原始碼 | `web/`（`app.js` 選點頁、`main.js` 模型、`geometry.js`、`styles.js`、Worker 建包）；`npm run dev`／`npm run build` |
 | 建包規則（Python 與瀏覽器共用） | `web/build-rules.json`、`web/landmarks.json` |
-| 預烤資料（線上） | R2 `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14.pmtiles`（臺中官方建物）。網頁各檔讀哪一版在設定裡（見 ae967b4／902c835） |
-| 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2：`buildings_z14.pmtiles` 67 MB＋`poi_z14.pmtiles` 4.66 MB＋`rail_z14.pmtiles` 0.21 MB）、`work/p1/out_v3/`（v3 路線 A：`buildings_z14.pmtiles` 88.7 MB）、`work/p1/out_v4/`（v4 全臺＋澎湖金門：`buildings_z14.pmtiles` 125.6 MB），gitignored |
-| 預烤流程 | `python3 scripts/p1/run.py`（可中斷續跑）；建物 v3：`scripts/p1/build_buildings_v3.py`；全臺門牌索引：`scripts/p1/fetch_addresses.py`；建物 v4：`scripts/p1/build_buildings_v4.py`；全臺精細度摘要：`scripts/p1/build_quality_map.py`；POI：`scripts/p1/build_poi.py`；軌道光帶：`scripts/p1/build_rail.py` |
+| 預烤資料（線上） | R2 `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14.pmtiles`（臺中官方）＋`poi_z14.pmtiles`（4.66 MB）＋`rail_z14.pmtiles`（0.21 MB）；**v4＝`buildings_z14.pmtiles`（125.8 MB，全臺＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼）**。網頁各檔版本見 `web/data-sources.json` |
+| 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2）、`work/p1/out_v3/`（v3 88.7 MB）、`work/p1/out_v4/`（v4 全臺＋五大離島＋馬祖：`buildings_z14.pmtiles` 125.8 MB），gitignored |
+| 預烤流程 | `python3 scripts/p1/run.py`（可中斷續跑）；建物 v3：`scripts/p1/build_buildings_v3.py`；全臺門牌索引：`scripts/p1/fetch_addresses.py`；建物 v4：`scripts/p1/build_buildings_v4.py`＋離島真實輪廓補丁：`scripts/p1/patch_v4_islands.py`；全臺精細度摘要：`scripts/p1/build_quality_map.py`；POI：`scripts/p1/build_poi.py`；軌道光帶：`scripts/p1/build_rail.py` |
 | 上傳 R2 | 站主本機上傳工具的 `diorama-put` 子指令（預設 dry-run；可指定版本；同名不覆寫，上傳後逐檔核對）。**寫 R2 前要站主同意** |
 | 臺中官方建物原檔 | `GIS/taipei-gis-analytics/data/raw/base_map/taichung_buildings_114/`（含 SOURCE.md，gitignored）；處理檔 `work/p1/official/tc114.gpkg`（337 MB） |
 | 原始資料（Python 建包用） | DEM、GBA 建物、OSM、樹冠在 `GIS/` 其他 repo，路徑見 `README.md`「獨立 clone 時」（可用 `DIORAMA_GIS_ROOT` 指定） |
@@ -21,18 +21,18 @@
 
 ## 現況
 
-- P0–P3 與第十輪臺中官方建物（v2）皆已上線；**第十一～十五輪升級已於本機 commit 並完成實機 GPU 驗收（尚未 push、尚未上傳 `v4/buildings_z14.pmtiles`、`poi_z14.pmtiles`、`rail_z14.pmtiles` 至 R2）**：
-  - **7 套並列風格與真實建築細節**：純白建築、紙質透光、夕陽暖光、翡翠切塊、日落壓克力、霧玻璃箱、樹脂沙層（預設垂直 `1.0×`，全風格統一連續時間、玻璃、浮動、慢轉與天氣）；建築外牆依高度分級＋ ≥ 24 m 屋突機房與水塔＋深淺岸線水體＋零色差 Linear HDR 移軸景深。
+- P0–P3 與第十輪臺中官方建物（v2）皆已上線；**第十一～十六輪升級已完成本機 commit 與實機 GPU 驗收，`v4/buildings_z14.pmtiles`（125.8 MB）、`v2/poi_z14.pmtiles`（4.66 MB）、`v2/rail_z14.pmtiles`（0.21 MB）均已上傳 R2 並經公開網址逐檔核對 SHA-256，`web/data-sources.json` 已切換指向 `v4`（待站主同意 `git push main` 部署 Pages）**：
+  - **8 套並列風格與真實建築細節**：純白建築、紙質透光、夕陽暖光、翡翠切塊、日落壓克力、霧玻璃箱、樹脂沙層、**煙雨微境**（4×2 對稱排列；預設垂直 `1.0×`，全風格統一連續時間、玻璃、浮動、慢轉與四段天氣）；建築外牆依高度分級＋ ≥ 24 m 屋突機房與水塔＋深淺岸線水體＋零色差 Linear HDR 移軸景深。
   - **模組化臺灣地標／橋梁庫（14 建築＋5 橋梁）**：`web/landmarks-geo.js`＋`web/landmarks.json`＋「地標色」開關＋平地超高樓自動誇張上限＋全站 OSM `building:part`。
   - **真實夜景與光學 Bloom**：商辦連片燈帶＋住宅暖窗＋一樓騎樓暖光＋針點路燈（`lighten` 最大值混合不過曝）＋塔冠與紅拱橋投光＋水面有機金色倒影＋四分之一解析度 HalfFloat 光學 Bloom（精準單次 ACES＋Linear→sRGB，景深開關零色差）。
-  - **互動天氣系統（晴朗／多雲／下雨）**：`web/weather.js` 108 片四階 fBm 柔霧體積雲、地表流動雲影、2,400 GPU 雨絲、濕滑柏油路與水面雨滴漣漪。
-  - **5 種表現法與迷你台灣 POI**：原色、單色、「我家」點選／座標紅塊同步擴散波紋（含地面動態波前環）、迷你台灣 9 大類 POI 分色與細針＋游標懸停提示（本機已預烤 `work/p1/out_v2/poi_z14.pmtiles`，4.66 MB）、高度天際線（4 色帶＋樓高篩選）。
+  - **互動天氣系統（晴朗／多雲／細雨／驟雨）**：`web/weather.js` 14 組三層 3D 立體雕塑積雲（196 實例單 draw call、即時太陽法線打光與雲底城市暖光）、3,600 道抗鋸齒極細漸變雨絲、850 組地形高程微濺水花、10 道斜向雨霧薄紗、濕潤路面／屋頂有機積水反光、三層隨機極細 3–7 m 水面漣漪。
+  - **5 種表現法與迷你台灣 POI**：原色、單色、「我家」點選／座標紅塊同步擴散波紋（含地面動態波前環）、迷你台灣 9 大類 POI 分色與細針＋游標懸停提示（已上傳 R2 `v2/poi_z14.pmtiles`）、高度天際線（4 色帶＋樓高篩選）。
   - **多形狀裁切與貝茲曲線編輯器**：`web/shape-utils.js`＋`web/app.js` 支援方形／圓形／多邊形／**貝茲曲線**（鋼筆點拖拉把手、手繪圈畫轉可調節點、6 點圓起手、拖移節點與切線把手、de Casteljau 邊緣加點、雙擊切平滑／尖角、Alt 拆把手、右鍵／Delete 刪點）＋經緯度定位＋4 種底圖切換。
-  - **軌道光帶、車流光軌與一鍵匯出**：全臺 38 條真實軌道光帶（`scripts/p1/build_rail.py` → `work/p1/out_v2/rail_z14.pmtiles` 0.21 MB、`web/rail.js`）、GPU 雙向車流光軌（`web/traffic.js`）、一鍵匯出 2400×1740 裱框海報 PNG／150 mm 水密 3D 列印 STL／GLB（`web/exporter.js`）。
-  - **建物 v3 → v4（路線 A ＋ 15 縣市官方門牌坐標 ＋ 臺北市建照套繪 ＋ 澎湖金門解鎖）**：
-    - `scripts/p1/fetch_addresses.py` 彙整全臺 15 縣市（雙北、桃、竹市／縣、苗、彰、嘉縣、南、高、屏、花、東、澎湖、金門）免費開放門牌（原始 842.1 萬筆 → 421.0 萬獨特點、含 55.8 萬筆真實多樓層紀錄，`work/p1/addr/tw_addr_pts.parquet` 57.8 MB）。
-    - `scripts/p1/build_buildings_v4.py` 在 v3（臺中官方 124.6 萬＋Overture 175.9 萬＋GBA 補底 58.9 萬）之上整合建照套繪與門牌：臺北建照樓層校準 6,698 棟、門牌最高樓層校準 95,241 棟（實測高度 MAE 由 17.0 m 降至 7.7 m）、Voronoi 切分 50,790 塊 GBA 糊塊為 434,001 棟逐戶量體、沿 OSM 道路補齊 1,143,051 棟空白聚落與離島（其中 147,189 棟含真實樓層），**全臺＋澎湖＋金門共 5,118,652 棟**（554 個 z12 區塊，`work/p1/out_v4/buildings_z14.pmtiles` 125.6 MB；本機 dev 自動優先載入，尚未上傳 R2）。
-  - **全臺建物精細度分布圖與即時徽章**：`scripts/p1/build_quality_map.py` → `web/building-quality.json`（37.0 KB，1,463 個 z13 格涵蓋本島＋澎湖＋金門），選點頁即時顯示目前位置的建物完整度與來源，右上角一鍵開關全臺熱圖與 6 處高精細推薦點。
+  - **軌道光帶、車流光軌與一鍵匯出**：全臺 38 條真實軌道光帶（已上傳 R2 `v2/rail_z14.pmtiles`、`web/rail.js`）、GPU 雙向車流光軌（`web/traffic.js`）、三列卡片式清晰匯出面板（2400×1740 展覽海報 PNG／150 mm 水密 3D 列印 STL／GLB，`web/exporter.js`）。
+  - **建物 v3 → v4（全臺本島＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼，已上傳 R2 `v4/buildings_z14.pmtiles` 125.8 MB）**：
+    - `scripts/p1/fetch_addresses.py` 彙整全臺 15 縣市免費開放門牌（原始 842.1 萬筆 → 421.0 萬獨特點、含 55.8 萬筆真實多樓層紀錄，`work/p1/addr/tw_addr_pts.parquet` 57.8 MB）。
+    - `scripts/p1/build_buildings_v4.py`＋`scripts/p1/patch_v4_islands.py`：臺中 114 官方 100% 保留＋臺北建照校準 6,698 棟＋門牌樓層校準 95,392 棟（MAE 17.0→7.7 m）＋Voronoi 切分 50,790 塊 GBA 糊塊為 434,001 棟＋五大離島疊合 Overture 2026-11 真實輪廓與門牌補棟（**馬祖 963 棟、金門 25,756 棟、澎湖 34,389 棟、小琉球 3,642 棟、綠島 987 棟、蘭嶼 1,438 棟**）。
+  - **全臺建物精細度分布圖與即時徽章**：`scripts/p1/build_quality_map.py` → `web/building-quality.json`（37.4 KB，1,477 個 z13 格涵蓋本島與所有主要離島含馬祖），選點頁即時顯示目前位置的建物完整度與來源，右上角一鍵開關全臺熱圖與 6 處推薦點（含澎湖馬公、馬祖南竿）。
 - 整站仍是非商用：臺中以外的建物輪廓與高度都來自 GlobalBuildingAtlas（CC BY-NC 4.0）。
 
 ## 待站主決定（2026-12-12 已問、未回）
@@ -51,7 +51,7 @@
 - [ ] 地名缺「玉山」、頭城「大溪」（內政部地名沒有）→ 從 OSM 補，產生 `placenames.json` 新版上 R2 v2（需同意）。
 - [ ] 依上面 3–5 題的答案：建物 v3（Overture＋臺中官方＋推估高度），授權改 ODbL 並更新署名頁；之後才能談商用。
 - [ ] 臺中港區幾塊被拿掉的 GBA 大斜塊沒有官方建物對應（可能是料場），有航照時確認。
-- [ ] 澎湖、金門建物已由 v4 官方門牌解鎖，但馬祖（連江縣）與離島樹冠尚未涵蓋；雲林縣門牌下載站有反爬蟲驗證先略過。
+- [ ] 離島樹冠（Meta × WRI 目前僅覆蓋本島）與雲林縣門牌（下載站有反爬蟲驗證先略過）尚未涵蓋；馬祖與小琉球地形仍依賴 GEBCO（無 20 m DTM）。
 - [ ] 本機空間（磁碟很緊）：`work/p3/pw-browsers/`（約 640 MB，自動測三瀏覽器用）、scratchpad 樣本、垃圾桶約 700 MB，不需要時清掉；`work/p1/official/`、analytics 的臺中原檔重建 v2 時要用。
 
 ## 慣例
