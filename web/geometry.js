@@ -1,10 +1,16 @@
-// 幾何：高程取樣、頂面地形、四面剖面側牆、建物、樹、水面、AO 預烤。
+// 幾何：高程取樣、頂面地形、四面剖面側牆、索引化 TypedArray 建物合併網格、代表性地標與橋梁、深淺水體、樹、AO 預烤與 2D 建物快速點選。
 // 座標約定（全專案一致）：資料包是 x＝東、y＝北（公尺，原點在中心）。
 // Three.js 世界：X＝東、Y＝上、Z＝南（所以 z = -y）。1 單位 = 1 km（S = 0.001）。
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { LANDMARK_BUILDERS, BRIDGE_BUILDERS, T101, hexToRgb01 } from './landmarks-geo.js';
+import {
+  ensureCCW, subdivideRing, offsetRing, distToRing, ptInRing, clipRingToRect,
+} from './shape-utils.js';
 
 export const S = 0.001;
+export { T101 };
+const WHITE = [1, 1, 1];
 
 // ---------- 高程網格（資料包 height.f32） ----------
 export class HeightGrid {
@@ -18,7 +24,6 @@ export class HeightGrid {
     r = Math.min(this.n - 1, Math.max(0, r)); c = Math.min(this.n - 1, Math.max(0, c));
     return this.data[r * this.n + c];
   }
-  // Catmull-Rom 雙三次上採樣（列由北到南）
   bicubic(x, y) {
     const col = (x + this.ext) / this.res, row = (this.ext - y) / this.res;
     const c0 = Math.floor(col), r0 = Math.floor(row);
@@ -34,7 +39,6 @@ export class HeightGrid {
   }
 }
 
-// ---------- 程序化細節噪聲（只加在坡地，平地市區趨近 0） ----------
 function hash2(i, j) {
   let h = (i * 374761393 + j * 668265263) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -52,7 +56,7 @@ export function fbm(x, y) {
   return v;
 }
 
-function pointInRing(x, y, ring) {
+export function pointInRing(x, y, ring) {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i], [xj, yj] = ring[j];
@@ -60,14 +64,13 @@ function pointInRing(x, y, ring) {
   }
   return inside;
 }
-function pointInPoly(x, y, rings) {
+export function pointInPoly(x, y, rings) {
   if (!pointInRing(x, y, rings[0])) return false;
   for (let k = 1; k < rings.length; k++) if (pointInRing(x, y, rings[k])) return false;
   return true;
 }
 
 // ---------- 顯示用的表面網格 E（公尺，未誇大） ----------
-// N 段 → (N+1)² 個頂點；E[i*(N+1)+j]，i 由北到南、j 由西到東。
 export function buildSurface(grid, half, N, water, seaLevel = null) {
   const M = N + 1, step = (2 * half) / N;
   const E = new Float32Array(M * M);
@@ -80,13 +83,10 @@ export function buildSurface(grid, half, N, water, seaLevel = null) {
       const gx = (base[i * M + Math.min(M - 1, j + 1)] - base[i * M + Math.max(0, j - 1)]) / (2 * step);
       const gy = (base[Math.min(M - 1, i + 1) * M + j] - base[Math.max(0, i - 1) * M + j]) / (2 * step);
       const slope = Math.hypot(gx, gy);
-      const amp = Math.min(1, Math.max(0, (slope - 0.04) / 0.25)) * 2.2; // 平地 0、陡坡約 ±2 m
+      const amp = Math.min(1, Math.max(0, (slope - 0.04) / 0.25)) * 2.2;
       E[k] = base[k] + amp * fbm(x / 35, y / 35) * 2;
     }
   }
-  // 水面：資料包有水位（level）與池底（bottom）就用；沒有（舊資料包）就用邊界最低地面 −0.3 m、底再低 1.2 m。
-  // 多邊形內的頂點壓到池底。用 canvas 逐塊點陣化（大河的多邊形上千個頂點，逐點判斷會卡住）。
-  // WL：每個頂點的水位（沒水＝NaN），給剖面側牆畫水下那一截；海（seaLevel）以下的頂點也算有水。
   const waterLevels = [];
   const WL = new Float32Array(M * M).fill(NaN);
   const cv = document.createElement('canvas');
@@ -110,7 +110,7 @@ export function buildSurface(grid, half, N, water, seaLevel = null) {
     for (const r of w.rings) r.forEach(([x, y], k) => { const px = (x + half) / step, py = (half - y) / step; k ? cg.lineTo(px, py) : cg.moveTo(px, py); });
     cg.fillStyle = cg.strokeStyle = '#fff';
     cg.fill('evenodd');
-    cg.lineWidth = 1.5; cg.stroke();   // 外擴半格：切到方框邊上的頂點（只蓋到一半）也算在水裡，側牆才畫得出水
+    cg.lineWidth = 1.5; cg.stroke();
     const img = cg.getImageData(j0, i0, bw, bh).data;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
       if (img[((i - i0) * bw + (j - j0)) * 4 + 3] < 128) continue;
@@ -123,7 +123,6 @@ export function buildSurface(grid, half, N, water, seaLevel = null) {
   return { E, N, M, step, half, waterLevels, WL, seaLevel };
 }
 
-// 道路下切：車道（遮罩 R≥0.8）比街廓低 depth 公尺，邊緣依遮罩反鋸齒自然成斜坡（路緣）
 export function cutRoads(surf, mask, depth) {
   const { E, M, step, half, WL } = surf, W = mask.width, d = mask.data;
   const sea = surf.seaLevel;
@@ -136,12 +135,11 @@ export function cutRoads(surf, mask, depth) {
     if (k <= 0 || !isNaN(WL[i * M + j])) continue;
     const e0 = E[i * M + j];
     let e = e0 - depth * k;
-    if (sea !== null && e0 > sea + 0.3) e = Math.max(e, sea + 0.3);   // 海邊的路不要切到海平面以下
+    if (sea !== null && e0 > sea + 0.3) e = Math.max(e, sea + 0.3);
     E[i * M + j] = e;
   }
 }
 
-// 在表面網格上雙線性取樣（與三角網格一致到次公尺）
 export function sampleE(E, half, N, x, y) {
   const M = N + 1, step = (2 * half) / N;
   const fj = Math.min(N - 1e-6, Math.max(0, (x + half) / step));
@@ -151,13 +149,47 @@ export function sampleE(E, half, N, x, y) {
   return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
 }
 
-// ---------- 頂面地形 ----------
-// ---------- 自適應三角網（RTIN，Martini 演算法） ----------
-// 規則網格在平地上有大量用不到的小三角形；小三角形在高解析度螢幕上很貴（像素著色以 2×2 為單位、MSAA 再乘上去）。
-// 依高程誤差把網格合併成大小不一的直角三角形：平地合成大塊，路面下切、坡度轉折、水岸保留原解析度。
-// 頂點仍是原網格的頂點（只換 index），所以高程、坡度、法線都沿用原網格算的值；外框一圈強制全解析度，和側牆不會有縫。
-// 網格邊長必須是 2^k（頂點 2^k+1）。
-export function rtinIndex(E, M, maxErr) {
+// 快速掃描線柵格化多邊形到 M×M 網格（< 2 ms）
+function rasterizeRingMask(ring, half, N) {
+  const M = N + 1, step = (2 * half) / N;
+  const mask = new Uint8Array(M * M);
+  const len = ring.length, xs = [];
+  for (let i = 0; i < M; i++) {
+    const y = half - i * step;
+    xs.length = 0;
+    for (let a = 0, b = len - 1; a < len; b = a++) {
+      const y1 = ring[a][1], y2 = ring[b][1];
+      if ((y1 > y) !== (y2 > y)) xs.push(ring[a][0] + ((y - y1) * (ring[b][0] - ring[a][0])) / (y2 - y1));
+    }
+    if (xs.length < 2) continue;
+    xs.sort((u, v) => u - v);
+    const row = i * M;
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const j0 = Math.max(0, Math.ceil((xs[k] + half) / step));
+      const j1 = Math.min(N, Math.floor((xs[k + 1] + half) / step));
+      for (let j = j0; j <= j1; j++) mask[row + j] = 1;
+    }
+  }
+  return mask;
+}
+
+// 雙線性取樣 3 分量向量屬性（供裁切邊界插值平滑法線）
+function sampleVec3(arr, half, N, x, y) {
+  const M = N + 1, step = (2 * half) / N;
+  const fj = Math.min(N - 1e-6, Math.max(0, (x + half) / step));
+  const fi = Math.min(N - 1e-6, Math.max(0, (half - y) / step));
+  const j = Math.floor(fj), i = Math.floor(fi), tx = fj - j, ty = fi - i;
+  const ka = (i * M + j) * 3, kb = ka + 3, kc = ((i + 1) * M + j) * 3, kd = kc + 3;
+  const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+  const nx = arr[ka] * w00 + arr[kb] * w10 + arr[kc] * w01 + arr[kd] * w11;
+  const ny = arr[ka + 1] * w00 + arr[kb + 1] * w10 + arr[kc + 1] * w01 + arr[kd + 1] * w11;
+  const nz = arr[ka + 2] * w00 + arr[kb + 2] * w10 + arr[kc + 2] * w01 + arr[kd + 2] * w11;
+  const l = Math.hypot(nx, ny, nz) || 1;
+  return [nx / l, ny / l, nz / l];
+}
+
+// ---------- 自適應三角網（RTIN，Martini 演算法；支援任意裁切邊界強制全解析無 T-junction） ----------
+export function rtinIndex(E, M, maxErr, forceVerts = null, keepTri = null) {
   const T = M - 1;
   if ((T & (T - 1)) !== 0) throw new Error(`RTIN 需要 2^k+1 個頂點，現在是 ${M}`);
   const numTri = T * T * 2 - 2, numParent = numTri - T * T;
@@ -172,13 +204,13 @@ export function rtinIndex(E, M, maxErr) {
     }
     coords.set([ax, ay, bx, by], i * 4);
   }
-  // 每個頂點的誤差：拿掉它時高程差多少（子三角形的誤差往上傳）；外框頂點設成無限大＝一定保留
   const err = new Float32Array(M * M);
   for (let i = numTri - 1; i >= 0; i--) {
     const k = i * 4, ax = coords[k], ay = coords[k + 1], bx = coords[k + 2], by = coords[k + 3];
     const mx = (ax + bx) >> 1, my = (ay + by) >> 1, cx = mx + my - ay, cy = my + ax - mx;
     const mid = my * M + mx;
-    const e = (mx === 0 || my === 0 || mx === T || my === T) ? Infinity : Math.abs((E[ay * M + ax] + E[by * M + bx]) / 2 - E[mid]);
+    const forced = forceVerts && (forceVerts[mid] || forceVerts[ay * M + ax] || forceVerts[by * M + bx] || forceVerts[cy * M + cx]);
+    const e = (forced || mx === 0 || my === 0 || mx === T || my === T) ? Infinity : Math.abs((E[ay * M + ax] + E[by * M + bx]) / 2 - E[mid]);
     err[mid] = Math.max(err[mid], e);
     if (i < numParent) err[mid] = Math.max(err[mid], err[((ay + cy) >> 1) * M + ((ax + cx) >> 1)], err[((by + cy) >> 1) * M + ((bx + cx) >> 1)]);
   }
@@ -189,7 +221,7 @@ export function rtinIndex(E, M, maxErr) {
       tri(cx, cy, ax, ay, mx, my);
       tri(bx, by, cx, cy, mx, my);
     } else {
-      // x＝欄 j（東）、y＝列 i（往南，世界 z 增加）；保持逆時針朝上
+      if (keepTri && !keepTri(ax, ay, bx, by, cx, cy)) return;
       const a = ay * M + ax, b = by * M + bx, c = cy * M + cx;
       if ((by - ay) * (cx - ax) - (bx - ax) * (cy - ay) > 0) out.push(a, b, c); else out.push(a, c, b);
     }
@@ -199,7 +231,7 @@ export function rtinIndex(E, M, maxErr) {
   return new Uint32Array(out);
 }
 
-export function terrainGeometry(surf, maxErr = 0) {
+export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
   const { E, N, M, step, half } = surf;
   const pos = new Float32Array(M * M * 3), elev = new Float32Array(M * M), slope = new Float32Array(M * M);
   for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
@@ -216,7 +248,6 @@ export function terrainGeometry(surf, maxErr = 0) {
   let p = 0;
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const a = i * M + j, b = a + 1, c = a + M, d = c + 1;
-    // 北在 -z：a(西北) b(東北) c(西南) d(東南)，逆時針朝上
     idx[p++] = a; idx[p++] = c; idx[p++] = b;
     idx[p++] = b; idx[p++] = c; idx[p++] = d;
   }
@@ -225,123 +256,506 @@ export function terrainGeometry(surf, maxErr = 0) {
   g.setAttribute('aElev', new THREE.BufferAttribute(elev, 1));
   g.setAttribute('aSlope', new THREE.BufferAttribute(slope, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
-  g.computeVertexNormals();   // 法線用完整網格算（細節保留在法線上），再換成自適應的 index
-  if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr), 1));
-  // 環境遮蔽存成貼圖（每個網格點一個像素），不放在頂點色：三角形變大以後，建物腳下的暗部才不會被抹掉
+  g.computeVertexNormals();
+
+  if (!clipRing || clipRing.length < 3) {
+    if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr), 1));
+    const ao = new THREE.DataTexture(new Uint8Array(M * M).fill(255), M, M, THREE.RedFormat, THREE.UnsignedByteType);
+    ao.magFilter = ao.minFilter = THREE.LinearFilter;
+    ao.needsUpdate = true;
+    g.userData.aoTex = ao;
+    return g;
+  }
+
+  // 任意輪廓精確幾何裁切（支援圓形／多邊形／凹曲線，無鋸齒、無 T-junction、可直接 3D 列印）
+  const ring = ensureCCW(clipRing);
+  const fullNor = g.attributes.normal.array;
+  const inV = rasterizeRingMask(ring, half, N);
+  const cellState = new Uint8Array(N * N); // 0=OUT 1=IN 2=EDGE
+  const forceV = new Uint8Array(M * M);
+
+  // 先依 4 角分類，再把輪廓邊界經過的網格都標為 EDGE（確保微小突角不漏掉）
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const s = inV[i * M + j] + inV[i * M + j + 1] + inV[(i + 1) * M + j] + inV[(i + 1) * M + j + 1];
+    cellState[i * N + j] = s === 0 ? 0 : s === 4 ? 1 : 2;
+  }
+  for (let k = 0; k < ring.length; k++) {
+    const a = ring[k], b = ring[(k + 1) % ring.length];
+    const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]);
+    const y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+    const j0 = Math.max(0, Math.floor((x0 + half) / step) - 1);
+    const j1 = Math.min(N - 1, Math.ceil((x1 + half) / step) + 1);
+    const i0 = Math.max(0, Math.floor((half - y1) / step) - 1);
+    const i1 = Math.min(N - 1, Math.ceil((half - y0) / step) + 1);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (cellState[i * N + j] !== 2) {
+        const cx0 = -half + j * step, cx1 = cx0 + step, cy1 = half - i * step, cy0 = cy1 - step;
+        if (x1 >= cx0 && x0 <= cx1 && y1 >= cy0 && y0 <= cy1) cellState[i * N + j] = 2;
+      }
+    }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    if (cellState[i * N + j] === 2) {
+      forceV[i * M + j] = forceV[i * M + j + 1] = forceV[(i + 1) * M + j] = forceV[(i + 1) * M + j + 1] = 1;
+    }
+  }
+
+  // 內部三角形走 RTIN（零額外開銷）；邊界格全細分至 1×1 後由精確多邊形裁切接縫
+  const rtin = rtinIndex(E, M, maxErr > 0 ? maxErr : 0.25, forceV, (ax, ay, bx, by, cx, cy) => {
+    const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx);
+    const minY = Math.min(ay, by, cy), maxY = Math.max(ay, by, cy);
+    if (maxX - minX <= 1 && maxY - minY <= 1) {
+      return cellState[minY * N + minX] === 1;
+    }
+    const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3;
+    return inV[Math.round(my) * M + Math.round(mx)] === 1;
+  });
+
+  // 邊界格（僅 ~1,000–1,600 格）做精確四邊形-多邊形交集並三角化
+  const exPos = [], exNor = [], exElev = [], exSlope = [], exIdx = [];
+  let nextV = M * M;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    if (cellState[i * N + j] !== 2) continue;
+    const x0 = -half + j * step, x1 = x0 + step;
+    const y1 = half - i * step, y0 = y1 - step;
+    const poly = clipRingToRect(ring, x0, y0, x1, y1);
+    if (poly.length < 3) continue;
+    const contour = poly.map(([x, y]) => new THREE.Vector2(x, y));
+    const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+    if (!tris.length) continue;
+    const baseV = nextV;
+    for (const [x, y] of poly) {
+      const z = sampleE(E, half, N, x, y);
+      const n3 = sampleVec3(fullNor, half, N, x, y);
+      const sl = sampleE(slope, half, N, x, y);
+      exPos.push(x * S, z * S, -y * S);
+      exNor.push(n3[0], n3[1], n3[2]);
+      exElev.push(z);
+      exSlope.push(sl);
+      nextV++;
+    }
+    for (let [a, b, c] of tris) {
+      const A = poly[a], B = poly[b], C = poly[c];
+      if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0) [b, c] = [c, b];
+      exIdx.push(baseV + a, baseV + b, baseV + c);
+    }
+  }
+
+  const totV = M * M + exElev.length;
+  const fPos = new Float32Array(totV * 3); fPos.set(pos); fPos.set(exPos, M * M * 3);
+  const fNor = new Float32Array(totV * 3); fNor.set(fullNor); fNor.set(exNor, M * M * 3);
+  const fElev = new Float32Array(totV); fElev.set(elev); fElev.set(exElev, M * M);
+  const fSlope = new Float32Array(totV); fSlope.set(slope); fSlope.set(exSlope, M * M);
+  const fIdx = new Uint32Array(rtin.length + exIdx.length);
+  fIdx.set(rtin); fIdx.set(exIdx, rtin.length);
+
+  const cg = new THREE.BufferGeometry();
+  cg.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+  cg.setAttribute('normal', new THREE.BufferAttribute(fNor, 3));
+  cg.setAttribute('aElev', new THREE.BufferAttribute(fElev, 1));
+  cg.setAttribute('aSlope', new THREE.BufferAttribute(fSlope, 1));
+  cg.setIndex(new THREE.BufferAttribute(fIdx, 1));
   const ao = new THREE.DataTexture(new Uint8Array(M * M).fill(255), M, M, THREE.RedFormat, THREE.UnsignedByteType);
   ao.magFilter = ao.minFilter = THREE.LinearFilter;
   ao.needsUpdate = true;
-  g.userData.aoTex = ao;
-  return g;
+  cg.userData.aoTex = ao;
+  g.dispose();
+  return cg;
 }
 
-// ---------- 四面剖面側牆 ----------
-// 上緣直接取表面網格邊界那一排（與頂面共用同一批高程），下緣到 bottomY（世界單位，不隨誇大）。
-// 每面一條帶狀網格；aSurf＝該欄地表的世界 y（給地層著色用），aU＝沿周長的公尺數。
-export function wallGeometry(surf, exag, bottomY) {
+// ---------- 剖面側牆（支援方形四面與任意圓形／多邊形／曲線雕塑側牆＋底面封蓋） ----------
+export function wallGeometry(surf, exag, bottomY, clipRing = null) {
   const { E, N, M, step, half } = surf;
-  const sides = [
-    // [名稱, 取第 k 個邊界頂點的 (i,j), 外法線]
-    ['south', (k) => [N, k], [0, 0, 1]],
-    ['east', (k) => [N - k, N], [1, 0, 0]],
-    ['north', (k) => [0, N - k], [0, 0, -1]],
-    ['west', (k) => [k, 0], [-1, 0, 0]],
-  ];
-  const nV = 4 * M * 2;
-  const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3);
-  const aSurf = new Float32Array(nV), aU = new Float32Array(nV);
-  const idx = [];
-  let v = 0;
-  sides.forEach(([, ij, n], s) => {
-    const start = v;
-    for (let k = 0; k < M; k++) {
-      const [i, j] = ij(k);
-      const x = (-half + j * step) * S, z = -(half - i * step) * S;
-      const top = E[i * M + j] * S * exag;
-      for (const y of [top, bottomY]) {
-        pos.set([x, y, z], v * 3); nor.set(n, v * 3);
-        aSurf[v] = top; aU[v] = s * 2 * half + k * step;
-        v++;
+  if (!clipRing || clipRing.length < 3) {
+    const sides = [
+      ['south', (k) => [N, k], [0, 0, 1]],
+      ['east', (k) => [N - k, N], [1, 0, 0]],
+      ['north', (k) => [0, N - k], [0, 0, -1]],
+      ['west', (k) => [k, 0], [-1, 0, 0]],
+    ];
+    const nV = 4 * M * 2;
+    const pos = new Float32Array(nV * 3), nor = new Float32Array(nV * 3);
+    const aSurf = new Float32Array(nV), aU = new Float32Array(nV);
+    const idx = [];
+    let v = 0;
+    sides.forEach(([, ij, n], s) => {
+      const start = v;
+      for (let k = 0; k < M; k++) {
+        const [i, j] = ij(k);
+        const x = (-half + j * step) * S, z = -(half - i * step) * S;
+        const top = E[i * M + j] * S * exag;
+        for (const y of [top, bottomY]) {
+          pos.set([x, y, z], v * 3); nor.set(n, v * 3);
+          aSurf[v] = top; aU[v] = s * 2 * half + k * step;
+          v++;
+        }
       }
-    }
-    for (let k = 0; k < N; k++) {
-      const t0 = start + k * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3;
-      // 從外面看逆時針
-      idx.push(b0, b1, t1, b0, t1, t0);
-    }
-  });
+      for (let k = 0; k < N; k++) {
+        const t0 = start + k * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3;
+        idx.push(b0, b1, t1, b0, t1, t0);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setAttribute('aSurf', new THREE.BufferAttribute(aSurf, 1));
+    g.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
+    g.setIndex(idx);
+    return g;
+  }
+
+  // 任意輪廓雕塑側牆（依細分頂點緊貼地表高程；圓與曲線採平滑法線、銳角自動折面＋底面封蓋）
+  const ring = subdivideRing(ensureCCW(clipRing), Math.min(4.0, step * 0.8));
+  const n = ring.length;
+  const edgeN = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    // 世界座標 (x, -y) 下 CCW 的外法線為 (dy, 0, dx)
+    edgeN[i] = [dy / l, 0, dx / l];
+  }
+  const pos = [], nor = [], aSurf = [], aU = [], idx = [];
+  let uAcc = 0;
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n];
+    const en = edgeN[i], pn = edgeN[(i - 1 + n) % n], nn = edgeN[(i + 1) % n];
+    const smoothA = en[0] * pn[0] + en[2] * pn[2] > 0.84;
+    const smoothB = en[0] * nn[0] + en[2] * nn[2] > 0.84;
+    const na = smoothA ? (() => { const sx = en[0] + pn[0], sz = en[2] + pn[2], l = Math.hypot(sx, sz) || 1; return [sx / l, 0, sz / l]; })() : en;
+    const nb = smoothB ? (() => { const sx = en[0] + nn[0], sz = en[2] + nn[2], l = Math.hypot(sx, sz) || 1; return [sx / l, 0, sz / l]; })() : en;
+    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // 沿任意曲線切開水體時，往內微偏移 0.6 格取水底高程，避免貼邊雙線性插值混入輪廓外陸地高程產生鋸齒
+    const sampleRimE = (pt, n3) => {
+      const ix = pt[0] - n3[0] * step * 0.6, iy = pt[1] + n3[2] * step * 0.6;
+      const gj = Math.min(N, Math.max(0, Math.round((ix + half) / step)));
+      const gi = Math.min(N, Math.max(0, Math.round((half - iy) / step)));
+      return !isNaN(surf.WL[gi * M + gj]) ? sampleE(E, half, N, ix, iy) : sampleE(E, half, N, pt[0], pt[1]);
+    };
+    const topA = sampleRimE(a, na) * S * exag;
+    const topB = sampleRimE(b, nb) * S * exag;
+    const base = pos.length / 3;
+    pos.push(
+      a[0] * S, topA, -a[1] * S,
+      a[0] * S, bottomY, -a[1] * S,
+      b[0] * S, topB, -b[1] * S,
+      b[0] * S, bottomY, -b[1] * S,
+    );
+    nor.push(...na, ...na, ...nb, ...nb);
+    aSurf.push(topA, topA, topB, topB);
+    aU.push(uAcc, uAcc, uAcc + segLen, uAcc + segLen);
+    idx.push(base + 1, base + 3, base + 2, base + 1, base + 2, base);
+    uAcc += segLen;
+  }
+
+  // 水密底蓋（浮動視角與未來 STL 3D 列印必備）
+  const capRing = ensureCCW(clipRing);
+  const capBase = pos.length / 3;
+  const contour = capRing.map(([x, y]) => new THREE.Vector2(x, y));
+  for (const [x, y] of capRing) {
+    pos.push(x * S, bottomY, -y * S);
+    nor.push(0, -1, 0);
+    aSurf.push(bottomY + 0.35);
+    aU.push(0);
+  }
+  for (let [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, [])) {
+    const A = capRing[a], B = capRing[b], C = capRing[c];
+    // 朝下法線（從上方看順時針）
+    if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0) [b, c] = [c, b];
+    idx.push(capBase + a, capBase + b, capBase + c);
+  }
+
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('aSurf', new THREE.BufferAttribute(aSurf, 1));
-  g.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aSurf', new THREE.Float32BufferAttribute(aSurf, 1));
+  g.setAttribute('aU', new THREE.Float32BufferAttribute(aU, 1));
   g.setIndex(idx);
   return g;
 }
 
-// ---------- 剖面側牆上的水（水下那一截看得到） ----------
-// 每面一條帶：下緣＝地表（河床、海床），上緣＝水位；沒水的地方上下緣相同（零高度，不會畫出東西）。往外推一點點免得和牆面打架。
-export function waterWallGeometry(surf, exag) {
+// ---------- 剖面側牆上的水（支援方形與任意曲線剖面水牆） ----------
+export function waterWallGeometry(surf, exag, clipRing = null) {
   const { E, N, M, step, half, WL } = surf;
-  const sides = [
-    [(k) => [N, k], [0, 0, 1]], [(k) => [N - k, N], [1, 0, 0]],
-    [(k) => [0, N - k], [0, 0, -1]], [(k) => [k, 0], [-1, 0, 0]],
-  ];
-  const pos = [], nor = [], idx = [];
+  const pos = [], nor = [], dep = [], idx = [];
   let any = false;
-  sides.forEach(([ij, n]) => {
-    const start = pos.length / 3;
-    for (let k = 0; k < M; k++) {
-      const [i, j] = ij(k), q = i * M + j;
-      const x = (-half + j * step) * S + n[0] * 0.0006, z = -(half - i * step) * S + n[2] * 0.0006;
-      const bot = E[q] * S * exag, wl = WL[q];
-      const top = !isNaN(wl) && wl > E[q] ? wl * S * exag : bot;
-      if (top > bot) any = true;
-      pos.push(x, top, z, x, bot, z); nor.push(...n, ...n);
+
+  if (!clipRing || clipRing.length < 3) {
+    const sides = [
+      [(k) => [N, k], [0, 0, 1]], [(k) => [N - k, N], [1, 0, 0]],
+      [(k) => [0, N - k], [0, 0, -1]], [(k) => [k, 0], [-1, 0, 0]],
+    ];
+    sides.forEach(([ij, n]) => {
+      const start = pos.length / 3;
+      for (let k = 0; k < M; k++) {
+        const [i, j] = ij(k), q = i * M + j;
+        const x = (-half + j * step) * S + n[0] * 0.0006, z = -(half - i * step) * S + n[2] * 0.0006;
+        const bot = E[q] * S * exag, wl = WL[q];
+        const d = !isNaN(wl) && wl > E[q] ? wl - E[q] : 0;
+        const top = d > 0 ? wl * S * exag : bot;
+        if (top > bot) any = true;
+        pos.push(x, top, z, x, bot, z); nor.push(...n, ...n);
+        dep.push(0, d);
+      }
+      for (let k = 0; k < N; k++) { const t0 = start + k * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3; idx.push(b0, b1, t1, b0, t1, t0); }
+    });
+  } else {
+    const ring = subdivideRing(ensureCCW(clipRing), Math.min(4.0, step * 0.8));
+    const n = ring.length;
+    const sampleWL = (x, y) => {
+      const j = Math.min(N, Math.max(0, Math.round((x + half) / step)));
+      const i = Math.min(N, Math.max(0, Math.round((half - y) / step)));
+      return WL[i * M + j];
+    };
+    for (let i = 0; i < n; i++) {
+      const a = ring[i], b = ring[(i + 1) % n];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      const nx = dy / l, nz = dx / l;
+      const iax = a[0] - nx * step * 0.6, iay = a[1] + nz * step * 0.6;
+      const ibx = b[0] - nx * step * 0.6, iby = b[1] + nz * step * 0.6;
+      const wa = sampleWL(iax, iay), wb = sampleWL(ibx, iby);
+      const ea = !isNaN(wa) ? sampleE(E, half, N, iax, iay) : sampleE(E, half, N, a[0], a[1]);
+      const eb = !isNaN(wb) ? sampleE(E, half, N, ibx, iby) : sampleE(E, half, N, b[0], b[1]);
+      const da = !isNaN(wa) && wa > ea ? wa - ea : 0;
+      const db = !isNaN(wb) && wb > eb ? wb - eb : 0;
+      if (da <= 0 && db <= 0) continue;
+      any = true;
+      const base = pos.length / 3;
+      const ax = a[0] * S + nx * 0.0007, az = -a[1] * S + nz * 0.0007;
+      const bx = b[0] * S + nx * 0.0007, bz = -b[1] * S + nz * 0.0007;
+      const topA = (da > 0 ? wa : ea) * S * exag, botA = ea * S * exag;
+      const topB = (db > 0 ? wb : eb) * S * exag, botB = eb * S * exag;
+      pos.push(ax, topA, az, ax, botA, az, bx, topB, bz, bx, botB, bz);
+      nor.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
+      dep.push(0, da, 0, db);
+      idx.push(base + 1, base + 3, base + 2, base + 1, base + 2, base);
     }
-    for (let k = 0; k < N; k++) { const t0 = start + k * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3; idx.push(b0, b1, t1, b0, t1, t0); }
-  });
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
   g.setIndex(idx);
   g.userData.any = any;
   return g;
 }
 
-// ---------- 建物與其他實體（全部合成一個 mesh、同一個材質） ----------
-// 每個頂點帶 aBid（建物編號，窗格亂數用）、aH（建物高，0＝不開窗）、aBase（窗格起算的地面高）。
-// 內容：一般建物擠出、頂樓加蓋（on＝疊在父建物屋頂）、101 竹節造型、廟宇燕尾屋頂、高架橋面＋橋墩、頂樓水塔。
-// 座標在這裡一律用「公尺、x 東 y 北 z 上」，push 時才轉成 Three.js（x, z, -y）× S。
+// ---------- 任意輪廓雕塑底座與展示玻璃外殼（圓柱玻璃罩／多邊形／有機曲線） ----------
+export function shapePrismGeometry(clipRing, padM, bottomY, topY, includeBottom = true) {
+  const ring = offsetRing(ensureCCW(clipRing), padM);
+  const n = ring.length;
+  const pos = [], nor = [], idx = [];
+  const edgeN = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    edgeN[i] = [dy / l, 0, dx / l];
+  }
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n];
+    const en = edgeN[i], pn = edgeN[(i - 1 + n) % n], nn = edgeN[(i + 1) % n];
+    const smoothA = en[0] * pn[0] + en[2] * pn[2] > 0.84;
+    const smoothB = en[0] * nn[0] + en[2] * nn[2] > 0.84;
+    const na = smoothA ? (() => { const sx = en[0] + pn[0], sz = en[2] + pn[2], l = Math.hypot(sx, sz) || 1; return [sx / l, 0, sz / l]; })() : en;
+    const nb = smoothB ? (() => { const sx = en[0] + nn[0], sz = en[2] + nn[2], l = Math.hypot(sx, sz) || 1; return [sx / l, 0, sz / l]; })() : en;
+    const base = pos.length / 3;
+    pos.push(
+      a[0] * S, topY, -a[1] * S,
+      a[0] * S, bottomY, -a[1] * S,
+      b[0] * S, topY, -b[1] * S,
+      b[0] * S, bottomY, -b[1] * S,
+    );
+    nor.push(...na, ...na, ...nb, ...nb);
+    idx.push(base + 1, base + 3, base + 2, base + 1, base + 2, base);
+  }
+  const contour = ring.map(([x, y]) => new THREE.Vector2(x, y));
+  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+  // 頂面
+  const topBase = pos.length / 3;
+  for (const [x, y] of ring) { pos.push(x * S, topY, -y * S); nor.push(0, 1, 0); }
+  for (let [a, b, c] of tris) {
+    const A = ring[a], B = ring[b], C = ring[c];
+    if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0) [b, c] = [c, b];
+    idx.push(topBase + a, topBase + b, topBase + c);
+  }
+  // 底面
+  if (includeBottom) {
+    const botBase = pos.length / 3;
+    for (const [x, y] of ring) { pos.push(x * S, bottomY, -y * S); nor.push(0, -1, 0); }
+    for (let [a, b, c] of tris) {
+      const A = ring[a], B = ring[b], C = ring[c];
+      if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) > 0) [b, c] = [c, b];
+      idx.push(botBase + a, botBase + b, botBase + c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+export function shapeEdgesGeometry(clipRing, padM, bottomY, topY) {
+  const ring = offsetRing(ensureCCW(clipRing), padM);
+  const n = ring.length;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], b = ring[(i + 1) % n], prev = ring[(i - 1 + n) % n];
+    // 頂緣環與底緣環
+    pts.push(a[0] * S, topY, -a[1] * S, b[0] * S, topY, -b[1] * S);
+    pts.push(a[0] * S, bottomY, -a[1] * S, b[0] * S, bottomY, -b[1] * S);
+    // 僅在銳角轉折處加垂直稜線（圓柱玻璃罩乾淨無雜亂豎線）
+    const d1x = a[0] - prev[0], d1y = a[1] - prev[1], l1 = Math.hypot(d1x, d1y) || 1;
+    const d2x = b[0] - a[0], d2y = b[1] - a[1], l2 = Math.hypot(d2x, d2y) || 1;
+    if ((d1x * d2x + d1y * d2y) / (l1 * l2) < 0.84) {
+      pts.push(a[0] * S, bottomY, -a[1] * S, a[0] * S, topY, -a[1] * S);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  return g;
+}
+
+// ---------- 索引化 TypedArray 建物合併網格（Phase 5 效能升級） ----------
+// 每個四邊形只存 4 個頂點＋6 個索引（原本非索引 6 頂點），記憶體少 ~33%、大市區零 GC 卡頓。
+// 頂點屬性：position(3)、normal(3)、aBid(1)、aH(1)、aBase(1)、aColor(3，地標原色，預設 1,1,1)。
 class Solids {
-  constructor() { this.P = []; this.N = []; this.B = []; this.H = []; this.G = []; }
-  tri(a, b, c, bid, h, g) {
+  constructor(initVerts = 32768) {
+    this.vCap = initVerts;
+    this.iCap = initVerts * 2;
+    this.vLen = 0;
+    this.iLen = 0;
+    this.P = new Float32Array(this.vCap * 3);
+    this.N = new Float32Array(this.vCap * 3);
+    this.C = new Float32Array(this.vCap * 3);
+    this.B = new Float32Array(this.vCap);
+    this.H = new Float32Array(this.vCap);
+    this.G = new Float32Array(this.vCap);
+    this.I = new Uint32Array(this.iCap);
+  }
+  _growV(need) {
+    if (this.vLen + need <= this.vCap) return;
+    let cap = this.vCap;
+    while (cap < this.vLen + need) cap *= 2;
+    const grow = (a, stride) => { const b = new Float32Array(cap * stride); b.set(a.subarray(0, this.vLen * stride)); return b; };
+    this.P = grow(this.P, 3); this.N = grow(this.N, 3); this.C = grow(this.C, 3);
+    this.B = grow(this.B, 1); this.H = grow(this.H, 1); this.G = grow(this.G, 1);
+    this.vCap = cap;
+  }
+  _growI(need) {
+    if (this.iLen + need <= this.iCap) return;
+    let cap = this.iCap;
+    while (cap < this.iLen + need) cap *= 2;
+    const b = new Uint32Array(cap); b.set(this.I.subarray(0, this.iLen));
+    this.I = b; this.iCap = cap;
+  }
+  _pushVert(q, nx, ny, nz, bid, h, g, col) {
+    const v = this.vLen++;
+    const v3 = v * 3;
+    this.P[v3] = q[0] * S; this.P[v3 + 1] = q[2] * S; this.P[v3 + 2] = -q[1] * S;
+    this.N[v3] = nx; this.N[v3 + 1] = nz; this.N[v3 + 2] = -ny;
+    this.C[v3] = col[0]; this.C[v3 + 1] = col[1]; this.C[v3 + 2] = col[2];
+    this.B[v] = bid; this.H[v] = h; this.G[v] = g;
+    return v;
+  }
+  tri(a, b, c, bid, h, g, col = WHITE) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    // 公尺座標下的法線（x 東、y 北、z 上）→ Three.js (x, z, -y)
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const L = Math.hypot(nx, ny, nz) || 1;
     nx /= L; ny /= L; nz /= L;
-    for (const q of [a, b, c]) {
-      this.P.push(q[0] * S, q[2] * S, -q[1] * S);
-      this.N.push(nx, nz, -ny);
-      this.B.push(bid); this.H.push(h); this.G.push(g);
-    }
+    this._growV(3); this._growI(3);
+    const i0 = this._pushVert(a, nx, ny, nz, bid, h, g, col);
+    const i1 = this._pushVert(b, nx, ny, nz, bid, h, g, col);
+    const i2 = this._pushVert(c, nx, ny, nz, bid, h, g, col);
+    this.I[this.iLen++] = i0; this.I[this.iLen++] = i1; this.I[this.iLen++] = i2;
   }
-  // 逆時針（從外面看）四邊形
-  quad(a, b, c, d, bid, h, g) { this.tri(a, b, c, bid, h, g); this.tri(a, c, d, bid, h, g); }
-  // 方形斷面的截頭錐：中心 (cx,cy)、角度 ang、底寬 wb、頂寬 wt、z0→z1，含頂蓋與（可選）底蓋
-  frustum(cx, cy, ang, wb, wt, z0, z1, bid, h, g, bottom = false) {
+  quad(a, b, c, d, bid, h, g, col = WHITE) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const L = Math.hypot(nx, ny, nz) || 1;
+    nx /= L; ny /= L; nz /= L;
+    this._growV(4); this._growI(6);
+    const i0 = this._pushVert(a, nx, ny, nz, bid, h, g, col);
+    const i1 = this._pushVert(b, nx, ny, nz, bid, h, g, col);
+    const i2 = this._pushVert(c, nx, ny, nz, bid, h, g, col);
+    const i3 = this._pushVert(d, nx, ny, nz, bid, h, g, col);
+    this.I[this.iLen++] = i0; this.I[this.iLen++] = i1; this.I[this.iLen++] = i2;
+    this.I[this.iLen++] = i0; this.I[this.iLen++] = i2; this.I[this.iLen++] = i3;
+  }
+  // 方形斷面的截頭錐
+  frustum(cx, cy, ang, wb, wt, z0, z1, bid, h, g, bottom = false, col = WHITE) {
     const co = Math.cos(ang), si = Math.sin(ang);
     const sq = (w, z) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cx + (u * co - v * si) * w / 2, cy + (u * si + v * co) * w / 2, z]);
     const lo = sq(wb, z0), hi = sq(wt, z1);
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(lo[i], lo[j], hi[j], hi[i], bid, h, g); }
-    this.quad(hi[0], hi[1], hi[2], hi[3], bid, h, g);
-    if (bottom) this.quad(lo[3], lo[2], lo[1], lo[0], bid, h, g);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(lo[i], lo[j], hi[j], hi[i], bid, h, g, col); }
+    this.quad(hi[0], hi[1], hi[2], hi[3], bid, h, g, col);
+    if (bottom) this.quad(lo[3], lo[2], lo[1], lo[0], bid, h, g, col);
   }
-  // 沿 3D 折線掃一個矩形斷面（寬 w、厚 t，頂面在折線高度）；用在高架橋面與燕尾屋脊
-  sweep(pts, w, t, bid, h, g) {
+  // 任意旋轉矩形盒（地標用）
+  boxRot(cx, cy, ang, L, W, z0, z1, bid, h, g, col = WHITE) {
+    const co = Math.cos(ang), si = Math.sin(ang);
+    const rect = (z) => [[-L / 2, -W / 2], [L / 2, -W / 2], [L / 2, W / 2], [-L / 2, W / 2]]
+      .map(([u, v]) => [cx + u * co - v * si, cy + u * si + v * co, z]);
+    const lo = rect(z0), hi = rect(z1);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(lo[i], lo[j], hi[j], hi[i], bid, h, g, col); }
+    this.quad(hi[0], hi[1], hi[2], hi[3], bid, h, g, col);
+  }
+  // 正 N 邊形柱／截頭錐（圓柱橋墩、中正紀念堂八角頂、高流六角塔用）
+  ngonFrustum(cx, cy, ang, K, rb, rt, z0, z1, bid, h, g, col = WHITE) {
+    const ring = (r, z) => Array.from({ length: K }, (_, k) => {
+      const a = ang + (k / K) * Math.PI * 2;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a), z];
+    });
+    const lo = ring(rb, z0), hi = ring(rt, z1);
+    for (let k = 0; k < K; k++) { const j = (k + 1) % K; this.quad(lo[k], lo[j], hi[j], hi[k], bid, h, g, col); }
+    if (rt > 1e-3) for (let k = 1; k < K - 1; k++) this.tri(hi[0], hi[k], hi[k + 1], bid, h, g, col);
+  }
+  // 球體（北藝中心巨球等）
+  sphere(cx, cy, cz, r, nLon, nLat, bid, h, g, col = WHITE) {
+    const rings = [];
+    for (let j = 0; j <= nLat; j++) {
+      const phi = -Math.PI / 2 + (j / nLat) * Math.PI;
+      const rr = Math.cos(phi) * r, zz = cz + Math.sin(phi) * r;
+      const pts = [];
+      for (let i = 0; i < nLon; i++) {
+        const th = (i / nLon) * Math.PI * 2;
+        pts.push([cx + Math.cos(th) * rr, cy + Math.sin(th) * rr, zz]);
+      }
+      rings.push(pts);
+    }
+    for (let j = 0; j < nLat; j++) {
+      for (let i = 0; i < nLon; i++) {
+        const i1 = (i + 1) % nLon;
+        this.quad(rings[j][i], rings[j][i1], rings[j + 1][i1], rings[j + 1][i], bid, h, g, col);
+      }
+    }
+  }
+  // 兩點間圓管（橋梁鋼索、吊索、拱橋斜撐用）
+  tube(a, b, r, segs, bid, col = WHITE) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 0.05) return;
+    const ux = dx / L, uy = dy / L, uz = dz / L;
+    // 找垂直於 u 的兩正交基底 v, w
+    let rx = Math.abs(uz) < 0.9 ? 0 : 1, ry = 0, rz = Math.abs(uz) < 0.9 ? 1 : 0;
+    let vx = uy * rz - uz * ry, vy = uz * rx - ux * rz, vz = ux * ry - uy * rx;
+    const vl = Math.hypot(vx, vy, vz) || 1;
+    vx /= vl; vy /= vl; vz /= vl;
+    const wx = uy * vz - uz * vy, wy = uz * vx - ux * vz, wz = ux * vy - uy * vx;
+    const lo = [], hi = [];
+    for (let k = 0; k < segs; k++) {
+      const th = (k / segs) * Math.PI * 2, cs = Math.cos(th) * r, sn = Math.sin(th) * r;
+      const ox = vx * cs + wx * sn, oy = vy * cs + wy * sn, oz = vz * cs + wz * sn;
+      lo.push([a[0] + ox, a[1] + oy, a[2] + oz]);
+      hi.push([b[0] + ox, b[1] + oy, b[2] + oz]);
+    }
+    for (let k = 0; k < segs; k++) { const j = (k + 1) % segs; this.quad(lo[k], lo[j], hi[j], hi[k], bid, 0, 0, col); }
+  }
+  // 沿 3D 折線掃一個矩形斷面
+  sweep(pts, w, t, bid, h, g, col = WHITE) {
     const n = pts.length;
+    if (n < 2) return;
     const side = pts.map((p, i) => {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
       const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
@@ -351,56 +765,38 @@ class Solids {
     const R = (i, z) => [pts[i][0] - side[i][0], pts[i][1] - side[i][1], z];
     for (let i = 0; i < n - 1; i++) {
       const t0 = pts[i][2], t1 = pts[i + 1][2], b0 = t0 - t, b1 = t1 - t;
-      this.quad(R(i, t0), R(i + 1, t1), L(i + 1, t1), L(i, t0), bid, h, g);       // 頂
-      this.quad(L(i, b0), L(i + 1, b1), R(i + 1, b1), R(i, b0), bid, h, g);       // 底
-      this.quad(L(i, b0), L(i, t0), L(i + 1, t1), L(i + 1, b1), bid, h, g);       // 左側
-      this.quad(R(i + 1, b1), R(i + 1, t1), R(i, t0), R(i, b0), bid, h, g);       // 右側
+      this.quad(R(i, t0), R(i + 1, t1), L(i + 1, t1), L(i, t0), bid, h, g, col);
+      this.quad(L(i, b0), L(i + 1, b1), R(i + 1, b1), R(i, b0), bid, h, g, col);
+      this.quad(L(i, b0), L(i, t0), L(i + 1, t1), L(i + 1, b1), bid, h, g, col);
+      this.quad(R(i + 1, b1), R(i + 1, t1), R(i, t0), R(i, b0), bid, h, g, col);
     }
-    const e = (i, rev) => { const q = [L(i, pts[i][2] - t), R(i, pts[i][2] - t), R(i, pts[i][2]), L(i, pts[i][2])]; if (rev) q.reverse(); this.quad(...q, bid, h, g); };
+    const e = (i, rev) => { const q = [L(i, pts[i][2] - t), R(i, pts[i][2] - t), R(i, pts[i][2]), L(i, pts[i][2])]; if (rev) q.reverse(); this.quad(...q, bid, h, g, col); };
     e(0, false); e(n - 1, true);
   }
   geometry() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.N, 3));
-    g.setAttribute('aBid', new THREE.Float32BufferAttribute(this.B, 1));
-    g.setAttribute('aH', new THREE.Float32BufferAttribute(this.H, 1));
-    g.setAttribute('aBase', new THREE.Float32BufferAttribute(this.G, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(this.P.subarray(0, this.vLen * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.N.subarray(0, this.vLen * 3), 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.C.subarray(0, this.vLen * 3), 3));
+    g.setAttribute('aBid', new THREE.BufferAttribute(this.B.subarray(0, this.vLen), 1));
+    g.setAttribute('aH', new THREE.BufferAttribute(this.H.subarray(0, this.vLen), 1));
+    g.setAttribute('aBase', new THREE.BufferAttribute(this.G.subarray(0, this.vLen), 1));
+    g.setIndex(new THREE.BufferAttribute(this.I.subarray(0, this.iLen), 1));
     return g;
   }
 }
 
-// 台北 101 竹節造型（推估比例，見 DECISIONS）：以塔樓最小外接矩形短邊 w0 為基準
-//   （OSM 塔樓 part 約 88 m 見方，含外圍平台，所以實際量體取 0.86w0 起算）
-//   基座 0–100 m 由 0.86w0 收到 0.66w0；8 節斗狀 100–372 m，每節 34 m、由 0.58w0 外張到 0.71w0；
-//   頂部兩段 372–410、410–449 m 逐段收窄；尖塔 449–508 m。
-export const T101 = { base: 100, module: 34, modules: 8, crown: [410, 449], spire: 508 };
-function tower101(sol, b, bid, gmin, gmean) {
-  const r = b.rect, w0 = Math.min(r.W, r.L), z = (m) => gmean + m;
-  const ang = r.ang, cx = r.cx, cy = r.cy;
-  sol.frustum(cx, cy, ang, 0.86 * w0, 0.66 * w0, gmin - 0.6, z(T101.base), bid, b.h, gmean);
-  for (let i = 0; i < T101.modules; i++) {
-    const z0 = T101.base + i * T101.module;
-    sol.frustum(cx, cy, ang, 0.58 * w0, 0.71 * w0, z(z0), z(z0 + T101.module), bid, b.h, gmean, true);
-  }
-  const top8 = T101.base + T101.modules * T101.module;
-  sol.frustum(cx, cy, ang, 0.52 * w0, 0.45 * w0, z(top8), z(T101.crown[0]), bid, b.h, gmean, true);
-  sol.frustum(cx, cy, ang, 0.38 * w0, 0.30 * w0, z(T101.crown[0]), z(T101.crown[1]), bid, b.h, gmean, true);
-  sol.frustum(cx, cy, ang, 0.07 * w0, 0.02 * w0, z(T101.crown[1]), z(T101.spire), bid, 0, gmean);
-}
-
-// 廟宇屋頂：在建物頂上加歇山式的四坡屋面（出簷 0.6 m）＋兩端起翹的燕尾屋脊
+// 廟宇屋頂：四坡歇山屋面＋兩端起翹燕尾屋脊
 function templeRoof(sol, b, bid, top) {
   const r = b.rect, L = r.L, W = r.W, co = Math.cos(r.ang), si = Math.sin(r.ang);
   const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
   const o = 0.6, rise = Math.max(1.5, 0.32 * W), lr = L * 0.32;
   const e = [at(-L / 2 - o, -W / 2 - o, top), at(L / 2 + o, -W / 2 - o, top), at(L / 2 + o, W / 2 + o, top), at(-L / 2 - o, W / 2 + o, top)];
   const ra = at(-lr, 0, top + rise), rb = at(lr, 0, top + rise);
-  sol.quad(e[0], e[1], rb, ra, bid, 0, top);      // 前坡
-  sol.quad(e[2], e[3], ra, rb, bid, 0, top);      // 後坡
-  sol.tri(e[1], e[2], rb, bid, 0, top);            // 兩端
+  sol.quad(e[0], e[1], rb, ra, bid, 0, top);
+  sol.quad(e[2], e[3], ra, rb, bid, 0, top);
+  sol.tri(e[1], e[2], rb, bid, 0, top);
   sol.tri(e[3], e[0], ra, bid, 0, top);
-  // 燕尾：屋脊延伸到兩端並往上翹
   const ridge = [];
   const ext = L / 2 + o * 0.6, curl = Math.max(0.9, 0.18 * W);
   for (let k = 0; k <= 12; k++) {
@@ -411,20 +807,62 @@ function templeRoof(sol, b, bid, top) {
   sol.sweep(ridge, Math.max(0.35, 0.05 * W), Math.max(0.5, 0.06 * W), bid, 0, top);
 }
 
-export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [] }) {
+// 計算單棟建物外接矩形（fallback：若資料包未帶 rect，現場計算 OBB 近似）
+function ensureRect(b) {
+  if (b.rect) return b.rect;
+  const ring = b.rings[0];
+  let best = null;
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const a = ring[i], c = ring[(i + 1) % n];
+    const ang = Math.atan2(c[1] - a[1], c[0] - a[0]);
+    const co = Math.cos(-ang), si = Math.sin(-ang);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, y] of ring) {
+      const u = x * co - y * si, v = x * si + y * co;
+      if (u < u0) u0 = u; if (u > u1) u1 = u;
+      if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const area = (u1 - u0) * (v1 - v0);
+    if (!best || area < best.area) {
+      const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+      const co2 = Math.cos(ang), si2 = Math.sin(ang);
+      best = { area, cx: cu * co2 - cv * si2, cy: cu * si2 + cv * co2, L: u1 - u0, W: v1 - v0, ang };
+    }
+  }
+  b.rect = best || { cx: ring[0][0], cy: ring[0][1], L: 20, W: 20, ang: 0 };
+  if (b.rect.W > b.rect.L) { [b.rect.L, b.rect.W] = [b.rect.W, b.rect.L]; b.rect.ang += Math.PI / 2; }
+  return b.rect;
+}
+
+// 非建物裝飾物（高架橋、地標橋梁、水塔）統一使用高 bid（>= 65000），避免被建物單色或 POI 貼圖覆蓋
+const DECOR_BID_BASE = 65000;
+
+export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], bridges: [] }) {
   const { E, N, half } = surf;
   const lim = half - 0.25;
-  const sol = new Solids();
+  const estVerts = Math.max(32768, blds.length * 24);
+  const sol = new Solids(estVerts);
   const tops = new Float32Array(blds.length);
   const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] * r[i][1] - r[i][0] * r[j][1]); return a / 2; };
+
   blds.forEach((b, bid) => {
     const rings = b.rings.map((r) => r.map(([x, y]) => [Math.max(-lim, Math.min(lim, x)), Math.max(-lim, Math.min(lim, y))]));
     let gmin = Infinity, gsum = 0, cnt = 0;
     for (const [x, y] of rings[0]) { const g = sampleE(E, half, N, x, y); gmin = Math.min(gmin, g); gsum += g; cnt++; }
     let gmean = gsum / cnt, zb = gmin - 0.6, zt = gmean + b.h;
+    if (b.min_h > 0) zb = gmean + b.min_h;
     if (b.on !== undefined) { gmean = tops[b.on]; zb = tops[b.on] - 0.2; zt = tops[b.on] + b.h; }
     tops[bid] = zt;
-    if (b.lm === '101') { tower101(sol, b, bid, gmin, gmean); tops[bid] = gmean + T101.spire; return; }
+
+    // 模組化代表性建築地標（台北 101、高雄 85、大巨蛋、中正紀念堂、陶朱隱園、國父紀念館、北藝、歌劇院、高流…）
+    if (b.lm && LANDMARK_BUILDERS[b.lm]) {
+      ensureRect(b);
+      const accent = b.lm_color ? hexToRgb01(b.lm_color) : undefined;
+      tops[bid] = LANDMARK_BUILDERS[b.lm](sol, b, bid, gmin, gmean, accent);
+      return;
+    }
+
     const fixed = rings.map((r, k) => { const ccw = area(r) > 0; return (k === 0) === ccw ? r : [...r].reverse(); });
     for (const r of fixed) {
       for (let i = 0; i < r.length; i++) {
@@ -442,23 +880,67 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [] }
       sol.tri([all[a].x, all[a].y, zt], [all[bb].x, all[bb].y, zt], [all[c].x, all[c].y, zt], bid, b.h, gmean);
     }
     if (b.t && b.rect) templeRoof(sol, b, bid, zt);
+
+    // 真實建築屋頂細節：中高樓（≥ 24 m、面積 ≥ 220 m²）補上電梯機房／空調核心＋超高樓屋頂冠架（固定雜湊，同地點每次一致）
+    if (!b.t && !b.lm && b.on === undefined && b.h >= 24) {
+      const a0 = Math.abs(area(fixed[0]));
+      if (a0 >= 220) {
+        const rr = ensureRect(b);
+        const h1 = hash2(Math.round(rr.cx), Math.round(rr.cy));
+        const h2 = hash2(Math.round(rr.cx) + 19, Math.round(rr.cy) - 31);
+        const pL = Math.max(5.5, Math.min(22, rr.L * (0.28 + 0.14 * h1)));
+        const pW = Math.max(4.5, Math.min(18, rr.W * (0.26 + 0.14 * h2)));
+        // 確認機房中心落在多邊形內（避免凹形中庭大樓把機房放進天井）
+        if (pointInPoly(rr.cx, rr.cy, fixed)) {
+          const pH = b.h >= 85 ? (5.0 + 3.2 * h1) : (3.0 + 2.4 * h1);
+          sol.boxRot(rr.cx, rr.cy, rr.ang, pL, pW, zt - 0.15, zt + pH, bid, 0, zt);
+          // 60 m 以上商辦再加一小組冷卻塔／空調機箱
+          if (b.h >= 60 && rr.L >= 28 && rr.W >= 18) {
+            const co = Math.cos(rr.ang), si = Math.sin(rr.ang);
+            const ox = rr.cx + (pL * 0.42 + 2.8) * co, oy = rr.cy + (pL * 0.42 + 2.8) * si;
+            if (pointInPoly(ox, oy, fixed)) {
+              sol.boxRot(ox, oy, rr.ang, 3.6, 3.2, zt - 0.1, zt + 2.6, bid, 0, zt);
+            }
+          }
+          tops[bid] = zt + pH;
+        }
+      }
+    }
   });
 
-  // 高架：橋面（車道厚 1.6 m、步道厚 0.8 m；步道寬至少 4.5 m）＋橋墩（離地 > 2.5 m 才放）
-  let nid = blds.length;
-  for (const e of feats.elevated) {
+  // 高架與橋梁（升級為帶兩側精細護欄＋圓柱橋墩的箱梁，呼應圖 3 弧形高架質感）
+  let nid = DECOR_BID_BASE;
+  for (const e of feats.elevated || []) {
     const bid = nid++;
     const pts = e.pts.map(([x, y, hr]) => [x, y, sampleE(E, half, N, x, y) + hr]);
-    // 橋面不跟著谷底往下掉：像倒水一樣把凹處填平到兩側較低的那一邊（跨谷、跨河的橋面變成平的；坡道不受影響）
     {
       const n = pts.length, pre = new Float32Array(n), suf = new Float32Array(n);
       for (let i = 0; i < n; i++) pre[i] = Math.max(i ? pre[i - 1] : -Infinity, pts[i][2]);
       for (let i = n - 1; i >= 0; i--) suf[i] = Math.max(i < n - 1 ? suf[i + 1] : -Infinity, pts[i][2]);
       for (let i = 0; i < n; i++) pts[i][2] = Math.max(pts[i][2], Math.min(pre[i], suf[i]));
     }
-    const w = e.foot ? Math.max(4.5, e.w) : e.w, t = e.foot ? 0.8 : 1.6;
+    const w = e.foot ? Math.max(4.5, e.w) : e.w, t = e.foot ? 0.8 : 1.5;
     sol.sweep(pts, w, t, bid, 0, 0);
-    const SP = e.foot ? 18 : 24, ps = e.foot ? 0.7 : 2.0;
+    // 細緻雙側護欄（車道高架高出橋面 1.0 m、寬 0.6 m）
+    if (!e.foot && w >= 6 && pts.length >= 2) {
+      const railOff = w / 2 - 0.35;
+      const side = pts.map((_, i) => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+        const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+        return [-dy / L * railOff, dx / L * railOff];
+      });
+      const rL = pts.map((p, i) => [p[0] + side[i][0], p[1] + side[i][1], p[2] + 0.95]);
+      const rR = pts.map((p, i) => [p[0] - side[i][0], p[1] - side[i][1], p[2] + 0.95]);
+      sol.sweep(rL, 0.55, 0.95, bid, 0, 0);
+      sol.sweep(rR, 0.55, 0.95, bid, 0, 0);
+    }
+    // 若此段 OSM 橋梁本身帶結構標記（arch/cable_stayed/truss）則自動加上結構
+    if (e.structure && BRIDGE_BUILDERS[e.structure]) {
+      const col = e.color ? hexToRgb01(e.color) : WHITE;
+      BRIDGE_BUILDERS[e.structure](sol, pts, w, bid, col);
+    }
+    // 圓柱橋墩（8 邊圓柱，比方柱更有建築模型精緻感）
+    const SP = e.foot ? 18 : 26, pr = e.foot ? 0.42 : 1.05;
     let acc = SP / 2;
     for (let i = 1; i < e.pts.length; i++) {
       const d = Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]);
@@ -466,57 +948,139 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [] }
       const [x, y] = e.pts[i], g = sampleE(E, half, N, x, y);
       if (acc >= SP && pts[i][2] - g > 2.5) {
         acc = 0;
-        const dx = e.pts[i][0] - e.pts[i - 1][0], dy = e.pts[i][1] - e.pts[i - 1][1];
-        sol.frustum(x, y, Math.atan2(dy, dx), ps, ps, g - 0.8, pts[i][2] - t + 0.05, bid, 0, g);
+        sol.ngonFrustum(x, y, 0, 8, pr, pr * 0.92, g - 1.2, pts[i][2] - t + 0.05, bid, 0, g);
       }
     }
   }
-  // 頂樓水塔：圓柱（10 邊）或方形，放在所在建物（或加蓋）的屋頂
-  for (const [x, y, rr, hh, host, square] of feats.tanks) {
+
+  // 臺灣代表性橋梁地標（關渡大橋、大直橋、淡江大橋、社子大橋、西螺大橋…）
+  for (const br of feats.bridges || []) {
+    const fn = BRIDGE_BUILDERS[br.kind];
+    if (!fn || !br.pts || br.pts.length < 2) continue;
+    const bid = nid++;
+    const col = br.color ? hexToRgb01(br.color) : WHITE;
+    // 取橋面統一高程：取水面／橋岸最高值加上橋梁淨高
+    const pts = br.pts.map(([x, y]) => {
+      const g = sampleE(E, half, N, x, y);
+      return [x, y, Math.max(g, br.water_z ?? 0) + (br.deck_h || 12)];
+    });
+    const maxZ = Math.max(...pts.map((p) => p[2]));
+    for (const p of pts) p[2] = maxZ;
+    // 橋面主梁＋圓柱橋墩＋特色橋梁上構（拱肋／斜張塔／桁架；aH 記 -2 供夜景投光）
+    sol.sweep(pts, br.width || 18, 1.8, bid, -2, 0);
+    const vStart = sol.vLen;
+    fn(sol, pts, br.width || 18, bid, col);
+    for (let vi = vStart; vi < sol.vLen; vi++) sol.H[vi] = -2;
+    // 主跨支承橋墩
+    const pierFracs = br.kind === 'guandu' ? [0.05, 0.31, 0.69, 0.95] : [0.15, 0.5, 0.85];
+    const total = pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+    for (const f of pierFracs) {
+      const idxP = Math.min(pts.length - 1, Math.round(f * (pts.length - 1)));
+      const [px, py, pz] = pts[idxP];
+      const g = sampleE(E, half, N, px, py);
+      if (pz - g > 2) sol.ngonFrustum(px, py, 0, 10, 2.6, 2.2, g - 2.0, pz - 1.6, bid, 0, g);
+    }
+    void total;
+  }
+
+  // 頂樓水塔（圓柱 10 邊或方形）
+  for (const [x, y, rr, hh, host, square] of feats.tanks || []) {
     const bid = nid++, z0 = tops[host];
     if (square) { sol.frustum(x, y, 0.3, 2 * rr, 2 * rr, z0 - 0.1, z0 + hh, bid, 0, z0); continue; }
-    const K = 10, ring = (z) => Array.from({ length: K }, (_, k) => [x + rr * Math.cos((k / K) * 6.2832), y + rr * Math.sin((k / K) * 6.2832), z]);
-    const lo = ring(z0 - 0.1), hi = ring(z0 + hh);
-    for (let k = 0; k < K; k++) { const j = (k + 1) % K; sol.quad(lo[k], lo[j], hi[j], hi[k], bid, 0, z0); }
-    for (let k = 1; k < K - 1; k++) sol.tri(hi[0], hi[k], hi[k + 1], bid, 0, z0);
+    sol.ngonFrustum(x, y, 0, 10, rr, rr, z0 - 0.1, z0 + hh, bid, 0, z0);
   }
+
   const g = sol.geometry();
   g.userData.tops = tops;
   return g;
 }
 
-// ---------- 水面 ----------
-export function waterGeometry(water, surf) {
-  const P = [];
+// ---------- 深淺與岸緣感知水體（支援圖 1 翡翠半透明漸層、圖 2 細白岸線、圖 4 深霧面樹脂） ----------
+export function waterGeometry(water, surf, clipRing = null) {
+  const { E, N, half } = surf;
+  const P = [], D = [], SH = [];
+  const ring = clipRing && clipRing.length >= 3 ? ensureCCW(clipRing) : null;
+  const pushV = (x, lvl, y, shore) => {
+    const bed = sampleE(E, half, N, x, y);
+    P.push(x * S, lvl * S, -y * S);
+    D.push(Math.max(0, lvl - bed));
+    SH.push(shore);
+  };
+
   if (surf.seaLevel !== null) {
-    // 海：整個方框一張平面，陸地比它高的地方自然擋住
-    const h = surf.half - 0.5, l = surf.seaLevel * S;
-    const q = [[-h, -h], [h, -h], [h, h], [-h, -h], [h, h], [-h, h]];
-    for (const [x, y] of q) P.push(x * S, l, -y * S);
+    // 海平面用 64×64 細分網格，並依任意輪廓精確裁切邊界格
+    const G = 64, h = half - 0.5, step = (2 * h) / G, lvl = surf.seaLevel;
+    const gridZ = new Float32Array((G + 1) * (G + 1));
+    for (let i = 0; i <= G; i++) for (let j = 0; j <= G; j++) {
+      const x = -h + j * step, y = h - i * step;
+      gridZ[i * (G + 1) + j] = Math.max(0, lvl - sampleE(E, half, N, x, y));
+    }
+    const sh = (d) => Math.max(0, 1 - d / 2.6);
+    for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
+      const x0 = -h + j * step, x1 = x0 + step, y0 = h - i * step, y1 = y0 - step;
+      const d00 = gridZ[i * (G + 1) + j], d10 = gridZ[i * (G + 1) + j + 1];
+      const d01 = gridZ[(i + 1) * (G + 1) + j], d11 = gridZ[(i + 1) * (G + 1) + j + 1];
+      if (d00 <= 0 && d10 <= 0 && d01 <= 0 && d11 <= 0) continue;
+      if (!ring) {
+        P.push(x0 * S, lvl * S, -y0 * S, x0 * S, lvl * S, -y1 * S, x1 * S, lvl * S, -y0 * S);
+        D.push(d00, d01, d10); SH.push(sh(d00), sh(d01), sh(d10));
+        P.push(x1 * S, lvl * S, -y0 * S, x0 * S, lvl * S, -y1 * S, x1 * S, lvl * S, -y1 * S);
+        D.push(d10, d01, d11); SH.push(sh(d10), sh(d01), sh(d11));
+      } else {
+        const cIn = (ptInRing(x0, y0, ring) ? 1 : 0) + (ptInRing(x1, y0, ring) ? 1 : 0) + (ptInRing(x0, y1, ring) ? 1 : 0) + (ptInRing(x1, y1, ring) ? 1 : 0);
+        const nearEdge = distToRing((x0 + x1) * 0.5, (y0 + y1) * 0.5, ring) < step * 1.15;
+        if (cIn === 4 && !nearEdge) {
+          P.push(x0 * S, lvl * S, -y0 * S, x0 * S, lvl * S, -y1 * S, x1 * S, lvl * S, -y0 * S);
+          D.push(d00, d01, d10); SH.push(sh(d00), sh(d01), sh(d10));
+          P.push(x1 * S, lvl * S, -y0 * S, x0 * S, lvl * S, -y1 * S, x1 * S, lvl * S, -y1 * S);
+          D.push(d10, d01, d11); SH.push(sh(d10), sh(d01), sh(d11));
+        } else {
+          const poly = clipRingToRect(ring, x0, y1, x1, y0);
+          if (poly.length < 3) continue;
+          const contour = poly.map(([x, y]) => new THREE.Vector2(x, y));
+          for (let [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, [])) {
+            const A = poly[a], B = poly[b], C = poly[c];
+            if ((B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]) < 0) [b, c] = [c, b];
+            for (const q of [poly[a], poly[b], poly[c]]) {
+              const dep = Math.max(0, lvl - sampleE(E, half, N, q[0], q[1]));
+              const onCut = distToRing(q[0], q[1], ring) < 3.0;
+              P.push(q[0] * S, lvl * S, -q[1] * S);
+              D.push(dep);
+              SH.push(onCut ? 0 : sh(dep));
+            }
+          }
+        }
+      }
+    }
   }
+
   water.forEach((w, wi) => {
-    if (surf.seaLevel !== null && Math.abs(surf.waterLevels[wi] - surf.seaLevel) < 0.05) return;   // 和海同高的河面交給海平面
-    const lvl = surf.waterLevels[wi] * S;
+    if (surf.seaLevel !== null && Math.abs(surf.waterLevels[wi] - surf.seaLevel) < 0.05) return;
+    const lvl = surf.waterLevels[wi];
     const contour = w.rings[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = w.rings.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
     for (let [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       const A = all[a], B = all[b], C = all[c];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) [b, c] = [c, b];
-      for (const q of [all[a], all[b], all[c]]) P.push(q.x * S, lvl, -q.y * S);
+      for (const q of [all[a], all[b], all[c]]) {
+        const onEdge = ring ? distToRing(q.x, q.y, ring) < 3.0 : (Math.abs(q.x) > half - 2 || Math.abs(q.y) > half - 2);
+        pushV(q.x, lvl, q.y, onEdge ? 0 : 0.85);
+      }
     }
   });
+
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1));
+  g.setAttribute('aShore', new THREE.Float32BufferAttribute(SH, 1));
   g.computeVertexNormals();
   return g;
 }
 
-// ---------- 樹 ----------
-// 每個點代表一格約 10 m 的樹冠：樹冠直徑約 8–11 m（示意），高度用 Meta 樹冠高。
+// ---------- 樹（支援建築模型植絨樹球層次） ----------
 export function treeMesh(trees, surf, material) {
   const n = trees.length / 3;
-  // 樹冠：近看用 80 面的球、遠看用 20 面（main.js 依相機距離切換）。都合併共用頂點（原本每面各 3 個頂點，頂點數是 6 倍）
   const ico = (d) => { const g = new THREE.IcosahedronGeometry(1, d); g.deleteAttribute('uv'); return mergeVertices(g); };
   const geo = ico(1);
   const mesh = new THREE.InstancedMesh(geo, material, n);
@@ -527,40 +1091,108 @@ export function treeMesh(trees, surf, material) {
   for (let k = 0; k < n; k++) {
     const x = trees[k * 3], y = trees[k * 3 + 1], h = trees[k * 3 + 2];
     const g = sampleE(E, half, N, x, y);
-    const r = 4 + 1.5 * hash2(k, 7) + Math.min(1.5, h * 0.05);
-    const crownH = Math.max(3, h * 0.45);
+    const r = 4.2 + 1.6 * hash2(k, 7) + Math.min(1.6, h * 0.05);
+    const crownH = Math.max(3.2, h * 0.48);
     p.set(x * S, (g + h - crownH) * S, -y * S);
     sc.set(r * S, crownH * S, r * S);
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), hash2(k, 3) * 6.28);
     m.compose(p, q, sc);
     mesh.setMatrixAt(k, m);
-    const v = 0.82 + 0.36 * hash2(k, 11);
+    const v = 0.84 + 0.30 * hash2(k, 11);
     mesh.setColorAt(k, col.setRGB(v, v, v));
   }
   mesh.instanceMatrix.needsUpdate = true;
   return mesh;
 }
 
-// ---------- AO 預烤（地形＋建物合成的高度場，水平角法） ----------
+// ---------- 2D 建物空間點選索引（毫秒級精準命中 bid，免跑全網格 3D Raycast） ----------
+export class BuildingPicker {
+  constructor(blds, cellM = 40) {
+    this.blds = blds;
+    this.cell = cellM;
+    this.grid = new Map();
+    this.centers = new Float32Array(blds.length * 2);
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      if (b.on !== undefined || !b.rings?.[0]?.length) continue;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, sx = 0, sy = 0;
+      const r = b.rings[0];
+      for (const [x, y] of r) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+        sx += x; sy += y;
+      }
+      this.centers[i * 2] = sx / r.length;
+      this.centers[i * 2 + 1] = sy / r.length;
+      const cx0 = Math.floor(x0 / cellM), cx1 = Math.floor(x1 / cellM);
+      const cy0 = Math.floor(y0 / cellM), cy1 = Math.floor(y1 / cellM);
+      for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
+        const k = `${cx},${cy}`;
+        let a = this.grid.get(k);
+        if (!a) this.grid.set(k, (a = []));
+        a.push(i);
+      }
+    }
+  }
+  // 先精確查落入 footprint，未中則找 maxDistM 內最近的一棟（點選超順手）
+  pick(x, y, maxDistM = 35) {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell);
+    const seen = new Set();
+    let bestHit = -1, bestHitH = -1;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const list = this.grid.get(`${cx + dx},${cy + dy}`);
+      if (!list) continue;
+      for (const i of list) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        const b = this.blds[i];
+        if (pointInPoly(x, y, b.rings) && b.h > bestHitH) { bestHit = i; bestHitH = b.h; }
+      }
+    }
+    if (bestHit >= 0) return bestHit;
+    let best = -1, bd2 = maxDistM * maxDistM;
+    for (const i of seen) {
+      const ddx = this.centers[i * 2] - x, ddy = this.centers[i * 2 + 1] - y;
+      const d2 = ddx * ddx + ddy * ddy;
+      if (d2 < bd2) { bd2 = d2; best = i; }
+    }
+    return best;
+  }
+}
+
+// ---------- AO 預烤（主執行緒快速掃描線 fallback，當 Worker 不可用時使用） ----------
 export function bakeTerrainAO(surf, blds, exag, strength, geo) {
   const { E, N, M, step, half } = surf;
   const H = Float32Array.from(E);
-  // 建物柵格化到表面網格（格點中心在 footprint 內就抬到屋頂高）
   for (const b of blds) {
-    if (b.on !== undefined) continue;
-    const r = b.rings[0];
-    let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
-    for (const [x, y] of r) { xmin = Math.min(xmin, x); xmax = Math.max(xmax, x); ymin = Math.min(ymin, y); ymax = Math.max(ymax, y); }
+    if (b.on !== undefined || !b.rings?.[0]?.length) continue;
+    const r = b.rings[0], len = r.length;
+    if (len < 3) continue;
     const top = sampleE(E, half, N, r[0][0], r[0][1]) + b.h;
-    const j0 = Math.max(0, Math.ceil((xmin + half) / step)), j1 = Math.min(N, Math.floor((xmax + half) / step));
+    let ymin = Infinity, ymax = -Infinity;
+    for (let k = 0; k < len; k++) { const y = r[k][1]; if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
     const i0 = Math.max(0, Math.ceil((half - ymax) / step)), i1 = Math.min(N, Math.floor((half - ymin) / step));
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++)
-      if (pointInPoly(-half + j * step, half - i * step, b.rings)) H[i * M + j] = Math.max(H[i * M + j], top);
+    const xs = [];
+    for (let i = i0; i <= i1; i++) {
+      const y = half - i * step;
+      xs.length = 0;
+      for (let a = 0, c = len - 1; a < len; c = a++) {
+        const y1 = r[a][1], y2 = r[c][1];
+        if ((y1 > y) !== (y2 > y)) xs.push(r[a][0] + ((y - y1) * (r[c][0] - r[a][0])) / (y2 - y1));
+      }
+      if (xs.length < 2) continue;
+      xs.sort((u, v) => u - v);
+      const row = i * M;
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const j0 = Math.max(0, Math.ceil((xs[k] + half) / step)), j1 = Math.min(N, Math.floor((xs[k + 1] + half) / step));
+        for (let j = j0; j <= j1; j++) if (top > H[row + j]) H[row + j] = top;
+      }
+    }
   }
   const dirs = [];
   for (let d = 0; d < 8; d++) dirs.push([Math.cos((d * Math.PI) / 4), Math.sin((d * Math.PI) / 4)]);
-  const dists = [1, 2, 4, 7, 12, 20, 32]; // 以格為單位
-  const tex = geo.userData.aoTex, col = tex.image.data;   // 貼圖第 r 列＝網格第 N−r 列（貼圖 v 往北）
+  const dists = [1, 2, 4, 7, 12, 20, 32];
+  const tex = geo.userData.aoTex, col = tex.image.data;
   for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
     const k = i * M + j, h0 = E[k] * exag;
     let occ = 0;

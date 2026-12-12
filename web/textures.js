@@ -1,4 +1,5 @@
 // 程序化貼圖（全部用 canvas 畫，不載外部圖檔）。
+// 注意：不用 canvas filter blur（會讓 Chrome 改走 GPU 畫布，在軟體 WebGL 下可能掉 context），柔光一律用徑向漸層或疊線。
 import * as THREE from 'three';
 
 // 地層色帶：1×512 的條狀貼圖。bands＝[[顏色, 相對厚度], ...]，由上往下排，會重複。
@@ -12,7 +13,6 @@ export function strataTexture(bands, jitter = 0.04, seed = 1) {
   for (const [col, t] of bands) {
     const h = (t / total) * W;
     g.fillStyle = col; g.fillRect(0, y, 4, h + 1);
-    // 層內細紋：一點點明暗顆粒
     for (let k = 0; k < h; k += 2) {
       g.fillStyle = `rgba(${rand() < 0.5 ? '0,0,0' : '255,255,255'},${jitter * rand()})`;
       g.fillRect(0, y + k, 4, 2);
@@ -32,7 +32,6 @@ export function contactShadowTexture(size = 256) {
   const g = c.getContext('2d');
   const img = g.createImageData(size, size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    // 圓角方形距離場：方塊本體在中間 60%，往外 20% 漸淡
     const u = Math.abs(x / (size - 1) * 2 - 1), v = Math.abs(y / (size - 1) * 2 - 1);
     const d = Math.hypot(Math.max(0, u - 0.55), Math.max(0, v - 0.55)) + Math.min(0, Math.max(u - 0.55, v - 0.55));
     const a = Math.max(0, 1 - Math.max(0, d + 0.1) / 0.45);
@@ -47,8 +46,6 @@ export function contactShadowTexture(size = 256) {
 
 // ---------- 地面遮罩（OSM 道路、綠地、鋪面烘進頂面材質） ----------
 // R＝道路（車道 1.0、步道／階梯 0.55）、G＝綠地、B＝鋪面（停車場、廣場）。
-// 用 'lighter' 疊色，三個通道互不干擾。v 方向：canvas 上＝北，CanvasTexture 預設 flipY，
-// 所以 shader 裡 uv = ((x+half)/size, (y+half)/size)（y＝北）。
 export const TRAILS = new Set(['footway', 'path', 'steps', 'cycleway', 'track', 'bridleway']);
 export const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 
@@ -68,11 +65,9 @@ export function groundMaskTexture(roads, land, half, W = 2048) {
   };
   for (const l of land) { g.fillStyle = l.c === 'green' ? 'rgb(0,255,0)' : 'rgb(0,0,255)'; poly(l.rings); }
   g.lineCap = g.lineJoin = 'round';
-  // 先畫步道（較淡），再畫車道；同一像素疊加會飽和到 255，不會超過
   const sorted = [...roads].sort((a, b) => TRAILS.has(b.c) - TRAILS.has(a.c));
   for (const r of sorted) {
     const trail = TRAILS.has(r.c);
-    // 階梯（象山步道）比一般步道寬一點、深一點，讓步道讀得出來
     const steps = r.c === 'steps';
     g.strokeStyle = trail ? (steps ? 'rgb(170,0,0)' : 'rgb(140,0,0)') : 'rgb(255,0,0)';
     g.lineWidth = Math.max(trail ? 1.1 : 1.6, (steps ? Math.max(r.w, 3) : r.w) * k);
@@ -82,29 +77,90 @@ export function groundMaskTexture(roads, land, half, W = 2048) {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.anisotropy = 8;
-  tex.colorSpace = THREE.NoColorSpace;   // 遮罩是資料，不做 sRGB 轉換
-  tex.userData.image = g.getImageData(0, 0, W, W);   // 給路面下切用（CPU 端讀）
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.userData.image = g.getImageData(0, 0, W, W);
   return tex;
 }
 
-// 夜間路燈：主要道路兩側每 28 m 一盞，暈開成淡淡的光點
-export function streetLightTexture(roads, half, W = 1024) {
+// 複合道路紋理貼圖（節省貼圖槽）：
+//   R＝夜間路燈光點（逼真針點燈芯＋平方反比柔光暈，採 max 混合防雙向道與路口過曝）
+//   G＝細緻道路刻線／車道線（給日落壓克力細白路網、紙質／暖光模型與純白建築微細街景線用）
+//   B＝極柔和街道底光暈（給暖光模型底層柔散光與雨夜微弱反光用，採 max 混合絕不堆成亮黃帶）
+export function streetLightTexture(roads, half, W = 1536) {
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
   const k = W / (2 * half);
   const px = (x) => (x + half) * k, py = (y) => (half - y) * k;
-  g.globalCompositeOperation = 'lighter';
-  // 不用 canvas filter（blur 會讓 Chrome 改走 GPU 畫布，在軟體 WebGL 下會弄丟 context）；用徑向漸層畫柔邊光點
-  const dot = g.createRadialGradient(0, 0, 0, 0, 0, 2.6);
-  dot.addColorStop(0, 'rgba(255,255,255,0.95)'); dot.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = dot;
-  const SP = 28;
+
+  // 各通道獨立離屏繪製（以 'lighten' 取最大值，避免雙向道與交叉路口加總過曝），最後合成 R/G/B
+  const makeCh = () => {
+    const ch = document.createElement('canvas');
+    ch.width = ch.height = W;
+    const cg = ch.getContext('2d');
+    cg.fillStyle = '#000'; cg.fillRect(0, 0, W, W);
+    cg.lineCap = cg.lineJoin = 'round';
+    return [ch, cg];
+  };
+
+  // 1) B 通道：低調柔和街道底光暈（max 混合，絕不疊爆成螢光黃帶）
+  const [cB, gB] = makeCh();
+  gB.globalCompositeOperation = 'lighten';
   for (const r of roads) {
-    if (!MAJOR.has(r.c)) continue;
-    const off = r.w / 2 - 1;
-    let carry = SP / 2;
+    if (TRAILS.has(r.c)) continue;
+    const isMaj = MAJOR.has(r.c);
+    const w0 = Math.max(1.8, r.w * k);
+    const layers = isMaj ? [[w0 * 2.1, 24], [w0 * 1.3, 46], [w0 * 0.7, 78]] : [[w0 * 1.4, 16], [w0 * 0.8, 34]];
+    for (const [lw, v] of layers) {
+      gB.strokeStyle = `rgb(0,0,${v})`;
+      gB.lineWidth = lw;
+      gB.beginPath();
+      r.pts.forEach(([x, y], i) => (i ? gB.lineTo(px(x), py(y)) : gB.moveTo(px(x), py(y))));
+      gB.stroke();
+    }
+  }
+
+  // 2) G 通道：細緻道路刻線（所有車道細線＋主幹道線）
+  const [cG, gG] = makeCh();
+  gG.globalCompositeOperation = 'lighten';
+  for (const r of roads) {
+    if (TRAILS.has(r.c)) continue;
+    const isMaj = MAJOR.has(r.c);
+    gG.strokeStyle = isMaj ? 'rgb(0,210,0)' : 'rgb(0,105,0)';
+    gG.lineWidth = isMaj ? Math.max(1.1, 1.25 * (W / 1536)) : Math.max(0.7, 0.8 * (W / 1536));
+    gG.beginPath();
+    r.pts.forEach(([x, y], i) => (i ? gG.lineTo(px(x), py(y)) : gG.moveTo(px(x), py(y))));
+    gG.stroke();
+  }
+
+  // 3) R 通道：寫實針點路燈（平方反比衰減光暈＋自然錯落間距與亮度微差，避免一串大黃圓點）
+  const [cR, gR] = makeCh();
+  gR.globalCompositeOperation = 'lighten';
+  const dotR = 2.8 * (W / 1024); // 約 4.2 m 柔光半徑，中心燈芯 < 1.2 m
+  const makeLampGrad = (peak) => {
+    const gr = gR.createRadialGradient(0, 0, 0, 0, 0, dotR);
+    gr.addColorStop(0.0, `rgba(255,0,0,${peak.toFixed(2)})`);
+    gr.addColorStop(0.22, `rgba(255,0,0,${(peak * 0.42).toFixed(2)})`);
+    gr.addColorStop(0.55, `rgba(255,0,0,${(peak * 0.12).toFixed(2)})`);
+    gr.addColorStop(1.0, 'rgba(255,0,0,0)');
+    return gr;
+  };
+  const grads = [0.58, 0.72, 0.86, 0.98].map(makeLampGrad);
+  let rnd = 1337;
+  const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+
+  for (const r of roads) {
+    if (TRAILS.has(r.c)) continue;
+    const isMaj = MAJOR.has(r.c);
+    const isRes = r.c === 'residential' || r.c === 'unclassified';
+    if (!isMaj && !isRes) continue;
+    const SP = isMaj ? 36 : 48;
+    // 寬路兩側錯開配置（交錯而非並排一對圓點），窄路單側配置
+    const bothSides = isMaj && r.w >= 14;
+    const off = Math.max(2.2, r.w * 0.44);
+    let carry = SP * (0.25 + 0.6 * rand());
+    let idx = 0;
     for (let i = 1; i < r.pts.length; i++) {
       const [x0, y0] = r.pts[i - 1], [x1, y1] = r.pts[i];
       const L = Math.hypot(x1 - x0, y1 - y0);
@@ -112,16 +168,27 @@ export function streetLightTexture(roads, half, W = 1024) {
       const nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
       for (let d = carry; d < L; d += SP) {
         const x = x0 + ((x1 - x0) * d) / L, y = y0 + ((y1 - y0) * d) / L;
-        for (const s of [-1, 1]) {
-          g.setTransform(1, 0, 0, 1, px(x + s * nx * off), py(y + s * ny * off));
-          g.fillRect(-2.6, -2.6, 5.2, 5.2);
-        }
+        // 偶爾微調亮度與輕微留白，模擬真實城市行道樹遮蔽與燈具差異
+        if (rand() < 0.12) { idx++; continue; }
+        const side = bothSides ? (idx % 2 === 0 ? 1 : -1) : (rand() < 0.5 ? 1 : -1);
+        gR.fillStyle = grads[Math.floor(rand() * (isMaj ? 4 : 2))];
+        gR.setTransform(1, 0, 0, 1, px(x + side * nx * off), py(y + side * ny * off));
+        gR.fillRect(-dotR, -dotR, dotR * 2, dotR * 2);
+        idx++;
       }
       carry = carry >= L ? carry - L : carry + SP * Math.ceil((L - carry) / SP) - L;
     }
   }
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  gR.setTransform(1, 0, 0, 1, 0, 0);
+
+  // 三通道正交合成（R、G、B 互不干擾，lighter 等同精確位元合併）
+  g.globalCompositeOperation = 'lighter';
+  g.drawImage(cR, 0, 0);
+  g.drawImage(cG, 0, 0);
+  g.drawImage(cB, 0, 0);
+
   const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.NoColorSpace;
   return tex;
 }

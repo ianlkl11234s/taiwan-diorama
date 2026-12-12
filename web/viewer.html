@@ -7,130 +7,255 @@
 <title>微縮地景</title>
 <link rel="stylesheet" href="./ui.css">
 <style>
-  /* ---------- 看模型：模型是主角，控制收在一條低調的工具列 ---------- */
+  /* ---------- 看模型：模型是主角，控制整合在左側可收納方形玻璃側欄 ---------- */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #111; }
-  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.26) 100%); }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  #c:active { cursor: grabbing; }
+  #c.pan-ready { cursor: move; }
+  #c.pick-mode { cursor: crosshair; }
+  #vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.24) 100%); }
   body.seamless #vignette { display: none; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #bbb; font: 300 13px var(--sans); letter-spacing: .2em; }
 
-  /* 展品標籤（左上） */
-  #label { top: 26px; left: 30px; max-width: min(380px, 70vw); }
-  #label h1 { margin: 0; font: 400 22px/1.25 var(--serif); letter-spacing: .12em; }
-  #label .sub { margin-top: 8px; font-size: 11.5px; color: var(--ink-soft); letter-spacing: .04em; font-variant-numeric: tabular-nums; line-height: 1.6; }
-  #label summary { margin-top: 10px; font-size: 11px; color: var(--ink-soft); cursor: pointer; list-style: none; letter-spacing: .08em; }
+  /* 左側超細緻可收納側欄（204px 展覽級微縮控制條，留出最大模型視野） */
+  #dock { position: fixed; top: 18px; left: 18px; width: 204px; max-height: calc(100vh - 36px); display: flex; flex-direction: column; gap: 6px; z-index: 6; pointer-events: none; }
+  #dock > * { pointer-events: auto; }
+
+  /* 展品標題卡（精簡留白，右側附收合鈕） */
+  #label { position: relative; padding: 10px 36px 9px 12px; transition: padding .25s ease; }
+  #label h1 { margin: 0; font: 400 16px/1.25 var(--serif); letter-spacing: .1em; }
+  #label .sub { margin-top: 4px; font-size: 9.5px; color: var(--ink-soft); letter-spacing: .02em; font-variant-numeric: tabular-nums; line-height: 1.45; }
+  #label details { margin-top: 5px; }
+  #label summary { font-size: 9.5px; color: var(--ink-soft); cursor: pointer; list-style: none; letter-spacing: .05em; }
   #label summary::-webkit-details-marker { display: none; }
   #label summary::before { content: "＋ "; }
   #label details[open] summary::before { content: "－ "; }
-  #credits { margin-top: 8px; padding: 10px 12px; font-size: 10.5px; line-height: 1.7; color: var(--ink); max-height: 40vh; overflow: auto; }   /* 展開時墊一層霧面底，壓在模型上也讀得到 */
+  #credits { margin-top: 6px; padding: 7px 8px; font-size: 9.5px; line-height: 1.55; color: var(--ink); max-height: 28vh; overflow: auto; }
+  #barToggle { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; font-size: 12px; }
 
-  /* 工具列：版面 A 底部一條、版面 B 右側直欄 */
-  #bar { display: flex; align-items: center; gap: 18px; padding: 11px 18px; font-size: 12px; transition: opacity .35s, transform .35s; }
-  #bar .grp { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-  #bar .lbl { color: var(--ink-soft); letter-spacing: .08em; font-size: 11px; }
-  #bar .sep { width: 1px; align-self: stretch; background: var(--line); }
-  #bar input[type=range] { width: 110px; }
-  #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 11px; min-width: 3.2em; }
-  body.layout-a #bar { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: 24px; width: max-content; max-width: calc(100vw - 40px); box-sizing: border-box; flex-wrap: wrap; justify-content: center; }
-  #bar .row { display: flex; gap: 6px; align-items: baseline; }
-  body.layout-b #bar { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); flex-direction: column; align-items: stretch; padding: 18px 16px; width: 236px; box-sizing: border-box; gap: 14px; }
-  body.layout-b #bar .grp { flex-direction: column; align-items: stretch; gap: 6px; }
-  body.layout-b #bar .sep { width: auto; height: 1px; }
-  body.layout-b #bar input[type=range] { width: 100%; }
-  body.layout-b #bar .seg { display: flex; }
-  body.layout-b #bar .seg button { flex: 1; padding: 5px 6px; }
-  body.layout-b #bar .row { display: flex; justify-content: space-between; align-items: baseline; }
-  body.bar-hidden #bar { opacity: 0; pointer-events: none; }
-  body.layout-a.bar-hidden #bar { transform: translateY(14px); }
-  body.layout-b.bar-hidden #bar { transform: translateY(-6px); }
-  #barToggle { position: fixed; right: 24px; bottom: 24px; }
-  /* 側邊版面：控制面板放右上（外層導覽列下方），收合鈕在面板右上角，收起來只剩這顆方鈕 */
-  body.layout-b #bar { top: 112px; transform: none; max-height: calc(100vh - 136px); overflow-y: auto; }
-  body.layout-b #barToggle { top: 72px; bottom: auto; }
-  body.embedded.layout-b #barToggle { display: none; }   /* 外層右上角那顆方鈕一起管 */
-  #layoutPick { position: fixed; right: 24px; bottom: 64px; display: flex; font-size: 10.5px; }
-  #layoutPick.seg { background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-color: var(--edge); }
-  #layoutPick button { padding: 4px 9px; }
+  /* 收合時顯示的精細「整體狀態摘要條」 */
+  #dockSummary { display: none; align-items: center; justify-content: space-between; gap: 4px; padding: 5px 9px; font-size: 9.5px; letter-spacing: .01em; color: var(--ink); cursor: pointer; text-align: left; }
+  #dockSummary .sum-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #dockSummary .sum-hint { flex: none; font-size: 9px; color: var(--ink-soft); }
+  #dockSummary:hover { border-color: var(--ink-soft); }
+  body.bar-hidden #dockSummary { display: flex; }
+
+  /* 左側展開控制側欄（細膩緊湊排版＋隱藏捲軸感） */
+  #bar { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 11px; font-size: 10.5px; overflow-y: auto; max-height: calc(100vh - 148px); scrollbar-width: thin; transition: opacity .25s ease, transform .25s ease; }
+  body.bar-hidden #bar { display: none; }
+  #bar .grp { display: flex; flex-direction: column; gap: 4px; }
+  #bar .lbl { color: var(--ink-soft); letter-spacing: .12em; font-size: 9.5px; }
+  #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
+  #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+  #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
+  #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
+
+  /* 風格 2 欄細緻格，奇數末項橫跨整列 */
+  #picker { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  #picker button { padding: 3.5px 2px; font-size: 10.5px; letter-spacing: .04em; text-align: center; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  #picker button:nth-child(2n) { border-right: 0; }
+  #picker button:last-child:nth-child(odd) { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
+  #picker button:nth-last-child(-n+2):nth-child(odd),
+  #picker button:last-child { border-bottom: 0; }
+  #picker button + button { border-left: 0; }
+
+  /* 表現與天氣等寬細分段鈕 */
+  #modePicker, #weatherPicker, #exportRow { display: flex; width: 100%; }
+  #modePicker button, #weatherPicker button, #exportRow button { flex: 1 1 0; padding: 3.5px 1px; font-size: 10px; letter-spacing: .02em; text-align: center; }
+  #railLegend { display: none; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+  #railLegend.on { display: flex; }
+  .rail-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; color: var(--ink-soft); padding: 1.5px 5px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); }
+  .rail-pill i { display: inline-block; width: 8px; height: 2.5px; border-radius: 1px; flex: none; }
+  .ramp-btn { flex: 1 1 0; height: 14px; border: 1px solid var(--line); border-radius: 1px; cursor: pointer; padding: 0; }
+  .ramp-btn.on { outline: 1.5px solid var(--ink); outline-offset: 1px; }
+
+  /* 時間快捷鈕（日／夕／夜） */
+  .time-quick { display: inline-flex; gap: 2px; }
+  .time-quick button { border: 1px solid var(--line); background: var(--chip); padding: 1px 5px; font-size: 9.5px; border-radius: var(--r); cursor: pointer; color: var(--ink-soft); line-height: 1.3; }
+  .time-quick button:hover { color: var(--ink); border-color: var(--ink-soft); }
+  .time-quick button.on { background: var(--chip-on); color: var(--chip-on-ink); border-color: transparent; }
+
+  /* 統一 2 欄細緻顯示開關 */
+  #bar .toggles { display: grid !important; grid-template-columns: 1fr 1fr; gap: 5px 6px !important; }
+  #bar .chk { font-size: 10.5px; gap: 5px; letter-spacing: .04em; }
+  #bar .chk input { width: 8px; height: 8px; }
+  .cam-foot { display: flex; flex-direction: column; gap: 5px; font-size: 9.5px; color: var(--ink-soft); line-height: 1.4; }
+  .cam-foot .row { display: flex; justify-content: space-between; align-items: center; }
+
+  /* 表現法次控制區（細緻內嵌於「表現法」下方） */
+  #modeBar { display: none; flex-direction: column; gap: 6px; padding: 7px 8px; margin-top: 2px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); font-size: 10px; }
+  #modeBar.on { display: flex; }
+  .mb-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .swatch { width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 1px; cursor: pointer; padding: 0; }
+  .swatch.on { outline: 1.5px solid var(--ink); outline-offset: 1.5px; }
+  .color-pick { width: 19px; height: 17px; border: 1px solid var(--line); padding: 0; background: transparent; cursor: pointer; }
+  .mini-btn { border: 1px solid var(--line); background: var(--chip); padding: 2px 6px; font-size: 9.5px; border-radius: var(--r); cursor: pointer; letter-spacing: .03em; }
+  .mini-btn:hover { border-color: var(--ink-soft); }
+  .mini-btn.on { background: var(--chip-on); color: var(--chip-on-ink); }
+  .coord-in { flex: 1 1 90px; min-width: 0; padding: 3px 5px; font: 300 10px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+  .poi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+  .poi-chip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid var(--line); background: var(--panel); padding: 2.5px 4px; font-size: 9.5px; border-radius: var(--r); cursor: pointer; opacity: .44; transition: opacity .15s; min-width: 0; }
+  .poi-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .poi-chip.on { opacity: 1; border-color: var(--ink-soft); }
+  .poi-chip i { display: inline-block; width: 6px; height: 6px; border-radius: 1px; flex: none; }
+  .poi-chip em { font-style: normal; font-size: 9px; color: var(--ink-soft); font-variant-numeric: tabular-nums; margin-left: auto; }
+  #homeInfo { font-size: 9.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; line-height: 1.45; }
+
+  /* 建物／POI 點擊固定檢視卡（右下角，絕不與左側欄衝突） */
+  #inspectCard { right: 24px; bottom: 22px; padding: 10px 14px; font-size: 11.5px; line-height: 1.55; max-width: 280px; display: none; pointer-events: none; }
+  #inspectCard.on { display: block; }
+  #inspectCard .ic-head { display: flex; align-items: center; gap: 7px; font-weight: 400; letter-spacing: .05em; }
+  #inspectCard .ic-dot { width: 8px; height: 8px; border-radius: 1px; flex: none; }
+  #inspectCard .ic-meta { margin-top: 3px; font-size: 10.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+  /* POI / 地標游標懸停即時提示卡（跟隨滑鼠） */
+  #poiTooltip { position: fixed; left: 0; top: 0; z-index: 20; padding: 7px 11px; font-size: 11px; line-height: 1.45; max-width: 250px; pointer-events: none; opacity: 0; transition: opacity .1s ease; }
+  #poiTooltip.on { opacity: 1; }
+  #poiTooltip .tt-head { display: flex; align-items: center; gap: 6px; font-weight: 400; letter-spacing: .04em; }
+  #poiTooltip .tt-dot { width: 7px; height: 7px; border-radius: 1px; flex: none; }
+  #poiTooltip .tt-cat { font-size: 9.5px; padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--r); color: var(--ink-soft); margin-left: auto; white-space: nowrap; }
+  #poiTooltip .tt-meta { margin-top: 2px; font-size: 10px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 
   @media (max-width: 700px) {
-    #bar .sep { display: none; }
-    #label { top: 16px; left: 18px; }
-    #label h1 { font-size: 18px; }
-    body.layout-a #bar, body.layout-b #bar { left: 12px; right: 12px; bottom: 12px; top: auto; transform: none; width: auto !important; max-width: none; margin: 0; flex-direction: row; flex-wrap: wrap; gap: 10px 14px; padding: 12px; }
-    body.layout-b #bar .grp { flex-direction: row; }
-    #layoutPick { display: none; }
-    #barToggle { bottom: auto; top: 16px; right: 16px; }
+    #dock { top: 12px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 24px); }
+    #bar { max-height: 55vh; }
+    #inspectCard { right: 12px; bottom: 12px; }
   }
 </style>
 </head>
-<body class="layout-a">
+<body>
 <canvas id="c"></canvas>
 <div id="vignette"></div>
 <div id="loading">模型載入中</div>
 
-<div id="label" class="ui">
-  <h1 id="titleText"></h1>
-  <div class="sub" id="subText"></div>
-  <details><summary>資料來源與推估</summary><div id="credits" class="glass"></div></details>
-</div>
-
-<div id="bar" class="ui glass">
-  <div class="grp"><span class="lbl">風格</span><div class="seg" id="picker"></div></div>
-  <div class="sep"></div>
-  <div class="grp" id="timeRow"><div class="row"><span class="lbl">時間</span><span id="timeLabel"></span></div><input type="range" id="time" min="0" max="1" step="0.005" value="0.4" title="日出→正午→日落→夜；太陽軌跡為示意，非實際日期"></div>
-  <div class="grp" id="dayNight"><span class="lbl">光線</span><div class="seg"><button data-v="0" class="on">白天</button><button data-v="1">晚上</button></div></div>
-  <div class="sep"></div>
-  <div class="grp"><div class="row"><span class="lbl">垂直</span><span id="exagLabel"></span></div><input type="range" id="exag" min="1" max="3" step="0.1" value="1.5"></div>
-  <div class="sep"></div>
-  <div class="grp toggles">
-    <label class="chk" id="glassRow"><input type="checkbox" id="glass" checked><span>玻璃</span></label>
-    <label class="chk" id="floatRow"><input type="checkbox" id="floatChk" checked><span>浮動</span></label>
-    <label class="chk"><input type="checkbox" id="autoRot"><span>慢轉</span></label>
+<!-- 左側可收納控制側欄（標題＋整體狀態摘要＋完整控制面板） -->
+<aside id="dock" class="ui">
+  <div id="label" class="glass">
+    <button id="barToggle" class="pill sq" title="收合控制側欄">－</button>
+    <h1 id="titleText"></h1>
+    <div class="sub" id="subText"></div>
+    <details><summary>資料來源與推估</summary><div id="credits" class="glass"></div></details>
   </div>
+
+  <button id="dockSummary" class="glass" title="點擊展開控制側欄">
+    <span class="sum-text" id="dockSummaryText">純白建築 · 原色 · 12:00 · 晴朗 · 1.0×</span>
+    <span class="sum-hint">展開 ▾</span>
+  </button>
+
+  <div id="bar" class="glass">
+    <div class="grp">
+      <span class="lbl">風格</span>
+      <div class="seg" id="picker"></div>
+    </div>
+    <div class="sep"></div>
+
+    <div class="grp">
+      <span class="lbl">表現法</span>
+      <div class="seg" id="modePicker">
+        <button data-m="style" class="on">原色</button>
+        <button data-m="mono">單色</button>
+        <button data-m="home">我家</button>
+        <button data-m="poi">POI</button>
+        <button data-m="height">高度</button>
+      </div>
+      <!-- 內嵌次控制區（單色色票／我家擴散／POI 9 大類開關／高度天際線） -->
+      <div id="modeBar"></div>
+    </div>
+    <div class="sep"></div>
+
+    <div class="grp" id="timeRow">
+      <div class="row">
+        <span class="lbl">時間 <span id="timeLabel"></span></span>
+        <div class="time-quick" id="timeQuick">
+          <button data-t="0.40" title="正午日間">日</button>
+          <button data-t="0.74" title="黃昏夕陽">夕</button>
+          <button data-t="0.96" title="城市夜景">夜</button>
+        </div>
+      </div>
+      <input type="range" id="time" min="0" max="1" step="0.005" value="0.4" title="日出→正午→日落→夜">
+    </div>
+    <div class="sep"></div>
+
+    <div class="grp">
+      <span class="lbl">天氣</span>
+      <div class="seg" id="weatherPicker">
+        <button data-w="clear" class="on">晴朗</button>
+        <button data-w="cloudy">多雲</button>
+        <button data-w="rain">下雨</button>
+      </div>
+    </div>
+    <div class="sep"></div>
+
+    <div class="grp">
+      <div class="row"><span class="lbl">垂直比例</span><span id="exagLabel">1.0×</span></div>
+      <input type="range" id="exag" min="1" max="3" step="0.1" value="1.0">
+    </div>
+    <div class="sep"></div>
+
+    <div class="grp">
+      <span class="lbl">顯示選項</span>
+      <div class="toggles">
+        <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
+        <label class="chk" title="微縮實體模型移軸景深（上下柔焦）"><input type="checkbox" id="dofChk"><span>景深</span></label>
+        <label class="chk" id="glassRow" title="透明／磨砂展示玻璃箱外殼"><input type="checkbox" id="glass" checked><span>玻璃</span></label>
+        <label class="chk" id="floatRow" title="模型輕柔懸浮律動"><input type="checkbox" id="floatChk"><span>浮動</span></label>
+        <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>軌道光帶</span></label>
+        <label class="chk" title="主幹道雙向流動微縮車流光軌（夜景尤佳）"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
+        <label class="chk" title="自動緩慢旋轉檢視模型"><input type="checkbox" id="autoRot"><span>慢轉</span></label>
+      </div>
+      <div id="railLegend"></div>
+    </div>
+    <div class="sep"></div>
+
+    <div class="grp">
+      <span class="lbl">匯出模型</span>
+      <div class="seg" id="exportRow">
+        <button id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">海報 PNG</button>
+        <button id="expStl" title="匯出 150 mm 水密實心 3D 列印 STL（支援所有切型）">3D 列印 STL</button>
+        <button id="expGlb" title="匯出通用 3D 場景檔 GLB（Blender / AR）">GLB</button>
+      </div>
+    </div>
+    <div class="sep"></div>
+
+    <div class="cam-foot">
+      <div class="row"><span>視角操作</span><button class="mini-btn" id="resetViewBtn" title="回到預設視角（快速鍵 R）">重設視角</button></div>
+      <span>拖曳旋轉 · Ctrl/右鍵平移 · 滾輪縮放</span>
+    </div>
+  </div>
+</aside>
+
+<!-- 點擊固定的建物／POI 詳情卡（右下） -->
+<div id="inspectCard" class="ui glass">
+  <div class="ic-head"><span class="ic-dot" id="icDot"></span><span id="icTitle"></span></div>
+  <div class="ic-meta" id="icMeta"></div>
 </div>
 
-<!-- 兩種版面拿不定：畫面上直接切（記在 localStorage，不用網址參數） -->
-<div id="layoutPick" class="ui seg" title="工具列版面">
-  <button data-l="a" class="on">底部</button><button data-l="b">側邊</button>
+<!-- 游標懸停 POI／地標即時提示 -->
+<div id="poiTooltip" class="glass">
+  <div class="tt-head"><span class="tt-dot" id="ttDot"></span><span id="ttTitle"></span><span class="tt-cat" id="ttCat"></span></div>
+  <div class="tt-meta" id="ttMeta"></div>
 </div>
-<button id="barToggle" class="ui pill sq" title="收合工具列">－</button>
 
 <script>
-  // 版面與收合：純 UI 狀態，先於 main.js 套上，避免閃一下
   (function () {
-    // 放在外層頁的 iframe 裡時：側邊版面的面板與外層右上角一起收合（只留外層那一顆方鈕）
     const embedded = window.parent !== window;
     if (embedded) document.body.classList.add('embedded');
-    const syncEmbedded = () => { if (embedded && document.body.classList.contains('layout-b')) fold(!!localStorage.getItem('diorama.navFolded'), false); };
-    const l = localStorage.getItem('diorama.layout') || 'a';
-    document.body.classList.replace('layout-a', 'layout-' + l);
-    document.querySelectorAll('#layoutPick button').forEach((b) => {
-      b.classList.toggle('on', b.dataset.l === l);
-      b.onclick = () => {
-        document.body.classList.remove('layout-a', 'layout-b');
-        document.body.classList.add('layout-' + b.dataset.l);
-        localStorage.setItem('diorama.layout', b.dataset.l);
-        document.querySelectorAll('#layoutPick button').forEach((x) => x.classList.toggle('on', x === b));
-        if (b.dataset.l === 'b') syncEmbedded(); else fold(!!localStorage.getItem('diorama.barHidden'), false);
-      };
-    });
     const t = document.getElementById('barToggle');
-    // 收合狀態記在 localStorage；收起來只剩一顆方鈕
+    const sum = document.getElementById('dockSummary');
     function fold(h, remember = true) {
       document.body.classList.toggle('bar-hidden', h);
       t.textContent = h ? '＋' : '－';
-      t.title = h ? '展開工具列' : '收合工具列';
+      t.title = h ? '展開控制側欄' : '收合控制側欄';
       if (remember) localStorage.setItem('diorama.barHidden', h ? '1' : '');
     }
     t.onclick = () => fold(!document.body.classList.contains('bar-hidden'));
+    sum.onclick = () => fold(false);
     fold(!!localStorage.getItem('diorama.barHidden'), false);
-    syncEmbedded();
-    window.__ui = { fold: (h) => fold(h, false), layout: () => (document.body.classList.contains('layout-b') ? 'b' : 'a') };
+    window.__ui = { fold: (h) => fold(h, false), layout: () => 'left' };
   })();
 </script>
 <script src="./gate.js"></script>
 <script type="module">
-  // 過了桌機門口才載入 3D；建不起來（例如強制進入但 WebGL 不可用）時告訴外層頁，不要一直停在「載入中」
   dioramaGate(() => import('./main.js').catch((e) => {
     console.warn(e);
     window.__diorama = { failed: /WebGL|context/i.test(String(e)) ? '這個瀏覽器的 WebGL 不可用，模型無法顯示。' : '模型沒有建起來：' + (e.message || e) };

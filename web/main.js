@@ -1,35 +1,42 @@
-// 互動微縮地景模型：載資料包 → 建實心塊（頂面地形＋建物＋樹、四面剖面、外殼）→ 風格／時間（日夜）／誇大。
-// 第三輪：風格只留「白色漂浮」（主打）、霧玻璃箱、樹脂沙層；道路下切、高架、101 竹節、廟宇、水塔與加蓋。
+// 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
+// 3 種表現法（單色／我家紅塊往外擴散／迷你台灣 POI 分色與插針）＋Worker 非同步 AO 與節流烘焙。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
-  waterGeometry, waterWallGeometry, treeMesh, bakeTerrainAO, cutRoads,
+  waterGeometry, waterWallGeometry, treeMesh, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
+  shapePrismGeometry, shapeEdgesGeometry,
 } from './geometry.js';
-import { STYLES, WINDOW } from './styles.js';
+import { ptInRing } from './shape-utils.js';
+import { STYLES, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
 import { strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture } from './textures.js';
+import { tmerc, inRing } from './gen/geom.js';
+import { readVectorOptional } from './gen/sources.js';
+import { createWeather } from './weather.js';
+import { loadRailForBox, createRailOverlay } from './rail.js';
+import { createTrafficOverlay } from './traffic.js';
+import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
 
-// 資料包：?pack=<名稱>（外層頁面用 iframe 載入時帶入；這是頁面之間的接線，不是給使用者切換用的選項）
-const PACK_NAME = new URLSearchParams(location.search).get('pack') || 'xiangshan-xinyi';
+const qParams = new URLSearchParams(location.search);
+const PACK_NAME = qParams.get('pack') || 'xiangshan-xinyi';
 const PACK = `../data/packs/${encodeURIComponent(PACK_NAME)}/`;
-const TERRAIN_SEG = 512;       // 頂面網格段數（2^k，自適應三角網需要；3 km / 512 = 5.9 m，路面下切需要比 6 m 細）
-const TERRAIN_ERR = 0.5;       // 自適應三角網的高程誤差上限（公尺，誇大前）：比路面下切 0.9 m 小，路緣留著（1.0 會把路緣抹掉）
-const TREE_LOD_DIST = 2.2;     // 相機離目標超過這個距離（世界單位＝km）樹冠改用 20 面球
-const CURB_M = 0.9;            // 車道比街廓低多少公尺（實際尺度，再乘垂直誇大）
-const WALL_BOTTOM = -0.22;     // 剖面牆底（世界單位，不隨誇大）
-const DEFAULT_EXAG = 1.5;      // 舊資料包沒有 suggest_exag 時用
+const TERRAIN_SEG = 512;
+const TERRAIN_ERR = 0.5;
+const TREE_LOD_DIST = 2.2;
+const CURB_M = 0.9;
+const WALL_BOTTOM = -0.22;
+const DEFAULT_EXAG = 1.0;
 const $ = (id) => document.getElementById(id);
 
 // ---------- 載入 ----------
-// ?gen=<key>：外層頁在瀏覽器裡生成的資料包（window.parent.__dioramaPacks[key]），複製一份再用（下面會就地改高程）
-const GEN = new URLSearchParams(location.search).get('gen');
+const GEN = qParams.get('gen');
 const genPack = GEN ? structuredClone(window.parent?.__dioramaPacks?.[GEN]) : null;
 if (GEN && !genPack) throw new Error('找不到生成的資料包：' + GEN);
 const meta = genPack ? genPack.meta : await (await fetch(PACK + 'meta.json')).json();
-const getJSON = (f, dflt) => (f ? fetch(PACK + f).then((r) => r.json()) : Promise.resolve(dflt));
-const [hBuf, blds, tBuf, water, roads, landuse, feats] = genPack
-  ? [genPack.height, genPack.buildings, genPack.trees, genPack.water, genPack.roads, genPack.landuse, genPack.features]
+const getJSON = (f, dflt) => (f ? fetch(PACK + f).then((r) => (r.ok ? r.json() : dflt)).catch(() => dflt) : Promise.resolve(dflt));
+const [hBuf, blds, tBuf, water, roads, landuse, feats, pois] = genPack
+  ? [genPack.height, genPack.buildings, genPack.trees, genPack.water, genPack.roads, genPack.landuse, genPack.features, genPack.pois || []]
   : await Promise.all([
     fetch(PACK + meta.height.file).then((r) => r.arrayBuffer()),
     getJSON(meta.buildings.file, []),
@@ -37,41 +44,81 @@ const [hBuf, blds, tBuf, water, roads, landuse, feats] = genPack
     getJSON(meta.water.file, []),
     getJSON(meta.osm?.roads_file, []),
     getJSON(meta.osm?.landuse_file, []),
-    getJSON(meta.features?.file, { elevated: [], tanks: [] }),
+    getJSON(meta.features?.file, { elevated: [], tanks: [], bridges: [] }),
+    getJSON(meta.poi?.file, []),
   ]);
-const T_FETCHED = performance.now();   // 效能量測：資料包下載完
-const grid = new HeightGrid(meta, hBuf);
+const T_FETCHED = performance.now();
+
+// 向下相容舊資料包：若建物沒帶 poi 但有廟宇標記 b.t，自動補成 temple；若無地標橋梁清單，從 landmarks.json 即時補對位
+for (const b of blds) {
+  if (!b.poi && b.t) { b.poi = 'temple'; b.pn = b.pn || b.t; }
+}
+const P_PROJ = tmerc(meta.center.lon, meta.center.lat);
 const half = meta.size_m / 2;
-// 顯示基準：所有高程減掉 base_m（日月潭這種高海拔的方塊才不會變成一根柱子）；畫面文字仍寫真實海拔
+
+// 若資料包尚未內嵌 bridges（舊資料包）或新地標，讀 web/landmarks.json 即時補上框內橋梁與代表建築
+try {
+  const lmCfg = await fetch('./landmarks.json').then((r) => r.json());
+  if (!feats.bridges?.length && lmCfg.bridges?.length) {
+    feats.bridges = [];
+    for (const br of lmCfg.bridges) {
+      const [fx, fy] = P_PROJ.fwd(br.from[0], br.from[1]);
+      const [tx, ty] = P_PROJ.fwd(br.to[0], br.to[1]);
+      if (Math.min(Math.abs(fx), Math.abs(tx)) > half && Math.min(Math.abs(fy), Math.abs(ty)) > half) continue;
+      if (Math.max(Math.abs((fx + tx) / 2), Math.abs((fy + ty) / 2)) > half * 1.15) continue;
+      const N = 24, pts = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N;
+        const x = fx + (tx - fx) * u, y = fy + (ty - fy) * u;
+        if (Math.abs(x) <= half - 2 && Math.abs(y) <= half - 2) pts.push([x, y]);
+      }
+      if (pts.length >= 2) feats.bridges.push({ ...br, pts, water_z: 0 });
+    }
+  }
+  // 舊資料包建築地標即時補配（大巨蛋、國父紀念館、陶朱隱園、85 大樓、中正紀念堂等）
+  const pickerPre = new BuildingPicker(blds, 50);
+  for (const lm of lmCfg.landmarks || []) {
+    if (lm.kind === '101') continue;
+    const [lx, ly] = P_PROJ.fwd(lm.at[0], lm.at[1]);
+    if (Math.abs(lx) > half || Math.abs(ly) > half) continue;
+    const bid = pickerPre.pick(lx, ly, lm.radius_m || 60);
+    if (bid >= 0 && !blds[bid].lm) {
+      blds[bid].lm = lm.kind;
+      blds[bid].lm_name = lm.name;
+      if (lm.color) blds[bid].lm_color = lm.color;
+    }
+  }
+} catch { /* 離線無 landmarks.json 時略過 */ }
+
+const grid = new HeightGrid(meta, hBuf);
 const BASE = meta.base_m || 0;
 if (BASE) for (let k = 0; k < grid.data.length; k++) grid.data[k] -= BASE;
 for (const w of water) { if (w.level !== undefined) { w.level -= BASE; w.bottom -= BASE; } }
 const SEA = meta.sea ? (meta.sea.level_m || 0) - BASE : null;
 const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
-const KS = meta.size_m / 2400;   // 視角、陰影範圍依邊長縮放（以 2.4 km 為基準）
+const KS = meta.size_m / 2400;
 const trees = new Float32Array(tBuf);
 
-// OSM 道路／綠地／鋪面烘成一張遮罩貼在頂面（不另建網格：省效能、不會 z-fighting），
-// 同一張遮罩在 CPU 端讀回，用來把車道往下切（高低差）。
 const groundTex = groundMaskTexture(roads, landuse, half);
 cutRoads(surf, groundTex.userData.image, CURB_M);
 
-// 方向驗證：檢查點用同一套取樣比對資料包寫的高程（防地形與建物互相鏡像）
-for (const ck of meta.checks) {
+for (const ck of meta.checks || []) {
   const z = grid.bicubic(ck.x, ck.y) + BASE;
-  console.log(`[check] ${ck.name} x=${ck.x} y=${ck.y} 網頁取樣=${z.toFixed(2)} m／資料包=${ck.z_grid} m`, Math.abs(z - ck.z_grid) < 5 ? 'OK（雙三次與雙線性差幾公尺屬正常）' : '⚠ 不符，檢查方向');
+  console.log(`[check] ${ck.name} x=${ck.x} y=${ck.y} 網頁取樣=${z.toFixed(2)} m／資料包=${ck.z_grid} m`, Math.abs(z - ck.z_grid) < 5 ? 'OK' : '⚠ 不符');
 }
 
-// ---------- 場景 ----------
+// ---------- 場景（Phase 5：拿掉常駐 preserveDrawingBuffer 省 Retina ~138 MB 顯存） ----------
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
+let currentDpr = MAX_DPR;
+renderer.setPixelRatio(currentDpr);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;   // PCF＋radius：可依風格調柔邊（PCFSoft 不吃 radius）
-renderer.shadowMap.autoUpdate = false;   // 靜態陰影：光或幾何變了才重算
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xffffff, 0);
@@ -79,35 +126,37 @@ scene.background = new THREE.Color();
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 
-const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.05, 80);
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 80);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.enablePan = false;
-controls.minDistance = 0.6;
-controls.maxDistance = 11 * Math.max(1, 0.85 / camera.aspect);   // 直式螢幕要能拉得更遠
-controls.maxPolarAngle = THREE.MathUtils.degToRad(80);   // 不能鑽到底下
+controls.enablePan = true;
+controls.panSpeed = 1.05;
+controls.screenSpacePanning = false;          // 沿水平地平面平移（像在桌上滑動實體模型）
+controls.zoomToCursor = true;                 // 滾輪／捏合朝游標所在位置精準縮放
+controls.minDistance = 0.28 * KS;
+controls.maxDistance = 12 * Math.max(1, 0.85 / camera.aspect);
+controls.maxTargetRadius = half * S * 1.35;   // 防止平移過遠把模型移出畫面
+controls.maxPolarAngle = THREE.MathUtils.degToRad(86);
 controls.autoRotateSpeed = 0.6;
 
-// 方位 az：相機在目標的哪個方向（從北順時針，度）
 const VIEWS = {
-  hero: { az: 140, el: 29, dist: 6.1, target: [0, 0.06, 0] },                 // 3/4 斜俯視，從東南看
-  close: { az: 100, el: 37, dist: 3.4, target: [-0.18, 0.1, 0.04] },          // 近景：山在左前、101 在右上
-  float: { az: 145, el: 24, dist: 6.6, target: [0, -0.02, 0] },               // 白色漂浮：稍低，看得到底下的影子
-  d101: { az: 128, el: 14, dist: 1.25, target: [-0.565, 0.33, -0.343] },      // 特寫：101 竹節
-  dElev: { az: 300, el: 30, dist: 0.3, target: [-0.42, 0.03, -0.47] },       // 特寫：信義區人行空橋（橋面＋橋墩）
-  dRoof: { az: 160, el: 40, dist: 0.36, target: [-0.525, 0.03, 0.375] },      // 特寫：老公寓屋頂水塔與加蓋
+  hero: { az: 140, el: 29, dist: 6.1, target: [0, 0.06, 0] },
+  close: { az: 100, el: 37, dist: 3.4, target: [-0.18, 0.1, 0.04] },
+  float: { az: 145, el: 24, dist: 6.6, target: [0, -0.02, 0] },
+  low: { az: 155, el: 17, dist: 4.5, target: [0, 0.04, 0] },
+  d101: { az: 128, el: 14, dist: 1.25, target: [-0.565, 0.33, -0.343] },
+  dElev: { az: 300, el: 30, dist: 0.3, target: [-0.42, 0.03, -0.47] },
+  dRoof: { az: 160, el: 40, dist: 0.36, target: [-0.525, 0.03, 0.375] },
 };
-// 一般視角依邊長縮放（特寫是象山這一塊專用的座標，不縮）
 {
-  // 高山的方塊比較高：相機再拉遠一點（以象山 185 m 為基準）
-  const tall = 1 + Math.max(0, ((meta.height.max_m - (meta.base_m || 0)) * (meta.suggest_exag || DEFAULT_EXAG) - 300) / 1000) * 0.6;
-  for (const k of ['hero', 'close', 'float']) { VIEWS[k].dist *= KS * tall; VIEWS[k].target = VIEWS[k].target.map((v) => v * KS); }
+  const tall = 1 + Math.max(0, ((meta.height.max_m - (meta.base_m || 0)) * DEFAULT_EXAG - 300) / 1000) * 0.6;
+  for (const k of ['hero', 'close', 'float', 'low']) { VIEWS[k].dist *= KS * tall; VIEWS[k].target = VIEWS[k].target.map((v) => v * KS); }
 }
 function setView(name) {
   const v = VIEWS[name];
   const az = THREE.MathUtils.degToRad(v.az), el = THREE.MathUtils.degToRad(v.el);
-  const dist = v.dist * Math.max(1, 0.85 / camera.aspect);   // 直式手機螢幕：拉遠，整塊放得進畫面
+  const dist = v.dist * Math.max(1, 0.85 / camera.aspect);
   controls.target.set(...v.target);
   camera.position.set(
     v.target[0] + dist * Math.cos(el) * Math.sin(az),
@@ -118,7 +167,6 @@ function setView(name) {
   dirty = true;
 }
 
-// 光：陰影貼圖 4096、PCF 柔邊半徑依風格；靜態，光或幾何變了才重算
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 const key = new THREE.DirectionalLight(0xffffff, 2);
 key.castShadow = true;
@@ -127,17 +175,19 @@ Object.assign(key.shadow.camera, { left: -2.0 * KS, right: 2.0 * KS, top: 2.0 * 
 key.shadow.bias = -0.0003;
 key.shadow.normalBias = 0.0025;
 const rim = new THREE.DirectionalLight(0xffffff, 0.5);
-// 柔光箱補光（只在白色漂浮）：太陽方位偏 110°、仰角 32° 的大面積斜上方光，不投影；正午時把建物側面與坡向拉出明暗
 const fill = new THREE.DirectionalLight(0xffffff, 0);
 scene.add(hemi, key, key.target, rim, fill);
 
 // ---------- 幾何 ----------
-const model = new THREE.Group();   // 會被垂直誇大的部分：地形、建物（含高架、水塔）、樹、水面
-const solid = new THREE.Group();   // 不隨誇大縮放：側牆（自己重算）、底座、外殼
-const ground = new THREE.Group();  // 地板、投影（白色漂浮時整組緩慢上下，看起來像模型在浮）
+const model = new THREE.Group();
+const solid = new THREE.Group();
+const ground = new THREE.Group();
 scene.add(model, solid, ground);
 
-const terrainGeo = terrainGeometry(surf, TERRAIN_ERR);
+const clipRing = meta.clip?.ring && meta.clip.ring.length >= 3 ? meta.clip.ring : null;
+const clipKind = meta.clip?.kind || 'square';
+
+const terrainGeo = terrainGeometry(surf, TERRAIN_ERR, clipRing);
 const terrain = new THREE.Mesh(terrainGeo);
 terrain.receiveShadow = true; terrain.castShadow = true;
 model.add(terrain);
@@ -147,34 +197,79 @@ const buildings = new THREE.Mesh(bldGeo);
 buildings.castShadow = true; buildings.receiveShadow = true;
 model.add(buildings);
 
-const waterMesh = new THREE.Mesh(waterGeometry(water, surf));
+const picker2D = new BuildingPicker(blds, 40);
+
+const waterMesh = new THREE.Mesh(waterGeometry(water, surf, clipRing));
 waterMesh.receiveShadow = true;
 model.add(waterMesh);
-const hasWater = water.length > 0 || SEA !== null;
 
-const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.94 });
 const treeInst = treeMesh(trees, surf, treeMat);
 treeInst.castShadow = true; treeInst.receiveShadow = true;
 model.add(treeInst);
 
-let exag = meta.suggest_exag || DEFAULT_EXAG;
-const wallGeo = wallGeometry(surf, exag, WALL_BOTTOM);
+// 「我家」3D 同心圓距離環（250 m / 500 m / 自訂半徑）
+const homeRingsGroup = new THREE.Group();
+homeRingsGroup.visible = false;
+model.add(homeRingsGroup);
+
+// 迷你台灣 POI 建築模型插針（放在 solid 不隨 exag 垂直拉扁，球頭永遠保持正圓）
+const poiPinsGroup = new THREE.Group();
+poiPinsGroup.visible = false;
+solid.add(poiPinsGroup);
+
+const qExag = parseFloat(qParams.get('exag'));
+let exag = Number.isFinite(qExag) ? Math.min(3, Math.max(1, Math.round(qExag * 10) / 10)) : DEFAULT_EXAG;
+const wallGeo = wallGeometry(surf, exag, WALL_BOTTOM, clipRing);
 const walls = new THREE.Mesh(wallGeo);
 walls.receiveShadow = true; walls.castShadow = true;
 solid.add(walls);
-// 剖面側牆上的水下那一截（海、河、湖切到牆的地方）
-let waterWall = new THREE.Mesh(waterWallGeometry(surf, exag));
+
+let waterWall = new THREE.Mesh(waterWallGeometry(surf, exag, clipRing));
 waterWall.renderOrder = 2;
 solid.add(waterWall);
 
 const tops = bldGeo.userData.tops;
 const maxTopM = Math.max(...tops, meta.height.max_m - BASE);
 
+// ---------- 天氣系統（晴朗／多雲浮雲與雲影／下雨雨絲＋濕潤路面＋水面漣漪） ----------
+const weather = createWeather(half, maxTopM, clipRing);
+solid.add(weather.group);
+
+// ---------- 全臺真實軌道光帶（非同步載入 rail_z14.pmtiles，支援任意裁切輪廓） ----------
+const railHolder = new THREE.Group();
+model.add(railHolder);
+let railOverlay = null;
+let railOn = false;
+function renderRailLegend() {
+  const el = $('railLegend');
+  if (!el) return;
+  if (!railOn || !railOverlay?.lines?.length) {
+    el.classList.remove('on');
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = railOverlay.lines.map((l) => `<span class="rail-pill"><i style="background:${l.color}"></i>${l.name}</span>`).join('');
+  el.classList.add('on');
+}
+async function initRailOverlay() {
+  const rails = await loadRailForBox({ center: meta.center, half, P: P_PROJ, clipRing });
+  railOverlay = createRailOverlay(rails, surf);
+  railOverlay.group.visible = railOn;
+  railHolder.add(railOverlay.group);
+  renderRailLegend();
+  dirty = true;
+}
+
+// ---------- GPU 主幹道微縮車流光軌（1 draw call，可選開關） ----------
+const trafficOverlay = createTrafficOverlay(roads, surf);
+model.add(trafficOverlay.group);
+let trafficOn = false;
+
 const base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
 base.receiveShadow = true; base.castShadow = true;
 solid.add(base);
 
-// 地板：霧玻璃／樹脂是有顏色的地面；白色漂浮只有影子（ShadowMaterial）＋接觸陰影，背景無縫白
 const floorGeo = new THREE.PlaneGeometry(60, 60);
 floorGeo.rotateX(-Math.PI / 2);
 const floor = new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial());
@@ -187,11 +282,8 @@ const contact = new THREE.Mesh(contactGeo, new THREE.MeshBasicMaterial({ map: co
 contact.renderOrder = 1;
 ground.add(floor, shadowFloor, contact);
 
-// ---------- 白色漂浮的地面投影：烘焙的模糊投影貼圖 ----------
-// 把模型沿光線方向壓扁到地面（平面投影）畫成白色遮罩，再做兩種半徑的高斯模糊、疊在一起：
-// 小半徑給靠近模型的較實的影子，大半徑給往外慢慢淡掉的半影（越高的東西影子越細、模糊後就越淡，近似「離地越遠越軟」）。
-// 模型不動，只有光（時間）、誇大或風格改變時才重烘；每次是一個壓扁的 draw＋8 次全螢幕模糊。
-const BAKE_N = 1024, BAKE_EXT = 8;    // 貼圖解析度、涵蓋範圍（世界單位，±4）
+// ---------- 白色漂浮的地面投影（烘焙高斯模糊貼圖） ----------
+const BAKE_N = 1024, BAKE_EXT = 8;
 const rtOpt = { type: THREE.HalfFloatType, depthBuffer: false };
 const rtRaw = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, { type: THREE.HalfFloatType });
 const rtA = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt), rtB = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt);
@@ -209,7 +301,7 @@ const flatMat = new THREE.ShaderMaterial({
       float h = max(0.0, wp.y - uFloor);
       vec2 off = uL.xz * (h / max(uL.y, 0.02));
       float L = length(off);
-      if (L > uMax) off *= uMax / L;         // 太陽很低時影子不無限拉長
+      if (L > uMax) off *= uMax / L;
       wp.xz -= off; wp.y = uFloor;
       gl_Position = projectionMatrix * viewMatrix * wp;
     }`,
@@ -224,7 +316,6 @@ const blurMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
     void main() {
-      // 15 點高斯（sigma ≈ 半徑/2.5），uDir 已含步距
       float w[8] = float[8](0.1374, 0.1281, 0.1038, 0.0732, 0.0449, 0.0240, 0.0111, 0.0045);
       float a = texture2D(tSrc, vUv).r * w[0];
       for (int i = 1; i < 8; i++) {
@@ -258,14 +349,14 @@ function blurPass(src, dst, dx, dy) {
   renderer.setRenderTarget(dst);
   renderer.render(quadScene, quadCam);
 }
-function bakeFloorShadow() {
+function bakeFloorShadow(fast = false) {
   if (!current.floor.baked) return;
   const L = key.position.clone().normalize();
   flatMat.uniforms.uL.value.copy(L);
   flatMat.uniforms.uFloor.value = floorY;
   bakeCam.position.set(0, floorY + 10, 0);
   bakeCam.lookAt(0, floorY, 0);
-  const hide = [shell, shellEdges, ground, base];
+  const hide = [shell, shellEdges, ground, base, homeRingsGroup, poiPinsGroup, weather.group, railHolder, trafficOverlay.group];
   const vis = hide.map((o) => o.visible);
   hide.forEach((o) => (o.visible = false));
   const bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
@@ -275,25 +366,304 @@ function bakeFloorShadow() {
   renderer.setRenderTarget(rtRaw); renderer.clear(); renderer.render(scene, bakeCam);
   scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sAuto;
   hide.forEach((o, i) => (o.visible = vis[i]));
-  // 小半徑（約 0.035 單位）→ rtSmall；大半徑（約 0.2 單位，做兩次）→ rtB
   const s = current.floor.blur || [4.5, 22];
   blurPass(rtRaw, rtA, s[0] / 7, 0); blurPass(rtA, rtSmall, 0, s[0] / 7);
-  blurPass(rtSmall, rtA, s[1] / 7, 0); blurPass(rtA, rtB, 0, s[1] / 7);
-  blurPass(rtB, rtA, s[1] / 7, 0); blurPass(rtA, rtB, 0, s[1] / 7);
+  if (fast) {
+    // 拉動滑桿中：只做單次大半徑模糊省 3 個全螢幕 pass，放開後自動補滿畫質
+    blurPass(rtSmall, rtA, s[1] / 6, 0); blurPass(rtA, rtB, 0, s[1] / 6);
+  } else {
+    blurPass(rtSmall, rtA, s[1] / 7, 0); blurPass(rtA, rtB, 0, s[1] / 7);
+    blurPass(rtB, rtA, s[1] / 7, 0); blurPass(rtA, rtB, 0, s[1] / 7);
+  }
   mixMat.uniforms.tB.value = rtB.texture; quad.material = mixMat;
   renderer.setRenderTarget(rtOut); renderer.render(quadScene, quadCam);
   renderer.setRenderTarget(null);
   renderer.setClearColor(cc, ca);
 }
 
-// 外殼：一個 box＋邊線。transmission 只在「目前風格」的這一個外殼上
+// ---------- 後處理管線：夜景／暖光光學柔光（Bloom）＋可選移軸景深（Tilt-Shift DOF） ----------
+// 白天晴朗且未開景深時完全略過，零額外 GPU 成本；夜景與暖光模型自動啟用四分之一解析度柔光 Bloom。
+let dofOn = false;
+let bloomStrength = 0;
+let rtScene = null, rtBloomA = null, rtBloomB = null, rtDofA = null, rtDofB = null;
+
+const bloomExtractMat = new THREE.ShaderMaterial({
+  uniforms: { tSrc: { value: null }, uThresh: { value: 0.78 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tSrc; uniform float uThresh; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tSrc, vUv).rgb;
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float k = smoothstep(uThresh, uThresh + 0.55, lum);
+      // 限制極端亮點，保持柔和絲絨光暈
+      gl_FragColor = vec4(min(c, vec3(2.8)) * k, 1.0);
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false,
+});
+
+const bloomBlurMat = new THREE.ShaderMaterial({
+  uniforms: { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
+    void main() {
+      float w[5] = float[5](0.227027, 0.1945946, 0.1216216, 0.054054, 0.016216);
+      vec3 s = texture2D(tSrc, vUv).rgb * w[0];
+      for (int i = 1; i < 5; i++) {
+        vec2 o = uDir * float(i);
+        s += texture2D(tSrc, clamp(vUv + o, 0.002, 0.998)).rgb * w[i];
+        s += texture2D(tSrc, clamp(vUv - o, 0.002, 0.998)).rgb * w[i];
+      }
+      gl_FragColor = vec4(s, 1.0);
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false,
+});
+
+// 與 Three.js ACESFilmicToneMapping 完全一致的曲線（避免 offscreen target 重複或漏掉色調映射）
+const ACES_GLSL = /* glsl */`
+  vec3 rrtAndOdtFit(vec3 v) {
+    vec3 a = v * (v + 0.0245786) - 0.000090537;
+    vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+    return a / b;
+  }
+  vec3 acesToneMap(vec3 color) {
+    const mat3 ACESInputMat = mat3(
+      vec3(0.59719, 0.07600, 0.02840),
+      vec3(0.35458, 0.90834, 0.13383),
+      vec3(0.04823, 0.01566, 0.83777)
+    );
+    const mat3 ACESOutputMat = mat3(
+      vec3( 1.60475, -0.10208, -0.00327),
+      vec3(-0.53108,  1.10813, -0.07276),
+      vec3(-0.07367, -0.00605,  1.07602)
+    );
+    color *= 1.0 / 0.6;
+    color = ACESInputMat * color;
+    color = rrtAndOdtFit(color);
+    color = ACESOutputMat * color;
+    return clamp(color, 0.0, 1.0);
+  }
+`;
+
+const compositeMat = new THREE.ShaderMaterial({
+  uniforms: { tScene: { value: null }, tBloom: { value: null }, uBloomI: { value: 0 }, uBg: { value: new THREE.Color('#f4f3f0') }, uExposure: { value: 1.0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tScene, tBloom; uniform float uBloomI, uExposure; uniform vec3 uBg; varying vec2 vUv;
+    ${ACES_GLSL}
+    void main() {
+      vec4 sc = texture2D(tScene, vUv);
+      float a = clamp(sc.a, 0.0, 1.0);
+      vec3 fg = a > 1e-4 ? sc.rgb / a : vec3(0.0);
+      vec3 fgTM = acesToneMap(fg * uExposure);
+      vec3 outLin = mix(uBg, fgTM, a);
+      if (uBloomI > 0.005) outLin += acesToneMap(texture2D(tBloom, vUv).rgb * uBloomI * uExposure);
+      gl_FragColor = vec4(outLin, 1.0);
+      #include <colorspace_fragment>
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false,
+});
+
+const DOF_BLUR_GLSL = /* glsl */`
+  vec4 dofSample(sampler2D src, vec2 uv, vec2 dir, float focusY, float band, float strength) {
+    float coc = smoothstep(band, 0.49, abs(uv.y - focusY));
+    if (coc < 0.01) return texture2D(src, uv);
+    float r = coc * strength;
+    float w[7] = float[7](0.1596, 0.1456, 0.1112, 0.0712, 0.0382, 0.0172, 0.0065);
+    vec4 sum = texture2D(src, uv) * w[0];
+    for (int i = 1; i < 7; i++) {
+      vec2 off = dir * (float(i) * r);
+      sum += texture2D(src, clamp(uv + off, 0.001, 0.999)) * w[i];
+      sum += texture2D(src, clamp(uv - off, 0.001, 0.999)) * w[i];
+    }
+    return sum / 0.9394;
+  }
+`;
+
+// 移軸景深 Pass 1（線性 HDR 水平模糊，不做色調映射與色彩空間轉換）
+const dofHMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tSrc: { value: null },
+    uDir: { value: new THREE.Vector2(1, 0) },
+    uFocusY: { value: 0.50 },
+    uBand: { value: 0.17 },
+    uStrength: { value: 1.75 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tSrc; uniform vec2 uDir; uniform float uFocusY, uBand, uStrength;
+    varying vec2 vUv;
+    ${DOF_BLUR_GLSL}
+    void main() {
+      gl_FragColor = dofSample(tSrc, vUv, uDir, uFocusY, uBand, uStrength);
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false,
+});
+
+// 移軸景深 Pass 2（垂直模糊 → 單次 ACES 色調映射 → 與精確背景合成 → 單次 Linear→sRGB，與未開景深 100% 同色）
+const dofFinalMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tSrc: { value: null },
+    tBloom: { value: null },
+    uBloomI: { value: 0 },
+    uDir: { value: new THREE.Vector2(0, 1) },
+    uFocusY: { value: 0.50 },
+    uBand: { value: 0.17 },
+    uStrength: { value: 1.75 },
+    uBg: { value: new THREE.Color('#f4f3f0') },
+    uExposure: { value: 1.0 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tSrc, tBloom; uniform vec2 uDir; uniform float uFocusY, uBand, uStrength, uBloomI, uExposure; uniform vec3 uBg;
+    varying vec2 vUv;
+    ${ACES_GLSL}
+    ${DOF_BLUR_GLSL}
+    void main() {
+      vec4 sc = dofSample(tSrc, vUv, uDir, uFocusY, uBand, uStrength);
+      float a = clamp(sc.a, 0.0, 1.0);
+      vec3 fg = a > 1e-4 ? sc.rgb / a : vec3(0.0);
+      vec3 fgTM = acesToneMap(fg * uExposure);
+      vec3 outLin = mix(uBg, fgTM, a);
+      if (uBloomI > 0.005) outLin += acesToneMap(texture2D(tBloom, vUv).rgb * uBloomI * uExposure);
+      gl_FragColor = vec4(outLin, 1.0);
+      #include <colorspace_fragment>
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false,
+});
+
+function ensurePostTargets() {
+  const w = Math.max(1, Math.round(innerWidth * currentDpr));
+  const h = Math.max(1, Math.round(innerHeight * currentDpr));
+  if (rtScene && rtScene.width === w && rtScene.height === h) return;
+  rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
+  rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
+  const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
+  const bOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+  rtBloomA = new THREE.WebGLRenderTarget(bw, bh, bOpt);
+  rtBloomB = new THREE.WebGLRenderTarget(bw, bh, bOpt);
+  const dOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+  rtDofB = new THREE.WebGLRenderTarget(w, h, dOpt);
+}
+
+function renderMain() {
+  const useBloom = bloomStrength > 0.015;
+  if (!dofOn && !useBloom) {
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    return;
+  }
+  ensurePostTargets();
+  // 以透明底渲染至線性 HDR rtScene，保留精確 alpha 以便最終與未經 ACES 壓縮的背景 100% 零色差合成
+  const savedBg = scene.background;
+  const savedClear = renderer.getClearColor(new THREE.Color());
+  const savedAlpha = renderer.getClearAlpha();
+  scene.background = null;
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(rtScene);
+  renderer.clear(true, true, false);
+  renderer.render(scene, camera);
+  scene.background = savedBg;
+  renderer.setClearColor(savedClear, savedAlpha);
+
+  if (useBloom) {
+    const bw = rtBloomA.width, bh = rtBloomA.height;
+    bloomExtractMat.uniforms.tSrc.value = rtScene.texture;
+    quad.material = bloomExtractMat;
+    renderer.setRenderTarget(rtBloomA);
+    renderer.render(quadScene, quadCam);
+
+    // 2 輪四分之一解析度柔光高斯模糊（超廣角柔暈、GPU 僅 ~0.3 ms）
+    quad.material = bloomBlurMat;
+    for (const step of [1.4, 2.8]) {
+      bloomBlurMat.uniforms.tSrc.value = rtBloomA.texture;
+      bloomBlurMat.uniforms.uDir.value.set(step / bw, 0);
+      renderer.setRenderTarget(rtBloomB);
+      renderer.render(quadScene, quadCam);
+
+      bloomBlurMat.uniforms.tSrc.value = rtBloomB.texture;
+      bloomBlurMat.uniforms.uDir.value.set(0, step / bh);
+      renderer.setRenderTarget(rtBloomA);
+      renderer.render(quadScene, quadCam);
+    }
+  }
+
+  const exp = renderer.toneMappingExposure;
+  const bloomI = useBloom ? bloomStrength : 0;
+
+  if (!dofOn) {
+    compositeMat.uniforms.tScene.value = rtScene.texture;
+    compositeMat.uniforms.tBloom.value = rtBloomA.texture;
+    compositeMat.uniforms.uBloomI.value = bloomI;
+    compositeMat.uniforms.uBg.value.copy(savedBg);
+    compositeMat.uniforms.uExposure.value = exp;
+    quad.material = compositeMat;
+    renderer.setRenderTarget(null);
+    renderer.render(quadScene, quadCam);
+    return;
+  }
+
+  // 線性 HDR 移軸景深雙 pass（直接讀 rtScene，省一次全螢幕複製，零暗邊零色偏）
+  const w = rtScene.width, h = rtScene.height;
+  dofHMat.uniforms.tSrc.value = rtScene.texture;
+  dofHMat.uniforms.uDir.value.set(1.2 / w, 0);
+  quad.material = dofHMat;
+  renderer.setRenderTarget(rtDofB);
+  renderer.render(quadScene, quadCam);
+
+  dofFinalMat.uniforms.tSrc.value = rtDofB.texture;
+  dofFinalMat.uniforms.tBloom.value = rtBloomA.texture;
+  dofFinalMat.uniforms.uBloomI.value = bloomI;
+  dofFinalMat.uniforms.uDir.value.set(0, 1.2 / h);
+  dofFinalMat.uniforms.uBg.value.copy(savedBg);
+  dofFinalMat.uniforms.uExposure.value = exp;
+  quad.material = dofFinalMat;
+  renderer.setRenderTarget(null);
+  renderer.render(quadScene, quadCam);
+}
+
 const shell = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
 const shellEdges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ transparent: true }));
 solid.add(shell, shellEdges);
 
-// ---------- 材質（依風格建、快取） ----------
+// ---------- 逐棟建物顏色查詢貼圖（256×256 RGBA，最多支援 65,536 棟，1 draw call 即時改色） ----------
+const BLD_TEX_W = 256;
+const bldColorData = new Uint8Array(BLD_TEX_W * BLD_TEX_W * 4);
+const bldColorTex = new THREE.DataTexture(bldColorData, BLD_TEX_W, BLD_TEX_W, THREE.RGBAFormat, THREE.UnsignedByteType);
+bldColorTex.magFilter = bldColorTex.minFilter = THREE.NearestFilter;
+bldColorTex.needsUpdate = true;
+
+// 共用表現法 uniforms（跨風格共用，切換風格時表現法與我家／POI 狀態不丟失）
+const exprUniforms = {
+  uBldColorTex: { value: bldColorTex },
+  uMode: { value: 0 },                                  // 0=原色 1=單色 2=我家 3=POI
+  uMonoColor: { value: new THREE.Color(MONO_PALETTE[0].color) },
+  uLandmarkColor: { value: 1.0 },                       // 1=地標原色 0=融入模型色
+  uPoiDim: { value: 0.55 },
+  uHomeXZ: { value: new THREE.Vector2(0, 0) },          // Three.js 公尺座標 (x_east, z_south = -y_north)
+  uHomeBid: { value: -1 },
+  uRippleR: { value: 0 },
+  uRippleMaxR: { value: 600 },
+  uRippleGrad: { value: 1.0 },
+  uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5) },
+};
+
+// ---------- 材質（依風格延遲建立與快取） ----------
 const COMMON_GLSL = /* glsl */`
   float hsh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+  float vnoise2(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hsh(vec3(i, 0.0)), b = hsh(vec3(i + vec2(1.0, 0.0), 0.0));
+    float c = hsh(vec3(i + vec2(0.0, 1.0), 0.0)), d = hsh(vec3(i + vec2(1.0, 1.0), 0.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+  float cloudMask(vec2 xz, float t){
+    vec2 p = xz * 1.15 - vec2(t * 0.032, t * 0.012);
+    float n = 0.62 * vnoise2(p) + 0.38 * vnoise2(p * 2.15 + 3.7);
+    return smoothstep(0.46, 0.78, n);
+  }
 `;
 const wallUniforms = { uExag: { value: exag } };
 const groundUniforms = {
@@ -310,60 +680,96 @@ const windowUniforms = {
 
 function terrainMaterial(st) {
   const t = st.terrain;
-  // shadowSide 雙面：頂面是一張薄片，預設只畫背面進陰影貼圖，地板上的影子會破成點狀
+  const g = st.ground;
   const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
   const u = {
     uLow: { value: new THREE.Color(t.low) }, uHigh: { value: new THREE.Color(t.high) }, uSlopeC: { value: new THREE.Color(t.slope) },
     uMin: { value: Math.max(meta.height.min_m - BASE, SEA ?? -1e9) }, uMax: { value: meta.height.max_m - BASE },
-    uRoadC: { value: new THREE.Color(st.ground.road) }, uTrailC: { value: new THREE.Color(st.ground.trail || st.ground.road) },
-    uGreenC: { value: new THREE.Color(st.ground.green) }, uPavedC: { value: new THREE.Color(st.ground.paved) },
-    uGrain: { value: st.ground.grain || 0 }, uCurb: { value: st.ground.curb ?? 0.35 },
-    uLampC: { value: new THREE.Color(st.ground.lamp || '#ffcf8a') }, uLampI: { value: st.ground.lampI ?? 0.6 },
+    uRoadC: { value: new THREE.Color(g.road) }, uTrailC: { value: new THREE.Color(g.trail || g.road) },
+    uGreenC: { value: new THREE.Color(g.green) }, uPavedC: { value: new THREE.Color(g.paved) },
+    uLaneC: { value: new THREE.Color(g.lane || '#ffffff') }, uLaneI: { value: g.laneI ?? 0.25 },
+    uEtch: { value: g.etch ?? 0.0 }, uWarmBase: { value: g.warmBase ?? 0.0 },
+    uGrain: { value: g.grain || 0 }, uCurb: { value: g.curb ?? 0.35 },
+    uLampC: { value: new THREE.Color(g.lamp || '#ffcf8a') }, uLampI: { value: g.lampI ?? 0.6 },
     uAO: { value: terrainGeo.userData.aoTex }, uAON: { value: surf.N },
   };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, groundUniforms, { uNight: windowUniforms.uNight });
+    Object.assign(sh.uniforms, u, groundUniforms, weather.uniforms, { uNight: windowUniforms.uNight, uMode: exprUniforms.uMode });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLampI, uNight, uAON; uniform sampler2D uGround, uLights, uAO; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
         tc = mix(tc, uSlopeC, smoothstep(0.12, 0.55, vSlope));
         float gr = hsh(vec3(floor(vXZ * 350.0), 1.0));
-        tc *= 0.95 + 0.1 * gr;
-        // OSM 地面：綠地、鋪面、道路（步道 R≈0.55 → 細而淡）
+        tc *= 0.96 + 0.08 * gr;
         vec2 guv = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
         vec3 gm = texture2D(uGround, guv).rgb;
-        tc = mix(tc, uGreenC * (0.94 + 0.1 * gr), gm.g * 0.85);
-        tc = mix(tc, uPavedC, gm.b * 0.9);
+        vec3 ltex = texture2D(uLights, guv).rgb;
+        vec3 greenCol = mix(uGreenC, vec3(0.49, 0.67, 0.52), step(2.5, uMode) * 0.7);
+        tc = mix(tc, greenCol * (0.95 + 0.09 * gr), gm.g * 0.85);
+        tc = mix(tc, uPavedC, gm.b * 0.88);
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
         vec3 rc = mix(uRoadC, uTrailC, isTrail);
         float grain = hsh(vec3(floor(vXZ * 2500.0), 5.0));
         rc *= 1.0 - uGrain + 2.0 * uGrain * grain;
-        tc = mix(tc, rc, min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail));
-        // 路緣：遮罩在車道邊緣變化最大的地方畫一道暗線（配合幾何下切讀出高低差）
+        // 下雨時柏油路面濕潤變深
+        float isCarRoad = smoothstep(0.7, 0.95, gm.r);
+        rc *= 1.0 - 0.34 * uRain * isCarRoad;
+        float roadMix = min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail) * mix(1.0, 0.28, uEtch);
+        tc = mix(tc, rc, roadMix);
+        tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92));
         float px = 1.5 / 2048.0;
         float rAvg = 0.25 * (texture2D(uGround, guv + vec2(px, 0.0)).r + texture2D(uGround, guv - vec2(px, 0.0)).r
                            + texture2D(uGround, guv + vec2(0.0, px)).r + texture2D(uGround, guv - vec2(0.0, px)).r);
         float edge = clamp(abs(gm.r - rAvg) * 4.0, 0.0, 1.0) * (1.0 - isTrail);
         tc *= 1.0 - uCurb * edge;
-        tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;   // 環境遮蔽（每個網格點一個像素）
+        tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;
+        // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上）
+        if (uCloud > 0.01) {
+          float cm = cloudMask(vXZ, uWeatherTime);
+          tc *= 1.0 - 0.26 * uCloud * cm * (1.0 - 0.75 * uNight);
+        }
+        // 夜間地表保留月光層次（在正確 sRGB 管線下呈現沉穩藍調暮色，襯托路燈與窗光）
+        tc *= mix(1.0, 0.34, uNight);
         diffuseColor.rgb = tc;
         #include <color_fragment>`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uLampC * texture2D(uLights, vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf)).r * uNight * uLampI;`);
+      .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+        if (uRain > 0.01) {
+          vec2 guvR = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
+          float roadR = smoothstep(0.68, 0.95, texture2D(uGround, guvR).r);
+          roughnessFactor = mix(roughnessFactor, 0.20, roadR * uRain);
+        }`)
+      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+        {
+          vec2 guv = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
+          vec3 ltex = texture2D(uLights, guv).rgb;
+          float roadM = smoothstep(0.65, 0.95, texture2D(uGround, guv).r);
+          // 寫實城市夜間路燈：細緻針點燈芯＋克制琥珀柔光暈＋區域暖冷色溫微變（不再變成亮黃大條帶）
+          float lampTone = vnoise2(vXZ * 4.5);
+          vec3 amberC = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.87, 0.68), smoothstep(0.35, 0.72, lampTone));
+          float lampCore = pow(ltex.r, 1.9);
+          float lampHalo = pow(ltex.r, 0.80) * 0.48;
+          float lampGain = (0.82 + 0.42 * min(1.0, uLampI)) * (1.0 + 0.36 * uRain);
+          totalEmissiveRadiance += mix(amberC, vec3(1.0, 0.95, 0.84), lampCore * 0.62) * (lampCore * 1.18 + lampHalo) * uNight * lampGain;
+
+          // 低調街道環境漫射底光（勾勒城市路網脈絡，絕不過曝成螢光黃）
+          float dayWarm = uWarmBase * 0.44 * (1.0 - 0.76 * uNight);
+          float nightWash = uNight * (0.24 + 0.28 * uRain * roadM);
+          totalEmissiveRadiance += vec3(1.0, 0.74, 0.42) * ltex.b * (dayWarm + nightWash);
+        }`);
   };
-  m.customProgramCacheKey = () => 'terrain-' + st.id;
+  m.customProgramCacheKey = () => 'terrain-v3-' + st.id;
   return m;
 }
 
 function wallMaterial(st) {
   const w = st.wall;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, shadowSide: THREE.DoubleSide });
-  const u = { uStrata: { value: strataTexture(w.strata, 0.05, 3) }, uScale: { value: w.scale } };
+  const u = { uStrata: { value: strataTexture(w.strata, 0.04, 3) }, uScale: { value: w.scale } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, wallUniforms);
     sh.vertexShader = sh.vertexShader
@@ -372,55 +778,342 @@ function wallMaterial(st) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uStrata; uniform float uScale, uExag; varying float vSurf; varying float vU; varying float vY;`)
       .replace('#include <color_fragment>', /* glsl */`
-        // 上層順著地表（土層），往下漸成水平（岩層），加一點沿牆的起伏
         float d = vSurf - vY;
         float wob = 0.012 * sin(vU * 0.0042) + 0.006 * sin(vU * 0.017 + 1.7) + 0.003 * sin(vU * 0.061);
         float c = mix(d, 0.32 - vY, smoothstep(0.015, 0.2, d)) + wob;
         vec3 sc = texture2D(uStrata, vec2(0.5, fract(c * 2.2 * uScale))).rgb;
-        sc = mix(sc * 0.62, sc, smoothstep(0.0, 0.004 * uExag, d));   // 最上面幾公尺是表土，深一點
+        sc = mix(sc * 0.74, sc, smoothstep(0.0, 0.0035 * uExag, d));
         float gr = hsh(vec3(floor(vU * 0.6), floor(vY * 900.0), 2.0));
-        sc *= 0.93 + 0.12 * gr;
+        sc *= 0.95 + 0.09 * gr;
         diffuseColor.rgb = sc;`);
   };
-  m.customProgramCacheKey = () => 'wall-' + st.id;
+  m.customProgramCacheKey = () => 'wall-v2-' + st.id;
   return m;
 }
 
 function buildingMaterial(st) {
   const b = st.building;
   const m = new THREE.MeshStandardMaterial({ color: b.color, roughness: b.rough, metalness: 0, emissive: 0x000000 });
+  const u = {
+    uFacade: { value: b.facade ?? 0.65 },
+    uParapet: { value: b.parapet ?? 0.6 },
+    uInterior: { value: b.interior ?? 0.0 },
+    uInteriorC: { value: new THREE.Color(b.interiorColor || '#ffc978') },
+    uPaper: { value: b.paper ?? 0.0 },
+    uPaperC: { value: new THREE.Color(b.paperColor || '#ffd485') },
+    uSss: { value: b.sss ?? 0.0 },
+    uSssC: { value: new THREE.Color(b.sssColor || '#ff9e8a') },
+  };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, windowUniforms);
+    Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBid; attribute float aH; attribute float aBase; varying vec3 vLP; varying vec3 vON; varying float vBid; varying float vH; varying float vBase;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vBid = aBid; vH = aH; vBase = aBase;');
+      .replace('#include <common>', '#include <common>\nattribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uNight, uFrac; uniform vec3 uWarm, uCool; varying vec3 vLP; varying vec3 vON; varying float vBid; varying float vH; varying float vBase;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
         float isRoof = step(0.5, vON.y);
-        diffuseColor.rgb *= mix(mix(0.6, 1.0, smoothstep(0.0, 14.0, above)), 1.04, isRoof);`)
+        float isBld = step(vBid, 64999.5);
+        float hasLmCol = step(0.02, length(vec3(1.0) - vColor));
+
+        if (hasLmCol > 0.5) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);
+        }
+
+        if (uMode > 0.5 && uMode < 1.5) {
+          if (isBld > 0.5 && (hasLmCol < 0.5 || uLandmarkColor < 0.5)) {
+            diffuseColor.rgb = uMonoColor;
+          }
+        } else if (uMode >= 1.5 && uMode < 2.5) {
+          if (abs(vBid - uHomeBid) < 0.5) {
+            diffuseColor.rgb = vec3(0.86, 0.16, 0.13);
+          } else if (uHomeBid >= 0.0 && isBld > 0.5 && uRippleGrad > 0.5) {
+            float dHome = length(vLP.xz - uHomeXZ);
+            float inWave = smoothstep(uRippleR + 14.0, max(0.0, uRippleR - 28.0), dHome) * smoothstep(0.0, 12.0, uRippleR);
+            float t = clamp(dHome / max(1.0, uRippleMaxR), 0.0, 1.0);
+            vec3 nearC = vec3(0.88, 0.30, 0.24);
+            vec3 midC  = vec3(0.95, 0.64, 0.58);
+            vec3 ringC = mix(nearC, midC, smoothstep(0.05, 0.75, t));
+            ringC = mix(ringC, diffuseColor.rgb, smoothstep(0.76, 1.0, t));
+            diffuseColor.rgb = mix(diffuseColor.rgb, ringC, inWave * (1.0 - smoothstep(0.92, 1.0, t)));
+          }
+        } else if (uMode >= 2.5 && isBld > 0.5) {
+          float idx = floor(vBid + 0.5);
+          vec2 bUv = (vec2(mod(idx, 256.0), floor(idx / 256.0)) + 0.5) / 256.0;
+          vec4 pc = texture2D(uBldColorTex, bUv);
+          if (pc.a > 0.05) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, pc.rgb, pc.a);
+          } else if (hasLmCol < 0.5 || uLandmarkColor < 0.5) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.94, 0.93, 0.91), uPoiDim);
+          }
+        }
+
+        // 建築牆腳 AO 漸暗＋屋頂微灰混凝土防水層層次（非死白平面）
+        float bTint = 0.96 + 0.07 * hsh(vec3(vBid, 1.3, 7.1));
+        diffuseColor.rgb *= mix(mix(0.62, 1.0, smoothstep(0.0, 14.0, above)) * bTint, 0.96, isRoof);
+
+        // 真實建築立面微結構（依樓高區分：摩天玻璃帷幕／中高樓陽台層板／臺灣低矮街屋騎樓）
+        {
+          float wall = 1.0 - step(0.5, abs(vON.y));
+          if (wall > 0.5 && vH > 4.0 && uFacade > 0.01) {
+            vec2 tg = normalize(vec2(-vON.z, vON.x) + 1e-5);
+            float uCoord = dot(vLP.xz, tg);
+            float fwU = fwidth(uCoord), fwY = fwidth(above);
+            float lodU = 1.0 - smoothstep(0.55, 2.5, fwU);
+            float lodY = 1.0 - smoothstep(0.65, 2.9, fwY);
+
+            float isSky  = smoothstep(46.0, 62.0, vH);
+            float isMid  = smoothstep(16.0, 24.0, vH) * (1.0 - isSky);
+            float isLow  = 1.0 - smoothstep(16.0, 24.0, vH);
+
+            // 1) 摩天帷幕大樓：細緻直向鋁料格柵＋深色玻璃層間帶＋每 18 層深色設備避難層＋挑高 1F 大廳
+            float mSky = smoothstep(0.30, 0.49, abs(fract(uCoord / 2.2) - 0.5)) * lodU;
+            float fSky = smoothstep(0.28, 0.49, abs(fract(above / 3.8) - 0.5)) * lodY;
+            float mechFlr = step(0.94, fract(floor(above / 3.8) / 18.0)) * step(25.0, above) * lodY;
+            float lobby = step(above, 6.2) * 0.12;
+            float gSky = 0.085 * mSky + 0.08 * fSky + 0.14 * mechFlr + lobby;
+
+            // 2) 中高樓／現代集合住宅：水平樓板陰影帶＋垂直窗柱分隔
+            float mMid = smoothstep(0.34, 0.49, abs(fract(uCoord / 3.2) - 0.5)) * lodU;
+            float fMid = smoothstep(0.32, 0.49, abs(fract(above / 3.3) - 0.5)) * lodY;
+            float gMid = 0.065 * mMid + 0.075 * fMid;
+
+            // 3) 臺灣低矮透天／街屋：1F 騎樓退縮暗帶＋2–5F 規律窗列
+            float arcade = (1.0 - smoothstep(3.2, 4.4, above)) * 0.10;
+            float fLow = smoothstep(0.36, 0.49, abs(fract(above / 3.1) - 0.5)) * lodY;
+            float mLow = smoothstep(0.36, 0.49, abs(fract(uCoord / 3.8) - 0.5)) * lodU;
+            float gLow = arcade + 0.05 * fLow + 0.035 * mLow;
+
+            float groove = isSky * gSky + isMid * gMid + isLow * gLow;
+            diffuseColor.rgb *= 1.0 - uFacade * groove;
+
+            // 屋頂邊緣女兒牆高光緣線
+            float parapet = smoothstep(vH - 1.5, vH - 0.15, above) * step(above, vH + 0.1);
+            diffuseColor.rgb *= 1.0 + uParapet * 0.06 * parapet;
+          }
+        }
+        // 紙質透光模型：細膩美術紙纖維微粒肌理
+        if (uPaper > 0.01) {
+          float pFib1 = vnoise2(vWP.xz * 260.0 + vWP.y * 180.0);
+          float pFib2 = vnoise2(vWP.xz * 640.0 - vWP.y * 420.0);
+          float paperGrain = (pFib1 * 0.6 + pFib2 * 0.4) - 0.5;
+          diffuseColor.rgb *= 1.0 + paperGrain * 0.065 * uPaper;
+        }
+        // 多雲雲影＋下雨濕潤暗化＋夜間建築本體沉穩壓暗（讓窗光／街光／冠光拉開對比）
+        if (uCloud > 0.01) {
+          float cm = cloudMask(vWP.xz, uWeatherTime);
+          diffuseColor.rgb *= 1.0 - 0.20 * uCloud * cm * (1.0 - 0.8 * uNight);
+        }
+        diffuseColor.rgb *= 1.0 - 0.14 * uRain;
+        diffuseColor.rgb *= mix(1.0, 0.34, uNight);`)
+      .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+        // 下雨時屋頂與玻璃帷幕變得略為濕滑反光
+        roughnessFactor = mix(roughnessFactor, 0.34, uRain * 0.55);`)
       .replace('#include <emissivemap_fragment>', /* glsl */`
         #include <emissivemap_fragment>
         {
           float wall = 1.0 - step(0.5, abs(vON.y));
           vec2 tg = normalize(vec2(-vON.z, vON.x) + 1e-5);
-          float u = dot(vLP.xz, tg);
+          float uCoord = dot(vLP.xz, tg);
           float yy = vLP.y - vBase;
-          vec2 cell = vec2(floor(u / 3.2), floor(yy / 3.6));
-          vec2 f = vec2(fract(u / 3.2), fract(yy / 3.6));
-          float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.82);
-          float frac = uFrac + 0.38 * smoothstep(30.0, 250.0, vH) * step(0.05, uFrac);
-          float r = hsh(vec3(cell, vBid));
-          float lit = step(r, frac) * win * wall * step(3.0, yy) * step(yy, vH - 1.5);
-          vec3 wc = mix(uWarm, uCool, step(0.78, hsh(vec3(cell + 3.1, vBid))));
-          float flick = 0.7 + 0.6 * hsh(vec3(cell + 9.7, vBid));
-          float crown = step(480.0, vH) * smoothstep(400.0, 430.0, yy) * step(yy, 449.0) * wall;   // 101 頂部一圈冠光
-          totalEmissiveRadiance += (wc * lit * flick * 2.2 + vec3(1.0, 0.82, 0.55) * crown * 1.6) * uNight;
+
+          // ===== 全面重做的電影感真實夜景系統 =====
+          if (uNight > 0.01) {
+            vec3 nightEmit = vec3(0.0);
+
+            if (vH > 4.0 && wall > 0.5) {
+              float isSky = step(52.0, vH);
+              // (A) 摩天與商辦大樓（≥ 52 m）：整層辦公室連片燈帶＋冷暖白自然混搭＋機械暗層＋窗內垂直景深漸層
+              if (isSky > 0.5) {
+                float flrIdx = floor(yy / 3.8);
+                float bayIdx = floor(uCoord / 14.0);
+                float winU = fract(uCoord / 2.2);
+                float winV = fract(yy / 3.8);
+                float pane = smoothstep(0.10, 0.18, winU) * (1.0 - smoothstep(0.82, 0.90, winU))
+                           * smoothstep(0.20, 0.28, winV) * (1.0 - smoothstep(0.84, 0.92, winV));
+                // 室內天花板較亮、地板稍柔和（有真實室內景深）
+                float depthGrad = 0.65 + 0.45 * smoothstep(0.22, 0.85, winV);
+                float isMech = step(0.94, fract(flrIdx / 18.0)) * step(24.0, yy);
+                // 整片辦公室區塊開燈機率（高樓多數樓層成片亮起，少數局部點亮）
+                float bayOn = step(hsh(vec3(bayIdx, flrIdx, vBid * 0.37)), 0.46 + 0.14 * smoothstep(60.0, 260.0, vH));
+                float subOn = step(hsh(vec3(floor(uCoord / 4.4), flrIdx, vBid * 0.71)), 0.80);
+                float lit = pane * bayOn * subOn * (1.0 - isMech) * step(5.0, yy) * step(yy, vH - 3.5);
+                float tempR = hsh(vec3(bayIdx + 2.3, flrIdx, vBid));
+                vec3 offCol = tempR < 0.50 ? vec3(1.0, 0.84, 0.58) : (tempR < 0.82 ? vec3(1.0, 0.93, 0.80) : vec3(0.76, 0.88, 1.0));
+                float br = 0.72 + 0.58 * hsh(vec3(bayIdx, flrIdx + 5.1, vBid));
+                nightEmit += offCol * lit * depthGrad * br * 1.85;
+
+                // 高樓建築冠頂光帶（≥ 85 m）：柔和金白建築洗牆冠光
+                if (vH >= 85.0) {
+                  float crownBand = smoothstep(vH - 5.5, vH - 1.2, yy) * step(yy, vH + 0.2);
+                  vec3 crownCol = mix(vec3(1.0, 0.82, 0.52), vec3(0.85, 0.92, 1.0), step(0.65, hsh(vec3(vBid, 4.1, 2.7))));
+                  nightEmit += crownCol * crownBand * 1.15;
+                }
+                // 台北 101（≥ 450 m）：每節斗簷上洗暖金光＋塔冠金輝
+                if (vH >= 450.0) {
+                  float modV = fract((yy - 100.0) / 34.0);
+                  float bambooUp = step(98.0, yy) * step(yy, 376.0) * smoothstep(0.76, 0.98, modV);
+                  float c101 = smoothstep(395.0, 446.0, yy) * step(yy, 452.0);
+                  nightEmit += vec3(1.0, 0.80, 0.44) * (bambooUp * 0.95 + c101 * 1.65);
+                }
+                // 高雄 85 大樓（320–420 m）：經典門洞上緣洗光＋金字塔冠頂暖光
+                if (vH >= 320.0 && vH < 420.0) {
+                  float portalGlow = smoothstep(148.0, 160.0, yy) * (1.0 - smoothstep(166.0, 180.0, yy));
+                  float pyrGlow = smoothstep(304.0, 344.0, yy) * step(yy, 350.0);
+                  nightEmit += vec3(1.0, 0.78, 0.46) * (portalGlow * 0.85 + pyrGlow * 1.45);
+                }
+              } else {
+                // (B) 中低樓層與臺灣住宅／街屋：溫暖鎢絲室內燈光（自然散落、柔和色溫變化）
+                vec2 cell = vec2(floor(uCoord / 3.6), floor(yy / 3.2));
+                vec2 f = vec2(fract(uCoord / 3.6), fract(yy / 3.2));
+                float pane = smoothstep(0.14, 0.22, f.x) * (1.0 - smoothstep(0.78, 0.86, f.x))
+                           * smoothstep(0.20, 0.28, f.y) * (1.0 - smoothstep(0.76, 0.84, f.y));
+                float depthGrad = 0.70 + 0.40 * smoothstep(0.20, 0.78, f.y);
+                float litProb = 0.26 + 0.14 * smoothstep(10.0, 48.0, vH);
+                float lit = step(hsh(vec3(cell, vBid)), litProb) * pane * step(4.2, yy) * step(yy, vH - 1.2);
+                float tempR = hsh(vec3(cell + 3.1, vBid));
+                vec3 resCol = tempR < 0.76 ? vec3(1.0, 0.76, 0.44) : (tempR < 0.93 ? vec3(1.0, 0.89, 0.72) : vec3(0.70, 0.84, 1.0));
+                float br = 0.60 + 0.70 * hsh(vec3(cell + 9.7, vBid));
+                nightEmit += resCol * lit * depthGrad * br * 1.55;
+              }
+
+              // (C) 臺灣街景 1F 店面／騎樓暖光帶（0.6–4.0 m，沿街超商與騎樓店面點亮城市底層）
+              float shopBand = step(0.6, yy) * step(yy, 4.0) * smoothstep(0.08, 0.16, fract(uCoord / 5.5)) * (1.0 - smoothstep(0.84, 0.92, fract(uCoord / 5.5)));
+              float shopOn = step(hsh(vec3(floor(uCoord / 5.5), 0.5, vBid)), 0.42);
+              vec3 shopCol = mix(vec3(1.0, 0.80, 0.50), vec3(1.0, 0.94, 0.84), step(0.55, hsh(vec3(floor(uCoord / 5.5), 2.1, vBid))));
+              nightEmit += shopCol * shopBand * shopOn * 1.15;
+            }
+
+            // (D) 超高樓航空警示紅燈（≥ 140 m 塔頂屋緣微紅光點）
+            if (vH >= 140.0 && yy > vH - 3.0) {
+              float pulse = 0.65 + 0.35 * sin(uWeatherTime * 2.4 + vBid);
+              nightEmit += vec3(1.0, 0.16, 0.12) * pulse * 0.65;
+            }
+
+            // (E) 地標橋梁夜間建築投光（關渡大橋紅拱、淡江大橋主塔拉索、大直橋等，aH = -2）
+            if (vH < -1.5) {
+              vec3 brGlow = hasLmCol > 0.5 ? mix(vec3(1.0, 0.76, 0.44), vColor * 1.6 + vec3(0.35, 0.18, 0.08), uLandmarkColor) : vec3(1.0, 0.80, 0.50);
+              nightEmit += brGlow * 0.62;
+            }
+
+            totalEmissiveRadiance += nightEmit * uNight;
+          }
+
+          // 紙質透光模型（paper）：手工白紙／描圖紙建築內部 LED 柔和漫射透光（非夕陽橘，而是霧白紙體中透出細膩暖白紙燈光）
+          if (uPaper > 0.01 && vH > 3.0) {
+            vec3 Vp = normalize(cameraPosition - vWP);
+            float fresP = pow(1.0 - max(0.0, dot(normalize(vWN), Vp)), 1.6);
+            // 越靠底座與中下層紙張透光越柔暖，隨高度柔滑衰減，並帶極柔和的紙層水平濾光
+            float innerDiff = exp(-max(0.0, yy) / max(18.0, min(55.0, vH * 0.62)));
+            float softFloor = 0.78 + 0.22 * sin(yy * 1.65);
+            float paperFiber = 0.88 + 0.24 * vnoise2(vec2(uCoord * 0.45, yy * 0.45) + vBid * 0.13);
+            float litPick = 0.42 + 0.58 * hsh(vec3(floor(vBid), 3.7, 9.1));
+            float topCap = (1.0 - wall) * exp(-vH / 42.0) * 0.24;
+            float dayFade = 1.0 - 0.62 * uNight;
+            float glow = (wall * (innerDiff * 0.66 * softFloor + fresP * 0.22) + topCap) * paperFiber * litPick * uPaper * dayFade;
+            totalEmissiveRadiance += uPaperC * glow * 0.82;
+          }
+
+          // 夕陽暖光模型（warm）：白天／黃昏溫暖內透散光；進入全夜時平滑讓位給精細窗格系統，避免全城過曝
+          if (uInterior > 0.01 && vH > 3.0) {
+            vec2 f = vec2(fract(uCoord / 3.2), fract(yy / 3.6));
+            float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.22, f.y) * step(f.y, 0.82);
+            float warmLevel = (0.48 * (1.0 - 0.78 * uNight)) * uInterior;
+            float baseGlow = smoothstep(30.0, 0.0, yy) * wall * 0.46;
+            float glassBand = win * wall * step(0.45, hsh(vec3(floor(vBid), floor(yy / 7.2), 1.7))) * smoothstep(75.0, 0.0, yy) * 0.38;
+            totalEmissiveRadiance += uInteriorC * (baseGlow + glassBand) * warmLevel;
+          }
+
+          // 日落壓克力（圖 2）：半透明霧面壓克力次表面夕陽桃紅緣光
+          if (uSss > 0.01) {
+            vec3 V = normalize(cameraPosition - vWP);
+            float rimF = pow(1.0 - max(0.0, dot(normalize(vWN), V)), 2.2);
+            float sunWrap = max(0.0, dot(normalize(vWN), normalize(uSunDir)) * 0.5 + 0.5);
+            float hGlow = smoothstep(0.0, 80.0, vH) * 0.55 + 0.45;
+            totalEmissiveRadiance += uSssC * (rimF * 0.52 + sunWrap * 0.22) * hGlow * uSss * (1.0 - 0.55 * uNight);
+          }
+
+          // 我家模式：主角紅建物微光＋擴散波紋前沿亮環
+          if (uMode >= 1.5 && uMode < 2.5 && uHomeBid >= 0.0) {
+            if (abs(vBid - uHomeBid) < 0.5) {
+              totalEmissiveRadiance += vec3(0.45, 0.06, 0.04);
+            } else if (vBid < 64999.5) {
+              float dHome = length(vLP.xz - uHomeXZ);
+              float wave = exp(-pow((dHome - uRippleR) / 22.0, 2.0)) * step(2.0, uRippleR) * step(uRippleR, uRippleMaxR - 2.0);
+              totalEmissiveRadiance += vec3(0.55, 0.14, 0.10) * wave * 0.65;
+            }
+          }
         }`);
   };
-  m.customProgramCacheKey = () => 'bld-' + st.id;
+  m.customProgramCacheKey = () => 'bld-v3-' + st.id;
+  return m;
+}
+
+// 升級水體材質：支援深淺漸層（圖 1 翡翠樹脂）、細白岸線（圖 2 壓克力）、深霧面暖反光樹脂（圖 4 暖光）
+function waterMaterial(st) {
+  const w = st.water;
+  const isTrans = !!w.opacity && w.opacity < 0.99;
+  const m = new THREE.MeshStandardMaterial({
+    color: w.color,
+    roughness: w.rough ?? 0.14,
+    metalness: w.metalness ?? 0.1,
+    transparent: isTrans,
+    opacity: w.opacity ?? 1.0,
+    depthWrite: !isTrans || (w.opacity >= 0.9),
+  });
+  const u = {
+    uShallow: { value: new THREE.Color(w.color) },
+    uDeep: { value: new THREE.Color(w.deep || w.color) },
+    uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
+    uShoreI: { value: w.shoreI ?? 0.3 },
+    uSheenC: { value: new THREE.Color(w.sheen || '#ffd199') },
+    uSheenI: { value: w.sheenI ?? 0.0 },
+  };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u, weather.uniforms, { uNight: windowUniforms.uNight });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <color_fragment>', /* glsl */`
+        float dt = smoothstep(0.2, 12.0, vDepth);
+        vec3 wc = mix(uShallow, uDeep, dt);
+        float shRim = smoothstep(0.55, 0.98, vShore);
+        wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
+        // 夜間水體沉靜加深，讓倒影更迷人
+        wc *= mix(1.0, 0.35, uNight);
+        // 下雨水面雨滴擴散漣漪（細緻同心小波環）
+        if (uRain > 0.01) {
+          vec2 rp = vWPos.xz * 26.0;
+          vec2 cell = floor(rp), f = fract(rp) - 0.5;
+          float ph = fract(uWeatherTime * 1.15 + hsh(vec3(cell, 4.2)));
+          float d = length(f);
+          float ring = exp(-pow((d - ph * 0.48) / 0.045, 2.0)) * (1.0 - ph);
+          wc += vec3(0.22, 0.28, 0.34) * ring * uRain * (1.0 - 0.45 * uNight);
+        }
+        diffuseColor.rgb = wc;
+        #include <color_fragment>`)
+      .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+        {
+          // 岸線暖光微反射＋夜間城市水岸碎金倒影波光
+          float nearBank = smoothstep(0.68, 0.98, vShore);
+          if (uSheenI > 0.01) {
+            totalEmissiveRadiance += uSheenC * nearBank * (0.45 + 0.55 * uNight) * uSheenI * 0.35;
+          }
+          if (uNight > 0.02) {
+            // 有機細碎水岸金光倒影（雙頻雜訊，完全無規則斜條紋）
+            float n1 = vnoise2(vWPos.xz * 24.0 + vec2(uWeatherTime * 0.18, -uWeatherTime * 0.12));
+            float n2 = vnoise2(vWPos.xz * 68.0 - vec2(uWeatherTime * 0.25, uWeatherTime * 0.15));
+            float sparkle = smoothstep(0.32, 0.85, n1 * 0.6 + n2 * 0.4);
+            float cityRef = smoothstep(0.42, 0.98, vShore) * (0.28 + 0.72 * sparkle) * (0.42 + 0.35 * uRain);
+            totalEmissiveRadiance += vec3(1.0, 0.74, 0.40) * cityRef * uNight * 0.36;
+          }
+        }`);
+  };
+  m.customProgramCacheKey = () => 'water-v3-' + st.id;
   return m;
 }
 
@@ -432,12 +1125,15 @@ function materialsFor(st) {
     wall: wallMaterial(st),
     building: buildingMaterial(st),
     tree: new THREE.Color(st.tree.color),
-    // 白色漂浮的水是半透明（看得到水下）；霧玻璃箱、樹脂沙層的外殼是 transmission，半透明物件透過它會消失，所以維持不透明
-    water: new THREE.MeshStandardMaterial({ color: st.water.color, roughness: st.water.rough, metalness: 0.1,
-      transparent: !!st.water.opacity, opacity: st.water.opacity || 1, depthWrite: !st.water.opacity }),
-    // 剖面上的水：比水面再深一點，側面才讀得出「水下那一截」
-    waterWall: new THREE.MeshStandardMaterial({ color: st.water.wall || st.water.color, roughness: 0.3, metalness: 0,
-      transparent: !!st.water.opacity, opacity: st.water.wallOpacity || st.water.opacity || 1, depthWrite: !st.water.opacity }),
+    water: waterMaterial(st),
+    waterWall: new THREE.MeshStandardMaterial({
+      color: st.water.wall || st.water.color,
+      roughness: 0.24,
+      metalness: 0.05,
+      transparent: !!st.water.wallOpacity && st.water.wallOpacity < 0.99,
+      opacity: st.water.wallOpacity || st.water.opacity || 1,
+      depthWrite: !(st.water.wallOpacity && st.water.wallOpacity < 0.95),
+    }),
     base: st.base ? new THREE.MeshStandardMaterial({ color: st.base.color, roughness: st.base.rough }) : null,
     floor: new THREE.MeshStandardMaterial({ color: st.floor.color || '#fff', roughness: 0.95 }),
     shell: null,
@@ -450,7 +1146,6 @@ function materialsFor(st) {
       clearcoat: sh.clearcoat || 0, clearcoatRoughness: 0.05, specularIntensity: sh.spec ?? 0.5, envMapIntensity: sh.envI ?? 0.6,
     });
   } else if (sh && sh.kind === 'clear') {
-    // 白色漂浮的清透玻璃：不用 transmission（在白背景上會整片發灰），改薄透明＋反光，靠邊線讀出玻璃
     M.shell = new THREE.MeshPhysicalMaterial({
       color: sh.color, metalness: 0, roughness: 0.02, transparent: true, opacity: sh.opacity, depthWrite: false,
       specularIntensity: 1, envMapIntensity: sh.envI ?? 1, clearcoat: 1, clearcoatRoughness: 0.02,
@@ -459,32 +1154,750 @@ function materialsFor(st) {
   return (cache[st.id] = M);
 }
 
+// ---------- Phase 5：非同步 Web Worker AO 預烤（主執行緒零卡頓） ----------
+let aoWorker = null, aoReqId = 0, aoTimer = null, aoReady = false;
+function initAOWorker() {
+  try {
+    aoWorker = new Worker(new URL('./ao-worker.js', import.meta.url), { type: 'module' });
+    aoWorker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === 'ready') { aoReady = true; rebakeAO(true); }
+      else if (m.type === 'baked' && m.id === aoReqId) {
+        const tex = terrainGeo.userData.aoTex;
+        tex.image.data.set(m.data);
+        tex.needsUpdate = true;
+        dirty = true;
+      }
+    };
+    aoWorker.onerror = () => { aoWorker = null; bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo); dirty = true; };
+    const slimBlds = blds.map((b) => (b.on !== undefined ? { on: b.on } : { h: b.h, rings: [b.rings[0]] }));
+    aoWorker.postMessage({ type: 'init', E: surf.E, N: surf.N, half: surf.half, blds: slimBlds });
+  } catch {
+    aoWorker = null;
+    bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo);
+  }
+}
+function rebakeAO(now = false) {
+  clearTimeout(aoTimer);
+  const run = () => {
+    if (aoWorker && aoReady) {
+      aoWorker.postMessage({ type: 'bake', id: ++aoReqId, exag, strength: 0.9 });
+    } else if (!aoWorker) {
+      bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo);
+      dirty = true;
+    }
+  };
+  now ? run() : (aoTimer = setTimeout(run, 120));
+}
+
+// ---------- 表現法系統：單色／我家紅塊往外擴散／迷你台灣 POI 分色 ----------
+let exprMode = 'style'; // 'style' | 'mono' | 'home' | 'poi'
+let monoHex = MONO_PALETTE[0].color;
+let landmarkColorOn = true;
+let homeBid = -1;
+let homeXY = null;      // [x_east, y_north] 公尺
+let homeRadiusM = 600;
+let homeGrad = true;
+let rippleAnim = null;  // { startMs, durMs }
+let poiPinsOn = false;
+const poiActive = Object.fromEntries(POI_CATEGORIES.map((c) => [c.id, c.on]));
+const POI_META = Object.fromEntries(POI_CATEGORIES.map((c) => [c.id, c]));
+
+// 統計每類 POI 建物數（可於非同步補載 POI 後重算）
+const poiCounts = Object.fromEntries(POI_CATEGORIES.map((c) => [c.id, 0]));
+const greenCount = landuse.filter((l) => l.c === 'green').length;
+function recountPois() {
+  for (const c of POI_CATEGORIES) poiCounts[c.id] = 0;
+  for (const b of blds) if (b.poi && poiCounts[b.poi] !== undefined) poiCounts[b.poi]++;
+  if (poiCounts.park === 0 && greenCount > 0) poiCounts.park = greenCount;
+}
+recountPois();
+
+// 內附收藏模型（data/packs/*）若尚未內嵌新版迷你台灣 POI，於背景即時掛載 poi_z14.pmtiles，
+// 讓收藏模型與自製模型擁有完全一致的 9 大類 POI 分色、插針與游標懸停資訊。
+async function enrichCuratedPois() {
+  if (genPack || meta.poi || pois.length > 0) return;
+  const lat = meta.center.lat, lon = meta.center.lon;
+  const dlat = (half * 1.05) / 110574;
+  const dlon = (half * 1.05) / (111320 * Math.cos((lat * Math.PI) / 180));
+  const bb = [lon - dlon, lat - dlat, lon + dlon, lat + dlat];
+  const poiRaw = await readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb);
+  if (!poiRaw.poi_poly?.size && !poiRaw.poi_pt?.size) return;
+
+  const PRIO = { temple: 95, transit: 90, med: 82, edu: 78, safety: 72, civic: 66, park: 58, comm: 50, life: 32 };
+  const LM_CAT = {
+    '101': 'comm', '85sky': 'comm', dome: 'park', memorial: 'civic', sys_hall: 'civic',
+    tpac: 'civic', tnt: 'civic', kmc: 'civic', taozhu: 'comm',
+    grand_hotel: 'comm', presidential: 'civic', station_gable: 'transit', chimei: 'civic', kex: 'comm',
+  };
+  const bPrio = new Int16Array(blds.length);
+  for (let i = 0; i < blds.length; i++) {
+    const b = blds[i];
+    if (b.lm && LM_CAT[b.lm] && !b.poi) { b.poi = LM_CAT[b.lm]; b.pn = b.pn || b.lm_name; }
+    if (b.poi) bPrio[i] = PRIO[b.poi] || 50;
+    if (b.lm) bPrio[i] = Math.max(bPrio[i], 88);
+  }
+
+  const seenPoly = new Set();
+  for (const fs of poiRaw.poi_poly.values()) {
+    for (const f of fs) {
+      const cat = f.properties?.cat;
+      if (!cat || !PRIO[cat]) continue;
+      const name = f.properties.name || null;
+      const imp = +(f.properties.imp || 5);
+      const pr = PRIO[cat] + imp * 0.5;
+      const geom = f.geometry;
+      const polyList = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
+      for (const ringsLL of polyList) {
+        const ring = ringsLL[0]?.map(([lo, la]) => P_PROJ.fwd(lo, la));
+        if (!ring || ring.length < 3) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < -half || x0 > half || y1 < -half || y0 > half) continue;
+        for (let i = 0; i < blds.length; i++) {
+          if (blds[i].on !== undefined || pr <= bPrio[i]) continue;
+          const bx = picker2D.centers[i * 2], by = picker2D.centers[i * 2 + 1];
+          if (bx < x0 || bx > x1 || by < y0 || by > y1) continue;
+          if (!inRing(bx, by, ring)) continue;
+          blds[i].poi = cat;
+          if (name && !blds[i].pn) blds[i].pn = name;
+          bPrio[i] = pr;
+        }
+        const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5;
+        const pk = `${cat}|${name || ''}|${Math.round(cx / 60)}|${Math.round(cy / 60)}`;
+        if (name && Math.abs(cx) <= half && Math.abs(cy) <= half && !seenPoly.has(pk)) {
+          seenPoly.add(pk);
+          pois.push({ x: Math.round(cx * 10) / 10, y: Math.round(cy * 10) / 10, cat, name, imp });
+        }
+      }
+    }
+  }
+
+  for (const fs of poiRaw.poi_pt.values()) {
+    const f = fs[0];
+    if (!f || f.geometry?.type !== 'Point') continue;
+    const cat = f.properties?.cat;
+    if (!cat || !PRIO[cat]) continue;
+    const [x, y] = P_PROJ.fwd(f.geometry.coordinates[0], f.geometry.coordinates[1]);
+    if (Math.abs(x) > half || Math.abs(y) > half) continue;
+    const name = f.properties.name || null;
+    const imp = +(f.properties.imp || 4);
+    const pr = PRIO[cat] + imp * 0.5;
+    pois.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, cat, name, imp });
+    const bid = picker2D.pick(x, y, 22);
+    if (bid >= 0 && pr > bPrio[bid]) {
+      if (blds[bid].lm && (cat === 'med' || cat === 'life')) continue;
+      blds[bid].poi = cat;
+      if (name && !blds[bid].pn) blds[bid].pn = name;
+      bPrio[bid] = pr;
+    }
+  }
+
+  meta.sources = meta.sources || {};
+  meta.sources.poi = { label: 'OpenStreetMap＋迷你台灣公開圖層（即時補載）', license: 'ODbL／政府資料開放授權' };
+  recountPois();
+  updateCredits();
+  if (exprMode === 'poi') { refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); }
+  else if (exprMode === 'home') { updateHomeInfo(); }
+}
+
+function refreshPoiTexture() {
+  bldColorData.fill(0);
+  const col = new THREE.Color();
+  for (let i = 0; i < Math.min(blds.length, BLD_TEX_W * BLD_TEX_W); i++) {
+    const b = blds[i];
+    if (!b.poi || !poiActive[b.poi]) continue;
+    const cat = POI_META[b.poi];
+    if (!cat) continue;
+    col.set(cat.color);
+    const k = i * 4;
+    bldColorData[k] = Math.round(col.r * 255);
+    bldColorData[k + 1] = Math.round(col.g * 255);
+    bldColorData[k + 2] = Math.round(col.b * 255);
+    bldColorData[k + 3] = 255;
+  }
+  bldColorTex.needsUpdate = true;
+  dirty = true;
+}
+
+// 建立迷你建築模型 POI 插針（依類別權重＋距離抽稀，避免市中心擁擠；保留 keptPins 供游標懸停偵測）
+let keptPins = [];
+function rebuildPoiPins() {
+  keptPins = [];
+  while (poiPinsGroup.children.length) {
+    const ch = poiPinsGroup.children.pop();
+    ch.geometry?.dispose();
+    ch.material?.dispose();
+  }
+  if (exprMode !== 'poi' || !poiPinsOn) { poiPinsGroup.visible = false; dirty = true; return; }
+
+  // 收集候選插針點（優先用資料包 pois，輔以命中的重要建物）
+  const cands = [];
+  const weight = { transit: 10, med: 8, edu: 7, temple: 6, safety: 5, civic: 5, comm: 4, park: 3, life: 1 };
+  for (const p of pois) {
+    if (!poiActive[p.cat]) continue;
+    cands.push({ x: p.x, y: p.y, cat: p.cat, name: p.name, w: (weight[p.cat] || 2) + (p.imp || 0) });
+  }
+  if (!cands.length) {
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      if (!b.poi || !poiActive[b.poi]) continue;
+      cands.push({ x: picker2D.centers[i * 2], y: picker2D.centers[i * 2 + 1], cat: b.poi, name: b.pn || b.t || '', w: weight[b.poi] || 2, topZ: tops[i], bid: i });
+    }
+  }
+  cands.sort((a, b) => b.w - a.w);
+  // 空間抽稀：120 m 內最多留 1 支插針，總上限 45 支（像展覽級精緻建築模型細針）
+  const kept = [], minD2 = 120 * 120;
+  for (const c of cands) {
+    if (kept.length >= 45) break;
+    if (kept.some((k) => (k.x - c.x) ** 2 + (k.y - c.y) ** 2 < minD2)) continue;
+    kept.push(c);
+  }
+  if (!kept.length) { poiPinsGroup.visible = false; dirty = true; return; }
+
+  const stemGeo = new THREE.CylinderGeometry(0.0014, 0.0014, 1, 6);
+  const headGeo = new THREE.SphereGeometry(0.0068, 12, 10);
+  const stemMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, metalness: 0.25 });
+  const headMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3, metalness: 0.05 });
+  const stems = new THREE.InstancedMesh(stemGeo, stemMat, kept.length);
+  const heads = new THREE.InstancedMesh(headGeo, headMat, kept.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
+
+  kept.forEach((p, i) => {
+    const gZ = sampleE(surf.E, surf.half, surf.N, p.x, p.y);
+    const bid = p.bid ?? picker2D.pick(p.x, p.y, 12);
+    const baseY = (p.topZ ?? (bid >= 0 ? tops[bid] : gZ)) * S * exag;
+    const pinH = 0.045 * KS; // 世界單位固定細針高（不隨垂直誇大變形）
+    pos.set(p.x * S, baseY + pinH * 0.5, -p.y * S);
+    sc.set(1, pinH, 1);
+    m.compose(pos, q, sc);
+    stems.setMatrixAt(i, m);
+
+    pos.set(p.x * S, baseY + pinH, -p.y * S);
+    sc.set(1, 1, 1);
+    m.compose(pos, q, sc);
+    heads.setMatrixAt(i, m);
+
+    col.set(POI_META[p.cat]?.color || '#d93829');
+    stems.setColorAt(i, col);
+    heads.setColorAt(i, col);
+    keptPins.push({ x: p.x, y: p.y, wx: p.x * S, wy: baseY + pinH, wz: -p.y * S, cat: p.cat, name: p.name, bid });
+  });
+  stems.instanceMatrix.needsUpdate = true;
+  heads.instanceMatrix.needsUpdate = true;
+  poiPinsGroup.add(stems, heads);
+  poiPinsGroup.visible = true;
+  dirty = true;
+}
+
+// 建立「我家」3D 地面同心圓距離環＋同步擴散波紋前緣環（貼合地形高度）
+let homeWaveLine = null;
+function buildTerrainRingSegs(hx, hy, rad, segs = 96) {
+  const pts = [];
+  let prev = null;
+  for (let i = 0; i <= segs; i++) {
+    const a = (i / segs) * Math.PI * 2;
+    const x = hx + Math.cos(a) * rad, y = hy + Math.sin(a) * rad;
+    const inside = Math.abs(x) <= half - 2 && Math.abs(y) <= half - 2 && (!clipRing || ptInRing(x, y, clipRing));
+    if (!inside) { prev = null; continue; }
+    const z = sampleE(surf.E, surf.half, surf.N, x, y) + 2.4;
+    const cur = new THREE.Vector3(x * S, z * S, -y * S);
+    if (prev) pts.push(prev, cur);
+    prev = cur;
+  }
+  return pts;
+}
+function syncHomeRingWave(curR, activeWave = false) {
+  if (!homeRingsGroup.visible || !homeXY) return;
+  const [hx, hy] = homeXY;
+  // 各靜態參考環依波紋前緣抵達時平滑浮現
+  for (const ch of homeRingsGroup.children) {
+    if (ch === homeWaveLine) continue;
+    const rad = ch.userData.rad || 0;
+    const baseOp = ch.userData.baseOp || 0.4;
+    const k = activeWave ? Math.max(0, Math.min(1, (curR - (rad - 55)) / 65)) : 1;
+    ch.material.opacity = baseOp * k;
+    ch.visible = ch.material.opacity > 0.01;
+  }
+  // 動態擴散波紋前緣環（從我家中心同步擴散到目前 homeRadiusM 外緣）
+  if (homeWaveLine) {
+    if (!activeWave || curR < 8) {
+      homeWaveLine.visible = false;
+    } else {
+      const pts = buildTerrainRingSegs(hx, hy, curR, 84);
+      if (pts.length >= 2) {
+        homeWaveLine.geometry.dispose();
+        homeWaveLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+        const fadeOut = 1 - Math.max(0, (curR / Math.max(1, homeRadiusM) - 0.84) / 0.16);
+        homeWaveLine.material.opacity = 0.92 * fadeOut;
+        homeWaveLine.visible = fadeOut > 0.01;
+      } else {
+        homeWaveLine.visible = false;
+      }
+    }
+  }
+}
+function rebuildHomeRings() {
+  while (homeRingsGroup.children.length) {
+    const ch = homeRingsGroup.children.pop();
+    ch.geometry?.dispose();
+    ch.material?.dispose();
+  }
+  homeWaveLine = null;
+  if (exprMode !== 'home' || !homeXY) { homeRingsGroup.visible = false; dirty = true; return; }
+  const [hx, hy] = homeXY;
+  const radii = [...new Set([250, 500, 1000, homeRadiusM].filter((r) => r <= homeRadiusM + 1 && r <= half * 1.45))];
+  for (const rad of radii) {
+    const pts = buildTerrainRingSegs(hx, hy, rad, 96);
+    if (pts.length < 2) continue;
+    const isOuter = Math.abs(rad - homeRadiusM) < 2;
+    const baseOp = isOuter ? 0.78 : 0.34;
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({ color: '#d93829', transparent: true, opacity: baseOp });
+    const line = new THREE.LineSegments(g, mat);
+    line.userData = { rad, baseOp };
+    homeRingsGroup.add(line);
+  }
+  homeWaveLine = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial({ color: '#ff4b3a', transparent: true, opacity: 0.92 }),
+  );
+  homeWaveLine.visible = false;
+  homeRingsGroup.add(homeWaveLine);
+  homeRingsGroup.visible = true;
+  syncHomeRingWave(exprUniforms.uRippleR.value, !!rippleAnim);
+  dirty = true;
+}
+
+function setHomeBuilding(bid, animate = true) {
+  if (bid < 0 || bid >= blds.length) return;
+  homeBid = bid;
+  const hx = picker2D.centers[bid * 2], hy = picker2D.centers[bid * 2 + 1];
+  homeXY = [hx, hy];
+  exprUniforms.uHomeBid.value = bid;
+  exprUniforms.uHomeXZ.value.set(hx, -hy);
+  exprUniforms.uRippleMaxR.value = homeRadiusM;
+  exprUniforms.uRippleGrad.value = homeGrad ? 1.0 : 0.0;
+  if (animate) {
+    exprUniforms.uRippleR.value = 0;
+    rippleAnim = { startMs: performance.now(), durMs: Math.round(950 + homeRadiusM * 0.55) };
+  } else {
+    exprUniforms.uRippleR.value = homeRadiusM;
+    rippleAnim = null;
+  }
+  rebuildHomeRings();
+  updateHomeInfo();
+  showInspect(bid);
+  dirty = true;
+}
+
+function updateHomeInfo() {
+  const el = $('homeInfo');
+  if (!el) return;
+  if (homeBid < 0 || !homeXY) { el.textContent = '在模型上點擊任一建築，或輸入經緯度定位我家'; return; }
+  const b = blds[homeBid];
+  const [hx, hy] = homeXY;
+  const r2 = homeRadiusM * homeRadiusM;
+  let inBld = 0;
+  const nearPoi = {};
+  for (let i = 0; i < blds.length; i++) {
+    if (blds[i].on !== undefined) continue;
+    const dx = picker2D.centers[i * 2] - hx, dy = picker2D.centers[i * 2 + 1] - hy;
+    if (dx * dx + dy * dy <= r2) {
+      inBld++;
+      if (blds[i].poi) nearPoi[blds[i].poi] = (nearPoi[blds[i].poi] || 0) + 1;
+    }
+  }
+  const poiStr = ['edu', 'transit', 'med', 'temple']
+    .filter((k) => nearPoi[k])
+    .map((k) => `${POI_META[k].name.slice(0, 2)} ${nearPoi[k]}`)
+    .join('・');
+  const nm = b.lm_name || b.pn || b.t || `建物 #${homeBid}`;
+  el.textContent = `我家：${nm}（高 ${Math.round(b.h)} m）｜${homeRadiusM} m 內 ${inBld} 棟${poiStr ? '（' + poiStr + '）' : ''}`;
+}
+
+function showInspect(bid) {
+  const card = $('inspectCard');
+  if (bid < 0 || bid >= blds.length) { card.classList.remove('on'); return; }
+  const b = blds[bid];
+  const cat = b.poi ? POI_META[b.poi] : null;
+  const isHome = exprMode === 'home' && bid === homeBid;
+  const title = isHome
+    ? `我家・${b.lm_name || b.pn || b.t || `建物 #${bid}`}`
+    : (b.lm_name || b.pn || b.t || (cat ? cat.name : `建築量體 #${bid}`));
+  const dotColor = isHome ? '#d93829' : (cat ? cat.color : '#8a877f');
+  $('icDot').style.background = dotColor;
+  $('icTitle').textContent = title;
+  const parts = [];
+  if (cat) parts.push(cat.name);
+  parts.push(`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`);
+  if (homeXY && bid !== homeBid) {
+    const d = Math.hypot(picker2D.centers[bid * 2] - homeXY[0], picker2D.centers[bid * 2 + 1] - homeXY[1]);
+    parts.push(`距我家 ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(2) + ' km'}`);
+  }
+  $('icMeta').textContent = parts.join('　');
+  card.classList.add('on');
+}
+
+function renderModeBar() {
+  const bar = $('modeBar');
+  bar.innerHTML = '';
+  if (exprMode === 'style') { bar.classList.remove('on'); canvas.classList.remove('pick-mode'); return; }
+  bar.classList.add('on');
+  canvas.classList.toggle('pick-mode', exprMode === 'home');
+
+  if (exprMode === 'mono') {
+    const row = document.createElement('div'); row.className = 'mb-row';
+    for (const sw of MONO_PALETTE) {
+      const btn = document.createElement('button');
+      btn.className = 'swatch' + (monoHex.toLowerCase() === sw.color.toLowerCase() ? ' on' : '');
+      btn.style.background = sw.color; btn.title = sw.name;
+      btn.onclick = () => {
+        monoHex = sw.color;
+        exprUniforms.uMonoColor.value.set(monoHex);
+        renderModeBar();
+        dirty = true;
+      };
+      row.appendChild(btn);
+    }
+    const pick = document.createElement('input');
+    pick.type = 'color'; pick.className = 'color-pick'; pick.value = monoHex; pick.title = '自訂建物顏色';
+    pick.oninput = (e) => { monoHex = e.target.value; exprUniforms.uMonoColor.value.set(monoHex); dirty = true; };
+    row.appendChild(pick);
+    bar.appendChild(row);
+  } else if (exprMode === 'home') {
+    const info = document.createElement('div'); info.id = 'homeInfo';
+    const row1 = document.createElement('div'); row1.className = 'mb-row';
+    const inp = document.createElement('input');
+    inp.className = 'coord-in'; inp.placeholder = '緯度, 經度（如 25.0337, 121.5648）';
+    inp.value = homeXY ? (() => { const [lo, la] = P_PROJ.inv(homeXY[0], homeXY[1]); return `${la.toFixed(5)}, ${lo.toFixed(5)}`; })() : '';
+    const goBtn = document.createElement('button'); goBtn.className = 'mini-btn'; goBtn.textContent = '定位';
+    goBtn.onclick = () => {
+      const nums = inp.value.match(/-?\d+(?:\.\d+)?/g);
+      if (!nums || nums.length < 2) return;
+      let a = parseFloat(nums[0]), b = parseFloat(nums[1]);
+      const [lo, la] = a > 90 ? [a, b] : [b, a];
+      const [x, y] = P_PROJ.fwd(lo, la);
+      if (Math.abs(x) > half || Math.abs(y) > half) { $('homeInfo').textContent = '這個座標在目前模型方框外'; return; }
+      const bid = picker2D.pick(x, y, 80);
+      if (bid >= 0) setHomeBuilding(bid, true);
+      else $('homeInfo').textContent = '此座標附近沒有建物';
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') goBtn.click(); };
+    row1.append(inp, goBtn);
+
+    const row2 = document.createElement('div'); row2.className = 'mb-row';
+    row2.innerHTML = `<span class="lbl">擴散</span><input type="range" min="200" max="1500" step="50" value="${homeRadiusM}" style="flex:1"><span class="lbl" id="radLbl">${homeRadiusM} m</span>`;
+    row2.querySelector('input').oninput = (e) => {
+      homeRadiusM = +e.target.value;
+      $('radLbl').textContent = `${homeRadiusM} m`;
+      rippleAnim = null;
+      exprUniforms.uRippleMaxR.value = homeRadiusM;
+      exprUniforms.uRippleR.value = homeRadiusM;
+      rebuildHomeRings(); updateHomeInfo(); dirty = true;
+    };
+
+    const row3 = document.createElement('div'); row3.className = 'mb-row';
+    const ctrBtn = document.createElement('button'); ctrBtn.className = 'mini-btn'; ctrBtn.textContent = '設中心';
+    ctrBtn.onclick = () => { const bid = picker2D.pick(0, 0, 180); if (bid >= 0) setHomeBuilding(bid, true); };
+    const gradBtn = document.createElement('button'); gradBtn.className = 'mini-btn' + (homeGrad ? ' on' : ''); gradBtn.textContent = homeGrad ? '漸層擴散' : '僅紅標';
+    gradBtn.onclick = () => {
+      homeGrad = !homeGrad; exprUniforms.uRippleGrad.value = homeGrad ? 1.0 : 0.0;
+      gradBtn.textContent = homeGrad ? '漸層擴散' : '僅紅標'; gradBtn.classList.toggle('on', homeGrad);
+      dirty = true;
+    };
+    const replayBtn = document.createElement('button'); replayBtn.className = 'mini-btn'; replayBtn.textContent = '重播波紋';
+    replayBtn.onclick = () => { if (homeBid >= 0) setHomeBuilding(homeBid, true); };
+    row3.append(ctrBtn, gradBtn, replayBtn);
+    bar.append(info, row1, row2, row3);
+    updateHomeInfo();
+  } else if (exprMode === 'poi') {
+    const grid = document.createElement('div'); grid.className = 'poi-grid';
+    for (const c of POI_CATEGORIES) {
+      const chip = document.createElement('button');
+      chip.className = 'poi-chip' + (poiActive[c.id] ? ' on' : '');
+      chip.innerHTML = `<i style="background:${c.color}"></i><span>${c.name}</span><em>${poiCounts[c.id] || 0}</em>`;
+      chip.onclick = () => {
+        poiActive[c.id] = !poiActive[c.id];
+        chip.classList.toggle('on', poiActive[c.id]);
+        refreshPoiTexture();
+        rebuildPoiPins();
+      };
+      grid.appendChild(chip);
+    }
+    const row = document.createElement('div'); row.className = 'mb-row'; row.style.justifyContent = 'space-between';
+    const pinLbl = document.createElement('label'); pinLbl.className = 'chk';
+    pinLbl.innerHTML = `<input type="checkbox" ${poiPinsOn ? 'checked' : ''}><span>模型插針</span>`;
+    pinLbl.querySelector('input').onchange = (e) => { poiPinsOn = e.target.checked; rebuildPoiPins(); };
+    const allBtn = document.createElement('button'); allBtn.className = 'mini-btn'; allBtn.textContent = '全開/收斂';
+    allBtn.onclick = () => {
+      const allOn = POI_CATEGORIES.every((c) => poiActive[c.id]);
+      for (const c of POI_CATEGORIES) poiActive[c.id] = allOn ? c.tier === 1 : true;
+      renderModeBar(); refreshPoiTexture(); rebuildPoiPins();
+    };
+    row.append(pinLbl, allBtn);
+    const tip = document.createElement('div');
+    tip.style.cssText = 'font-size:10px;color:var(--ink-soft);line-height:1.4';
+    tip.textContent = '游標移到建物或插針上即時顯示名稱與分類';
+    bar.append(grid, row, tip);
+  } else if (exprMode === 'height') {
+    const stat = document.createElement('div');
+    stat.id = 'heightStat';
+    stat.style.cssText = 'font-size:9.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums';
+    const rRow = document.createElement('div'); rRow.className = 'mb-row';
+    for (const r of HEIGHT_RAMPS) {
+      const btn = document.createElement('button');
+      btn.className = 'ramp-btn' + (heightRampId === r.id ? ' on' : '');
+      btn.title = r.name;
+      btn.style.background = `linear-gradient(90deg, ${r.stops.join(',')})`;
+      btn.onclick = () => { heightRampId = r.id; renderModeBar(); refreshHeightTexture(); };
+      rRow.appendChild(btn);
+    }
+    const maxSlider = Math.min(180, Math.max(40, Math.floor(maxBldHAll * 0.7 / 10) * 10));
+    const fRow = document.createElement('div'); fRow.className = 'mb-row';
+    fRow.innerHTML = `<span class="lbl">篩選</span><input type="range" min="0" max="${maxSlider}" step="5" value="${heightMinM}" style="flex:1"><span class="lbl" id="hMinLbl">${heightMinM > 0 ? '≥' + heightMinM + 'm' : '全部'}</span>`;
+    fRow.querySelector('input').oninput = (e) => {
+      heightMinM = +e.target.value;
+      $('hMinLbl').textContent = heightMinM > 0 ? `≥${heightMinM}m` : '全部';
+      refreshHeightTexture();
+    };
+    bar.append(stat, rRow, fRow);
+  }
+}
+
+// ---------- 高度天際線表現法（樓高色帶漸層＋高度門檻篩選，共用 1 draw call 查詢貼圖） ----------
+let heightRampId = HEIGHT_RAMPS[0].id;
+let heightMinM = 0;
+const maxBldHAll = Math.max(30, blds.reduce((m, b) => Math.max(m, b.on === undefined ? (b.h || 0) : 0), 0));
+function sampleRamp(stops, t, out) {
+  const n = stops.length - 1;
+  const f = Math.max(0, Math.min(1, t)) * n;
+  const i = Math.min(n - 1, Math.floor(f));
+  const a = new THREE.Color(stops[i]), b = new THREE.Color(stops[i + 1]);
+  return out.copy(a).lerp(b, f - i);
+}
+function refreshHeightTexture() {
+  bldColorData.fill(0);
+  const ramp = HEIGHT_RAMPS.find((r) => r.id === heightRampId) || HEIGHT_RAMPS[0];
+  const col = new THREE.Color();
+  // 以對數壓縮避免單一超高地標（如 101）讓其餘中高樓全擠在淺色區
+  const capH = Math.min(260, Math.max(55, maxBldHAll * 0.72));
+  const denom = Math.log1p(capH);
+  let shown = 0;
+  for (let i = 0; i < Math.min(blds.length, BLD_TEX_W * BLD_TEX_W); i++) {
+    const b = blds[i];
+    if (b.on !== undefined) continue;
+    const h = b.h || 0;
+    if (h < heightMinM) continue;
+    shown++;
+    const t = Math.min(1, Math.log1p(Math.max(0, h - 6)) / denom);
+    sampleRamp(ramp.stops, t, col);
+    const k = i * 4;
+    bldColorData[k] = Math.round(col.r * 255);
+    bldColorData[k + 1] = Math.round(col.g * 255);
+    bldColorData[k + 2] = Math.round(col.b * 255);
+    bldColorData[k + 3] = 255;
+  }
+  bldColorTex.needsUpdate = true;
+  const statEl = $('heightStat');
+  if (statEl) statEl.textContent = heightMinM > 0 ? `高亮 ≥ ${heightMinM} m：${shown.toLocaleString()} 棟` : `依樓高漸層著色（最高 ${Math.round(maxBldHAll)} m）`;
+  dirty = true;
+}
+
+const MODE_NAMES = { style: '原色', mono: '單色', home: '我家', poi: 'POI', height: '高度' };
+const WEATHER_NAMES = { clear: '晴朗', cloudy: '多雲', rain: '下雨' };
+function updateDockSummary() {
+  const el = $('dockSummaryText');
+  if (!el) return;
+  el.textContent = `${current.name}·${MODE_NAMES[exprMode] || '原色'}·${clockLabel(tTimeTarget)}·${WEATHER_NAMES[weather.mode()] || '晴朗'}·${exag.toFixed(1)}×`;
+}
+
+function setMode(m) {
+  exprMode = m;
+  exprUniforms.uMode.value = m === 'mono' ? 1 : m === 'home' ? 2 : (m === 'poi' || m === 'height') ? 3 : 0;
+  document.querySelectorAll('#modePicker button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  if (m === 'poi') { refreshPoiTexture(); rebuildPoiPins(); }
+  else { poiPinsGroup.visible = false; }
+  if (m === 'height') { refreshHeightTexture(); }
+  if (m === 'home') {
+    if (homeBid < 0) {
+      const bid = picker2D.pick(0, 0, 250);
+      if (bid >= 0) setHomeBuilding(bid, true);
+    } else {
+      rebuildHomeRings();
+    }
+  } else {
+    homeRingsGroup.visible = false;
+  }
+  renderModeBar();
+  if (m === 'height') refreshHeightTexture();
+  updateDockSummary();
+  dirty = true;
+}
+
+// 3D 射線精準對位地形平面 → 2D 空間格網查建物（零全網格 Raycast 負擔）
+const raycaster = new THREE.Raycaster();
+const ptrNdc = new THREE.Vector2();
+const hitPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const hitPt = new THREE.Vector3();
+function pickBuildingAtClient(clientX, clientY) {
+  ptrNdc.set((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ptrNdc, camera);
+  // 沿射線與平均地面平面相交後做 3 次地形高度迭代收斂（精準到公尺，含浮動垂直偏移）
+  const offY = model.position.y;
+  const baseH = ((meta.height.min_m + meta.height.max_m) * 0.35 - BASE) * S * exag + offY;
+  hitPlane.constant = -baseH;
+  if (!raycaster.ray.intersectPlane(hitPlane, hitPt)) return -1;
+  for (let k = 0; k < 3; k++) {
+    const x = hitPt.x / S, y = -hitPt.z / S;
+    if (Math.abs(x) > half * 1.1 || Math.abs(y) > half * 1.1) break;
+    const gz = sampleE(surf.E, surf.half, surf.N, Math.max(-half, Math.min(half, x)), Math.max(-half, Math.min(half, y))) * S * exag + offY;
+    hitPlane.constant = -gz;
+    if (!raycaster.ray.intersectPlane(hitPlane, hitPt)) break;
+  }
+  const x = hitPt.x / S, y = -hitPt.z / S;
+  if (Math.abs(x) > half || Math.abs(y) > half) return -1;
+  return picker2D.pick(x, y, 28);
+}
+
+// 游標懸停 POI／插針／地標即時浮動提示（28 ms 節流，零重型網格 Raycast）
+const ttEl = $('poiTooltip');
+const pinProjV = new THREE.Vector3();
+let lastHoverMs = 0;
+function hideTooltip() { ttEl.classList.remove('on'); }
+function showTooltipAt(x, y, { color, title, catLabel, metaText }) {
+  $('ttDot').style.background = color;
+  $('ttTitle').textContent = title;
+  $('ttCat').textContent = catLabel || '';
+  $('ttCat').style.display = catLabel ? '' : 'none';
+  $('ttMeta').textContent = metaText || '';
+  $('ttMeta').style.display = metaText ? '' : 'none';
+  ttEl.classList.add('on');
+  const tw = ttEl.offsetWidth || 180, th = ttEl.offsetHeight || 52;
+  const tx = Math.min(innerWidth - tw - 12, x + 16);
+  const ty = Math.min(innerHeight - th - 12, Math.max(12, y - 10));
+  ttEl.style.transform = `translate(${Math.max(12, tx)}px, ${ty}px)`;
+}
+function pickPinAtClient(clientX, clientY) {
+  if (exprMode !== 'poi' || !poiPinsOn || !keptPins.length) return null;
+  let best = null, bestD2 = 20 * 20;
+  const offY = solid.position.y;
+  for (const p of keptPins) {
+    pinProjV.set(p.wx, p.wy + offY, p.wz).project(camera);
+    if (pinProjV.z > 1 || pinProjV.z < -1) continue;
+    const sx = (pinProjV.x * 0.5 + 0.5) * innerWidth;
+    const sy = (-pinProjV.y * 0.5 + 0.5) * innerHeight;
+    const d2 = (sx - clientX) ** 2 + (sy - clientY) ** 2;
+    if (d2 < bestD2) { bestD2 = d2; best = p; }
+  }
+  return best;
+}
+
+// 區分拖曳旋轉與點擊選棟（位移 < 5 px 才視為點擊）；未拖曳時移動游標即時顯示 POI／地標資訊
+let downXY = null;
+canvas.addEventListener('pointerdown', (e) => { downXY = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey ? [e.clientX, e.clientY] : null; hideTooltip(); });
+canvas.addEventListener('pointerleave', hideTooltip);
+canvas.addEventListener('pointermove', (e) => {
+  if (downXY) { hideTooltip(); return; }
+  const now = performance.now();
+  if (now - lastHoverMs < 28) return;
+  lastHoverMs = now;
+
+  // 1) 優先偵測 POI 模型插針
+  const pin = pickPinAtClient(e.clientX, e.clientY);
+  if (pin) {
+    const cat = POI_META[pin.cat];
+    const b = pin.bid >= 0 ? blds[pin.bid] : null;
+    const parts = [];
+    if (b) parts.push(`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`);
+    if (homeXY) {
+      const d = Math.hypot(pin.x - homeXY[0], pin.y - homeXY[1]);
+      parts.push(`距我家 ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(2) + ' km'}`);
+    }
+    showTooltipAt(e.clientX, e.clientY, {
+      color: cat?.color || '#d93829',
+      title: pin.name || b?.lm_name || b?.pn || cat?.name || 'POI 地點',
+      catLabel: cat?.name || 'POI',
+      metaText: parts.join('　'),
+    });
+    return;
+  }
+
+  // 2) 偵測建物（POI／地標／廟宇在任何模式都顯示；POI 或我家模式下顯示所有命名或類別建物）
+  const bid = pickBuildingAtClient(e.clientX, e.clientY);
+  if (bid < 0) { hideTooltip(); return; }
+  const b = blds[bid];
+  const cat = b.poi ? POI_META[b.poi] : null;
+  const hasPoiInfo = !!(b.lm_name || b.pn || b.t || (cat && (exprMode !== 'poi' || poiActive[b.poi])));
+  const isHome = exprMode === 'home' && bid === homeBid;
+  if (!hasPoiInfo && !isHome && exprMode !== 'home') { hideTooltip(); return; }
+  const parts = [`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`];
+  if (homeXY && bid !== homeBid) {
+    const d = Math.hypot(picker2D.centers[bid * 2] - homeXY[0], picker2D.centers[bid * 2 + 1] - homeXY[1]);
+    parts.push(`距我家 ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(2) + ' km'}`);
+  }
+  showTooltipAt(e.clientX, e.clientY, {
+    color: isHome ? '#d93829' : (cat ? cat.color : '#8a877f'),
+    title: isHome ? `我家・${b.lm_name || b.pn || b.t || `建物 #${bid}`}` : (b.lm_name || b.pn || b.t || cat?.name || `建物 #${bid}`),
+    catLabel: isHome ? '我家' : (cat ? cat.name : (b.lm_name ? '地標' : '')),
+    metaText: parts.join('　'),
+  });
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!downXY) return;
+  const dist = Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]);
+  downXY = null;
+  if (dist > 5) return;
+  const bid = pickBuildingAtClient(e.clientX, e.clientY);
+  if (exprMode === 'home' && bid >= 0) {
+    setHomeBuilding(bid, true);
+  } else if (bid >= 0 && (exprMode === 'poi' || blds[bid].lm_name || blds[bid].pn || blds[bid].t || blds[bid].poi)) {
+    showInspect(bid);
+  } else if (exprMode !== 'home') {
+    $('inspectCard').classList.remove('on');
+  }
+});
+
 // ---------- 誇大與擺放 ----------
 let current = STYLES[0];
 let floorY = 0;
 function layout() {
   model.scale.y = exag;
   wallUniforms.uExag.value = exag;
-  // 側牆上緣重算（與頂面共用同一批邊界高程）
-  const g = wallGeometry(surf, exag, WALL_BOTTOM);
-  wallGeo.attributes.position.copyArray(g.attributes.position.array);
-  wallGeo.attributes.aSurf.copyArray(g.attributes.aSurf.array);
-  wallGeo.attributes.position.needsUpdate = wallGeo.attributes.aSurf.needsUpdate = true;
-  wallGeo.computeBoundingSphere();
-  g.dispose();
+  const g = wallGeometry(surf, exag, WALL_BOTTOM, clipRing);
+  if (clipRing) {
+    walls.geometry.dispose();
+    walls.geometry = g;
+  } else {
+    wallGeo.attributes.position.copyArray(g.attributes.position.array);
+    wallGeo.attributes.aSurf.copyArray(g.attributes.aSurf.array);
+    wallGeo.attributes.position.needsUpdate = wallGeo.attributes.aSurf.needsUpdate = true;
+    wallGeo.computeBoundingSphere();
+    g.dispose();
+  }
   waterWall.geometry.dispose();
-  waterWall.geometry = waterWallGeometry(surf, exag);
+  waterWall.geometry = waterWallGeometry(surf, exag, clipRing);
   waterWall.visible = waterWall.geometry.userData.any;
+  if (poiPinsOn && exprMode === 'poi') rebuildPoiPins();
 
   const st = current, W = meta.size_m * S;
   base.visible = !!st.base;
   if (st.base) {
-    const bw = W * st.base.grow, bh = st.base.h;
-    base.scale.set(bw, bh, bw);
-    base.position.set(0, WALL_BOTTOM - bh / 2 + 0.0005, 0);
+    const bh = st.base.h;
+    if (clipRing) {
+      const padM = (st.base.grow - 1) * meta.size_m * 0.5;
+      base.geometry.dispose();
+      base.geometry = shapePrismGeometry(clipRing, padM, WALL_BOTTOM - bh, WALL_BOTTOM + 0.0005, true);
+      base.scale.set(1, 1, 1);
+      base.position.set(0, 0, 0);
+    } else {
+      const bw = W * st.base.grow;
+      base.scale.set(bw, bh, bw);
+      base.position.set(0, WALL_BOTTOM - bh / 2 + 0.0005, 0);
+    }
     floorY = WALL_BOTTOM - bh;
   } else {
-    floorY = WALL_BOTTOM - st.floor.gap;   // 懸空
+    floorY = WALL_BOTTOM - (st.floor.gap || 0.002);
   }
   floor.position.y = shadowFloor.position.y = floorY;
   bakedShadow.position.y = floorY + 0.0008;
@@ -492,121 +1905,173 @@ function layout() {
   contact.scale.set(W * 1.7, 1, W * 1.7);
 
   if (st.shell) {
-    const pad = st.shell.pad, sw = W + 2 * pad;
+    const pad = st.shell.pad;
     const top = maxTopM * S * exag + 0.035;
-    const shH = top - WALL_BOTTOM + (st.base ? 0 : 0.02);
-    shell.scale.set(sw, shH, sw);
-    shell.position.set(0, WALL_BOTTOM - (st.base ? 0 : 0.02) + shH / 2, 0);
-    shellEdges.scale.copy(shell.scale);
-    shellEdges.position.copy(shell.position);
+    const bot = WALL_BOTTOM - (st.base ? 0 : 0.02);
+    if (clipRing) {
+      shell.geometry.dispose();
+      shell.geometry = shapePrismGeometry(clipRing, pad / S, bot, top, false);
+      shell.scale.set(1, 1, 1);
+      shell.position.set(0, 0, 0);
+      shellEdges.geometry.dispose();
+      shellEdges.geometry = shapeEdgesGeometry(clipRing, pad / S, bot, top);
+      shellEdges.scale.set(1, 1, 1);
+      shellEdges.position.set(0, 0, 0);
+    } else {
+      const sw = W + 2 * pad;
+      const shH = top - bot;
+      shell.scale.set(sw, shH, sw);
+      shell.position.set(0, bot + shH / 2, 0);
+      shellEdges.scale.copy(shell.scale);
+      shellEdges.position.copy(shell.position);
+    }
   }
   $('exagLabel').textContent = `${exag.toFixed(1)}×`;
+  updateDockSummary();
   updateCredits();
-  bakeFloorShadow();
+  bakeFloorShadow(false);
   renderer.shadowMap.needsUpdate = true;
   dirty = true;
 }
 
-let aoTimer = null;
-function rebakeAO(now = false) {
-  clearTimeout(aoTimer);
-  const run = () => { bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo); dirty = true; };
-  now ? run() : (aoTimer = setTimeout(run, 180));
-}
-
-// ---------- 光：日夜（霧玻璃／樹脂）與時間（白色漂浮） ----------
+// ---------- 光：全風格統一連續時間（日出→正午→黃昏→夜，支援節流陰影烘焙） ----------
 const lerpC = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 const lerpN = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function lerpAngle(a, b, t) { const d = ((b - a + 540) % 360) - 180; return a + d * t; }
 
-// 時間 T：0＝日出、0.4＝正午、0.8＝日落、0.8–1＝入夜到深夜。太陽由東北東升起、經南方、落在西北西。
 function sunAt(T) {
   const s = Math.min(1, T / 0.8);
-  // 正午仰角 50°（不完全垂直，頂光時側面仍有明暗）；日出、傍晚的低角度與第三輪相同
   return { az: 75 + 210 * s, el: Math.max(1.5, Math.min(62 * Math.sin(Math.PI * s), 36 + 14 * Math.sin(Math.PI * s))) };
 }
 function timeLook(st, T) {
   const d = st.day, n = st.night;
   const { az, el } = sunAt(T);
-  const warm = 1 - sstep(4, 32, el);                         // 低太陽偏暖
-  const nk = sstep(0.78, 0.93, T);                           // 入夜程度
-  const sunC = lerpC('#fff7ec', '#ffad6b', warm);
-  const sunI = 0.5 + 3.3 * sstep(0, 12, el);
+  const duskK = d.duskWarm ?? 0.55;
+  const warm = (1 - sstep(4, 34, el)) * duskK;
+  const nk = sstep(0.76, 0.93, T);
+  const isWarmStyle = st.id === 'warm';
+  const isPaperStyle = st.id === 'paper';
+  const sunC = lerpC(d.sun || '#fff7ec', isWarmStyle ? '#ff9e52' : '#ffad6b', warm);
+  const sunI = (isWarmStyle ? 0.65 : 0.48) + ((d.sunI || 2.8) - 0.3) * sstep(0, 12, el);
+  const duskBg = isWarmStyle ? '#d4cabd' : (st.id === 'acrylic' ? '#8c7e90' : d.bg);
   return {
-    bg: lerpC(lerpC(d.bg, '#f3ece4', warm * 0.6), n.bg, nk), fog: '#ffffff', fogD: 0,
+    bg: lerpC(lerpC(d.bg, duskBg, warm * 0.55), n.bg, nk),
+    fog: lerpC(d.fog || d.bg, n.fog || n.bg, nk),
+    fogD: lerpN(d.fogD || 0, n.fogD || 0, nk),
     sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(el, n.sunEl, nk),
     sun: lerpC(sunC, n.sun, nk), sunI: lerpN(sunI, n.sunI, nk),
-    sky: lerpC(d.sky, n.sky, nk), gnd: lerpC(d.gnd, n.gnd, nk), hemiI: lerpN(d.hemiI * (0.75 + 0.25 * (1 - warm)), n.hemiI, nk),
-    rim: lerpC('#ffffff', '#8fb0ff', nk), rimI: lerpN(d.rimI, n.rimI, nk),
+    sky: lerpC(d.sky, n.sky, nk), gnd: lerpC(d.gnd, n.gnd, nk),
+    hemiI: lerpN(d.hemiI * (0.78 + 0.22 * (1 - warm * 0.6)), n.hemiI, nk),
+    rim: lerpC(d.rim || '#ffffff', n.rim || '#8fb0ff', nk),
+    rimI: lerpN(d.rimI, n.rimI, nk),
     env: lerpN(d.env, n.env, nk), exposure: lerpN(d.exposure, n.exposure, nk),
-    fillI: lerpN(0.85 * sstep(18, 48, el), 0, nk), fillAz: az + 110,
-    win: nk * 0.7, winFrac: 0.1, floorK: 1, shadowK: lerpN(0.4 + 0.6 * sstep(6, 30, el), 0.45, nk),   // 太陽很低時地上的長影淡一點
+    fillI: lerpN((isWarmStyle ? 0.50 : isPaperStyle ? 0.65 : 0.72) * sstep(18, 48, el), 0, nk), fillAz: az + 110,
+    win: isWarmStyle ? (0.24 + nk * 0.76) : nk * 0.95,
+    winFrac: isWarmStyle ? 0.34 : WINDOW.frac,
+    floorK: lerpN(d.floorK ?? 1, n.floorK ?? 0.24, nk),
+    shadowK: lerpN(0.4 + 0.6 * sstep(6, 30, el), 0.45, nk),
   };
 }
-function dayNightLook(st, t) {
-  const d = st.day, n = st.night, o = {};
-  for (const k of Object.keys(d)) {
-    o[k] = typeof d[k] === 'number' ? lerpN(d[k], n[k], t) : lerpC(d[k], n[k], t);
-  }
-  o.sunAz = lerpAngle(d.sunAz, n.sunAz, t);
-  o.winFrac = WINDOW.frac; o.shadowK = 1;
-  return o;
-}
 
-let tNight = 0, tFrom = 0, tTo = 0, tStart = 0;            // 霧玻璃／樹脂的日夜過渡
-let tTime = 0.4, tTimeTarget = 0.4;                         // 白色漂浮的時間（滑桿目標，畫面平滑追上）
-let shellK = 1, shellTarget = 1;                            // 玻璃開關（0–1）
-let floatOn = true;
-const TRANS_MS = 1600;
+let tTime = 0.4, tTimeTarget = 0.4;
+let shellK = 1, shellTarget = 1;
+let floatOn = false;
+let lastShadowBakeMs = 0, settleShadowTimer = null;
 
-function applyLook() {
+function applyLook(fastDrag = false) {
   const st = current;
-  const p = st.timeOfDay ? timeLook(st, tTime) : dayNightLook(st, tNight);
-  scene.background.copy(new THREE.Color(p.bg));
-  scene.fog.color.copy(new THREE.Color(p.fog));
-  scene.fog.density = p.fogD;
+  const p = timeLook(st, tTime);
+  const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
+  const cloudK = weather.uniforms.uCloud.value;
+  const rainK = weather.uniforms.uRain.value;
+
+  // 天氣氛圍微調（多雲柔化直射光、下雨加冷灰霧氣與陰雨氛圍）
+  const bgCol = new THREE.Color(p.bg);
+  if (rainK > 0.01) bgCol.lerp(new THREE.Color(nightK > 0.45 ? '#080e19' : '#9aa6b5'), rainK * 0.52);
+  else if (cloudK > 0.01) bgCol.lerp(new THREE.Color(nightK > 0.45 ? '#0c1320' : '#cfd5dc'), cloudK * 0.28);
+  scene.background.copy(bgCol);
+
+  const fogCol = new THREE.Color(p.fogD > 0 ? p.fog : bgCol);
+  if (rainK > 0.01) fogCol.lerp(bgCol, 0.65);
+  scene.fog.color.copy(fogCol);
+  scene.fog.density = p.fogD + rainK * (nightK > 0.45 ? 0.036 : 0.046) + cloudK * 0.008;
+
   const az = THREE.MathUtils.degToRad(p.sunAz), el = THREE.MathUtils.degToRad(p.sunEl);
   const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
+  exprUniforms.uSunDir.value.copy(dir);
   key.position.copy(dir.clone().multiplyScalar(8));
   key.target.position.set(0, 0, 0);
   key.color.copy(new THREE.Color(p.sun));
-  key.intensity = p.sunI;
+  key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK);
   rim.position.set(-dir.x * 5, 2.5, -dir.z * 5);
   rim.color.copy(new THREE.Color(p.rim));
-  rim.intensity = p.rimI;
+  rim.intensity = p.rimI * (1 - 0.25 * rainK);
   if (p.fillI) {
     const fa = THREE.MathUtils.degToRad(p.fillAz), fe = THREE.MathUtils.degToRad(32);
     fill.position.set(Math.cos(fe) * Math.sin(fa) * 6, Math.sin(fe) * 6, -Math.cos(fe) * Math.cos(fa) * 6);
-    fill.color.set('#eef2fa');
+    fill.color.set(st.id === 'warm' ? '#fff0d8' : '#eef2fa');
   }
-  fill.intensity = p.fillI || 0;
+  fill.intensity = (p.fillI || 0) * (1 - 0.3 * rainK);
   hemi.color.copy(new THREE.Color(p.sky));
   hemi.groundColor.copy(new THREE.Color(p.gnd));
-  hemi.intensity = p.hemiI;
-  scene.environmentIntensity = p.env;
+  hemi.intensity = p.hemiI * (1 + 0.14 * cloudK - 0.12 * rainK);
+  scene.environmentIntensity = p.env * (1 - 0.2 * rainK);
   renderer.toneMappingExposure = p.exposure;
   windowUniforms.uNight.value = p.win;
   windowUniforms.uFrac.value = p.winFrac;
-  if (!st.floor.shadowOnly) floor.material.color.copy(new THREE.Color(st.floor.color)).multiplyScalar(p.floorK);
-  shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK;
-  bakedShadow.material.opacity = (st.floor.shadow || 0.2) * p.shadowK;
-  bakeFloorShadow();
+
+  // 樹冠隨夜色沉靜壓暗，保留月光下可辨識的山形層次
+  const M = materialsFor(st);
+  treeMat.color.copy(M.tree).multiplyScalar(1 - 0.64 * nightK - 0.10 * rainK);
+
+  // 夜景、夕陽暖光與紙質透光自動開啟四分之一解析度柔光 Bloom（白天純白晴朗為 0＝零成本）
+  const styleBloom = st.id === 'paper' ? 0.22 : (st.id === 'warm' ? 0.18 : 0);
+  bloomStrength = Math.max(styleBloom, nightK * (0.48 + 0.16 * rainK));
+
+  if (!st.floor.shadowOnly) floor.material.color.copy(new THREE.Color(st.floor.color)).multiplyScalar(p.floorK * (1 - 0.12 * rainK));
+  const shWeather = 1 - 0.30 * cloudK - 0.25 * rainK;
+  shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
+  bakedShadow.material.color.copy(lerpC('#7d776d', '#03060c', nightK));
+  bakedShadow.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
   contact.material.opacity = (st.floor.contact || 0) * p.shadowK;
   const L = scene.background.r * 0.3 + scene.background.g * 0.59 + scene.background.b * 0.11;
   document.body.classList.toggle('light', L > 0.45);
-  renderer.shadowMap.needsUpdate = true;
+
+  const now = performance.now();
+  if (!fastDrag || now - lastShadowBakeMs >= 65) {
+    lastShadowBakeMs = now;
+    bakeFloorShadow(fastDrag);
+    renderer.shadowMap.needsUpdate = true;
+  }
+  if (fastDrag) {
+    clearTimeout(settleShadowTimer);
+    settleShadowTimer = setTimeout(() => { bakeFloorShadow(false); renderer.shadowMap.needsUpdate = true; dirty = true; }, 110);
+  }
   dirty = true;
+}
+
+function setWeather(mode, instant = false) {
+  weather.setMode(mode, instant);
+  document.querySelectorAll('#weatherPicker button').forEach((b) => b.classList.toggle('on', b.dataset.w === weather.mode()));
+  updateDockSummary();
+  applyLook(false);
 }
 
 function applyShell() {
   const st = current, M = materialsFor(st);
-  const k = st.shell?.toggle ? shellK : 1;
+  const k = shellK;
   const on = !!st.shell && k > 0.004;
   shell.visible = shellEdges.visible = on;
   if (!st.shell) return;
   shell.material = M.shell;
-  if (st.shell.toggle) M.shell.opacity = st.shell.opacity * k;
+  if (st.shell.kind === 'clear') {
+    M.shell.opacity = st.shell.opacity * k;
+  } else if (st.shell.kind === 'transmission') {
+    M.shell.transmission = k;
+    M.shell.opacity = Math.min(1, k * 1.15);
+    M.shell.transparent = k < 0.99;
+  }
   shellEdges.material.color.set(st.shell.edge);
   shellEdges.material.opacity = st.shell.edgeOp * k;
   dirty = true;
@@ -629,34 +2094,34 @@ function setStyle(id) {
   bakedShadow.visible = !!current.floor.baked;
   key.shadow.radius = current.shadowRadius ?? 1.5;
   shadowFloor.receiveShadow = !current.floor.baked;
-  ground.position.y = 0;
+  if (!floatOn) { model.position.y = solid.position.y = ground.position.y = 0; }
   document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.id === current.id));
-  // 控制列：白色漂浮用時間滑桿＋玻璃＋浮動；其他風格用白天／晚上
-  $('dayNight').style.display = current.timeOfDay ? 'none' : '';
-  for (const r of ['timeRow', 'glassRow', 'floatRow']) $(r).style.display = current.timeOfDay ? '' : 'none';
-  document.body.classList.toggle('seamless', !!current.float);
+  document.body.classList.toggle('seamless', !!current.floor.shadowOnly);
   layout();
   applyShell();
-  applyLook();
+  applyLook(false);
+  updateDockSummary();
 }
 
 function setNight(on, instant = false) {
-  if (current.timeOfDay) { setTime(on ? 0.97 : 0.4, instant); return; }
-  const target = on ? 1 : 0;
-  document.querySelectorAll('#dayNight button').forEach((b) => b.classList.toggle('on', +b.dataset.v === target));
-  if (instant) { tNight = tFrom = tTo = target; applyLook(); return; }
-  tFrom = tNight; tTo = target; tStart = performance.now();
+  setTime(on ? 0.96 : 0.40, instant);
 }
 function clockLabel(T) {
   const h = T <= 0.8 ? 6 + (T / 0.8) * 12 : 18 + ((T - 0.8) / 0.2) * 6;
   const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
+function syncTimeQuick(T) {
+  const k = T >= 0.85 ? '0.96' : T >= 0.65 ? '0.74' : '0.40';
+  document.querySelectorAll('#timeQuick button').forEach((b) => b.classList.toggle('on', b.dataset.t === k));
+}
 function setTime(T, instant = false) {
   tTimeTarget = T;
   $('time').value = T;
   $('timeLabel').textContent = clockLabel(T);
-  if (instant) { tTime = T; applyLook(); }
+  syncTimeQuick(T);
+  updateDockSummary();
+  if (instant) { tTime = T; applyLook(false); }
 }
 function setGlass(on, instant = false) {
   shellTarget = on ? 1 : 0;
@@ -667,29 +2132,32 @@ function setGlass(on, instant = false) {
 function updateCredits() {
   const src = meta.sources || {};
   const date = meta.osm?.pbf_date ? '，' + meta.osm.pbf_date.slice(0, 10) : '';
-  const est = (meta.estimates || []).map((e) => e.replace(/，見 water\.json 各塊 est/, '')).concat(meta.estimates ? [] : ['主幹道路幅、高架高度、101 竹節比例、水塔與加蓋（示意）']);
+  const est = (meta.estimates || []).map((e) => e.replace(/，見 water\.json 各塊 est/, '')).concat(meta.estimates ? [] : ['主幹道路幅、高架高度、地標比例、水塔與加蓋（示意）']);
   $('credits').innerHTML = [
     meta.generator !== 'browser' ? `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`
       : /只有 GEBCO/.test(meta.height?.source || '') ? '地形：GEBCO 2025 全球海底地形（此處沒有 20 m 數值地形）'
       : '地形：內政部 20 m 數值地形模型（2024）＋GEBCO 2025 海底地形',
-    // 官方建物（例：臺中市建物圖）照實列出；GBA＋OSM 只在模型裡還有它們的建物時列（舊資料包沒有 by_src，照舊列）
     ...Object.keys(src).filter((k) => k.startsWith('buildings_')).map((k) => `建物：${src[k].label}，${src[k].license}（可商用）`),
     src.buildings !== null ? `建物${Object.keys(src).some((k) => k.startsWith('buildings_')) ? '（其餘）' : ''}：GlobalBuildingAtlas（TUM）＋OpenStreetMap，CC BY-NC 4.0（非商用）／ODbL` : null,
     '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
-    `道路、高架、綠地、水面、廟宇：© OpenStreetMap contributors（ODbL${date}）`,
+    `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
+    src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     src.sea ? `海底：${src.sea.label}` : null,
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
-    `地形高程與建物高度為真實資料；垂直誇大 ${exag.toFixed(1)}×（地形、建物、樹同倍率）${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
+    `地形高程與建物高度為真實資料；垂直誇大 ${exag.toFixed(1)}×${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
     ...(meta.missing || []).map((m) => `未涵蓋：${m}。`),
     meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒；高程用 z13 圖磚，約 17 m 一格）`
       : meta.build_seconds ? `資料包 ${meta.built}，建包 ${meta.build_seconds} 秒` : null,
   ].filter(Boolean).join('<br>');
 }
 
-// ---------- UI ----------
-$('subText').innerHTML = `${meta.center.lat.toFixed(4)}°N ${meta.center.lon.toFixed(4)}°E　${(meta.size_m / 1000).toFixed(1)} km 見方<br>海拔 ${Math.max(0, meta.height.min_m).toFixed(0)}–${meta.height.max_m.toFixed(0)} m${meta.sea ? '　含海域' : ''}`;
+// ---------- UI 綁定 ----------
+const SHAPE_LABEL = { circle: '圓形切塊', polygon: '多邊形切塊', freehand: '曲線切塊' };
+const shapeBadge = SHAPE_LABEL[clipKind] ? ` · ${SHAPE_LABEL[clipKind]}` : '';
+$('subText').innerHTML = `${meta.center.lat.toFixed(4)}°N ${meta.center.lon.toFixed(4)}°E<br>${(meta.size_m / 1000).toFixed(1)} km${shapeBadge} · 海拔 ${Math.max(0, meta.height.min_m).toFixed(0)}–${meta.height.max_m.toFixed(0)} m${meta.sea ? ' · 含海域' : ''}`;
 $('titleText').textContent = meta.title;
 document.title = `${meta.title}・微縮地景`;
+
 const picker = $('picker');
 for (const st of STYLES) {
   const b = document.createElement('button');
@@ -699,13 +2167,81 @@ for (const st of STYLES) {
   b.onclick = () => setStyle(st.id);
   picker.appendChild(b);
 }
-document.querySelectorAll('#dayNight button').forEach((b) => (b.onclick = () => setNight(b.dataset.v === '1')));
+document.querySelectorAll('#modePicker button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
+document.querySelectorAll('#timeQuick button').forEach((b) => (b.onclick = () => setTime(+b.dataset.t)));
+document.querySelectorAll('#weatherPicker button').forEach((b) => (b.onclick = () => setWeather(b.dataset.w)));
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
 $('time').oninput = (e) => setTime(+e.target.value);
 $('glass').onchange = (e) => setGlass(e.target.checked);
-$('floatChk').onchange = (e) => { floatOn = e.target.checked; if (!floatOn) ground.position.y = 0; dirty = true; };
+$('floatChk').onchange = (e) => {
+  floatOn = e.target.checked;
+  if (!floatOn) { model.position.y = solid.position.y = ground.position.y = 0; }
+  dirty = true;
+};
+$('lmColorChk').onchange = (e) => { landmarkColorOn = e.target.checked; exprUniforms.uLandmarkColor.value = landmarkColorOn ? 1.0 : 0.0; dirty = true; };
+$('dofChk').onchange = (e) => { dofOn = e.target.checked; dirty = true; };
+$('railChk').onchange = (e) => {
+  railOn = e.target.checked;
+  if (railOverlay) railOverlay.group.visible = railOn;
+  renderRailLegend();
+  dirty = true;
+};
+$('trafficChk').onchange = (e) => {
+  trafficOn = e.target.checked;
+  trafficOverlay.group.visible = trafficOn;
+  trafficOverlay.uniforms.uOpacity.value = trafficOn ? 1 : 0;
+  dirty = true;
+};
+$('resetViewBtn').onclick = () => setView('float');
+
+// 一鍵匯出：高畫質海報 PNG／3D 列印水密 STL／通用 3D GLB
+const withExportBusy = (btn, fn) => async () => {
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '匯出中…';
+  try { await fn(); btn.textContent = '已匯出'; setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1200); }
+  catch (e) { console.warn('匯出失敗', e); btn.textContent = '失敗'; setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1600); }
+};
+$('expPoster').onclick = withExportBusy($('expPoster'), () => exportPosterPNG({
+  renderer, renderSync: () => renderMain(), canvas, meta,
+  styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
+  timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
+  exag, isDark: !document.body.classList.contains('light'),
+  shapeLabel: SHAPE_LABEL[clipKind] || '',
+}));
+$('expStl').onclick = withExportBusy($('expStl'), () => exportSTL({
+  terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: 150,
+}));
+$('expGlb').onclick = withExportBusy($('expGlb'), () => exportGLB({
+  terrain, walls, buildings, waterMesh, base, exag, meta,
+}));
+
+// 按住 Ctrl / ⌘ / Shift 時顯示平移游標回饋；按 R 重設視角；方向鍵水平平移模型（輸入框內除外）
+const syncPanCursor = (e) => canvas.classList.toggle('pan-ready', !!(e.ctrlKey || e.metaKey || e.shiftKey));
+addEventListener('keydown', (e) => {
+  syncPanCursor(e);
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.key === 'r' || e.key === 'R') { setView('float'); return; }
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    e.preventDefault();
+    const step = camera.position.distanceTo(controls.target) * 0.045;
+    const fwd = new THREE.Vector3();
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const delta = new THREE.Vector3();
+    if (e.key === 'ArrowUp') delta.addScaledVector(fwd, step);
+    if (e.key === 'ArrowDown') delta.addScaledVector(fwd, -step);
+    if (e.key === 'ArrowRight') delta.addScaledVector(right, step);
+    if (e.key === 'ArrowLeft') delta.addScaledVector(right, -step);
+    controls.target.add(delta);
+    camera.position.add(delta);
+    controls.update();
+    dirty = true;
+  }
+});
+addEventListener('keyup', syncPanCursor);
+addEventListener('blur', () => canvas.classList.remove('pan-ready'));
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -715,71 +2251,132 @@ addEventListener('resize', () => {
 });
 controls.addEventListener('change', () => (dirty = true));
 
-// ---------- 迴圈：靜止時不重繪 ----------
+// ---------- 主迴圈：靜止時零重繪；動態 DPR 保護流暢度 ----------
 let dirty = true;
 let frames = 0;
-let perfRec = null;   // 量測中：每格的時間戳與 render() 的 CPU 毫秒
+let perfRec = null;
 function frame(now) {
   requestAnimationFrame(frame);
   if (perfRec) { perfRec.t.push(now); perfRec.step?.(now); dirty = true; }
-  if (tNight !== tTo) {
-    const k = Math.min(1, (now - tStart) / TRANS_MS);
-    tNight = k >= 1 ? tTo : tFrom + (tTo - tFrom) * (k * k * (3 - 2 * k));
-    applyLook();
-  }
-  if (current.timeOfDay && Math.abs(tTime - tTimeTarget) > 1e-4) {
-    tTime += (tTimeTarget - tTime) * 0.12;                 // 滑桿拉動時太陽平滑追上（資料 lerp，不是跳格）
+  if (Math.abs(tTime - tTimeTarget) > 1e-4) {
+    tTime += (tTimeTarget - tTime) * 0.14;
     if (Math.abs(tTime - tTimeTarget) < 1e-3) tTime = tTimeTarget;
-    applyLook();
+    applyLook(Math.abs(tTime - tTimeTarget) > 0.004);
   }
   if (Math.abs(shellK - shellTarget) > 1e-3) {
-    shellK += (shellTarget - shellK) * 0.1;
+    shellK += (shellTarget - shellK) * 0.12;
     if (Math.abs(shellK - shellTarget) < 5e-3) shellK = shellTarget;
     applyShell();
   }
-  // 白色漂浮：只移動地板與影子（模型與陰影貼圖不動），看起來像模型在緩慢上下浮動，不必每格重算陰影
-  const bob = current.float && floatOn;
-  if (bob) ground.position.y = 0.022 * Math.sin((now / 9000) * Math.PI * 2);
+  if (rippleAnim) {
+    const k = Math.min(1, (now - rippleAnim.startMs) / rippleAnim.durMs);
+    const ease = 1 - Math.pow(1 - k, 3);
+    const curR = ease * homeRadiusM;
+    exprUniforms.uRippleMaxR.value = homeRadiusM;
+    exprUniforms.uRippleR.value = curR;
+    syncHomeRingWave(curR, k < 1);
+    if (k >= 1) {
+      rippleAnim = null;
+      exprUniforms.uRippleR.value = homeRadiusM;
+      syncHomeRingWave(homeRadiusM, false);
+    }
+    dirty = true;
+  }
+  const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
+  const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value;
+  const weatherAnim = weather.update(now, exag, nightK);
+  if (Math.abs(weather.uniforms.uCloud.value - wPrevC) > 0.005 || Math.abs(weather.uniforms.uRain.value - wPrevR) > 0.005) {
+    applyLook(true);
+  }
+  const tSec = now * 0.001;
+  let overlayAnim = false;
+  if (railOn && railOverlay?.group?.visible) {
+    railOverlay.uniforms.uNight.value = nightK;
+    railOverlay.uniforms.uTime.value = tSec;
+    overlayAnim = true;
+  }
+  if (trafficOn && trafficOverlay.group.visible) {
+    trafficOverlay.uniforms.uNight.value = nightK;
+    trafficOverlay.uniforms.uTime.value = tSec;
+    overlayAnim = true;
+  }
+  // 統一全風格浮動效果：任何風格開啟「浮動」皆會柔和懸浮上下律動
+  const bob = floatOn;
+  if (bob) {
+    const wave = 0.022 * Math.sin((now / 8500) * Math.PI * 2);
+    if (current.floor.shadowOnly) {
+      model.position.y = solid.position.y = 0;
+      ground.position.y = wave;
+    } else {
+      ground.position.y = 0;
+      model.position.y = solid.position.y = 0.045 + wave;
+    }
+  }
   const moved = controls.update();
   const treeGeo = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? treeInst.userData.lod.far : treeInst.userData.lod.near;
   if (treeInst.geometry !== treeGeo) treeInst.geometry = treeGeo;
-  if (!dirty && !moved && !controls.autoRotate && !bob) return;
+  if (!dirty && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
   dirty = false;
   const c0 = performance.now();
-  renderer.render(scene, camera);
+  renderMain();
   if (perfRec) perfRec.cpu.push(performance.now() - c0);
   frames++;
 }
 
-// 給截圖腳本用：立即設定風格、日夜／時間（跳過過渡）、玻璃、相機
+// ---------- 截圖／自動化 API ----------
 window.__diorama = {
   ready: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,
+  setMode: (m) => (setMode(m), 'ok'),
+  setMonoColor: (hex) => { monoHex = hex; exprUniforms.uMonoColor.value.set(hex); setMode('mono'); return 'ok'; },
+  setHome: (lat, lon, r = 600, anim = false) => {
+    homeRadiusM = r;
+    const [x, y] = P_PROJ.fwd(lon, lat);
+    const bid = picker2D.pick(x, y, 120);
+    setMode('home');
+    if (bid >= 0) setHomeBuilding(bid, anim);
+    return bid;
+  },
+  setHomeBid: (bid, r = 600, anim = false) => { homeRadiusM = r; setMode('home'); setHomeBuilding(bid, anim); return bid; },
+  setPoiPins: (on) => { poiPinsOn = !!on; rebuildPoiPins(); if (exprMode === 'poi') renderModeBar(); return 'ok'; },
+  setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
+  setLandmarkColor: (on) => { landmarkColorOn = !!on; $('lmColorChk').checked = landmarkColorOn; exprUniforms.uLandmarkColor.value = landmarkColorOn ? 1.0 : 0.0; dirty = true; return 'ok'; },
+  setDof: (on) => { dofOn = !!on; $('dofChk').checked = dofOn; dirty = true; return 'ok'; },
+  setWeather: (w, instant = true) => { setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value); applyLook(false); return 'ok'; },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),
-  setFloat: (on) => ((floatOn = on), ($('floatChk').checked = on), (ground.position.y = 0), 'ok'),
+  setFloat: (on) => ((floatOn = !!on), ($('floatChk').checked = floatOn), (!floatOn && (model.position.y = solid.position.y = ground.position.y = 0)), (dirty = true), 'ok'),
+  setRail: (on) => { railOn = !!on; $('railChk').checked = railOn; if (railOverlay) railOverlay.group.visible = railOn; renderRailLegend(); dirty = true; return railOverlay?.lines || []; },
+  setTraffic: (on) => { trafficOn = !!on; $('trafficChk').checked = trafficOn; trafficOverlay.group.visible = trafficOn; trafficOverlay.uniforms.uOpacity.value = trafficOn ? 1 : 0; dirty = true; return trafficOverlay.count; },
+  setHeightMode: (rampId = 'skyline', minM = 0) => { heightRampId = rampId; heightMinM = minM; setMode('height'); return 'ok'; },
+  exportPoster: () => exportPosterPNG({ renderer, renderSync: () => renderMain(), canvas, meta, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色', timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗', exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '' }),
+  exportSTL: (mm = 150) => exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: mm }),
+  exportGLB: () => exportGLB({ terrain, walls, buildings, waterMesh, base, exag, meta }),
+  setExag: (v) => { exag = Math.min(3, Math.max(1, +v || 1)); $('exag').value = exag; layout(); rebakeAO(); return exag; },
   setView: (v = 'hero') => (setView(v), 'ok'),
   setCamera: (az, el, dist, target = [0, 0.06, 0]) => ((VIEWS._c = { az, el, dist, target }), setView('_c'), 'ok'),
   clean: (on = true) => (document.body.classList.toggle('clean', on), 'ok'),
   frames: () => frames,
-  _dbg: () => ({ THREE, renderer, scene, camera, terrain, buildings, treeInst, walls, waterMesh, key, model, solid, ground }),   // 量測時開關個別物件用
-  perf: (opt) => perfRun(opt).then((r) => JSON.stringify(r)),   // 量測：環繞 10 秒＋拉時間滑桿，回傳 JSON
-  renderNow: () => { renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); return frames++; },
-  // 效能概況：連續算 n 格的平均毫秒（含陰影重算時另計）
+  poiCounts: () => ({ ...poiCounts }),
+  _dbg: () => ({ THREE, renderer, scene, camera, terrain, buildings, treeInst, walls, waterMesh, key, model, solid, ground, blds }),
+  perf: (opt) => perfRun(opt).then((r) => JSON.stringify(r)),
+  // 供外層 app.js 擷取縮圖前同步繪製一格（搭配 preserveDrawingBuffer: false）
+  renderSync: () => { renderMain(); },
+  renderNow: () => { renderer.shadowMap.needsUpdate = true; renderMain(); return frames++; },
   bench: (n = 10) => {
     const t0 = performance.now();
-    for (let i = 0; i < n; i++) renderer.render(scene, camera);
+    for (let i = 0; i < n; i++) renderMain();
     const t1 = performance.now();
-    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera);
+    renderer.shadowMap.needsUpdate = true; renderMain();
     const t2 = performance.now();
     return JSON.stringify({ ms_per_frame: +((t1 - t0) / n).toFixed(1), ms_with_shadow: +(t2 - t1).toFixed(1),
       triangles: renderer.info.render.triangles, calls: renderer.info.render.calls });
   },
 };
 
-// ---------- 效能量測（scripts/perf_bench.sh 會呼叫；網址加 ?perf=1 顯示面板） ----------
+// ---------- 效能量測 ----------
 const T_BUILT = performance.now();
 let T_READY = null;
 function frameStats(t, cpu) {
@@ -799,7 +2396,6 @@ function record(ms, step) {
   });
 }
 function gpuMemoryMB() {
-  // 估計值：幾何緩衝＋貼圖（含 mipmap 約 ×1.33）＋離屏畫布＋陰影貼圖＋畫面緩衝（含 MSAA）
   let geo = 0, tex = 0; const seenG = new Set(), seenT = new Set();
   scene.traverse((o) => {
     const g = o.geometry; if (g && !seenG.has(g)) { seenG.add(g); for (const a of Object.values(g.attributes)) geo += a.array.byteLength; if (g.index) geo += g.index.array.byteLength;
@@ -810,32 +2406,30 @@ function gpuMemoryMB() {
   const rt = 5 * BAKE_N * BAKE_N * 8 + BAKE_N * BAKE_N * 4;
   const sm = key.shadow.mapSize.x * key.shadow.mapSize.y * 4;
   const px = renderer.domElement.width * renderer.domElement.height;
-  const fb = px * 4 * (renderer.getContext().getContextAttributes().antialias ? 4 + 1 : 1) + px * 4 * 2;
+  // preserveDrawingBuffer=false：不保留額外複本緩衝
+  const fb = px * 4 * (renderer.getContext().getContextAttributes().antialias ? 4 : 1) + px * 4;
   const MB = (b) => +(b / 1048576).toFixed(1);
   return { geometry: MB(geo), textures: MB(tex), bake_targets: MB(rt), shadow_map: MB(sm), framebuffer: MB(fb), total: MB(geo + tex + rt + sm + fb) };
 }
 async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
-  // dpr：量測時強制像素比（自動化瀏覽器固定 1，用 2 模擬 Retina 螢幕的實際負載）
   const dpr0 = renderer.getPixelRatio();
-  if (dpr) { renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight); }
+  if (dpr) { currentDpr = dpr; renderer.setPixelRatio(dpr); renderer.setSize(innerWidth, innerHeight); }
   const info = renderer.info;
   const v = VIEWS.float, el = THREE.MathUtils.degToRad(v.el), az0 = THREE.MathUtils.degToRad(v.az);
   setView('float');
-  await record(500);   // 暖身
+  await record(500);
   info.reset(); info.autoReset = false;
-  // 環繞：10 秒轉 90°（固定仰角、距離），每格都重畫
   const orbit = await record(orbitMs, (k) => {
     const az = az0 + k * Math.PI / 2, d = v.dist;
     camera.position.set(v.target[0] + d * Math.cos(el) * Math.sin(az), v.target[1] + d * Math.sin(el), v.target[2] - d * Math.cos(el) * Math.cos(az));
     camera.lookAt(...v.target);
   });
-  // 同步量 GPU 每格成本：連畫 n 格後讀回 1 像素（強迫等 GPU 做完），不受螢幕更新率與視窗節流影響
   const gl = renderer.getContext(), px = new Uint8Array(4);
   const finish = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
   const syncBench = (n, fn) => {
-    fn(0); renderer.render(scene, camera); finish();
+    fn(0); renderMain(); finish();
     const t0 = performance.now();
-    for (let i = 0; i < n; i++) { fn(i / n); renderer.render(scene, camera); }
+    for (let i = 0; i < n; i++) { fn(i / n); renderMain(); }
     finish();
     return +((performance.now() - t0) / n).toFixed(2);
   };
@@ -846,14 +2440,13 @@ async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
   const perFrame = { triangles: Math.round(info.render.triangles / Math.max(1, info.render.frame)), calls: Math.round(info.render.calls / Math.max(1, info.render.frame)) };
   info.autoReset = true;
   setView('float');
-  // 拉時間滑桿：從 0.25 掃到 0.75（每格都重烘地面投影與陰影貼圖）
   const slider = current.timeOfDay ? await record(sliderMs, (k) => setTime(0.25 + 0.5 * k)) : null;
-  if (slider) { slider.gpu_ms_per_frame = syncBench(30, (k) => setTime(0.25 + 0.5 * k, true)); slider.fps_gpu_bound = +(1000 / slider.gpu_ms_per_frame).toFixed(1); }
-  if (slider) setTime(0.4, true);
-  renderer.render(scene, camera);
+  if (slider) { slider.gpu_ms_per_frame = syncBench(30, (k) => { tTime = 0.25 + 0.5 * k; applyLook(true); }); slider.fps_gpu_bound = +(1000 / slider.gpu_ms_per_frame).toFixed(1); }
+  if (slider) setTime(current.defaultTime ?? 0.4, true);
+  renderMain();
   const mem = performance.memory;
   const gpuMem = gpuMemoryMB();
-  if (dpr) { renderer.setPixelRatio(dpr0); renderer.setSize(innerWidth, innerHeight); }
+  if (dpr) { currentDpr = dpr0; renderer.setPixelRatio(dpr0); renderer.setSize(innerWidth, innerHeight); }
   return {
     pack: GEN ? 'gen:' + GEN : PACK_NAME, style: current.id, glass: shellTarget === 1, float: !!(current.float && floatOn),
     viewport: [innerWidth, innerHeight], pixel_ratio: dpr || dpr0,
@@ -873,10 +2466,23 @@ if (new URLSearchParams(location.search).has('perf')) {
   (function tick(now) { n++; if (now - last > 500) { const i = renderer.info.render; box.textContent = `${(n * 1000 / (now - last)).toFixed(0)} fps\n${(i.triangles / 1000).toFixed(0)}k tri  ${i.calls} calls\nheap ${performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) : '?'} MB`; n = 0; last = now; } requestAnimationFrame(tick); })(last);
 }
 
-rebakeAO(true);
-setTime(0.4, true);
-setStyle(new URLSearchParams(location.search).get('style') || 'white');   // ?style＝外層頁的分享連結帶進來
+// ---------- 啟動 ----------
+initAOWorker();
+const initStyle = qParams.get('style') || 'white';
+const stInit = STYLES.find((s) => s.id === initStyle) || STYLES[0];
+setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40), true);
+setGlass(qParams.get('glass') !== null ? qParams.get('glass') !== '0' : (initStyle === 'white' || initStyle === 'fog' || initStyle === 'resin'), true);
+setStyle(initStyle);
 setView('float');
+if (qParams.get('mode')) setMode(qParams.get('mode'));
+if (qParams.get('weather')) setWeather(qParams.get('weather'), true);
+if (qParams.get('home')) {
+  const nums = qParams.get('home').split(',').map(Number);
+  if (nums.length >= 2 && nums.every(Number.isFinite)) window.__diorama.setHome(nums[0], nums[1], 600, false);
+}
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
+updateDockSummary();
+enrichCuratedPois();
+initRailOverlay();
 $('loading').remove();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });
