@@ -1,7 +1,27 @@
 {
- "_doc": "地標表與地區預設（Python 01_build_pack.py 與瀏覽器生成共用）。landmarks：框內有才套用；kind=101 是台北 101 塔樓拆分＋竹節造型（at＝塔樓點 經度,緯度；side＝沒有 OSM building:part 時的方形塔樓邊長 m；podium_h＝裙樓高 m）。regions：中心落在 bbox 內時套用的預設（路名→路幅估計值，非測量）。",
+ "_doc": "臺灣代表性建築與橋梁地標表（Python 01_build_pack.py 與瀏覽器 web/gen/build.js 共用；新增地標只需在此登記並對應 web/landmarks-geo.js 的 kind）。",
  "landmarks": [
-  {"id": "taipei101", "name": "台北101", "kind": "101", "where": "臺北市信義區", "at": [121.5648, 25.0337], "side": 62, "podium_h": 30}
+  {"id": "taipei101", "name": "台北101", "kind": "101", "where": "臺北市信義區", "at": [121.5648, 25.0337], "side": 62, "podium_h": 30},
+  {"id": "taipei-dome", "name": "臺北大巨蛋", "kind": "dome", "where": "臺北市信義區", "at": [121.55940, 25.04242], "radius_m": 120, "color": "#e6eaef"},
+  {"id": "sys-memorial", "name": "國父紀念館", "kind": "swept_roof", "where": "臺北市信義區", "at": [121.56031, 25.04000], "radius_m": 85, "color": "#c89e3c"},
+  {"id": "agora-garden", "name": "陶朱隱園", "kind": "agora", "where": "臺北市信義區", "at": [121.57038, 25.03853], "radius_m": 45},
+  {"id": "cks-memorial", "name": "中正紀念堂", "kind": "cks", "where": "臺北市中正區", "at": [121.52152, 25.03481], "radius_m": 90, "color": "#2b4f80"},
+  {"id": "presidential-office", "name": "總統府", "kind": "presidential", "where": "臺北市中正區", "at": [121.51197, 25.03999], "radius_m": 95, "color": "#a44b3c"},
+  {"id": "taipei-main-station", "name": "臺北車站", "kind": "station_gable", "where": "臺北市中正區", "at": [121.51705, 25.04752], "radius_m": 100, "color": "#4e5964"},
+  {"id": "grand-hotel", "name": "圓山大飯店", "kind": "palace", "where": "臺北市中山區", "at": [121.52625, 25.07855], "radius_m": 95, "color": "#b0322b"},
+  {"id": "tpac", "name": "臺北表演藝術中心", "kind": "tpac", "where": "臺北市士林區", "at": [121.52435, 25.08520], "radius_m": 75, "color": "#d8dde3"},
+  {"id": "taichung-opera", "name": "臺中國家歌劇院", "kind": "opera", "where": "臺中市西屯區", "at": [120.64039, 24.16287], "radius_m": 85},
+  {"id": "chimei-museum", "name": "奇美博物館", "kind": "classical_dome", "where": "臺南市仁德區", "at": [120.22618, 22.93438], "radius_m": 110, "color": "#efeae0"},
+  {"id": "tuntex85", "name": "高雄85大樓", "kind": "85sky", "where": "高雄市苓雅區", "at": [120.30019, 22.61159], "radius_m": 90},
+  {"id": "kpmc", "name": "高雄流行音樂中心", "kind": "hex_cluster", "where": "高雄市鹽埕區", "at": [120.28909, 22.61835], "radius_m": 95},
+  {"id": "kaohsiung-exhibition", "name": "高雄展覽館", "kind": "wave_roof", "where": "高雄市前鎮區", "at": [120.29833, 22.60778], "radius_m": 110, "color": "#dce4ec"}
+ ],
+ "bridges": [
+  {"id": "guandu-bridge", "name": "關渡大橋", "kind": "guandu", "where": "新北市八里區・淡水區", "at": [121.45724, 25.12555], "from": [121.45948, 25.12684], "to": [121.45500, 25.12426], "width": 19, "deck_h": 14, "color": "#b83228"},
+  {"id": "dazhi-bridge", "name": "大直橋", "kind": "dazhi", "where": "臺北市中山區", "at": [121.54442, 25.07615], "from": [121.54436, 25.07302], "to": [121.54448, 25.07927], "width": 22, "deck_h": 11, "color": "#b83228"},
+  {"id": "danjiang-bridge", "name": "淡江大橋", "kind": "danjiang", "where": "新北市淡水區・八里區", "at": [121.41626, 25.17272], "from": [121.41406, 25.16761], "to": [121.41846, 25.17782], "width": 26, "deck_h": 22, "color": "#f4f1ea"},
+  {"id": "shezi-bridge", "name": "社子大橋", "kind": "shezi", "where": "臺北市北投區・士林區", "at": [121.49768, 25.11206], "from": [121.49437, 25.11075], "to": [121.50100, 25.11338], "width": 20, "deck_h": 12, "color": "#f4f4f0"},
+  {"id": "xiluo-bridge", "name": "西螺大橋", "kind": "truss", "where": "雲林縣西螺鎮・彰化縣溪州鄉", "at": [120.46113, 23.81380], "from": [120.46288, 23.82239], "to": [120.45938, 23.80521], "width": 11, "deck_h": 9, "color": "#b83228"}
  ],
  "regions": [
   {
@@ -14,7 +34,7 @@
     "松智路": 25, "松山路": 25, "松隆路": 20, "逸仙路": 20,
     "莊敬路": 15, "延吉街": 15, "福德街": 15, "吳興街": 12
    },
-   "landmarks": ["taipei101"]
+   "landmarks": ["taipei101", "taipei-dome", "sys-memorial", "agora-garden"]
   }
  ]
 }

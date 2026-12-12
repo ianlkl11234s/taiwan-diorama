@@ -12,6 +12,8 @@ export const DATA = {
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),
   canopy: dataURL('canopy'),
+  poi: SRC_FILES.poi ? dataURL('poi') : null,
+  rail: SRC_FILES.rail ? dataURL('rail') : null,
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
@@ -61,6 +63,17 @@ export async function readVector(key, layers, bb, z = 14) {
   }));
   for (const got of per) for (const [l, id, g] of got) { let a = out[l].get(id); if (!a) out[l].set(id, (a = [])); a.push(g); }
   return out;
+}
+
+// 選用向量圖層（如尚未上 R2 的 poi_z14.pmtiles）：404 或讀不到時安靜回空 Map，不中斷建包
+export async function readVectorOptional(key, layers, bb, z = 14) {
+  const empty = Object.fromEntries(layers.map((l) => [l, new Map()]));
+  if (!DATA[key]) return empty;
+  try {
+    return await readVector(key, layers, bb, z);
+  } catch {
+    return empty;
+  }
 }
 
 async function decodePNG(buf) {

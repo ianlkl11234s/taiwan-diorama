@@ -6,7 +6,10 @@ import {
   tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
 } from './geom.js';
-import { readVector, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
+import { readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
+import {
+  makeCircleRing, optimizeContour, clipLineToRing, distToRing, ensureCCW,
+} from '../shape-utils.js';
 
 export const DEFAULTS = {
   dem_res: 20, pad: 3, seam_m: 0.35, simplify_m: 0.3, min_bld_area: 4, canopy_res: 10, tree_min_h: 3, tree_keep: 0.7,
@@ -72,6 +75,22 @@ export async function build(params, progress = () => {}, env = {}) {
   if (!(size >= 800 && size <= 3000)) throw new BuildError('size', '邊長要在 0.8–3 km 之間');
   const half = size / 2;
   const P = tmerc(lon, lat);
+  // 任意形狀裁切輪廓（圓形／多邊形／手繪曲線）：優化後以局部公尺逆時針環儲存於 meta.clip
+  let clipRing = null;
+  let clipKind = o.shape?.kind || 'square';
+  if (clipKind === 'circle') {
+    clipRing = makeCircleRing(half - 1, 96);
+  } else if (o.shape?.ring_ll?.length >= 3) {
+    const rawLocal = o.shape.ring_ll.map(([lo, la]) => {
+      const [x, y] = P.fwd(lo, la);
+      return [Math.max(-half + 1, Math.min(half - 1, x)), Math.max(-half + 1, Math.min(half - 1, y))];
+    });
+    clipRing = o.shape.optimized ? ensureCCW(rawLocal) : optimizeContour(rawLocal, clipKind);
+  } else if (o.shape?.ring?.length >= 3) {
+    clipRing = o.shape.optimized ? ensureCCW(o.shape.ring) : optimizeContour(o.shape.ring, clipKind);
+  }
+  if (!clipRing || clipRing.length < 3) { clipRing = null; clipKind = 'square'; }
+  const clipPoly = clipRing || boxPoly(half)[0];
   const lm = env.landmarks || { landmarks: [], regions: [] };
   const region = lm.regions.find((r) => r.bbox[0] <= lon && lon <= r.bbox[2] && r.bbox[1] <= lat && lat <= r.bbox[3]);
   const nameWidths = o.road_name_widths || region?.road_name_widths || {};
@@ -91,11 +110,12 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw] = await Promise.all([
     readDEM(bb),
     readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], bb),
     covered ? readVector('buildings', ['buildings'], bb) : Promise.resolve(null),
     covered ? readCanopy(bb) : Promise.resolve(null),
+    readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
   ]);
   const dlMs = performance.now() - tDl;
   progress('高程', 0.35);
@@ -128,32 +148,37 @@ export async function build(params, progress = () => {}, env = {}) {
 
   // 3) 水
   progress('水體', 0.45);
-  const water = buildWater(o, P, half, osm.water, demRaw, n, ext, res, sea, sampleBil);
+  const water = buildWater(o, P, half, osm.water, demRaw, n, ext, res, sea, sampleBil, clipPoly);
   const overWater = makeOverWater(water, sea, n, ext, res);
   mark('water');
 
   // 4) OSM
   progress('道路與分區', 0.55);
-  const os = buildOSM(o, P, half, osm, nameWidths, overWater);
+  const os = buildOSM(o, P, half, osm, nameWidths, overWater, clipRing, clipPoly);
   mark('osm');
 
   // 5) 建物
   progress('建物', 0.65);
   let blds = [], nPieces = 0, holeStat = null;
   if (bv) {
-    const r = buildBuildings(o, P, half, bv.buildings, demA, sampleBil, env.rules);
+    const r = buildBuildings(o, P, half, bv.buildings, demA, sampleBil, env.rules, clipPoly);
     blds = r.blds; nPieces = r.n; holeStat = r.holes;
   }
   const splits = applyLandmarks(lm, region, P, half, blds, os.parts, o);
+  const partSplits = applyBuildingParts(blds, os.parts, o);
   blds.sort((a, b) => b.h - a.h);
-  const lmStats = markLandmarks(blds, os.temples);
-  const elevated = buildElevated(o, os.bridges, os.groundNodes, blds);
+  const lmStats = markLandmarks(blds, os.temples, lm, P, half);
+  const landmarkBridges = buildLandmarkBridges(lm, P, half, water, sea, clipRing);
+  const lmBridgeNames = new Set(landmarkBridges.map((br) => br.name));
+  const filteredBridges = os.bridges.filter((br) => !br.name || !lmBridgeNames.has(br.name));
+  const elevated = buildElevated(o, filteredBridges, os.groundNodes, blds);
   const { adds, tanks } = buildRoofs(o, blds);
+  const { pois, stats: poiStats } = applyPOIs(P, half, blds, poiRaw, clipRing, clipPoly);
   mark('bld');
 
   // 6) 樹
   progress('樹', 0.85);
-  const { trees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land) : { trees: new Float32Array(0), stats: {} };
+  const { trees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing) : { trees: new Float32Array(0), stats: {} };
   mark('trees');
 
   // 7) meta
@@ -163,7 +188,10 @@ export async function build(params, progress = () => {}, env = {}) {
   const zmin = Math.min(...lows), zmax = mx[0];
   const base_m = sea || zmin < 60 ? 0 : Math.floor((zmin - 30) / 10) * 10;
   const relief = Math.max(30, zmax - Math.min(zmin, sea ? Math.max(zmin, 0) : zmin));
-  const suggest = round(Math.min(3, Math.max(1.2, 320 / relief)), 1);
+  const maxBldH = blds.reduce((m, b) => Math.max(m, b.h || 0), 0);
+  // 平地卻含超高層大樓（如高雄 85 大樓、臺北盆地市心）時收斂建議垂直誇大，避免摩天大樓被拉成細長針
+  const maxExag = (relief < 70 && maxBldH >= 180) ? 1.4 : (relief < 70 && maxBldH >= 80) ? 1.8 : 3.0;
+  const suggest = round(Math.min(maxExag, Math.max(1.2, 320 / relief)), 1);
   const bsrc = buildingSources(blds, env.rules);
   const estimates = [bsrc.estimate, '樹冠大小為示意'];
   if (sea) estimates.push('海底深度（GEBCO＋離岸斜坡，推估）');
@@ -182,6 +210,7 @@ export async function build(params, progress = () => {}, env = {}) {
     name: o.name || `p${lat.toFixed(4)}n${lon.toFixed(4)}e${Math.round(size)}`,
     title: o.title || `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E`,
     center: { lon, lat }, size_m: size,
+    clip: clipRing ? { kind: clipKind, ring: clipRing.map(([x, y]) => [round(x, 1), round(y, 1)]) } : null,
     crs: `+proj=tmerc +lat_0=${lat} +lon_0=${lon} +k=1 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs`,
     generator: 'browser',
     height: {
@@ -191,12 +220,13 @@ export async function build(params, progress = () => {}, env = {}) {
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
       source: coarse ? 'terrarium z13（此處只有 GEBCO）' : 'terrarium z13（內政部 20 m DTM＋GEBCO）',
     },
-    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
+    buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, part_splits: partSplits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
     features: {
-      file: 'features.json', elevated_pieces: elevated.length, water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
+      file: 'features.json', elevated_pieces: elevated.length, landmark_bridges: landmarkBridges.map((b) => b.name), water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
       temple_names: [...new Set(bld.filter((b) => b.t).map((b) => b.t))].sort(),
     },
+    poi: { count: pois.length, matched_buildings: poiStats.matched, by_cat: poiStats.by_cat },
     osm: { roads_file: os.roads.length ? 'roads.json' : null, landuse_file: os.roads.length ? 'landuse.json' : null, roads: os.roads.length, pbf_date: '2026-06-22', ...os.stats },
     base_m, suggest_exag: suggest, relief_m: round(relief, 1),
     sea: sea ? { level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m } : null,
@@ -210,6 +240,7 @@ export async function build(params, progress = () => {}, env = {}) {
       ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
       canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
+      poi: poiStats.matched ? { label: '迷你台灣開放資料（校地、醫療、軌道站點、運動場館）＋OpenStreetMap POI', license: '政府資料開放授權條款第 1 版／ODbL' } : null,
     },
     built: new Date().toISOString().slice(0, 10),
     timing_ms: { download: Math.round(dlMs), total: 0, bytes: netStats.bytes, requests: netStats.requests },
@@ -222,7 +253,8 @@ export async function build(params, progress = () => {}, env = {}) {
   return {
     meta, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
-    features: { elevated, tanks },
+    features: { elevated, tanks, bridges: landmarkBridges },
+    pois,
   };
 }
 
@@ -288,8 +320,8 @@ function fillNearest(a, n) {
 }
 
 // ---------- 水 ----------
-function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil) {
-  const clip = boxPoly(half);
+function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil, clipPoly = null) {
+  const clip = clipPoly || boxPoly(half)[0];
   const srcs = [];
   for (const f of byId(wmap, 'poly')) {
     const p = f.properties;
@@ -310,7 +342,7 @@ function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil) {
     const inside = [];
     for (let r = 0; r < n; r++) { const y = ext - r * res; if (y < y0 || y > y1) continue;
       for (let c = 0; c < n; c++) { const x = -ext + c * res; if (x >= x0 && x <= x1 && inRing(x, y, poly[0])) inside.push(r * n + c); } }
-    if (sea && inside.length && inside.reduce((t, i) => t + sea.mask[i], 0) / inside.length > 0.5) continue;
+    if (sea && inside.length && inside.reduce((t, i) => t + sea.mask[i], 0) / inside.length > 0.94) continue;
     const vals = inside.map((i) => demRaw[i]).filter((v) => !Number.isNaN(v));
     let level, how;
     if (vals.length >= 4) { level = median(vals); how = '框內 DTM 中位數'; }
@@ -374,7 +406,7 @@ function isElevated(hw, t, name, length) {
     return !!(name && ['空橋', '天橋', '陸橋', '彩虹橋'].some((k) => name.includes(k))) || length >= 30;
   return false;
 }
-function buildOSM(o, P, half, osm, nameWidths, overWater) {
+function buildOSM(o, P, half, osm, nameWidths, overWater, clipRing = null, clipPoly = null) {
   const roads = [], bridges = [], groundNodes = [];
   const stats = { by_class: {}, skipped_tunnel: 0, skipped_sidewalk: 0, bridges_draped: 0, width_from: {} };
   for (const f of byId(osm.roads, 'line')) {
@@ -384,7 +416,7 @@ function buildOSM(o, P, half, osm, nameWidths, overWater) {
     if (!(hw in ROAD_WIDTHS) && !(hw.replace('_link', '') in ROAD_WIDTHS)) continue;
     if (hw === 'footway' && ['sidewalk', 'crossing'].includes(t.footway)) { stats.skipped_sidewalk++; continue; }
     for (const full of geoLines(f.geometry, P)) {
-      const pieces = clipLine(full, half);
+      const pieces = clipRing ? clipLineToRing(full, clipRing) : clipLine(full, half);
       if (!pieces.length) continue;
       const name = t.name || null;
       const [w, src] = roadWidth(hw, t, nameWidths, name);
@@ -410,7 +442,7 @@ function buildOSM(o, P, half, osm, nameWidths, overWater) {
       }
     }
   }
-  const clip = boxPoly(half);
+  const clip = clipPoly || boxPoly(half)[0];
   const land = [], parts = [], temples = [];
   for (const f of byId(osm.building_part, 'poly')) {
     const t = f.properties;
@@ -419,14 +451,14 @@ function buildOSM(o, P, half, osm, nameWidths, overWater) {
   }
   for (const f of byId(osm.temples, 'poly')) {
     const polys = union((f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P)));
-    if (intersect(polys, clip[0]).length) temples.push({ name: f.properties.name || null, religion: f.properties.religion || null, polys });
+    if (intersect(polys, clip).length) temples.push({ name: f.properties.name || null, religion: f.properties.religion || null, polys });
   }
   for (const f of byId(osm.landuse, 'poly')) {
     const t = f.properties;
     const kinds = [t.leisure, t.landuse, t.natural, t.amenity, t.highway, t.place];
     const c = kinds.some((k) => k && GREEN.has(k)) ? 'green' : kinds.some((k) => k && PAVED.has(k)) ? 'paved' : null;
     if (!c) continue;
-    const polys = intersect(union((f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P))), clip[0]);
+    const polys = intersect(union((f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P))), clip);
     for (let q of polys) {
       if (polyArea(q) < 20) continue;
       q = simplifyPoly(q, 0.5); if (!q) continue;
@@ -472,8 +504,8 @@ function buildingSources(blds, rules) {
     : '建物高度（GBA 推估值與 OSM 標註混合）';
   return { by_src: Object.fromEntries(keys.map((k) => [k, by[k]])), official, rest, estimate };
 }
-function buildBuildings(o, P, half, bmap, dem, sampleBil, rules) {
-  const clip = boxPoly(half)[0], out = [];
+function buildBuildings(o, P, half, bmap, dem, sampleBil, rules, clipPoly = null) {
+  const clip = clipPoly || boxPoly(half)[0], out = [];
   const holes = { holes_removed: 0, holes_kept: 0 };
   let nIn = 0;
   for (const f of byId(bmap, 'line')) {
@@ -527,9 +559,36 @@ function applyLandmarks(lm, region, P, half, blds, parts, o) {
   }
   return done;
 }
-function markLandmarks(blds, temples) {
-  let n101 = 0;
-  for (const b of blds) if (b.h >= 500 && (b.split || '').includes('塔樓')) { b.lm = '101'; b.rect = minRect(b._g); n101++; }
+function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1200) {
+  let n101 = 0, nLm = 0;
+  for (const b of blds) if (b.h >= 500 && (b.split || '').includes('塔樓')) { b.lm = '101'; b.lm_name = '台北101'; b.rect = minRect(b._g); n101++; nLm++; }
+  // 其他代表性建築地標（大巨蛋、高雄85、中正紀念堂、陶朱隱園、國父紀念館、北藝、歌劇院、高流…）
+  if (P && lm.landmarks?.length) {
+    const bg = new Grid(60);
+    blds.forEach((b, i) => bg.insert(bbox(b._g), i));
+    for (const L of lm.landmarks) {
+      if (L.kind === '101') continue;
+      const [lx, ly] = P.fwd(L.at[0], L.at[1]);
+      if (Math.abs(lx) > half || Math.abs(ly) > half) continue;
+      const rad = L.radius_m || 60;
+      const cand = [...new Set(bg.query([lx - rad, ly - rad, lx + rad, ly + rad]))];
+      let hit = cand.find((i) => !blds[i].lm && inPoly(lx, ly, blds[i]._g));
+      if (hit === undefined) {
+        let bestD2 = rad * rad;
+        for (const i of cand) {
+          if (blds[i].lm) continue;
+          const c = centroid(blds[i]._g);
+          const d2 = (c[0] - lx) ** 2 + (c[1] - ly) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; hit = i; }
+        }
+      }
+      if (hit !== undefined) {
+        const b = blds[hit];
+        b.lm = L.kind; b.lm_name = L.name; if (L.color) b.lm_color = L.color;
+        b.rect = minRect(b._g); nLm++;
+      }
+    }
+  }
   if (temples.length) {
     const g = new Grid(50); temples.forEach((t, i) => t.polys.forEach((p) => g.insert(bbox(p), [i, p])));
     for (const b of blds) {
@@ -542,7 +601,195 @@ function markLandmarks(blds, temples) {
       }
     }
   }
-  return { 101: n101, temples: blds.filter((b) => b.t).length };
+  return { 101: n101, landmarks: nLm, temples: blds.filter((b) => b.t).length };
+}
+
+// 全站啟用 OSM building:part：讓百貨裙樓＋塔樓、複合大樓呈現真實階梯量體（不只 101）
+function applyBuildingParts(blds, parts, o) {
+  const validParts = parts.filter((p) => p.h && p.h >= 3 && p.h <= 600);
+  if (!validParts.length) return 0;
+  const pg = new Grid(80);
+  validParts.forEach((p, idx) => p.polys.forEach((q) => {
+    const a = polyArea(q);
+    if (a >= 25) pg.insert(bbox(q), [idx, q, a]);
+  }));
+  const addList = [], removeSet = new Set();
+  let splitCount = 0;
+  for (let i = 0; i < blds.length; i++) {
+    const b = blds[i];
+    if (b.split || b.lm) continue;
+    const ba = polyArea(b._g);
+    if (ba < 180) continue;
+    const hits = [];
+    const seen = new Set();
+    for (const [idx, pq, pa] of pg.query(bbox(b._g))) {
+      if (seen.has(idx)) continue;
+      seen.add(idx);
+      const inter = intersect([pq], b._g[0]);
+      const ia = inter.reduce((s, r) => s + polyArea(r), 0);
+      if (ia >= 0.5 * Math.min(pa, ba) && ia >= 20) {
+        hits.push({ h: validParts[idx].h, polys: inter, area: ia });
+      }
+    }
+    if (!hits.length) continue;
+    // 只有當分段帶來明顯高度差異（≥ 4 m）或至少 2 個分段時才拆，避免無謂碎片
+    const hasDiff = hits.some((h) => Math.abs(h.h - b.h) >= 4);
+    if (!hasDiff && hits.length < 2) continue;
+    const partPolys = hits.flatMap((h) => h.polys);
+    const totalCover = hits.reduce((s, h) => s + h.area, 0);
+    if (totalCover < ba * 0.15) continue;
+    removeSet.add(i);
+    for (const h of hits) {
+      for (const q of h.polys) {
+        if (polyArea(q) < o.min_bld_area) continue;
+        const sq = simplifyPoly(q, o.simplify_m);
+        if (!sq || polyArea(sq) < o.min_bld_area) continue;
+        addList.push({ ...b, h: round(h.h), rings: ringsOut(sq), _g: sq, split: 'OSM building:part' });
+      }
+    }
+    // 補回沒被 building:part 覆蓋到的裙樓／剩餘量體
+    if (totalCover < ba * 0.88) {
+      const rest = difference([b._g], partPolys);
+      const minH = Math.min(b.h, ...hits.map((h) => h.h));
+      for (const q of rest) {
+        if (polyArea(q) < 20) continue;
+        const sq = simplifyPoly(q, o.simplify_m);
+        if (!sq || polyArea(sq) < 20) continue;
+        addList.push({ ...b, h: round(Math.min(b.h, Math.max(minH, b.h * 0.45))), rings: ringsOut(sq), _g: sq, split: 'OSM building:part 餘部' });
+      }
+    }
+    splitCount++;
+  }
+  if (removeSet.size) {
+    const kept = blds.filter((_, i) => !removeSet.has(i));
+    blds.length = 0;
+    blds.push(...kept, ...addList);
+  }
+  return splitCount;
+}
+
+// 臺灣代表性橋梁地標（關渡大橋、大直橋、淡江大橋、社子大橋、西螺大橋…）
+function buildLandmarkBridges(lm, P, half, water, sea, clipRing = null) {
+  const out = [];
+  for (const br of lm.bridges || []) {
+    const [fx, fy] = P.fwd(br.from[0], br.from[1]);
+    const [tx, ty] = P.fwd(br.to[0], br.to[1]);
+    // 至少一段在方框內
+    if (Math.min(Math.abs(fx), Math.abs(tx)) > half && Math.min(Math.abs(fy), Math.abs(ty)) > half) continue;
+    const N = 28, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const x = fx + (tx - fx) * u, y = fy + (ty - fy) * u;
+      const inside = clipRing ? inRing(x, y, clipRing) : (Math.abs(x) <= half - 2 && Math.abs(y) <= half - 2);
+      if (inside) pts.push([round(x), round(y)]);
+    }
+    if (pts.length < 2) continue;
+    // 取河面水位（感潮河段／海口為 0 m，內陸河取框內最大水體水位）
+    const wz = sea ? 0 : (water.length ? Math.min(...water.map((w) => w.level ?? 0)) : 0);
+    out.push({ id: br.id, name: br.name, kind: br.kind, width: br.width || 18, deck_h: br.deck_h || 12, color: br.color || null, water_z: wz, pts });
+  }
+  return out;
+}
+
+// 迷你台灣＋OSM 9 大類 POI 空間對位（面交集優先，點落入／容差次之）
+const POI_PRIORITY = { transit: 90, med_h: 86, edu: 80, temple: 75, safety: 70, civic: 65, park: 60, comm: 55, med: 50, life: 30 };
+function applyPOIs(P, half, blds, poiRaw, clipRing = null, clipPoly = null) {
+  const stats = { matched: 0, by_cat: {} };
+  const pois = [];
+  // 先將既有廟宇標記寫入建物 poi
+  const winPri = new Int16Array(blds.length);
+  for (let i = 0; i < blds.length; i++) {
+    if (blds[i].t) { blds[i].poi = 'temple'; blds[i].pn = blds[i].t; winPri[i] = POI_PRIORITY.temple; }
+  }
+  if (!poiRaw || (!poiRaw.poi_poly?.size && !poiRaw.poi_pt?.size)) {
+    for (const b of blds) if (b.poi) { stats.matched++; stats.by_cat[b.poi] = (stats.by_cat[b.poi] || 0) + 1; }
+    return { pois, stats };
+  }
+
+  const clip = clipPoly || boxPoly(half)[0];
+  const bg = new Grid(50);
+  const bCent = blds.map((b) => centroid(b._g));
+  blds.forEach((b, i) => { if (b.on === undefined) bg.insert(bbox(b._g), i); });
+
+  const assign = (i, cat, name, pri) => {
+    // 代表性摩天／地標建物不被內部小診所或超商蓋成錯誤類別
+    if (blds[i].lm && (cat === 'med' || cat === 'life')) return;
+    if (pri <= winPri[i]) return;
+    winPri[i] = pri;
+    blds[i].poi = cat;
+    if (name) blds[i].pn = name;
+  };
+  // 先依已知建築地標性質預設語意分類
+  const LM_CAT = {
+    cks: 'civic', swept_roof: 'civic', presidential: 'civic', classical_dome: 'civic',
+    opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic',
+    station_gable: 'transit', dome: 'park', palace: 'comm',
+  };
+  for (let i = 0; i < blds.length; i++) {
+    const lc = blds[i].lm && LM_CAT[blds[i].lm];
+    if (lc) { blds[i].poi = lc; blds[i].pn = blds[i].lm_name; winPri[i] = 88; }
+  }
+
+  // 1) 面狀 POI（校地、醫院院區、大型商業／公部門園區、運動場館）：落入面內的所有建物整區著色
+  for (const f of byId(poiRaw.poi_poly, 'poly')) {
+    const p = f.properties || {};
+    const cat = p.cat;
+    if (!cat) continue;
+    const pri = POI_PRIORITY[p.sub === 'hospital' ? 'med_h' : cat] || 50;
+    const geoms = f.merge || [f.geometry];
+    const polys = intersect(union(geoms.flatMap((g) => geoPolys(g, P))), clip);
+    for (const q of polys) {
+      if (polyArea(q) < 40) continue;
+      const bb = bbox(q);
+      const seen = new Set();
+      for (const i of bg.query(bb)) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        const [cx, cy] = bCent[i];
+        if (inPoly(cx, cy, q)) assign(i, cat, p.name || null, pri);
+      }
+      if (p.name && (cat === 'edu' || cat === 'med' || cat === 'transit' || cat === 'civic' || cat === 'park')) {
+        const c = centroid(q);
+        pois.push({ x: round(c[0]), y: round(c[1]), cat, name: p.name, imp: p.imp || 2 });
+      }
+    }
+  }
+
+  // 2) 點狀 POI（車站、醫療院所、學校、廟宇、百貨超商、補習班、警消防災）
+  for (const f of byId(poiRaw.poi_pt, 'line')) {
+    const g = f.geometry;
+    if (!g) continue;
+    const coords = g.type === 'Point' ? [g.coordinates] : g.type === 'MultiPoint' ? g.coordinates : [];
+    const p = f.properties || {};
+    const cat = p.cat;
+    if (!cat) continue;
+    const pri = POI_PRIORITY[p.sub === 'hospital' ? 'med_h' : cat] || 40;
+    const tol = cat === 'transit' ? 32 : cat === 'med' || cat === 'safety' || cat === 'civic' ? 16 : 10;
+    for (const [lo, la] of coords) {
+      const [x, y] = P.fwd(lo, la);
+      if (Math.abs(x) > half || Math.abs(y) > half) continue;
+      if (clipRing && !inRing(x, y, clipRing)) continue;
+      if (p.name) pois.push({ x: round(x), y: round(y), cat, name: p.name, imp: p.imp || 1 });
+      const seen = new Set();
+      let hit = -1, bestD2 = tol * tol;
+      for (const i of bg.query([x - tol, y - tol, x + tol, y + tol])) {
+        if (seen.has(i)) continue;
+        seen.add(i);
+        if (inPoly(x, y, blds[i]._g)) { hit = i; break; }
+        const d2 = (bCent[i][0] - x) ** 2 + (bCent[i][1] - y) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; hit = i; }
+      }
+      if (hit >= 0) assign(hit, cat, p.name || null, pri);
+    }
+  }
+
+  for (const b of blds) {
+    if (b.poi && b.on === undefined) {
+      stats.matched++;
+      stats.by_cat[b.poi] = (stats.by_cat[b.poi] || 0) + 1;
+    }
+  }
+  return { pois, stats };
 }
 
 function buildElevated(o, bridges, groundNodes, blds) {
@@ -630,7 +877,7 @@ function buildRoofs(o, blds) {
 }
 
 // ---------- 樹 ----------
-function buildTrees(o, P, half, can, blds, roads, land) {
+function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
   const res = o.canopy_res, ext = half, n = Math.round((2 * ext + res) / res), z = can.z;
   const rng = mulberry32(o.seed);
   const cand = [];
@@ -665,7 +912,10 @@ function buildTrees(o, P, half, can, blds, roads, land) {
   const out = [];
   for (const [c, r, h] of cand) {
     const x = -ext + c * res + (rng() - 0.5) * res, y = ext - r * res + (rng() - 0.5) * res;
-    const keep = Math.abs(x) < half - 2 && Math.abs(y) < half - 2 && rng() < o.tree_keep;
+    const inBounds = clipRing
+      ? (inRing(x, y, clipRing) && distToRing(x, y, clipRing) >= 3.2)
+      : (Math.abs(x) < half - 2 && Math.abs(y) < half - 2);
+    const keep = inBounds && rng() < o.tree_keep;
     if (!keep) continue;
     stats.candidates++;
     if (inAny(bg, x, y)) { stats.dropped_in_buildings++; continue; }
