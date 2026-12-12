@@ -12,42 +12,54 @@
   #map { position: fixed; inset: 0; transition: opacity .7s ease; }
   body.viewing #map { opacity: 0; pointer-events: none; }
 
-  /* 面板：白紙卡片 */
-  #panel { top: 22px; left: 22px; max-height: calc(100vh - 44px); box-sizing: border-box; width: 386px; display: flex; flex-direction: column; gap: 22px; padding: 30px 28px 20px;
-    --panel: rgba(250, 249, 246, .72); overflow-y: auto; transition: opacity .5s, transform .5s; }
+  /* 面板：纖細白紙卡片 */
+  #panel { top: 18px; left: 18px; max-height: calc(100vh - 36px); box-sizing: border-box; width: 312px; display: flex; flex-direction: column; gap: 15px; padding: 22px 20px 16px;
+    --panel: rgba(250, 249, 246, .76); overflow-y: auto; transition: opacity .5s, transform .5s; }
   body.viewing #panel { opacity: 0; transform: translateX(-12px); pointer-events: none; }
   /* 收合：只留一條窄的標題條「微縮地景」＋展開鈕，地圖全露出 */
-  #panelFold { position: absolute; top: 16px; right: 16px; z-index: 2; }
-  #panel.mini { width: auto; padding: 12px 58px 12px 18px; gap: 0; overflow: hidden; }
+  #panelFold { position: absolute; top: 14px; right: 14px; z-index: 2; width: 26px; height: 26px; font-size: 12px; }
+  #panel.mini { width: auto; padding: 10px 50px 10px 16px; gap: 0; overflow: hidden; }
   #panel.mini > :not(#panelHead):not(#panelFold), #panel.mini .eyebrow, #panel.mini .lead { display: none; }
-  #panel.mini h1 { margin: 0; font-size: 17px; line-height: 30px; }
-  #panel.mini #panelFold { top: 12px; right: 12px; }
+  #panel.mini h1 { margin: 0; font-size: 16px; line-height: 26px; }
+  #panel.mini #panelFold { top: 10px; right: 10px; }
   #panel > *, #panel h1 { animation: panelIn .25s ease; }
   @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
-  .eyebrow { font-size: 10px; letter-spacing: .32em; color: var(--ink-soft); }
-  #panel h1 { margin: 6px 0 0; font: 400 28px/1.2 var(--serif); letter-spacing: .14em; }
-  #panel p.lead { margin: 10px 0 0; font-size: 12.5px; line-height: 1.8; color: var(--ink-soft); }
-  .sec-t { font-size: 10.5px; letter-spacing: .22em; color: var(--ink-soft); margin-bottom: 10px; }
+  .eyebrow { font-size: 9.5px; letter-spacing: .28em; color: var(--ink-soft); }
+  #panel h1 { margin: 4px 0 0; font: 400 23px/1.2 var(--serif); letter-spacing: .14em; }
+  #panel p.lead { margin: 7px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--ink-soft); }
+  .sec-t { font-size: 10px; letter-spacing: .2em; color: var(--ink-soft); margin-bottom: 7px; }
   #search { position: relative; }
-  #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 8px 0; font: 300 14px var(--sans); color: var(--ink); outline: none; }
+  #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 6px 0; font: 300 12.5px var(--sans); color: var(--ink); outline: none; }
   #q:focus { border-bottom-color: var(--ink); }
-  #results { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; --panel: rgba(255,255,255,.86); max-height: 260px; overflow: auto; display: none; }
+  #results { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; --panel: rgba(255,255,255,.90); max-height: 240px; overflow: auto; display: none; }
   #results.on { display: block; }
-  #results div { padding: 8px 12px; font-size: 12.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  #results div { padding: 7px 10px; font-size: 11.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   #results div:hover { background: rgba(0,0,0,.04); }
-  #results small { color: var(--ink-soft); font-size: 10.5px; white-space: nowrap; }
-  #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .card { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; cursor: pointer; background: rgba(255,255,255,.25); text-align: left; transition: border-color .2s, background .2s; }
+  #results small { color: var(--ink-soft); font-size: 10px; white-space: nowrap; }
+  #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .card { border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; cursor: pointer; background: rgba(255,255,255,.28); text-align: left; transition: border-color .2s, background .2s; }
   .card:hover { border-color: rgba(0,0,0,.35); }
-  .card.on { border-color: var(--ink); background: rgba(255,255,255,.75); }
-  .card b { display: block; font: 400 14px var(--serif); letter-spacing: .1em; }
-  .card small { display: block; margin-top: 4px; font-size: 10px; color: var(--ink-soft); letter-spacing: .03em; }
-  .card i { font-style: normal; font-size: 9.5px; color: #7a8a6a; margin-left: 4px; }
-  .size-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
-  .size-row output { font: 400 18px var(--serif); font-variant-numeric: tabular-nums; }
+  .card.on { border-color: var(--ink); background: rgba(255,255,255,.78); }
+  .card b { display: block; font: 400 12.5px var(--serif); letter-spacing: .08em; }
+  .card small { display: block; margin-top: 2px; font-size: 9.5px; color: var(--ink-soft); letter-spacing: .02em; }
+  .card i { font-style: normal; font-size: 9px; color: #7a8a6a; margin-left: 3px; }
+  .size-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; }
+  .size-row output { font: 400 15px var(--serif); font-variant-numeric: tabular-nums; }
   #size { width: 100%; }
-  #coords { font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
-  #go { margin-top: 2px; width: 100%; padding: 13px; border: 0; border-radius: var(--r); background: #2a2a28; color: #fff; font-size: 13px; letter-spacing: .3em; cursor: pointer; }
+  #coords { font-size: 10px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  #shapePick { display: flex; width: 100%; margin-bottom: 8px; }
+  #shapePick button { flex: 1 1 0; padding: 4px 2px; font-size: 10.5px; text-align: center; }
+  #drawCtrl { display: none; flex-direction: column; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); margin-bottom: 6px; }
+  #drawCtrl.on { display: flex; }
+  #drawHint { font-size: 10px; color: var(--ink-soft); line-height: 1.5; }
+  #drawBtns { display: flex; gap: 5px; flex-wrap: wrap; }
+  #drawBtns button { border: 1px solid var(--line); background: rgba(255,255,255,.55); padding: 3px 8px; font-size: 10px; border-radius: var(--r); cursor: pointer; }
+  #drawBtns button:hover { border-color: var(--ink); }
+  #drawBtns button.on { background: rgba(42,42,40,.12); border-color: var(--ink); font-weight: 500; }
+  #drawBtns button.primary { background: #2a2a28; color: #fff; border-color: #2a2a28; }
+  #drawBtns button:disabled { opacity: .38; cursor: default; }
+  #map.draw-cursor .maplibregl-canvas { cursor: crosshair !important; }
+  #go { margin-top: 2px; width: 100%; padding: 10px; border: 0; border-radius: var(--r); background: #2a2a28; color: #fff; font-size: 12px; letter-spacing: .28em; cursor: pointer; }
   #go:hover { background: #000; }
   #go:disabled { opacity: .4; cursor: default; }
   /* 收藏：依面板寬度換行（不再橫向捲動，最後一張不會被切掉） */
@@ -67,6 +79,12 @@
     background: rgba(255,255,255,.9); color: var(--ink-soft); font-size: 11px; line-height: 15px; cursor: pointer; opacity: 0; transition: opacity .2s; }
   .shelf-item:hover .del, .shelf-item:focus-within .del { opacity: 1; }
   .fine { font-size: 9.5px; line-height: 1.7; color: var(--ink-soft); }
+
+  /* 地圖右上角底圖切換（選地點時顯示、看模型時隱藏） */
+  #basemapPick { top: 22px; right: 22px; padding: 3px; --panel: rgba(250, 249, 246, .82); display: flex; transition: opacity .4s; }
+  #basemapPick .seg { border: 0; background: transparent; }
+  #basemapPick button { padding: 5px 10px; font-size: 11px; }
+  body.viewing #basemapPick { opacity: 0; pointer-events: none; }
 
   /* 生成中 */
   #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
@@ -130,8 +148,8 @@
     <p class="lead static-only">把一塊臺灣做成玻璃箱裡的白色小模型。搜尋地名或點地圖放一個方框，模型就在你的瀏覽器裡生成。</p>
   </div>
   <div id="search">
-    <div class="sec-t">找地方</div>
-    <input id="q" placeholder="地名，例如 九份、象山、龜山島" autocomplete="off">
+    <div class="sec-t">找地方或輸入經緯度</div>
+    <input id="q" placeholder="地名或經緯度，如 象山、25.0337, 121.5648" autocomplete="off">
     <div id="results" class="glass"></div>
   </div>
   <div>
@@ -139,8 +157,30 @@
     <div id="presets"></div>
   </div>
   <div>
-    <div class="size-row"><span class="sec-t" style="margin:0">方框邊長</span><output id="sizeOut">2.4 km</output></div>
-    <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
+    <div class="sec-t">裁切形狀</div>
+    <div class="seg" id="shapePick">
+      <button data-sh="square" class="on">方形</button>
+      <button data-sh="circle">圓形</button>
+      <button data-sh="polygon">多邊形</button>
+      <button data-sh="freehand">貝茲曲線</button>
+    </div>
+    <div id="drawCtrl">
+      <div id="drawHint"></div>
+      <div id="drawBtns">
+        <button id="drawToolMode" title="切換鋼筆點畫或手繪圈畫轉貝茲節點">手繪圈畫</button>
+        <button id="drawPreset" title="在目前中心放一個 6 節點可調貝茲圓">6點圓起手</button>
+        <button id="drawUndo">復原一點</button>
+        <button id="drawFinish" class="primary">完成閉合</button>
+        <button id="drawSmooth" title="依鄰近節點自動算順所有貝茲把手">自動平滑</button>
+        <button id="drawCorner" title="切換選中節點為平滑或尖角">平滑/尖角</button>
+        <button id="drawDelNode" title="刪除選中節點（至少保留 3 點）">刪除此點</button>
+        <button id="drawClear">重新繪製</button>
+      </div>
+    </div>
+    <div id="sizeWrap">
+      <div class="size-row"><span class="sec-t" id="sizeLabel" style="margin:0">方框邊長</span><output id="sizeOut">2.4 km</output></div>
+      <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
+    </div>
     <div id="coords"></div>
   </div>
   <button id="go">生成模型</button>
@@ -148,8 +188,17 @@
     <div class="sec-t">收藏</div>
     <div id="shelf"></div>
   </div>
-  <div class="fine"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物與樹只涵蓋臺灣本島；臺中市的建物用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方含 GBA 建物（CC BY-NC 4.0），所以整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenMapTiles、© OpenStreetMap contributors；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
+  <div class="fine"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物與樹只涵蓋臺灣本島；臺中市的建物用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方含 GBA 建物（CC BY-NC 4.0），所以整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
 </aside>
+
+<div id="basemapPick" class="ui glass" title="切換地圖底圖">
+  <div class="seg">
+    <button data-bm="positron" class="on">淡色</button>
+    <button data-bm="liberty">街道</button>
+    <button data-bm="emap">臺灣地圖</button>
+    <button data-bm="satellite">衛星影像</button>
+  </div>
+</div>
 
 <div id="hint" class="ui glass"></div>
 <div id="progress" class="ui">

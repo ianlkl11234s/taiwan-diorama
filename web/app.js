@@ -6,6 +6,13 @@
 // 所有網址都是相對路徑，網站放在子路徑（/taiwan-diorama/web/）底下也能用。
 import maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  circleCoordsLL, optimizeContour, ringBBox, ensureCCW, untangleRing,
+  evalCubicBezier, sampleBezierRing, splitBezierSegment,
+  autoSmoothBezierNodes, computeSmoothHandlesFor,
+  makeCircleBezierNodes, fitFreehandToBezier,
+} from './shape-utils.js';
+import { tmerc } from './gen/geom.js';
 
 const $ = (id) => document.getElementById(id);
 const API = '../api/';
@@ -13,8 +20,10 @@ let STATIC = false;
 const asset = (u) => (!u || /^(\/|https?:|data:)/.test(u) ? u : '../' + u);   // 資料包裡的路徑以 repo 根目錄為基準
 const PRESETS = [
   { name: 'xiangshan-xinyi', title: '象山・信義', lon: 121.5704, lat: 25.0306, size: 2.4 },
+  { name: 'guandu-bridge', title: '關渡大橋', lon: 121.4572, lat: 25.1255, size: 2.4 },
   { name: 'tamsui-estuary', title: '淡水河口', lon: 121.428, lat: 25.166, size: 3.0 },
-  { name: 'jiufen', title: '九份', lon: 121.844, lat: 25.109, size: 2.4 },
+  { name: 'taichung-station', title: '臺中車站', lon: 120.6847, lat: 24.1372, size: 1.8 },
+  { name: 'kaohsiung-85', title: '高雄亞灣', lon: 120.296, lat: 22.614, size: 2.4 },
   { name: 'sun-moon-lake', title: '日月潭', lon: 120.91, lat: 23.865, size: 2.4 },
 ];
 const STAGES = ['高程', '水體', '道路與分區（OSM）', '建物', '樹', '寫出'];
@@ -25,38 +34,540 @@ const GEN_LABEL = { '下載圖磚': '下載資料', '高程': '高程與海底',
 const SIZE_MIN = 0.8, SIZE_MAX = 3;
 const PLACES_KEY = 'diorama.places';
 
-const state = { lon: PRESETS[0].lon, lat: PRESETS[0].lat, size: 2.4, title: PRESETS[0].title, packs: [], current: null };
+const state = {
+  lon: PRESETS[0].lon, lat: PRESETS[0].lat, size: 2.4, title: PRESETS[0].title,
+  shapeKind: 'square', // 'square' | 'circle' | 'polygon' | 'freehand'
+  ringLL: null,        // 優化閉合後的自訂輪廓 [[lon, lat], ...]（不重複首尾）
+  drawPts: [],         // 多邊形／手繪描邊中的原始點 [[lon, lat], ...]
+  bezierNodes: [],     // 貝茲節點 [{ p:[lo,la], hi:[dlo,dla], ho:[dlo,dla], mode:'smooth'|'corner', auto?:bool }]
+  bezierClosed: false, // 貝茲曲線是否已閉合（閉合後即可自由拖曳節點與切線把手）
+  bezierSel: -1,       // 目前選中的貝茲節點索引
+  bezierTool: 'pen',   // 'pen'（鋼筆點擊/拖拉把手）| 'sketch'（手繪圈畫轉貝茲節點）
+  bezierSpanM: 0,      // 目前貝茲輪廓外接跨距（公尺）
+  packs: [], current: null,
+};
 let map = null;
+let freehandDown = false;
+let hoverLL = null;
+let bezDrag = null;
+let suppressClick = false;
 
-// ---------- 方框 ----------
+// ---------- 裁切輪廓（方形／圓形／多邊形／貝茲曲線） ----------
 function boxCoords(lon, lat, km) {
   const h = (km * 1000) / 2, dlat = h / 110574, dlon = h / (111320 * Math.cos((lat * Math.PI) / 180));
   return [[lon - dlon, lat - dlat], [lon + dlon, lat - dlat], [lon + dlon, lat + dlat], [lon - dlon, lat + dlat], [lon - dlon, lat - dlat]];
 }
-function boxGeo() {
-  const c = boxCoords(state.lon, state.lat, state.size);
-  return { type: 'FeatureCollection', features: [
-    { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [c] } },
-    { type: 'Feature', properties: { kind: 'c' }, geometry: { type: 'Point', coordinates: [state.lon, state.lat] } },
-  ] };
+function activeContourCoords() {
+  if (state.shapeKind === 'circle') return circleCoordsLL(state.lon, state.lat, state.size, 96);
+  if ((state.shapeKind === 'polygon' || state.shapeKind === 'freehand') && state.ringLL?.length >= 3) {
+    return [...state.ringLL, state.ringLL[0]];
+  }
+  if (state.shapeKind === 'square') return boxCoords(state.lon, state.lat, state.size);
+  return null;
 }
+function bezierHandleDist(v) {
+  return Math.hypot(v[0], v[1]);
+}
+function boxGeo() {
+  const features = [];
+  const c = activeContourCoords();
+  const isBezClosed = state.shapeKind === 'freehand' && state.bezierClosed && state.bezierNodes.length >= 3;
+  if (c) {
+    features.push({ type: 'Feature', properties: { kind: 'poly' }, geometry: { type: 'Polygon', coordinates: [c] } });
+    if (!isBezClosed) {
+      features.push({ type: 'Feature', properties: { kind: 'c' }, geometry: { type: 'Point', coordinates: [state.lon, state.lat] } });
+    }
+  }
+  // 多邊形與手繪描邊預覽
+  if (state.drawPts.length) {
+    const linePts = state.shapeKind === 'polygon' && hoverLL ? [...state.drawPts, hoverLL] : state.drawPts;
+    if (linePts.length >= 2) {
+      features.push({ type: 'Feature', properties: { kind: 'draft' }, geometry: { type: 'LineString', coordinates: linePts } });
+    }
+    if (state.shapeKind === 'polygon') {
+      state.drawPts.forEach((pt, idx) => {
+        features.push({ type: 'Feature', properties: { kind: idx === 0 ? 'pt0' : 'pt' }, geometry: { type: 'Point', coordinates: pt } });
+      });
+    }
+  }
+  // 貝茲曲線繪製中＆編輯中（切線桿、控制把手、中點加點提示、錨點節點）
+  if (state.shapeKind === 'freehand' && state.bezierNodes.length) {
+    const nodes = state.bezierNodes;
+    const n = nodes.length;
+    if (!state.bezierClosed) {
+      if (n >= 2) {
+        const sampled = sampleBezierRing(nodes, false, 18);
+        if (sampled.length >= 2) {
+          features.push({ type: 'Feature', properties: { kind: 'bez-draft' }, geometry: { type: 'LineString', coordinates: sampled } });
+        }
+      }
+      // 鋼筆即時預覽最後一段到游標（靠近起點時自動吸附預覽閉合弧）
+      if (state.bezierTool === 'pen' && hoverLL && !bezDrag) {
+        const last = nodes[n - 1];
+        let targetP = hoverLL, targetHi = [0, 0];
+        if (n >= 3 && map) {
+          const p0 = map.project(nodes[0].p), ph = map.project(hoverLL);
+          if (Math.hypot(ph.x - p0.x, ph.y - p0.y) <= 16) {
+            targetP = nodes[0].p;
+            targetHi = nodes[0].hi;
+          }
+        }
+        const p0 = last.p;
+        const p1 = [last.p[0] + last.ho[0], last.p[1] + last.ho[1]];
+        const p2 = [targetP[0] + targetHi[0], targetP[1] + targetHi[1]];
+        const prevPts = [];
+        for (let i = 0; i <= 18; i++) prevPts.push(evalCubicBezier(p0, p1, p2, targetP, i / 18));
+        features.push({ type: 'Feature', properties: { kind: 'draft' }, geometry: { type: 'LineString', coordinates: prevPts } });
+      }
+    } else if (n >= 3) {
+      // 閉合後：每段曲線中點放一顆半透明加點小圓（點擊或拖曳即以 de Casteljau 插入節點）
+      for (let i = 0; i < n; i++) {
+        const a = nodes[i], b = nodes[(i + 1) % n];
+        const mp = evalCubicBezier(
+          a.p,
+          [a.p[0] + a.ho[0], a.p[1] + a.ho[1]],
+          [b.p[0] + b.hi[0], b.p[1] + b.hi[1]],
+          b.p,
+          0.5,
+        );
+        features.push({ type: 'Feature', properties: { kind: 'bez-mid', idx: i }, geometry: { type: 'Point', coordinates: mp } });
+      }
+    }
+    // 切線桿＋控制把手
+    for (let i = 0; i < n; i++) {
+      const nd = nodes[i];
+      const isSel = i === state.bezierSel;
+      const showHandles = state.bezierClosed || isSel || i === n - 1 || !nd.auto;
+      if (showHandles) {
+        for (const side of ['hi', 'ho']) {
+          const h = nd[side];
+          if (bezierHandleDist(h) > 1e-6) {
+            const tip = [nd.p[0] + h[0], nd.p[1] + h[1]];
+            features.push({
+              type: 'Feature',
+              properties: { kind: isSel ? 'bez-arm-sel' : 'bez-arm' },
+              geometry: { type: 'LineString', coordinates: [nd.p, tip] },
+            });
+            features.push({
+              type: 'Feature',
+              properties: { kind: isSel ? 'bez-h-sel' : 'bez-h', idx: i, side },
+              geometry: { type: 'Point', coordinates: tip },
+            });
+          }
+        }
+      }
+      // 錨點節點（起點在未閉合時以紅色大點標示）
+      let nKind = 'bez-n';
+      if (!state.bezierClosed && i === 0) nKind = 'bez-n-start';
+      else if (nd.mode === 'corner') nKind = isSel ? 'bez-n-corner-sel' : 'bez-n-corner';
+      else if (isSel) nKind = 'bez-n-sel';
+      features.push({ type: 'Feature', properties: { kind: nKind, idx: i }, geometry: { type: 'Point', coordinates: nd.p } });
+    }
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+function syncBezierToRing(clampForBuild = false) {
+  if (!state.bezierClosed || state.bezierNodes.length < 3) {
+    state.ringLL = null;
+    state.bezierSpanM = 0;
+    return false;
+  }
+  const sampledLL = sampleBezierRing(state.bezierNodes, true, 22);
+  if (sampledLL.length < 3) return false;
+  let minLo = Infinity, maxLo = -Infinity, minLa = Infinity, maxLa = -Infinity;
+  for (const [lo, la] of sampledLL) {
+    if (lo < minLo) minLo = lo; if (lo > maxLo) maxLo = lo;
+    if (la < minLa) minLa = la; if (la > maxLa) maxLa = la;
+  }
+  const cLon = (minLo + maxLo) * 0.5, cLat = (minLa + maxLa) * 0.5;
+  const P = tmerc(cLon, cLat);
+  let local = sampledLL.map(([lo, la]) => P.fwd(lo, la));
+  const [x0, y0, x1, y1] = ringBBox(local);
+  const spanM = Math.max(x1 - x0, y1 - y0);
+  state.bezierSpanM = spanM;
+  if (spanM < 30) return false;
+  if (clampForBuild && spanM > 2950) {
+    const sc = 2850 / spanM;
+    const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5;
+    local = local.map(([x, y]) => [cx + (x - cx) * sc, cy + (y - cy) * sc]);
+    // 同步等比縮放節點與把手，讓地圖上的輪廓與生成結果完全一致
+    for (const nd of state.bezierNodes) {
+      const [nx, ny] = P.fwd(nd.p[0], nd.p[1]);
+      nd.p = P.inv(cx + (nx - cx) * sc, cy + (ny - cy) * sc);
+      nd.hi = [nd.hi[0] * sc, nd.hi[1] * sc];
+      nd.ho = [nd.ho[0] * sc, nd.ho[1] * sc];
+    }
+    state.bezierSpanM = 2850;
+    hint('貝茲輪廓超過 3.0 km 上限，已自動等比縮放至 2.9 km', 4000);
+  }
+  local = ensureCCW(untangleRing(local, 4));
+  const [ox0, oy0, ox1, oy1] = ringBBox(local);
+  const shiftX = (ox0 + ox1) * 0.5, shiftY = (oy0 + oy1) * 0.5;
+  const [newLon, newLat] = P.inv(shiftX, shiftY);
+  const P2 = tmerc(newLon, newLat);
+  const finalLocal = local.map(([x, y]) => [x - shiftX, y - shiftY]);
+  const [fx0, fy0, fx1, fy1] = ringBBox(finalLocal);
+  const sizeKm = Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.ceil((Math.max(fx1 - fx0, fy1 - fy0) + 60) / 100) / 10));
+
+  state.lon = newLon;
+  state.lat = newLat;
+  state.size = sizeKm;
+  state.title = null;
+  state.ringLL = finalLocal.map(([x, y]) => P2.inv(x, y));
+  return true;
+}
+
+function closeBezierCurve() {
+  if (state.bezierNodes.length < 3) { hint('至少需要 3 個節點才能閉合貝茲曲線', 2600); return false; }
+  // 幫還沒手動拉過切線把手的節點自動補上平滑 Catmull-Rom 把手
+  autoSmoothBezierNodes(state.bezierNodes, true, 0.28, true);
+  state.bezierNodes.forEach((nd) => { nd.auto = false; });
+  state.bezierClosed = true;
+  state.bezierSel = 0;
+  hoverLL = null;
+  state.drawPts = [];
+  if (!syncBezierToRing(false) || state.bezierSpanM < 180) {
+    state.bezierClosed = false;
+    state.ringLL = null;
+    hint('輪廓範圍太小（需 ≥ 200 m），請把節點拉開一點再閉合', 3200);
+    refresh();
+    return false;
+  }
+  refresh();
+  return true;
+}
+
+function startCircleBezier() {
+  const km = Math.min(2.2, Math.max(1.0, state.size * 0.85));
+  state.bezierNodes = makeCircleBezierNodes(state.lon, state.lat, km, 6);
+  state.bezierClosed = true;
+  state.bezierSel = 0;
+  state.drawPts = [];
+  hoverLL = null;
+  syncBezierToRing(false);
+  refresh();
+  hint('已放好 6 節點貝茲圓：拖白點移節點、拖紅點調曲線、點邊緣小點加節點', 3600);
+}
+
+function shiftCustomShape(dLon, dLat) {
+  if (state.ringLL) state.ringLL = state.ringLL.map(([lo, la]) => [lo + dLon, la + dLat]);
+  if (state.bezierNodes.length) {
+    state.bezierNodes.forEach((nd) => { nd.p = [nd.p[0] + dLon, nd.p[1] + dLat]; });
+  }
+}
+
+function finalizeCustomShape(rawLL, kind = state.shapeKind) {
+  if (kind === 'freehand') {
+    const fitted = fitFreehandToBezier(rawLL, 9);
+    if (!fitted) { hint('繪製範圍太小，請放大一點再畫一次', 3200); return false; }
+    state.bezierNodes = fitted;
+    state.bezierClosed = true;
+    state.bezierSel = 0;
+    state.drawPts = [];
+    hoverLL = null;
+    if (!syncBezierToRing(false) || state.bezierSpanM < 180) {
+      state.bezierNodes = [];
+      state.bezierClosed = false;
+      state.ringLL = null;
+      hint('裁切範圍至少需要 200 m 以上，請重畫一次', 3200);
+      refresh();
+      return false;
+    }
+    refresh();
+    hint(`已轉為 ${fitted.length} 個可調貝茲節點，可直接拖曳微調輪廓`, 3200);
+    return true;
+  }
+  if (!rawLL || rawLL.length < 3) { hint('至少需要 3 個頂點才能閉合輪廓', 2800); return false; }
+  let minLo = Infinity, maxLo = -Infinity, minLa = Infinity, maxLa = -Infinity;
+  for (const [lo, la] of rawLL) {
+    if (lo < minLo) minLo = lo; if (lo > maxLo) maxLo = lo;
+    if (la < minLa) minLa = la; if (la > maxLa) maxLa = la;
+  }
+  const cLon = (minLo + maxLo) * 0.5, cLat = (minLa + maxLa) * 0.5;
+  const P = tmerc(cLon, cLat);
+  const rawLocal = rawLL.map(([lo, la]) => P.fwd(lo, la));
+  const opt = optimizeContour(rawLocal, kind);
+  if (!opt || opt.length < 3) { hint('繪製範圍太小，請放大一點再畫一次', 3200); return false; }
+  const [x0, y0, x1, y1] = ringBBox(opt);
+  const spanM = Math.max(x1 - x0, y1 - y0);
+  if (spanM < 180) { hint('裁切範圍至少需要 200 m 以上，請重畫一次', 3200); return false; }
+  if (spanM > 2950) {
+    // 超過上限時等比縮放到 2.9 km 內並保留形狀與中心，友善提示
+    const sc = 2850 / spanM;
+    const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5;
+    for (let i = 0; i < opt.length; i++) {
+      opt[i] = [cx + (opt[i][0] - cx) * sc, cy + (opt[i][1] - cy) * sc];
+    }
+    hint('輪廓超過 3.0 km 上限，已自動等比縮放並平滑優化至 2.9 km', 4200);
+  }
+  const [ox0, oy0, ox1, oy1] = ringBBox(opt);
+  const shiftX = (ox0 + ox1) * 0.5, shiftY = (oy0 + oy1) * 0.5;
+  const [newLon, newLat] = P.inv(shiftX, shiftY);
+  const P2 = tmerc(newLon, newLat);
+  const finalLocal = opt.map(([x, y]) => [x - shiftX, y - shiftY]);
+  const [fx0, fy0, fx1, fy1] = ringBBox(finalLocal);
+  const sizeKm = Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.ceil((Math.max(fx1 - fx0, fy1 - fy0) + 60) / 100) / 10));
+
+  state.lon = newLon;
+  state.lat = newLat;
+  state.size = sizeKm;
+  state.title = null;
+  state.ringLL = finalLocal.map(([x, y]) => P2.inv(x, y));
+  state.drawPts = [];
+  hoverLL = null;
+  refresh();
+  return true;
+}
+function setShapeKind(kind) {
+  state.shapeKind = kind;
+  state.drawPts = [];
+  state.bezierNodes = [];
+  state.bezierClosed = false;
+  state.bezierSel = -1;
+  state.bezierSpanM = 0;
+  hoverLL = null;
+  freehandDown = false;
+  bezDrag = null;
+  state.ringLL = null;
+  document.querySelectorAll('#shapePick button').forEach((b) => b.classList.toggle('on', b.dataset.sh === kind));
+  syncDrawUI();
+  refresh();
+}
+function updateBezierHintText() {
+  if (state.shapeKind !== 'freehand') return;
+  const hasRing = state.bezierClosed && state.ringLL?.length >= 3;
+  if (hasRing) {
+    const spanKm = (state.bezierSpanM / 1000).toFixed(2);
+    const over = state.bezierSpanM > 2950 ? '（生成時將等比縮放至 2.9 km）' : '';
+    const selNd = state.bezierSel >= 0 ? state.bezierNodes[state.bezierSel] : null;
+    const selTag = selNd ? `・已選 #${state.bezierSel + 1}（${selNd.mode === 'corner' ? '尖角' : '平滑'}）` : '';
+    $('drawHint').textContent = `${state.bezierNodes.length} 節點 · ${spanKm} km${over}${selTag}｜拖白點移節點、拖紅點調曲線、點邊緣加點、雙擊切平滑/尖角（Alt 拆把手）`;
+  } else if (state.bezierTool === 'sketch') {
+    $('drawHint').textContent = '按住滑鼠自由圈畫，放開自動轉成可調貝茲節點與把手';
+  } else {
+    $('drawHint').textContent = state.bezierNodes.length
+      ? `已放 ${state.bezierNodes.length} 個節點（按住拖曳可拉切線把手）；點紅起點、雙擊或按「完成閉合」`
+      : '在地圖點擊放節點、按住拖曳拉出貝茲把手；也可選「手繪圈畫」或「6點圓起手」';
+  }
+}
+function syncDrawUI() {
+  const k = state.shapeKind;
+  const isCustom = k === 'polygon' || k === 'freehand';
+  const hasRing = isCustom && state.ringLL?.length >= 3;
+  $('drawCtrl').classList.toggle('on', isCustom);
+  $('sizeWrap').style.display = isCustom ? 'none' : '';
+  $('sizeLabel').textContent = k === 'circle' ? '圓形直徑' : '方框邊長';
+  $('map').classList.toggle('draw-cursor', isCustom && !hasRing);
+  if (map) {
+    if (k === 'freehand' && !hasRing) map.dragPan.disable();
+    else if (!freehandDown && !bezDrag) map.dragPan.enable();
+  }
+  const show = (id, vis) => { $(id).style.display = vis ? '' : 'none'; };
+  if (k === 'polygon') {
+    $('drawHint').textContent = hasRing
+      ? `已完成多邊形輪廓（${state.ringLL.length} 頂點 · 涵蓋 ${state.size.toFixed(1)} km），可拖曳移動或直接生成`
+      : (state.drawPts.length ? `已點選 ${state.drawPts.length} 點，雙擊地圖或按「完成閉合」` : '在地圖上依序點擊頂點畫出任意多邊形（3 點以上閉合）');
+    show('drawToolMode', false);
+    show('drawPreset', false);
+    show('drawSmooth', false);
+    show('drawCorner', false);
+    show('drawDelNode', false);
+    show('drawUndo', !hasRing);
+    $('drawUndo').disabled = !state.drawPts.length;
+    show('drawFinish', !hasRing);
+    $('drawFinish').disabled = state.drawPts.length < 3;
+  } else if (k === 'freehand') {
+    updateBezierHintText();
+    show('drawToolMode', !hasRing);
+    $('drawToolMode').textContent = state.bezierTool === 'sketch' ? '改用鋼筆點畫' : '手繪圈畫';
+    $('drawToolMode').classList.toggle('on', state.bezierTool === 'sketch');
+    show('drawPreset', !hasRing);
+    show('drawUndo', !hasRing && state.bezierTool === 'pen');
+    $('drawUndo').disabled = !state.bezierNodes.length;
+    show('drawFinish', !hasRing && state.bezierTool === 'pen');
+    $('drawFinish').disabled = state.bezierNodes.length < 3;
+    show('drawSmooth', hasRing);
+    show('drawCorner', hasRing);
+    const selNd = state.bezierSel >= 0 ? state.bezierNodes[state.bezierSel] : null;
+    $('drawCorner').disabled = !selNd;
+    $('drawCorner').textContent = selNd?.mode === 'corner' ? '轉為平滑' : '轉為尖角';
+    show('drawDelNode', hasRing);
+    $('drawDelNode').disabled = !selNd || state.bezierNodes.length <= 3;
+  }
+}
+document.querySelectorAll('#shapePick button').forEach((b) => (b.onclick = () => setShapeKind(b.dataset.sh)));
+$('drawToolMode').onclick = () => {
+  state.bezierTool = state.bezierTool === 'pen' ? 'sketch' : 'pen';
+  state.bezierNodes = [];
+  state.drawPts = [];
+  hoverLL = null;
+  syncDrawUI();
+  refresh();
+};
+$('drawPreset').onclick = () => startCircleBezier();
+$('drawUndo').onclick = () => {
+  if (state.shapeKind === 'freehand') {
+    state.bezierNodes.pop();
+    state.bezierSel = state.bezierNodes.length - 1;
+    if (state.bezierNodes.length >= 2) autoSmoothBezierNodes(state.bezierNodes, false, 0.28, true);
+  } else {
+    state.drawPts.pop();
+  }
+  syncDrawUI();
+  refresh();
+};
+$('drawFinish').onclick = () => {
+  if (state.shapeKind === 'freehand') closeBezierCurve();
+  else { finalizeCustomShape(state.drawPts, 'polygon'); syncDrawUI(); }
+};
+$('drawSmooth').onclick = () => {
+  if (!state.bezierClosed || state.bezierNodes.length < 3) return;
+  autoSmoothBezierNodes(state.bezierNodes, true, 0.28, false);
+  syncBezierToRing(false);
+  refresh();
+};
+function toggleSelectedBezierCorner() {
+  if (!state.bezierClosed || state.bezierSel < 0 || state.bezierSel >= state.bezierNodes.length) return;
+  const nd = state.bezierNodes[state.bezierSel];
+  if (nd.mode === 'corner') {
+    const h = computeSmoothHandlesFor(state.bezierNodes, state.bezierSel, true, 0.28);
+    nd.hi = h.hi; nd.ho = h.ho; nd.mode = 'smooth';
+  } else {
+    nd.hi = [0, 0]; nd.ho = [0, 0]; nd.mode = 'corner';
+  }
+  nd.auto = false;
+  syncBezierToRing(false);
+  refresh();
+}
+function deleteSelectedBezierNode(idx = state.bezierSel) {
+  if (!state.bezierClosed || idx < 0 || idx >= state.bezierNodes.length) return;
+  if (state.bezierNodes.length <= 3) { hint('至少需保留 3 個節點', 2200); return; }
+  state.bezierNodes.splice(idx, 1);
+  state.bezierSel = Math.min(idx, state.bezierNodes.length - 1);
+  syncBezierToRing(false);
+  refresh();
+}
+$('drawCorner').onclick = () => toggleSelectedBezierCorner();
+$('drawDelNode').onclick = () => deleteSelectedBezierNode();
+$('drawClear').onclick = () => {
+  state.ringLL = null; state.drawPts = [];
+  state.bezierNodes = []; state.bezierClosed = false; state.bezierSel = -1; state.bezierSpanM = 0;
+  hoverLL = null; bezDrag = null;
+  syncDrawUI(); refresh();
+};
+
 function refresh() {
   map?.getSource('box')?.setData(boxGeo());
   $('sizeOut').textContent = `${state.size.toFixed(1)} km`;
   $('size').value = state.size;
-  $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}`;
-  const hit = packFor(state);
-  $('go').textContent = hit && !hit.local ? '開啟模型' : '生成模型';
+  const shTag = state.shapeKind === 'circle' ? '　圓形' : state.shapeKind === 'polygon' ? '　多邊形' : state.shapeKind === 'freehand' ? '　貝茲曲線' : '';
+  $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}${shTag}`;
+  const isCustom = state.shapeKind === 'polygon' || state.shapeKind === 'freehand';
+  const readyShape = !isCustom || state.ringLL?.length >= 3;
+  const hit = state.shapeKind === 'square' ? packFor(state) : null;
+  $('go').disabled = !readyShape;
+  $('go').textContent = !readyShape ? '請先在地圖畫出輪廓' : (hit && !hit.local ? '開啟模型' : '生成模型');
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === hit?.name));
+  syncDrawUI();
 }
 function packFor(s) {
-  return allPacks().find((p) => p.center && Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1);
+  if (s.shapeKind && s.shapeKind !== 'square') return null;
+  return allPacks().find((p) => (!p.shape || p.shape.kind === 'square') && p.center && Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1);
 }
 function fitBox(animate = true) {
   const c = boxCoords(state.lon, state.lat, state.size);
   const narrow = innerWidth < 700;
-  map.fitBounds([c[0], c[2]], { padding: narrow ? { top: 40, bottom: innerHeight * 0.58, left: 30, right: 30 } : { top: 80, bottom: 80, left: 420, right: 80 }, duration: animate ? 900 : 0, maxZoom: 15 });
+  map.fitBounds([c[0], c[2]], { padding: narrow ? { top: 40, bottom: innerHeight * 0.58, left: 30, right: 30 } : { top: 72, bottom: 72, left: 345, right: 72 }, duration: animate ? 900 : 0, maxZoom: 15 });
 }
+
+// ---------- 地圖底圖切換（淡色／標準街道／臺灣通用電子地圖／衛星影像） ----------
+const rasterStyle = (tiles, attribution, maxzoom = 19) => ({
+  version: 8,
+  sources: { r: { type: 'raster', tiles, tileSize: 256, maxzoom, attribution } },
+  layers: [{ id: 'r', type: 'raster', source: 'r' }],
+});
+const BASEMAPS = {
+  positron: { name: '淡色', dark: false, style: () => 'https://tiles.openfreemap.org/styles/positron' },
+  liberty: { name: '街道', dark: false, style: () => 'https://tiles.openfreemap.org/styles/liberty' },
+  emap: { name: '臺灣地圖', dark: false, style: () => rasterStyle(['https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}'], '© 內政部國土測繪中心 NLSC', 18) },
+  satellite: { name: '衛星影像', dark: true, style: () => rasterStyle(['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], '© Esri, Maxar, Earthstar Geographics', 19) },
+};
+let basemapId = BASEMAPS[localStorage.getItem('diorama.basemap')] ? localStorage.getItem('diorama.basemap') : 'positron';
+
+function addBoxLayers() {
+  if (!map) return;
+  try {
+    const dark = !!BASEMAPS[basemapId]?.dark;
+    const stroke = dark ? '#ffe885' : '#2a2a28';
+    const accent = dark ? '#ff8b78' : '#d93829';
+    if (!map.getSource('box')) map.addSource('box', { type: 'geojson', data: boxGeo() });
+    if (!map.getLayer('box-fill')) map.addLayer({ id: 'box-fill', type: 'fill', source: 'box', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': stroke, 'fill-opacity': dark ? 0.16 : 0.07 } });
+    if (!map.getLayer('box-line')) map.addLayer({ id: 'box-line', type: 'line', source: 'box', filter: ['==', '$type', 'Polygon'], paint: { 'line-color': stroke, 'line-width': dark ? 2.4 : 1.7 } });
+    if (!map.getLayer('draw-line')) map.addLayer({ id: 'draw-line', type: 'line', source: 'box', filter: ['==', ['get', 'kind'], 'draft'], paint: { 'line-color': dark ? '#ffe885' : '#c44d34', 'line-width': 2.0, 'line-dasharray': [3, 2] } });
+    if (!map.getLayer('bez-draft')) map.addLayer({ id: 'bez-draft', type: 'line', source: 'box', filter: ['==', ['get', 'kind'], 'bez-draft'], paint: { 'line-color': accent, 'line-width': 2.3 } });
+    if (!map.getLayer('bez-arms')) map.addLayer({
+      id: 'bez-arms', type: 'line', source: 'box',
+      filter: ['in', ['get', 'kind'], ['literal', ['bez-arm', 'bez-arm-sel']]],
+      paint: {
+        'line-color': ['case', ['==', ['get', 'kind'], 'bez-arm-sel'], accent, stroke],
+        'line-width': ['case', ['==', ['get', 'kind'], 'bez-arm-sel'], 1.6, 1.1],
+        'line-opacity': ['case', ['==', ['get', 'kind'], 'bez-arm-sel'], 0.92, 0.45],
+        'line-dasharray': [2.5, 2],
+      },
+    });
+    if (!map.getLayer('box-c')) map.addLayer({ id: 'box-c', type: 'circle', source: 'box', filter: ['==', ['get', 'kind'], 'c'], paint: { 'circle-radius': 3.2, 'circle-color': stroke } });
+    if (!map.getLayer('bez-mids')) map.addLayer({
+      id: 'bez-mids', type: 'circle', source: 'box',
+      filter: ['==', ['get', 'kind'], 'bez-mid'],
+      paint: {
+        'circle-radius': 3.6,
+        'circle-color': '#ffffff',
+        'circle-opacity': 0.85,
+        'circle-stroke-width': 1.3,
+        'circle-stroke-color': accent,
+        'circle-stroke-opacity': 0.65,
+      },
+    });
+    if (!map.getLayer('bez-handles')) map.addLayer({
+      id: 'bez-handles', type: 'circle', source: 'box',
+      filter: ['in', ['get', 'kind'], ['literal', ['bez-h', 'bez-h-sel']]],
+      paint: {
+        'circle-radius': ['case', ['==', ['get', 'kind'], 'bez-h-sel'], 4.8, 3.9],
+        'circle-color': accent,
+        'circle-opacity': ['case', ['==', ['get', 'kind'], 'bez-h-sel'], 1.0, 0.72],
+        'circle-stroke-width': 1.5,
+        'circle-stroke-color': '#ffffff',
+      },
+    });
+    if (!map.getLayer('bez-nodes')) map.addLayer({
+      id: 'bez-nodes', type: 'circle', source: 'box',
+      filter: ['in', ['get', 'kind'], ['literal', ['bez-n', 'bez-n-sel', 'bez-n-corner', 'bez-n-corner-sel', 'bez-n-start']]],
+      paint: {
+        'circle-radius': ['match', ['get', 'kind'], 'bez-n-sel', 6.4, 'bez-n-corner-sel', 6.4, 'bez-n-start', 6.8, 5.4],
+        'circle-color': ['match', ['get', 'kind'], 'bez-n-corner', stroke, 'bez-n-corner-sel', accent, 'bez-n-start', accent, '#ffffff'],
+        'circle-stroke-width': 2.0,
+        'circle-stroke-color': ['match', ['get', 'kind'], 'bez-n-sel', accent, 'bez-n-corner', '#ffffff', 'bez-n-corner-sel', '#ffffff', 'bez-n-start', '#ffffff', stroke],
+      },
+    });
+    if (!map.getLayer('draw-pts')) map.addLayer({ id: 'draw-pts', type: 'circle', source: 'box', filter: ['in', ['get', 'kind'], ['literal', ['pt', 'pt0']]], paint: { 'circle-radius': ['case', ['==', ['get', 'kind'], 'pt0'], 6, 4.2], 'circle-color': ['case', ['==', ['get', 'kind'], 'pt0'], '#d93829', stroke], 'circle-stroke-width': 1.5, 'circle-stroke-color': '#ffffff' } });
+  } catch { /* style 尚未就緒時等 style.load 再補 */ }
+}
+
+function setBasemap(id) {
+  if (!BASEMAPS[id]) return;
+  basemapId = id;
+  localStorage.setItem('diorama.basemap', id);
+  document.querySelectorAll('#basemapPick button').forEach((b) => b.classList.toggle('on', b.dataset.bm === id));
+  if (!map) return;
+  map.setStyle(BASEMAPS[id].style());
+  map.once('styledata', addBoxLayers);
+  map.once('style.load', addBoxLayers);
+}
+document.querySelectorAll('#basemapPick button').forEach((b) => {
+  b.classList.toggle('on', b.dataset.bm === basemapId);
+  b.onclick = () => setBasemap(b.dataset.bm);
+});
 
 // ---------- 地圖 ----------
 function makeMap() {
@@ -68,43 +579,345 @@ function makeMap() {
 }
 function buildMap() {
   map = new maplibregl.Map({
-    container: 'map', style: 'https://tiles.openfreemap.org/styles/positron',
+    container: 'map', style: BASEMAPS[basemapId].style(),
     center: [state.lon, state.lat], zoom: 12.5, attributionControl: { compact: true },
   });
+  map.on('style.load', addBoxLayers);
   map.on('load', () => {
-    map.addSource('box', { type: 'geojson', data: boxGeo() });
-    map.addLayer({ id: 'box-fill', type: 'fill', source: 'box', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': '#2a2a28', 'fill-opacity': 0.06 } });
-    map.addLayer({ id: 'box-line', type: 'line', source: 'box', filter: ['==', '$type', 'Polygon'], paint: { 'line-color': '#2a2a28', 'line-width': 1.2 } });
-    map.addLayer({ id: 'box-c', type: 'circle', source: 'box', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 2.5, 'circle-color': '#2a2a28' } });
+    addBoxLayers();
     fitBox(false);
   });
-  // 拖曳方框：按在框內才拖框，否則照常拖地圖；點地圖其他地方＝把框移過去
+  // 像素空間精準命中測試：貝茲把手 → 錨點節點 → 曲線段中點加點
+  const hitTestBezier = (pt) => {
+    if (state.shapeKind !== 'freehand' || !state.bezierClosed || state.bezierNodes.length < 3) return null;
+    const nodes = state.bezierNodes, n = nodes.length;
+    // 1) 優先檢查切線控制把手（選中節點優先，避免與相鄰把手重疊時點錯）
+    const order = [];
+    if (state.bezierSel >= 0 && state.bezierSel < n) order.push(state.bezierSel);
+    for (let i = 0; i < n; i++) if (i !== state.bezierSel) order.push(i);
+    for (const i of order) {
+      const nd = nodes[i];
+      for (const side of ['ho', 'hi']) {
+        const h = nd[side];
+        if (bezierHandleDist(h) <= 1e-6) continue;
+        const hp = map.project([nd.p[0] + h[0], nd.p[1] + h[1]]);
+        if (Math.hypot(pt.x - hp.x, pt.y - hp.y) <= 12) return { type: 'handle', idx: i, side };
+      }
+    }
+    // 2) 錨點節點
+    for (const i of order) {
+      const np = map.project(nodes[i].p);
+      if (Math.hypot(pt.x - np.x, pt.y - np.y) <= 13) return { type: 'node', idx: i };
+    }
+    // 3) 曲線段中點加點提示
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i], b = nodes[(i + 1) % n];
+      const mpLL = evalCubicBezier(
+        a.p, [a.p[0] + a.ho[0], a.p[1] + a.ho[1]],
+        [b.p[0] + b.hi[0], b.p[1] + b.hi[1]], b.p, 0.5,
+      );
+      const mp = map.project(mpLL);
+      if (Math.hypot(pt.x - mp.x, pt.y - mp.y) <= 11) return { type: 'mid', idx: i };
+    }
+    return null;
+  };
+
+  // 拖曳輪廓／多邊形點繪／貝茲曲線（鋼筆節點＋切線把手＋手繪圈畫）
   let drag = null, moved = false;
-  const start = (e) => {
+  const startDragShape = (e) => {
+    if (bezDrag) return;
+    if ((state.shapeKind === 'polygon' || state.shapeKind === 'freehand') && !state.ringLL) return;
+    if (state.shapeKind === 'freehand' && state.bezierClosed && hitTestBezier(e.point)) return;
     e.preventDefault();
-    drag = { lon: e.lngLat.lng - state.lon, lat: e.lngLat.lat - state.lat };
+    drag = {
+      lon: e.lngLat.lng - state.lon, lat: e.lngLat.lat - state.lat,
+      prevLon: e.lngLat.lng, prevLat: e.lngLat.lat,
+    };
     moved = false;
     map.getCanvas().style.cursor = 'grabbing';
     map.dragPan.disable();
   };
-  map.on('mousedown', 'box-fill', start);
-  map.on('touchstart', 'box-fill', (e) => { if (e.points?.length === 1) start(e); });
-  const move = (e) => {
-    if (!drag) return;
-    moved = true;
-    state.lon = e.lngLat.lng - drag.lon; state.lat = e.lngLat.lat - drag.lat; state.title = null;
+  map.on('mousedown', 'box-fill', startDragShape);
+  map.on('touchstart', 'box-fill', (e) => { if (e.points?.length === 1) startDragShape(e); });
+
+  // 貝茲曲線：編輯節點／把手／加點，或鋼筆點拖繪製／手繪圈畫
+  map.on('mousedown', (e) => {
+    if (e.originalEvent?.button && e.originalEvent.button !== 0) return;
+    if (state.shapeKind !== 'freehand') return;
+
+    // (A) 已閉合貝茲曲線：命中把手／錨點／中點加點
+    if (state.bezierClosed) {
+      const hit = hitTestBezier(e.point);
+      if (!hit) return;
+      e.preventDefault();
+      map.dragPan.disable();
+      if (hit.type === 'handle') {
+        state.bezierSel = hit.idx;
+        bezDrag = { type: 'handle', idx: hit.idx, side: hit.side };
+        map.getCanvas().style.cursor = 'grabbing';
+        syncDrawUI();
+        map.getSource('box')?.setData(boxGeo());
+      } else if (hit.type === 'node') {
+        state.bezierSel = hit.idx;
+        bezDrag = { type: 'node', idx: hit.idx, startPt: e.point, moved: false };
+        map.getCanvas().style.cursor = 'grabbing';
+        syncDrawUI();
+        map.getSource('box')?.setData(boxGeo());
+      } else if (hit.type === 'mid') {
+        const n = state.bezierNodes.length;
+        const a = state.bezierNodes[hit.idx], b = state.bezierNodes[(hit.idx + 1) % n];
+        const sp = splitBezierSegment(a, b, 0.5);
+        a.ho = sp.aHo; b.hi = sp.bHi;
+        const ins = hit.idx + 1;
+        state.bezierNodes.splice(ins, 0, sp.mid);
+        state.bezierSel = ins;
+        bezDrag = { type: 'node', idx: ins, startPt: e.point, moved: true };
+        map.getCanvas().style.cursor = 'grabbing';
+        syncBezierToRing(false);
+        refresh();
+      }
+      return;
+    }
+
+    // (B) 尚未閉合 — 手繪圈畫轉貝茲節點
+    if (state.bezierTool === 'sketch') {
+      e.preventDefault();
+      freehandDown = true;
+      state.drawPts = [[e.lngLat.lng, e.lngLat.lat]];
+      map.dragPan.disable();
+      refresh();
+      return;
+    }
+
+    // (C) 尚未閉合 — 鋼筆模式：點回起點閉合，或新增節點＋拖曳拉出切線把手
+    e.preventDefault();
+    if (state.bezierNodes.length >= 3) {
+      const p0 = map.project(state.bezierNodes[0].p);
+      if (Math.hypot(e.point.x - p0.x, e.point.y - p0.y) <= 16) {
+        suppressClick = true;
+        closeBezierCurve();
+        setTimeout(() => { suppressClick = false; }, 80);
+        return;
+      }
+    }
+    const nd = { p: [e.lngLat.lng, e.lngLat.lat], hi: [0, 0], ho: [0, 0], mode: 'smooth', auto: true };
+    state.bezierNodes.push(nd);
+    state.bezierSel = state.bezierNodes.length - 1;
+    if (state.bezierNodes.length >= 2) autoSmoothBezierNodes(state.bezierNodes, false, 0.28, true);
+    bezDrag = { type: 'pen-pull', idx: state.bezierSel, startPt: e.point, pulled: false };
+    map.dragPan.disable();
     refresh();
+  });
+
+  const move = (e) => {
+    if (bezDrag) {
+      const nd = state.bezierNodes[bezDrag.idx];
+      if (!nd) return;
+      if (bezDrag.type === 'pen-pull') {
+        if (Math.hypot(e.point.x - bezDrag.startPt.x, e.point.y - bezDrag.startPt.y) > 5) {
+          bezDrag.pulled = true;
+          nd.auto = false;
+          nd.mode = 'smooth';
+          const dx = e.lngLat.lng - nd.p[0], dy = e.lngLat.lat - nd.p[1];
+          nd.ho = [dx, dy];
+          nd.hi = [-dx, -dy];
+          map.getSource('box')?.setData(boxGeo());
+        }
+        return;
+      }
+      if (bezDrag.type === 'handle') {
+        const dx = e.lngLat.lng - nd.p[0], dy = e.lngLat.lat - nd.p[1];
+        nd[bezDrag.side] = [dx, dy];
+        nd.auto = false;
+        const opp = bezDrag.side === 'hi' ? 'ho' : 'hi';
+        if (e.originalEvent?.altKey) {
+          nd.mode = 'corner';
+        } else if (nd.mode === 'smooth') {
+          const cosLat = Math.max(0.2, Math.cos((nd.p[1] * Math.PI) / 180));
+          const lenCur = Math.hypot(dx * cosLat, dy);
+          const lenOpp = Math.hypot(nd[opp][0] * cosLat, nd[opp][1]);
+          if (lenCur > 1e-7) {
+            const k = lenOpp > 1e-7 ? lenOpp / lenCur : 1;
+            nd[opp] = [-dx * k, -dy * k];
+          }
+        }
+        syncBezierToRing(false);
+        map.getSource('box')?.setData(boxGeo());
+        updateBezierHintText();
+        return;
+      }
+      if (bezDrag.type === 'node') {
+        if (!bezDrag.moved && Math.hypot(e.point.x - bezDrag.startPt.x, e.point.y - bezDrag.startPt.y) > 3) {
+          bezDrag.moved = true;
+        }
+        if (bezDrag.moved) {
+          nd.p = [e.lngLat.lng, e.lngLat.lat];
+          syncBezierToRing(false);
+          map.getSource('box')?.setData(boxGeo());
+          updateBezierHintText();
+        }
+        return;
+      }
+    }
+    if (freehandDown) {
+      const last = state.drawPts[state.drawPts.length - 1];
+      const pt = [e.lngLat.lng, e.lngLat.lat];
+      if (!last || Math.hypot(pt[0] - last[0], pt[1] - last[1]) > 0.00018) {
+        state.drawPts.push(pt);
+        map.getSource('box')?.setData(boxGeo());
+      }
+      return;
+    }
+    if (state.shapeKind === 'freehand' && !state.bezierClosed && state.bezierTool === 'pen' && state.bezierNodes.length) {
+      hoverLL = [e.lngLat.lng, e.lngLat.lat];
+      map.getSource('box')?.setData(boxGeo());
+      return;
+    }
+    if (state.shapeKind === 'polygon' && !state.ringLL && state.drawPts.length) {
+      hoverLL = [e.lngLat.lng, e.lngLat.lat];
+      map.getSource('box')?.setData(boxGeo());
+      return;
+    }
+    if (drag) {
+      moved = true;
+      const dLon = e.lngLat.lng - drag.prevLon, dLat = e.lngLat.lat - drag.prevLat;
+      drag.prevLon = e.lngLat.lng; drag.prevLat = e.lngLat.lat;
+      state.lon += dLon; state.lat += dLat; state.title = null;
+      shiftCustomShape(dLon, dLat);
+      refresh();
+      return;
+    }
+    // 閒置游標提示（貝茲節點／把手／加點）
+    if (state.shapeKind === 'freehand' && state.bezierClosed) {
+      const hit = hitTestBezier(e.point);
+      if (hit) map.getCanvas().style.cursor = hit.type === 'mid' ? 'copy' : 'move';
+      else if (map.queryRenderedFeatures(e.point, { layers: ['box-fill'] }).length) map.getCanvas().style.cursor = 'grab';
+      else map.getCanvas().style.cursor = '';
+    }
   };
   map.on('mousemove', move); map.on('touchmove', move);
-  const end = () => { if (!drag) return; drag = null; map.dragPan.enable(); map.getCanvas().style.cursor = ''; };
+  const end = () => {
+    if (bezDrag) {
+      const prev = bezDrag;
+      bezDrag = null;
+      if (prev.type === 'pen-pull') {
+        if (!prev.pulled && state.bezierNodes.length >= 2) {
+          autoSmoothBezierNodes(state.bezierNodes, false, 0.28, true);
+        }
+        refresh();
+        return;
+      }
+      map.dragPan.enable();
+      map.getCanvas().style.cursor = '';
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 60);
+      refresh();
+      return;
+    }
+    if (freehandDown) {
+      freehandDown = false;
+      if (state.drawPts.length >= 4) finalizeCustomShape(state.drawPts, 'freehand');
+      else { state.drawPts = []; hint('請按住滑鼠圈出一塊區域', 2600); }
+      syncDrawUI();
+      refresh();
+      return;
+    }
+    if (!drag) return;
+    drag = null;
+    if (!(state.shapeKind === 'freehand' && !state.ringLL)) map.dragPan.enable();
+    map.getCanvas().style.cursor = '';
+  };
   map.on('mouseup', end); map.on('touchend', end);
-  map.on('mouseenter', 'box-fill', () => (map.getCanvas().style.cursor = 'grab'));
-  map.on('mouseleave', 'box-fill', () => (map.getCanvas().style.cursor = ''));
+  window.addEventListener('mouseup', () => { if (bezDrag || freehandDown || drag) end(); });
+  map.on('mouseenter', 'box-fill', () => { if (!freehandDown && !bezDrag && !(state.shapeKind === 'polygon' && !state.ringLL) && !(state.shapeKind === 'freehand' && !state.bezierClosed)) map.getCanvas().style.cursor = 'grab'; });
+  map.on('mouseleave', 'box-fill', () => { if (!drag && !bezDrag) map.getCanvas().style.cursor = ''; });
+  map.on('contextmenu', (e) => {
+    if (state.shapeKind === 'freehand' && state.bezierClosed) {
+      const hit = hitTestBezier(e.point);
+      if (hit?.type === 'node') {
+        e.preventDefault();
+        deleteSelectedBezierNode(hit.idx);
+      }
+    }
+  });
+  map.on('dblclick', (e) => {
+    if (state.shapeKind === 'freehand' && !state.bezierClosed && state.bezierTool === 'pen' && state.bezierNodes.length >= 3) {
+      e.preventDefault();
+      // 雙擊第二次 mousedown 可能在最後補了一顆重疊節點，自動移除再閉合
+      const n = state.bezierNodes.length;
+      if (n >= 4) {
+        const a = map.project(state.bezierNodes[n - 2].p), b = map.project(state.bezierNodes[n - 1].p);
+        if (Math.hypot(a.x - b.x, a.y - b.y) <= 14) state.bezierNodes.pop();
+      }
+      closeBezierCurve();
+      return;
+    }
+    if (state.shapeKind === 'freehand' && state.bezierClosed) {
+      const hit = hitTestBezier(e.point);
+      if (hit?.type === 'node') {
+        e.preventDefault();
+        state.bezierSel = hit.idx;
+        toggleSelectedBezierCorner();
+        return;
+      }
+    }
+    if (state.shapeKind === 'polygon' && !state.ringLL && state.drawPts.length >= 3) {
+      e.preventDefault();
+      finalizeCustomShape(state.drawPts, 'polygon');
+      syncDrawUI();
+    }
+  });
   map.on('click', (e) => {
+    if (suppressClick) { suppressClick = false; return; }
     if (moved) { moved = false; return; }
+    if (state.shapeKind === 'polygon' && !state.ringLL) {
+      // 點在起點附近（<= 16 px）即自動閉合
+      if (state.drawPts.length >= 3) {
+        const p0 = map.project(state.drawPts[0]);
+        if (Math.hypot(e.point.x - p0.x, e.point.y - p0.y) <= 16) {
+          finalizeCustomShape(state.drawPts, 'polygon');
+          syncDrawUI();
+          return;
+        }
+      }
+      state.drawPts.push([e.lngLat.lng, e.lngLat.lat]);
+      refresh();
+      return;
+    }
+    if (state.shapeKind === 'freehand') {
+      if (!state.bezierClosed) return;
+      if (hitTestBezier(e.point) || map.queryRenderedFeatures(e.point, { layers: ['box-fill'] }).length) return;
+      // 編輯貝茲曲線時點空白地圖只取消節點選取，避免誤點把整條曲線瞬移走
+      if (state.bezierSel >= 0) { state.bezierSel = -1; refresh(); }
+      return;
+    }
     if (map.queryRenderedFeatures(e.point, { layers: ['box-fill'] }).length) return;
+    const dLon = e.lngLat.lng - state.lon, dLat = e.lngLat.lat - state.lat;
     state.lon = e.lngLat.lng; state.lat = e.lngLat.lat; state.title = null;
+    shiftCustomShape(dLon, dLat);
     refresh();
+  });
+
+  // 貝茲編輯快捷鍵（Delete/Backspace 刪節點或退回一點、Enter 閉合、Esc 取消選取）
+  window.addEventListener('keydown', (e) => {
+    if (document.body.classList.contains('viewing')) return;
+    if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+    if (state.shapeKind !== 'freehand') return;
+    if (e.key === 'Backspace' || e.key === 'Delete') {
+      if (state.bezierClosed && state.bezierSel >= 0) {
+        e.preventDefault();
+        deleteSelectedBezierNode();
+      } else if (!state.bezierClosed && state.bezierNodes.length) {
+        e.preventDefault();
+        $('drawUndo').click();
+      }
+    } else if (e.key === 'Enter' && !state.bezierClosed && state.bezierNodes.length >= 3) {
+      e.preventDefault();
+      closeBezierCurve();
+    } else if (e.key === 'Escape') {
+      if (state.bezierClosed && state.bezierSel >= 0) { state.bezierSel = -1; refresh(); }
+      else if (!state.bezierClosed && state.bezierNodes.length) { $('drawClear').click(); }
+    }
   });
 }
 
@@ -116,7 +929,12 @@ function renderPresets() {
     b.className = 'card'; b.dataset.name = p.name;
     const built = state.packs.some((q) => q.name === p.name);
     b.innerHTML = `<b>${p.title}</b><small>${p.lat.toFixed(3)}°N ${p.lon.toFixed(3)}°E${built ? '<i>●</i>' : ''}</small>`;
-    b.onclick = () => { Object.assign(state, { lon: p.lon, lat: p.lat, size: p.size, title: p.title }); refresh(); fitBox(); };
+    b.onclick = () => {
+      const dLon = p.lon - state.lon, dLat = p.lat - state.lat;
+      Object.assign(state, { lon: p.lon, lat: p.lat, size: p.size, title: p.title });
+      shiftCustomShape(dLon, dLat);
+      refresh(); fitBox();
+    };
     $('presets').appendChild(b);
   }
 }
@@ -151,10 +969,13 @@ function savePlaces(list) {
     }
   }
 }
-const placeKey = (lon, lat, km) => `g${lat.toFixed(4)}_${lon.toFixed(4)}_${Math.round(km * 1000)}`;
+const placeKey = (lon, lat, km, shKind = 'square', ringLL = null) => {
+  const tag = shKind === 'square' ? '' : `_${shKind}${ringLL ? '_' + Math.abs(Math.round(ringLL.reduce((a, [x, y]) => a + x * 1e4 + y * 1e4, 0))) % 9973 : ''}`;
+  return `g${lat.toFixed(4)}_${lon.toFixed(4)}_${Math.round(km * 1000)}${tag}`;
+};
 function rememberPlace(p) {
   const list = localPlaces().filter((q) => q.name !== p.name);
-  list.unshift({ name: p.name, title: p.title, center: p.center, size_m: p.size_m, thumb: p.thumb, t: Date.now() });
+  list.unshift({ name: p.name, title: p.title, center: p.center, size_m: p.size_m, shape: p.shape || null, thumb: p.thumb, t: Date.now() });
   savePlaces(list.slice(0, 40));
 }
 const allPacks = () => (STATIC ? [...localPlaces(), ...state.packs] : state.packs);
@@ -195,8 +1016,8 @@ function loadGaz() {
     fetch('./landmarks.json').then((r) => r.json()).catch(() => ({ landmarks: [] })),
     fetch('./placename-fame.json').then((r) => r.json()).catch(() => ({ rows: [] })),
   ]).then(([d, lm, fame]) => {
-    // 地標表的地點（例如台北101；內政部地名沒有）也能搜到
-    for (const l of lm.landmarks) d.rows.push([l.name, '', l.at[0], l.at[1], 'L', l.where || '', 'landmark', '']);
+    // 地標表（建築＋橋梁）也能搜到
+    for (const l of [...(lm.landmarks || []), ...(lm.bridges || [])]) d.rows.push([l.name, '', l.at[0], l.at[1], 'L', l.where || '', 'landmark', '']);
     d.keys = d.rows.map((r) => normName(r[7] || r[0]));
     // 知名度（同名地點排序用，scripts/p3/placename_fame.py 由 OSM 標籤算出）：以名稱＋座標對到列
     const fm = new Map(fame.rows.map(([n, lo, la, s]) => [`${n}|${lo}|${la}`, s]));
@@ -229,13 +1050,75 @@ async function nearestName(lon, lat) {
   }
   return best ? `${best[0]}附近` : '';
 }
+// 解析使用者輸入的經緯度（支援 "25.0337, 121.5648"、空白分隔、"121.5648, 25.0337"、Google Maps @lat,lon、度分秒）
+function parseCoordInput(raw) {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  // 度分秒：25°02'01"N 121°33'53"E
+  const dms = [...s.matchAll(/(\d{1,3})\s*[°度]\s*(\d{1,2})\s*[′'分]\s*(\d{1,2}(?:\.\d+)?)?\s*[″"秒]?\s*([NSEW北南東西])?/gi)];
+  if (dms.length >= 2) {
+    const toDec = (m) => {
+      let v = +m[1] + +m[2] / 60 + (+(m[3] || 0)) / 3600;
+      if (/[SW南西]/i.test(m[4] || '')) v = -v;
+      return v;
+    };
+    let a = toDec(dms[0]), b = toDec(dms[1]);
+    const [lon, lat] = (Math.abs(a) > 90 || /[EW東西]/i.test(dms[0][4] || '') || (a >= 114 && a <= 128 && b >= 18 && b <= 29)) ? [a, b] : [b, a];
+    if (lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) return { lon, lat };
+  }
+  // Google Maps 連結 @lat,lon 或純數字配對
+  const gUrl = s.match(/@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
+  const nums = gUrl ? [gUrl[1], gUrl[2]] : s.match(/-?\d+(?:\.\d+)?/g);
+  if (!nums || nums.length < 2) return null;
+  // 確認不是帶中文字的地名（如「台北101」）
+  if (!gUrl && /[\u4e00-\u9fff]/.test(s.replace(/[北南東西緯經度座標定位]/g, ''))) return null;
+  const a = parseFloat(nums[0]), b = parseFloat(nums[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const [lon, lat] = (Math.abs(a) > 90 || (a >= 114 && a <= 128 && b >= 18 && b <= 29)) ? [a, b] : [b, a];
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  return { lon, lat };
+}
+
+function locateCoord(lon, lat) {
+  const dLon = lon - state.lon, dLat = lat - state.lat;
+  Object.assign(state, { lon, lat, title: null });
+  shiftCustomShape(dLon, dLat);
+  $('results').classList.remove('on');
+  refresh();
+  if (map) fitBox();
+  hint(`已定位至 ${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E`, 2600);
+}
+
 let qTimer = null;
+$('q').onkeydown = (e) => {
+  if (e.key !== 'Enter') return;
+  const q = $('q').value.trim();
+  const coord = parseCoordInput(q);
+  if (coord) { e.preventDefault(); locateCoord(coord.lon, coord.lat); return; }
+  const first = $('results').querySelector('div[data-pick]');
+  if (first) { e.preventDefault(); first.click(); }
+};
 $('q').oninput = () => {
   clearTimeout(qTimer);
   qTimer = setTimeout(async () => {
     const q = $('q').value.trim();
     const box = $('results');
     if (!q) { box.classList.remove('on'); return; }
+
+    // 優先檢查經緯度輸入
+    const coord = parseCoordInput(q);
+    if (coord) {
+      box.innerHTML = '';
+      const d = document.createElement('div');
+      d.dataset.pick = '1';
+      d.innerHTML = '<span></span><small>座標定位・按 Enter</small>';
+      d.firstChild.textContent = `${coord.lat.toFixed(5)}°N, ${coord.lon.toFixed(5)}°E`;
+      d.onclick = () => locateCoord(coord.lon, coord.lat);
+      box.appendChild(d);
+      box.classList.add('on');
+      return;
+    }
+
     let rows;
     try { rows = searchGaz(await loadGaz(), q); } catch {
       box.innerHTML = '<div><small>地名資料下載失敗（網路），稍後再試</small></div>'; box.classList.add('on'); return;
@@ -248,13 +1131,19 @@ $('q').oninput = () => {
       if (seen.has(k)) continue;
       seen.add(k);
       const d = document.createElement('div');
+      d.dataset.pick = '1';
       d.innerHTML = '<span></span><small></small>';
       d.firstChild.textContent = r.name;
       d.lastChild.textContent = `${r.where ? r.where + '・' : ''}${TYPE_LABEL[r.type] || ''}`;
-      d.onclick = () => { Object.assign(state, { lon: r.lon, lat: r.lat, title: r.name }); box.classList.remove('on'); $('q').value = r.name; refresh(); fitBox(); };
+      d.onclick = () => {
+        const dLon = r.lon - state.lon, dLat = r.lat - state.lat;
+        Object.assign(state, { lon: r.lon, lat: r.lat, title: r.name });
+        shiftCustomShape(dLon, dLat);
+        box.classList.remove('on'); $('q').value = r.name; refresh(); fitBox();
+      };
       box.appendChild(d);
     }
-    if (!box.children.length) box.innerHTML = '<div><small>找不到這個地名（內政部地名資料＋OSM 行政區）</small></div>';
+    if (!box.children.length) box.innerHTML = '<div><small>找不到這個地名（支援內政部地名、OSM 行政區、地標或直接輸入經緯度）</small></div>';
     box.classList.add('on');
   }, 220);
 };
@@ -270,9 +1159,28 @@ function hint(text, ms = 3200) {
 
 // ---------- 生成 ----------
 $('go').onclick = async () => {
+  if (state.shapeKind === 'freehand' && state.bezierClosed) {
+    if (!syncBezierToRing(true) || state.bezierSpanM < 180) {
+      hint('貝茲輪廓至少需要 200 m 以上，請拉開節點再生成', 3200);
+      return;
+    }
+    refresh();
+  }
   const hit = packFor(state);
   if (hit) return openPack(hit);
-  if (STATIC) return generate({ name: placeKey(state.lon, state.lat, state.size), title: state.title || '', center: { lon: state.lon, lat: state.lat }, size_m: Math.round(state.size * 1000), local: true });
+  const shape = state.shapeKind === 'square'
+    ? null
+    : { kind: state.shapeKind, ring_ll: state.ringLL || null, optimized: !!state.ringLL };
+  if (STATIC || shape) {
+    return generate({
+      name: placeKey(state.lon, state.lat, state.size, state.shapeKind, state.ringLL),
+      title: state.title || '',
+      center: { lon: state.lon, lat: state.lat },
+      size_m: Math.round(state.size * 1000),
+      shape,
+      local: true,
+    });
+  }
   $('go').disabled = true;
   const title = state.title || '';
   try {
@@ -347,7 +1255,7 @@ async function generate(p) {
         document.querySelectorAll('#steps li').forEach((li, i) => (li.className = i < idx || m.stage === '完成' ? 'done' : i === idx ? 'cur' : ''));
         $('bar').firstElementChild.style.width = `${Math.max(4, m.frac * 100)}%`;
       });
-      getWorker().postMessage({ id, params: { lon: p.center.lon, lat: p.center.lat, size_m: p.size_m, name: p.name, title: label } });
+      getWorker().postMessage({ id, params: { lon: p.center.lon, lat: p.center.lat, size_m: p.size_m, name: p.name, title: label, shape: p.shape || null } });
     });
     if (m.type === 'error') throw m;
     const keep = Object.keys(window.__dioramaPacks).slice(-1);
@@ -450,6 +1358,7 @@ async function saveThumb(p, w, tries = 0) {
   try {
     const src = w.document.getElementById('c');
     if (!src?.width || !src?.height) throw new Error('canvas 還沒有尺寸');
+    w.__diorama?.renderSync?.();   // preserveDrawingBuffer=false：擷取縮圖當下同步繪製一格
     const c = document.createElement('canvas');
     c.width = 312; c.height = 224;
     const s = Math.min(src.width / 1.6, src.height / 1.15);   // 取中間偏上一塊（模型通常在畫面中央）
@@ -511,7 +1420,11 @@ $('navFold').onclick = () => setNavFolded(!$('toMap').classList.contains('folded
 setNavFolded(!!localStorage.getItem('diorama.navFolded'));
 
 // 給截圖腳本用
-window.__app = { state, openPack: (name) => openPack(allPacks().find((p) => p.name === name)), backToMap, showProgress, loadPacks, generate, searchGaz: async (q) => searchGaz(await loadGaz(), q) };
+window.__app = {
+  state, openPack: (name) => openPack(allPacks().find((p) => p.name === name)), backToMap, showProgress, loadPacks, generate,
+  setBasemap, parseCoordInput, setShapeKind, finalizeCustomShape, startCircleBezier, closeBezierCurve,
+  searchGaz: async (q) => searchGaz(await loadGaz(), q),
+};
 
 loadPacks().then(() => { if (STATIC) fromShareLink(); });
 makeMap();
