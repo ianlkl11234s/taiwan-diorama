@@ -9,7 +9,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PMTILES = ROOT / "work/p1/out_v3/buildings_z14.pmtiles"
+PMTILES = ROOT / "work/p1/out_v4/buildings_z14.pmtiles"
+if not PMTILES.exists():
+    PMTILES = ROOT / "work/p1/out_v3/buildings_z14.pmtiles"
 OUT = ROOT / "web/building-quality.json"
 ZQ = 13
 
@@ -44,11 +46,11 @@ def main() -> None:
           x, y,
           COUNT(*) AS total,
           COUNT(*) FILTER (WHERE src LIKE 'tc114%') AS off_cnt,
-          COUNT(*) FILTER (WHERE src = 'ov_osm') AS osm_h,
+          COUNT(*) FILTER (WHERE src IN ('ov_osm', 'v4_permit', 'v4_addr_h')) AS osm_h,
           COUNT(*) FILTER (WHERE src = 'ov_osm_gba') AS osm_gba,
-          COUNT(*) FILTER (WHERE src IN ('ov_shi', 'ov_shi_gba')) AS shi_cnt,
-          COUNT(*) FILTER (WHERE src = 'ov_est') AS ov_est,
-          COUNT(*) FILTER (WHERE src NOT LIKE 'tc114%' AND src NOT LIKE 'ov_%') AS gba_cnt
+          COUNT(*) FILTER (WHERE src IN ('ov_shi', 'ov_shi_gba', 'v4_voro')) AS shi_cnt,
+          COUNT(*) FILTER (WHERE src IN ('ov_est', 'v4_addr')) AS ov_est,
+          COUNT(*) FILTER (WHERE src NOT LIKE 'tc114%' AND src NOT LIKE 'ov_%' AND src NOT LIKE 'v4_%') AS gba_cnt
         FROM cells
         GROUP BY x, y
         HAVING COUNT(*) >= 8
@@ -96,11 +98,11 @@ def main() -> None:
         ],
         "highlights": [
             {"title": "臺中中區・車站", "tag": "官方逐棟", "tier": 3, "lon": 120.6847, "lat": 24.1372, "size": 1.8},
-            {"title": "臺北信義・101", "tag": "OSM 精細", "tier": 2, "lon": 121.5645, "lat": 25.0337, "size": 2.0},
-            {"title": "高雄愛河灣・駁二", "tag": "OSM 精細", "tier": 2, "lon": 120.2855, "lat": 22.6205, "size": 1.8},
-            {"title": "臺南中西區・赤崁", "tag": "OSM 精細", "tier": 2, "lon": 120.2025, "lat": 22.9975, "size": 1.6},
+            {"title": "臺北信義・101", "tag": "建照＋門牌精細", "tier": 2, "lon": 121.5645, "lat": 25.0337, "size": 2.0},
+            {"title": "高雄愛河灣・駁二", "tag": "OSM＋門牌精細", "tier": 2, "lon": 120.2855, "lat": 22.6205, "size": 1.8},
+            {"title": "臺南中西區・赤崁", "tag": "OSM＋門牌精細", "tier": 2, "lon": 120.2025, "lat": 22.9975, "size": 1.6},
             {"title": "鹿港老街", "tag": "OSM 精細", "tier": 2, "lon": 120.4325, "lat": 24.0568, "size": 1.4},
-            {"title": "新竹舊城區", "tag": "OSM 精細", "tier": 2, "lon": 120.9685, "lat": 24.8045, "size": 1.6},
+            {"title": "澎湖馬公港城", "tag": "門牌解鎖", "tier": 1, "lon": 119.5680, "lat": 23.5685, "size": 1.6},
         ],
         "cells": cells_out,
     }

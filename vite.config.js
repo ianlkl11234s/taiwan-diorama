@@ -21,10 +21,14 @@ const COPY = [
   'renders/preview/r4_white_t4_evening.png',   // 桌機門口的作品圖
 ];
 
-// 開發用：/local-data/<v1|v2|v3>/<檔名> 提供本機預烤檔（支援 Range），
-// 若本機已產出 work/p1/out_v3/buildings_z14.pmtiles，/local-data/v2/buildings_z14.pmtiles 自動優先提供 v3 以便免改設定即時驗收。
+// 開發用：/local-data/<v1|v2|v3|v4>/<檔名> 提供本機預烤檔（支援 Range），
+// 若本機已產出 out_v4/buildings_z14.pmtiles，/local-data/v2/buildings_z14.pmtiles 自動優先提供最新版（v4→v3→v2）以便免改設定即時驗收。
 function localData() {
-  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2', v3: 'work/p1/out_v3' };
+  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2', v3: 'work/p1/out_v3', v4: 'work/p1/out_v4' };
+  const firstExisting = (cands) => {
+    for (const p of cands) { try { statSync(p); return p; } catch { /* next */ } }
+    return cands[cands.length - 1];
+  };
   return {
     name: 'local-data',
     apply: 'serve',
@@ -40,12 +44,15 @@ function localData() {
         } else if (!dirs[ver]) {
           return next();
         } else if (ver === 'v2' && file === 'buildings_z14.pmtiles') {
-          const v3f = resolve(ROOT, dirs.v3, file);
-          try { statSync(v3f); f = v3f; } catch { f = resolve(ROOT, dirs.v2, file); }
+          f = firstExisting([resolve(ROOT, dirs.v4, file), resolve(ROOT, dirs.v3, file), resolve(ROOT, dirs.v2, file)]);
+        } else if (ver === 'v4') {
+          f = firstExisting([resolve(ROOT, dirs.v4, file), resolve(ROOT, dirs.v3, file), resolve(ROOT, dirs.v2, file), resolve(ROOT, dirs.v1, file)]);
+        } else if (ver === 'v3') {
+          f = firstExisting([resolve(ROOT, dirs.v3, file), resolve(ROOT, dirs.v2, file), resolve(ROOT, dirs.v1, file)]);
+        } else if (ver === 'v2') {
+          f = firstExisting([resolve(ROOT, dirs.v2, file), resolve(ROOT, dirs.v1, file)]);
         } else {
           f = resolve(ROOT, dirs[ver], file);
-          if (ver === 'v3') { try { statSync(f); } catch { f = resolve(ROOT, dirs.v2, file); } }
-          if (ver === 'v2' || ver === 'v3') { try { statSync(f); } catch { f = resolve(ROOT, dirs.v1, file); } }
         }
         let st; try { st = statSync(f); } catch { res.statusCode = 404; return res.end(); }
         const r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');

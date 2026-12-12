@@ -204,7 +204,10 @@ export async function build(params, progress = () => {}, env = {}) {
   // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
   const coarse = dem.coarse;
   if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
-  if (!coveredAll) missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外（只涵蓋臺灣本島），那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內（只涵蓋臺灣本島；澎湖、金門、馬祖、離島未涵蓋），模型只有地形、道路與水體');
+  if (!coveredAll) {
+    if (blds.length) missing.push('這裡不在本島樹冠資料範圍內（沒有樹冠，建物由官方門牌坐標對齊道路網生成）');
+    else missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外，那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內，模型只有地形、道路與水體');
+  }
   const bld = blds.map(({ _g, ...b }) => b);
   const meta = {
     name: o.name || `p${lat.toFixed(4)}n${lon.toFixed(4)}e${Math.round(size)}`,
@@ -238,6 +241,8 @@ export async function build(params, progress = () => {}, env = {}) {
       dem: { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025（terrarium 圖磚 z13）', license: '政府資料開放授權條款第 1 版／GEBCO' },
       buildings: bsrc.hasGba ? { label: 'GlobalBuildingAtlas（TUM）建物高度與補底', license: 'CC BY-NC 4.0（GBA，非商用）' } : null,
       ...(bsrc.hasOverture ? { buildings_overture: { label: 'Overture Maps Buildings 2026-11（OSM＋Shi et al. 精細輪廓）', license: 'ODbL（© OpenStreetMap contributors）／CC BY 4.0（Shi et al. 2023）' } } : {}),
+      ...(bsrc.hasPermit ? { buildings_permit: { label: '臺北市建築執照套繪圖（樓層校準）', license: '政府資料開放授權條款第 1 版' } } : {}),
+      ...(bsrc.hasAddr ? { buildings_addr: { label: '各縣市政府門牌位置坐標開放資料（樓層校準、糊塊切分與空白聚落補齊）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
       canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
@@ -489,14 +494,18 @@ function buildingSources(blds, rules) {
   for (const b of blds) { const k = b.src || '?'; by[k] = (by[k] || 0) + 1; }
   const R = Object.fromEntries(Object.entries(rules.official_buildings || {}).filter(([k]) => !k.startsWith('_')));
   const official = {}, parts = [];
-  let rest = 0, hasOverture = false, hasGba = false, ovEst = 0;
+  let rest = 0, hasOverture = false, hasGba = false, hasPermit = false, hasAddr = false, ovEst = 0, addrSynth = 0, addrFloor = 0;
   const keys = Object.keys(by).sort();
   for (const k of keys) {
     const key = k.endsWith('_est') ? k.slice(0, -4) : k;
     if (R[key]) official[key] = { label: R[key].label, license: R[key].license };
     else if (k !== 'roof_add') {
       rest += by[k];
-      if (k.startsWith('ov_')) {
+      if (k === 'v4_permit' || k === 'exp_permit') { hasPermit = true; hasOverture = true; }
+      else if (k === 'v4_addr_h' || k === 'exp_addr_h') { hasAddr = true; hasOverture = true; addrFloor += by[k]; }
+      else if (k === 'v4_voro' || k === 'exp_voro') { hasAddr = true; hasGba = true; }
+      else if (k === 'v4_addr' || k === 'exp_addr') { hasAddr = true; addrSynth += by[k]; }
+      else if (k.startsWith('ov_')) {
         hasOverture = true;
         if (k.endsWith('_gba')) hasGba = true;
         if (k === 'ov_est') ovEst += by[k];
@@ -509,13 +518,16 @@ function buildingSources(blds, rules) {
     const r = R[key], nEst = by[`${key}_est`] || 0;
     parts.push(`${r.region}官方建物＝地上樓層 × ${r.floor_m} m` + (nEst ? `，樓層缺值的 ${nEst} 棟依房屋型態給預設樓層` : ''));
   }
+  if (hasPermit) parts.push('臺北市建照套繪真實樓層 × 3.2 m');
+  if (addrFloor) parts.push(`門牌最高樓層校準 ${addrFloor} 棟`);
   if (hasOverture) {
     parts.push('Overture 精細輪廓（OSM 實標高度優先，其餘由 GBA 空間回填' + (ovEst ? `，無對應 ${ovEst} 棟依型態與面積保底` : '') + '）');
-  } else if (rest) {
+  } else if (rest && !addrSynth) {
     parts.push('其餘為 GBA 推估值與 OSM 標註混合');
   }
+  if (addrSynth) parts.push(`門牌坐標對齊道路生成示意街屋 ${addrSynth} 棟`);
   const estimate = '建物高度（' + (parts.length ? parts.join('；') : 'GBA 推估值與 OSM 標註混合') + '）';
-  return { by_src: Object.fromEntries(keys.map((k) => [k, by[k]])), official, rest, hasOverture, hasGba, estimate };
+  return { by_src: Object.fromEntries(keys.map((k) => [k, by[k]])), official, rest, hasOverture, hasGba, hasPermit, hasAddr, estimate };
 }
 function buildBuildings(o, P, half, bmap, dem, sampleBil, rules, clipPoly = null) {
   const clip = clipPoly || boxPoly(half)[0], out = [];
