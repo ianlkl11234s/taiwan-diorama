@@ -16,6 +16,7 @@ const COPY = [
   'web/landmarks.json',
   'web/build-rules.json',
   'web/placename-fame.json',          // 地名搜尋：同名地點的知名度
+  'web/building-quality.json',        // 全臺建物精細度分布（選點頁熱圖＋即時完整度提示）
   'data/packs',                       // 內附四個地點的資料包與縮圖
   'renders/preview/r4_white_t4_evening.png',   // 桌機門口的作品圖
 ];

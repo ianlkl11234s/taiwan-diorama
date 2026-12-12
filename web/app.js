@@ -469,8 +469,162 @@ function refresh() {
   $('go').disabled = !readyShape;
   $('go').textContent = !readyShape ? '請先在地圖畫出輪廓' : (hit && !hit.local ? '開啟模型' : '生成模型');
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === hit?.name));
+  updateQualityBadge();
   syncDrawUI();
 }
+
+// ---------- 全臺建物精細度分布圖層＋選框即時完整度提示 ----------
+let qualityData = null;
+let qualityLookup = new Map();
+let qualityGeoCache = null;
+let qualityOn = false;
+
+function qTileBounds(z, x, y) {
+  const n = 2 ** z;
+  const w = (x / n) * 360 - 180, e = ((x + 1) / n) * 360 - 180;
+  const latN = (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
+  const latS = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 1)) / n))) * 180) / Math.PI;
+  return [w, latS, e, latN];
+}
+function llToQTile(lon, lat, z) {
+  const n = 2 ** z;
+  const x = Math.floor(((lon + 180) / 360) * n);
+  const y = Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n);
+  return [x, y];
+}
+function qualityGeo() {
+  if (qualityGeoCache) return qualityGeoCache;
+  if (!qualityData) return { type: 'FeatureCollection', features: [] };
+  const z = qualityData.z;
+  const features = qualityData.cells.map(([x, y, tier, total, offPct, osmPct, osmHPct]) => {
+    const [w, s, e, n] = qTileBounds(z, x, y);
+    return {
+      type: 'Feature',
+      properties: { tier, total, offPct, osmPct, osmHPct },
+      geometry: { type: 'Polygon', coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] },
+    };
+  });
+  qualityGeoCache = { type: 'FeatureCollection', features };
+  return qualityGeoCache;
+}
+function updateQualityBadge() {
+  const dot = $('qbDot'), txt = $('qbTxt');
+  if (!dot || !txt) return;
+  if (!qualityData) { txt.textContent = '建物完整度載入中…'; return; }
+  const [tx, ty] = llToQTile(state.lon, state.lat, qualityData.z);
+  const cell = qualityLookup.get(`${tx}/${ty}`);
+  if (!cell) {
+    // 檢查鄰近 1 格，避免剛好在海邊／山邊切到空格
+    let near = null;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = qualityLookup.get(`${tx + dx}/${ty + dy}`);
+      if (c && (!near || c[2] > near[2])) near = c;
+    }
+    if (!near) {
+      dot.style.background = '#c4c0b8';
+      txt.innerHTML = '此處未涵蓋建物<small>僅地形與道路</small>';
+      return;
+    }
+    const tInfo = qualityData.tiers.find((t) => t.id === near[2]) || qualityData.tiers[3];
+    dot.style.background = tInfo.color;
+    txt.innerHTML = `建物偏少／沿岸<small>鄰近：${tInfo.short}</small>`;
+    return;
+  }
+  const [, , tier, total, offPct, osmPct, osmHPct] = cell;
+  const tInfo = qualityData.tiers.find((t) => t.id === tier) || qualityData.tiers[3];
+  dot.style.background = tInfo.color;
+  let detail = '';
+  if (tier === 3) detail = `官方逐棟 ${offPct}%・含實測樓層`;
+  else if (tier === 2) detail = `OSM 精細 ${osmPct}%${osmHPct >= 8 ? '・含實標高度' : ''}`;
+  else if (tier === 1) detail = `AI＋OSM 混合輪廓`;
+  else detail = total < 60 ? '山區／建物較少' : '衛星推估為主';
+  txt.innerHTML = `<b>${tInfo.name}</b><small>${detail}</small>`;
+}
+function syncQualityLayer() {
+  if (!map || !qualityData) return;
+  try {
+    if (!map.getSource('quality')) map.addSource('quality', { type: 'geojson', data: qualityGeo() });
+    const beforeId = map.getLayer('box-fill') ? 'box-fill' : undefined;
+    if (!map.getLayer('quality-fill')) {
+      map.addLayer({
+        id: 'quality-fill', type: 'fill', source: 'quality',
+        layout: { visibility: qualityOn ? 'visible' : 'none' },
+        paint: {
+          'fill-color': ['match', ['get', 'tier'], 3, '#268259', 2, '#2f78b8', 1, '#c98f2e', '#9b968c'],
+          'fill-opacity': ['match', ['get', 'tier'], 3, 0.34, 2, 0.30, 1, 0.22, 0.14],
+        },
+      }, beforeId);
+    } else {
+      map.setLayoutProperty('quality-fill', 'visibility', qualityOn ? 'visible' : 'none');
+    }
+    if (!map.getLayer('quality-line')) {
+      map.addLayer({
+        id: 'quality-line', type: 'line', source: 'quality',
+        layout: { visibility: qualityOn ? 'visible' : 'none' },
+        paint: {
+          'line-color': ['match', ['get', 'tier'], 3, '#1d6645', 2, '#225e94', 1, '#a6741f', '#858077'],
+          'line-width': 0.7,
+          'line-opacity': 0.38,
+        },
+      }, beforeId);
+    } else {
+      map.setLayoutProperty('quality-line', 'visibility', qualityOn ? 'visible' : 'none');
+    }
+  } catch { /* style 尚未就緒時由 style.load 補上 */ }
+}
+function setQualityOverlay(on, fitTaiwan = false) {
+  qualityOn = !!on;
+  $('qualityBtn')?.classList.toggle('on', qualityOn);
+  $('qualityLegend')?.classList.toggle('on', qualityOn);
+  if ($('qbToggle')) $('qbToggle').textContent = qualityOn ? '隱藏分布' : '看分布';
+  syncQualityLayer();
+  if (qualityOn && fitTaiwan && map) {
+    const narrow = innerWidth < 700;
+    map.fitBounds([[119.85, 21.85], [122.12, 25.35]], {
+      padding: narrow ? { top: 60, bottom: innerHeight * 0.56, left: 20, right: 20 } : { top: 60, bottom: 40, left: 340, right: 290 },
+      duration: 850,
+    });
+  }
+}
+function renderQualityLegend() {
+  if (!qualityData) return;
+  const list = $('qlList');
+  if (list) {
+    list.innerHTML = qualityData.tiers.map((t) =>
+      `<div class="ql-row"><i style="background:${t.color}"></i><div><b>${t.name}・${t.short}</b><br><span>${t.desc}</span></div></div>`
+    ).join('');
+  }
+  const picks = $('qlPicks');
+  if (picks) {
+    picks.innerHTML = '';
+    for (const h of qualityData.highlights || []) {
+      const tInfo = qualityData.tiers.find((t) => t.id === h.tier) || qualityData.tiers[1];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<i style="background:${tInfo.color}"></i><span>${h.title}</span>`;
+      b.title = `${h.title}（${h.tag}）`;
+      b.onclick = () => {
+        const dLon = h.lon - state.lon, dLat = h.lat - state.lat;
+        Object.assign(state, { lon: h.lon, lat: h.lat, size: h.size, title: h.title });
+        shiftCustomShape(dLon, dLat);
+        refresh();
+        if (map) fitBox();
+      };
+      picks.appendChild(b);
+    }
+  }
+}
+fetch('./building-quality.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+  if (!d?.cells) return;
+  qualityData = d;
+  qualityLookup = new Map(d.cells.map((c) => [`${c[0]}/${c[1]}`, c]));
+  renderQualityLegend();
+  updateQualityBadge();
+  syncQualityLayer();
+}).catch(() => {});
+$('qualityBtn').onclick = () => setQualityOverlay(!qualityOn, !qualityOn);
+$('qbToggle').onclick = () => setQualityOverlay(!qualityOn, !qualityOn);
+$('qlFitTW').onclick = () => setQualityOverlay(true, true);
 function packFor(s) {
   if (s.shapeKind && s.shapeKind !== 'square') return null;
   return allPacks().find((p) => (!p.shape || p.shape.kind === 'square') && p.center && Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1);
@@ -503,6 +657,7 @@ function addBoxLayers() {
     const accent = dark ? '#ff8b78' : '#d93829';
     if (!map.getSource('box')) map.addSource('box', { type: 'geojson', data: boxGeo() });
     if (!map.getLayer('box-fill')) map.addLayer({ id: 'box-fill', type: 'fill', source: 'box', filter: ['==', '$type', 'Polygon'], paint: { 'fill-color': stroke, 'fill-opacity': dark ? 0.16 : 0.07 } });
+    syncQualityLayer();
     if (!map.getLayer('box-line')) map.addLayer({ id: 'box-line', type: 'line', source: 'box', filter: ['==', '$type', 'Polygon'], paint: { 'line-color': stroke, 'line-width': dark ? 2.4 : 1.7 } });
     if (!map.getLayer('draw-line')) map.addLayer({ id: 'draw-line', type: 'line', source: 'box', filter: ['==', ['get', 'kind'], 'draft'], paint: { 'line-color': dark ? '#ffe885' : '#c44d34', 'line-width': 2.0, 'line-dasharray': [3, 2] } });
     if (!map.getLayer('bez-draft')) map.addLayer({ id: 'bez-draft', type: 'line', source: 'box', filter: ['==', ['get', 'kind'], 'bez-draft'], paint: { 'line-color': accent, 'line-width': 2.3 } });
@@ -1422,7 +1577,7 @@ setNavFolded(!!localStorage.getItem('diorama.navFolded'));
 // 給截圖腳本用
 window.__app = {
   state, openPack: (name) => openPack(allPacks().find((p) => p.name === name)), backToMap, showProgress, loadPacks, generate,
-  setBasemap, parseCoordInput, setShapeKind, finalizeCustomShape, startCircleBezier, closeBezierCurve,
+  setBasemap, parseCoordInput, setShapeKind, finalizeCustomShape, startCircleBezier, closeBezierCurve, setQualityOverlay,
   searchGaz: async (q) => searchGaz(await loadGaz(), q),
 };
 

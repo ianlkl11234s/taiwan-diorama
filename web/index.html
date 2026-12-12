@@ -47,6 +47,14 @@
   .size-row output { font: 400 15px var(--serif); font-variant-numeric: tabular-nums; }
   #size { width: 100%; }
   #coords { font-size: 10px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  #qualityBadge { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; padding: 5px 8px;
+    border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.42); font-size: 10px; line-height: 1.4; }
+  #qualityBadge .qb-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  #qualityBadge .qb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  #qualityBadge .qb-txt { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #qualityBadge .qb-txt small { color: var(--ink-soft); margin-left: 4px; font-size: 9.5px; }
+  #qualityBadge button { border: 0; background: transparent; color: var(--ink-soft); font-size: 9.5px; cursor: pointer; padding: 0 2px; flex-shrink: 0; text-decoration: underline; text-underline-offset: 2px; }
+  #qualityBadge button:hover { color: var(--ink); }
   #shapePick { display: flex; width: 100%; margin-bottom: 8px; }
   #shapePick button { flex: 1 1 0; padding: 4px 2px; font-size: 10.5px; text-align: center; }
   #drawCtrl { display: none; flex-direction: column; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); margin-bottom: 6px; }
@@ -80,11 +88,29 @@
   .shelf-item:hover .del, .shelf-item:focus-within .del { opacity: 1; }
   .fine { font-size: 9.5px; line-height: 1.7; color: var(--ink-soft); }
 
-  /* 地圖右上角底圖切換（選地點時顯示、看模型時隱藏） */
-  #basemapPick { top: 22px; right: 22px; padding: 3px; --panel: rgba(250, 249, 246, .82); display: flex; transition: opacity .4s; }
+  /* 地圖右上角底圖切換＋建物精細度圖層開關（選地點時顯示、看模型時隱藏） */
+  #mapTools { top: 22px; right: 22px; display: flex; align-items: center; gap: 8px; transition: opacity .4s; }
+  #basemapPick { position: static; padding: 3px; --panel: rgba(250, 249, 246, .82); display: flex; }
   #basemapPick .seg { border: 0; background: transparent; }
   #basemapPick button { padding: 5px 10px; font-size: 11px; }
-  body.viewing #basemapPick { opacity: 0; pointer-events: none; }
+  #qualityBtn { padding: 7px 11px; font-size: 11px; --panel: rgba(250, 249, 246, .84); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #qualityBtn i { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, #268259, #2f78b8); display: inline-block; }
+  #qualityBtn.on { background: #2a2a28; color: #fff; border-color: #2a2a28; }
+  #qualityLegend { top: 64px; right: 22px; width: 256px; padding: 12px 14px; --panel: rgba(250, 249, 246, .90); display: none; flex-direction: column; gap: 8px; transition: opacity .35s; }
+  #qualityLegend.on { display: flex; }
+  #qualityLegend .ql-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; letter-spacing: .12em; color: var(--ink); }
+  #qualityLegend .ql-head button { border: 1px solid var(--line); background: rgba(255,255,255,.65); border-radius: var(--r); padding: 2px 7px; font-size: 9.5px; cursor: pointer; color: var(--ink); }
+  #qualityLegend .ql-head button:hover { border-color: var(--ink); }
+  #qualityLegend .ql-list { display: flex; flex-direction: column; gap: 5px; font-size: 10px; line-height: 1.45; }
+  #qualityLegend .ql-row { display: flex; align-items: flex-start; gap: 7px; }
+  #qualityLegend .ql-row i { width: 9px; height: 9px; border-radius: 2px; margin-top: 3px; flex-shrink: 0; }
+  #qualityLegend .ql-row b { font-weight: 500; color: var(--ink); }
+  #qualityLegend .ql-row span { color: var(--ink-soft); }
+  #qualityLegend .ql-picks { border-top: 1px solid var(--line); padding-top: 7px; display: flex; flex-wrap: wrap; gap: 4px; }
+  #qualityLegend .ql-picks button { border: 1px solid var(--line); background: rgba(255,255,255,.6); border-radius: var(--r); padding: 3px 6px; font-size: 9.5px; cursor: pointer; color: var(--ink); display: flex; align-items: center; gap: 4px; }
+  #qualityLegend .ql-picks button:hover { border-color: var(--ink); background: #fff; }
+  #qualityLegend .ql-picks button i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  body.viewing #mapTools, body.viewing #qualityLegend { opacity: 0; pointer-events: none; }
 
   /* 生成中 */
   #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
@@ -182,6 +208,10 @@
       <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
     </div>
     <div id="coords"></div>
+    <div id="qualityBadge" title="依據目前位置建物來源（官方逐棟／OSM 人工精繪／AI 混合／衛星補底）推估模型完整度">
+      <div class="qb-main"><i class="qb-dot" id="qbDot" style="background:#9b968c"></i><span class="qb-txt" id="qbTxt">讀取完整度…</span></div>
+      <button id="qbToggle" type="button">看分布</button>
+    </div>
   </div>
   <button id="go">生成模型</button>
   <div>
@@ -191,13 +221,24 @@
   <div class="fine"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物與樹只涵蓋臺灣本島；臺中市的建物用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方含 GBA 建物（CC BY-NC 4.0），所以整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
 </aside>
 
-<div id="basemapPick" class="ui glass" title="切換地圖底圖">
-  <div class="seg">
-    <button data-bm="positron" class="on">淡色</button>
-    <button data-bm="liberty">街道</button>
-    <button data-bm="emap">臺灣地圖</button>
-    <button data-bm="satellite">衛星影像</button>
+<div id="mapTools" class="ui">
+  <button id="qualityBtn" class="pill glass" type="button" title="在地圖上顯示全臺建物完整度分布"><i></i><span>建物精細度</span></button>
+  <div id="basemapPick" class="glass" title="切換地圖底圖">
+    <div class="seg">
+      <button data-bm="positron" class="on">淡色</button>
+      <button data-bm="liberty">街道</button>
+      <button data-bm="emap">臺灣地圖</button>
+      <button data-bm="satellite">衛星影像</button>
+    </div>
   </div>
+</div>
+<div id="qualityLegend" class="ui glass">
+  <div class="ql-head">
+    <span>全臺建物精細度分布</span>
+    <button id="qlFitTW" type="button">看全臺</button>
+  </div>
+  <div class="ql-list" id="qlList"></div>
+  <div class="ql-picks" id="qlPicks"></div>
 </div>
 
 <div id="hint" class="ui glass"></div>
