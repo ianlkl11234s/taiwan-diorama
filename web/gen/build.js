@@ -113,7 +113,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const [dem, osm, bv, can, poiRaw] = await Promise.all([
     readDEM(bb),
     readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], bb),
-    covered ? readVector('buildings', ['buildings'], bb) : Promise.resolve(null),
+    readVector('buildings', ['buildings'], bb),
     covered ? readCanopy(bb) : Promise.resolve(null),
     readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
   ]);
