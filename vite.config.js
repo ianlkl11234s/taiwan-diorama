@@ -20,24 +20,38 @@ const COPY = [
   'renders/preview/r4_white_t4_evening.png',   // 桌機門口的作品圖
 ];
 
-// 開發用：/local-data/<v1|v2>/<檔名> 提供 work/p1/out（v1）、work/p1/out_v2（v2）的本機預烤檔（支援 Range），
-// 讓還沒上傳 R2 的版本也能在瀏覽器測。搭配 VITE_DIORAMA_DATA=/local-data/ npm run dev；只掛在開發伺服器。
+// 開發用：/local-data/<v1|v2|v3>/<檔名> 提供本機預烤檔（支援 Range），
+// 若本機已產出 work/p1/out_v3/buildings_z14.pmtiles，/local-data/v2/buildings_z14.pmtiles 自動優先提供 v3 以便免改設定即時驗收。
 function localData() {
-  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2' };
+  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2', v3: 'work/p1/out_v3' };
   return {
     name: 'local-data',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use('/local-data/', (req, res, next) => {
-        const m = req.url.match(/^\/(v\d+)\/([\w.-]+)$/);
-        if (!m || !dirs[m[1]]) return next();
-        let f = resolve(ROOT, dirs[m[1]], m[2]);
-        if (m[1] === 'v2') { try { statSync(f); } catch { f = resolve(ROOT, dirs.v1, m[2]); } }   // v2 只有建物，其他檔退回 v1
+        const cleanUrl = (req.url || '').split('?')[0];
+        const m = cleanUrl.match(/^\/(v\d+|v2-orig)\/([\w.-]+)$/);
+        if (!m) return next();
+        const ver = m[1], file = m[2];
+        let f;
+        if (ver === 'v2-orig') {
+          f = resolve(ROOT, dirs.v2, file);
+        } else if (!dirs[ver]) {
+          return next();
+        } else if (ver === 'v2' && file === 'buildings_z14.pmtiles') {
+          const v3f = resolve(ROOT, dirs.v3, file);
+          try { statSync(v3f); f = v3f; } catch { f = resolve(ROOT, dirs.v2, file); }
+        } else {
+          f = resolve(ROOT, dirs[ver], file);
+          if (ver === 'v3') { try { statSync(f); } catch { f = resolve(ROOT, dirs.v2, file); } }
+          if (ver === 'v2' || ver === 'v3') { try { statSync(f); } catch { f = resolve(ROOT, dirs.v1, file); } }
+        }
         let st; try { st = statSync(f); } catch { res.statusCode = 404; return res.end(); }
         const r = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
         const start = r ? +r[1] : 0, end = r && r[2] ? Math.min(+r[2], st.size - 1) : st.size - 1;
         res.statusCode = r ? 206 : 200;
         res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Content-Length', end - start + 1);
         if (r) res.setHeader('Content-Range', `bytes ${start}-${end}/${st.size}`);
         createReadStream(f, { start, end }).pipe(res);

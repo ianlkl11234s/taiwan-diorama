@@ -11,8 +11,8 @@
 | 網頁原始碼 | `web/`（`app.js` 選點頁、`main.js` 模型、`geometry.js`、`styles.js`、Worker 建包）；`npm run dev`／`npm run build` |
 | 建包規則（Python 與瀏覽器共用） | `web/build-rules.json`、`web/landmarks.json` |
 | 預烤資料（線上） | R2 `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14.pmtiles`（臺中官方建物）。網頁各檔讀哪一版在設定裡（見 ae967b4／902c835） |
-| 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2：`buildings_z14.pmtiles`＋新烤 `poi_z14.pmtiles` 4.66 MB＋`rail_z14.pmtiles` 0.21 MB），gitignored |
-| 預烤流程 | `python3 scripts/p1/run.py`（可中斷續跑）；POI：`python3 scripts/p1/build_poi.py`；全臺軌道光帶：`python3 scripts/p1/build_rail.py` |
+| 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2：`buildings_z14.pmtiles` 67 MB＋`poi_z14.pmtiles` 4.66 MB＋`rail_z14.pmtiles` 0.21 MB）、`work/p1/out_v3/`（v3 路線 A：`buildings_z14.pmtiles` 88.7 MB），gitignored |
+| 預烤流程 | `python3 scripts/p1/run.py`（可中斷續跑）；建物 v3 路線 A：`python3 scripts/p1/build_buildings_v3.py`；POI：`python3 scripts/p1/build_poi.py`；全臺軌道光帶：`python3 scripts/p1/build_rail.py` |
 | 上傳 R2 | 站主本機上傳工具的 `diorama-put` 子指令（預設 dry-run；可指定版本；同名不覆寫，上傳後逐檔核對）。**寫 R2 前要站主同意** |
 | 臺中官方建物原檔 | `GIS/taipei-gis-analytics/data/raw/base_map/taichung_buildings_114/`（含 SOURCE.md，gitignored）；處理檔 `work/p1/official/tc114.gpkg`（337 MB） |
 | 原始資料（Python 建包用） | DEM、GBA 建物、OSM、樹冠在 `GIS/` 其他 repo，路徑見 `README.md`「獨立 clone 時」（可用 `DIORAMA_GIS_ROOT` 指定） |
@@ -29,7 +29,7 @@
   - **5 種表現法與迷你台灣 POI**：原色、單色、「我家」點選／座標紅塊同步擴散波紋（含地面動態波前環）、迷你台灣 9 大類 POI 分色與細針＋游標懸停提示（本機已預烤 `work/p1/out_v2/poi_z14.pmtiles`，4.66 MB）、高度天際線（4 色帶＋樓高篩選）。
   - **多形狀裁切與貝茲曲線編輯器**：`web/shape-utils.js`＋`web/app.js` 支援方形／圓形／多邊形／**貝茲曲線**（鋼筆點拖拉把手、手繪圈畫轉可調節點、6 點圓起手、拖移節點與切線把手、de Casteljau 邊緣加點、雙擊切平滑／尖角、Alt 拆把手、右鍵／Delete 刪點）＋經緯度定位＋4 種底圖切換。
   - **軌道光帶、車流光軌與一鍵匯出**：全臺 38 條真實軌道光帶（`scripts/p1/build_rail.py` → `work/p1/out_v2/rail_z14.pmtiles` 0.21 MB、`web/rail.js`）、GPU 雙向車流光軌（`web/traffic.js`）、一鍵匯出 2400×1740 裱框海報 PNG／150 mm 水密 3D 列印 STL／GLB（`web/exporter.js`）。
-  - **介面與效能**：`204 px` 左側可收納細欄＋自由平移視角（`Ctrl`/右鍵拖曳、方向鍵、對準游標縮放）；索引化 TypedArray 建物、Web Worker AO、節流陰影烘焙、移除常駐 `preserveDrawingBuffer`。
+  - **建物 v3（路線 A：Overture 精細輪廓＋GBA 高度回填）**：`scripts/p1/build_buildings_v3.py` 融合臺中官方 114 年版（124.6 萬棟）＋Overture Maps 2026-11-18 精細輪廓（OSM＋Shi 175.9 萬棟，依序取 OSM 實標高度 → GBA 面積加權回填 → 型態／面積保底，取代 79.4 萬塊 GBA 糊塊）＋GBA 缺漏補底（58.9 萬棟），全臺共 **359.4 萬棟**，產出 `work/p1/out_v3/buildings_z14.pmtiles`（88.7 MB；本機 dev 自動優先載入，尚未上傳 R2）。
 - 整站仍是非商用：臺中以外的建物輪廓與高度都來自 GlobalBuildingAtlas（CC BY-NC 4.0）。
 
 ## 待站主決定（2026-12-12 已問、未回）

@@ -2137,8 +2137,8 @@ function updateCredits() {
     meta.generator !== 'browser' ? `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`
       : /只有 GEBCO/.test(meta.height?.source || '') ? '地形：GEBCO 2025 全球海底地形（此處沒有 20 m 數值地形）'
       : '地形：內政部 20 m 數值地形模型（2024）＋GEBCO 2025 海底地形',
-    ...Object.keys(src).filter((k) => k.startsWith('buildings_')).map((k) => `建物：${src[k].label}，${src[k].license}（可商用）`),
-    src.buildings !== null ? `建物${Object.keys(src).some((k) => k.startsWith('buildings_')) ? '（其餘）' : ''}：GlobalBuildingAtlas（TUM）＋OpenStreetMap，CC BY-NC 4.0（非商用）／ODbL` : null,
+    ...Object.keys(src).filter((k) => k.startsWith('buildings_') && src[k]).map((k) => `建物：${src[k].label}，${src[k].license}`),
+    src.buildings ? `建物${Object.keys(src).some((k) => k.startsWith('buildings_') && src[k]) ? '（高度／補底）' : ''}：${src.buildings.label}，${src.buildings.license}` : null,
     '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,

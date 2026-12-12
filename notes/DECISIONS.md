@@ -279,3 +279,16 @@ transmission 一次只會有一個（目前風格的外殼）。
   - 修正「我家」模式重播波紋與擴散半徑同步（新增貼地動態波前環、調整漸層衰減至外環、以 `LineSegments` 裁切邊界避免跨圖弦線）。
   - 修正路燈貼圖過曝（改用 `lighten` 逐通道最大值混合＋針點燈芯衰減）。
   - 修正後處理管線色彩空間與移軸景深色偏：全段維持線性 HDR（透明底 `HalfFloatType`），僅於最終螢幕 pass 執行單次 `ACESFilmicToneMapping`＋背景合成＋`Linear→sRGB`，景深開關 100% 零色差；同步校準 7 風格夜景月光與地面陰影色。
+
+## 第十四輪（2026-12-12）：建物 v3（路線 A：臺中官方＋Overture 精細輪廓＋GBA 高度回填）
+
+- **背景**：站主檢視高雄愛河灣／駁二實景，指出 GBA 衛星判讀建物仍有歪斜三角破洞、街廓糊成一塊與濱海高樓／倉庫漏判問題，拍板採用「路線 A（先維持非商用，以 Overture 精細輪廓取代 GBA 糊塊並保留高度與鄉鎮覆蓋）」。
+- **實作**（`scripts/p1/build_buildings_v3.py`、`vite.config.js`、`web/gen/build.js`、`web/main.js`）：
+  - 以 DuckDB 自 `s3://overturemaps-us-west-2/release/2026-11-18.0/theme=buildings/type=building/*` 下載臺灣本島 Overture 建物 197.8 萬棟（OSM 59.7 萬＋Shi et al. 138.1 萬，182 MB）。
+  - 全臺 528 個 z12 區塊三層融合規則：
+    1. **臺中官方 114 年版（`tc114`）最高優先**：原樣保留 1,245,695 棟，蓋住 ≥ 10% 的 Overture 退讓。
+    2. **Overture（OSM＋Shi）精細輪廓**：共收 1,759,452 棟（去除 60% 以上重疊碎片並補掉非中庭小洞）；高度依序取 OSM 實標高度／樓層（57,508 棟 `ov_osm`）→ 與 GBA 空間交疊面積加權回填高度（OSM 407,477 棟 `ov_osm_gba`＋Shi 747,460 棟 `ov_shi_gba`）→ 無對應建物依建物類型與面積保底（547,007 棟 `ov_est`），並承接原 v2 廟宇（`t`）與分段（`bp`）。
+    3. **GBA 缺漏補底**：保留被（官方 ∪ Overture）覆蓋 < 10% 的 588,933 棟 GBA，同時淘汰 794,429 塊糊塊／破洞 GBA。
+  - 打包成果：`work/p1/out_v3/buildings_z14.pmtiles`（**88.7 MB，全臺 3,594,080 棟**）。
+  - 實機驗收：高雄愛河灣／駁二（1.8 km）建物由 514 棟提升至 1,386 棟（濱海雙塔、高流、駁二倉庫群完整呈現、無三角破洞）；臺南中西區缺塊補齊；臺中車站官方建物完整保留；同時修正純 v2／無 Overture 區塊在 `updateCredits` 的 null 保護。
+  - 本機 dev（`VITE_DIORAMA_DATA=/local-data/`）自動優先提供 v3，`web/data-sources.json` 維持指向 v2 直到 `v3/buildings_z14.pmtiles` 上傳 R2。
