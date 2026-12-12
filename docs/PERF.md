@@ -98,3 +98,37 @@ scripts/perf_bench.sh after                    # 預設量象山、淡水河口�
 3. **第一次載入**：著色器編譯約 0.3–0.5 秒（三種風格各自的材質）。可以只先編譯目前的風格。
 4. **記憶體**：畫面緩衝在 Retina 下約 138 MB（MSAA＋`preserveDrawingBuffer`，後者是縮圖與截圖要用的）；地形保留了完整網格的頂點（只是不畫），約 6 MB。
 5. **rAF 偶發卡頓**：優化前後都有，來源未查明。
+
+## 第十一輪效能升級（2026-12-12）
+
+> 同一機器（Apple M3 MacBook，Chrome ANGLE Metal，視窗 1440×900，Retina `dpr=2`，白色漂浮、玻璃開），透過 `scripts/verify_upgrade.mjs` 實測。
+
+| 項目 | 象山・信義（P0 後） | **象山・信義（第十一輪）** | **臺中車站 v2（13,497 棟官方建物）** |
+|---|---|---|---|
+| 環繞：GPU 每格 | 5.9 ms（≈ 168 fps） | **5.53 ms（≈ 181 fps）** | **5.53 ms（≈ 181 fps）** |
+| 拉時間滑桿：GPU 每格 | 9.8 ms | **5.54 ms（−43.5%）** | **6.08 ms** |
+| 每格三角形 | 297 k | **152 k** | **180 k** |
+| GPU 記憶體估計 | 273 MB（framebuffer 138） | **234.2 MB（framebuffer 98.9）** | **248.7 MB** |
+| 瀏覽器即時生成（含 9 類 POI） | — | **1.17 秒** | **0.62 秒** |
+
+做了什麼：
+1. **建物索引化 TypedArray 合併網格**（`web/geometry.js` `Solids`）：四邊形 4 頂點＋6 index 取代 6 頂點非索引，搭配倍增 `Float32Array`／`Uint32Array` 消除大市區建置 GC 停頓。
+2. **Web Worker 非同步掃描線 AO 預烤**（`web/ao-worker.js`）：改用掃描線多邊形柵格化（取代逐格 `pointInPoly`）並移離主執行緒，開頁與拉垂直誇大滑桿零阻塞。
+3. **時間滑桿節流烘焙**：拖曳時每 65 ms 一次快速烘焙（省 3 pass 高斯模糊），放開 110 ms 後自動補滿 4096 陰影＋1024² 軟影，拉滑桿 GPU 降幅 43.5%。
+4. **移除常駐 `preserveDrawingBuffer: true`**：改為 `app.js` 擷取縮圖當下呼叫 `renderSync()`，Retina framebuffer 顯存由 138 MB 降至 98.9 MB。
+5. **可選移軸景深零常駐成本**：關閉時不建立／不執行後處理 render target，開啟才跑 13 點平滑高斯雙 pass。
+
+## 第十二輪（第二波）：夜景柔光 Bloom 與互動天氣系統實測（2026-12-12）
+
+> 同一機器（Apple M3 MacBook，Chrome ANGLE Metal，視窗 1440×900，Retina `dpr=2`），透過 `scripts/verify_wave2.mjs` 實測最重情境：象山信義「暖光模型＋夜間＋下雨（四分之一解析度 HalfFloat MSAA 柔光 Bloom＋3D 微縮雨雲＋2,400 GPU 雨絲＋水面漣漪＋濕亮道路反光）」。
+
+| 項目 | 象山・信義（暖光雨夜全開） |
+|---|---|
+| 環繞：GPU 每格 | **12.95 ms（≈ 77.2 fps）** |
+| 拉時間滑桿：GPU 每格 | **12.80 ms（≈ 78.1 fps）** |
+| 載入到可互動 | **421 ms** |
+| GPU 記憶體估計 | **234.7 MB** |
+| JS heap | **97.1 MB** |
+
+- 柔光 Bloom 僅在夜間／黃昏或暖光風格自動啟用；晴朗白天不執行額外後處理，維持 5.53 ms 水準。
+- 天氣系統以 1 個 `InstancedMesh`（16 團平滑多球微縮雲）＋ 1 個 `LineSegments`（2,400 GPU 頂點著色器動畫雨絲）完成，合計僅增加 2 個 draw call。
