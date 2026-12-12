@@ -60,8 +60,28 @@
   #picker button + button { border-left: 0; }
 
   /* 表現與天氣等寬細分段鈕 */
-  #modePicker, #weatherPicker, #exportRow { display: flex; width: 100%; }
-  #modePicker button, #weatherPicker button, #exportRow button { flex: 1 1 0; padding: 3.5px 1px; font-size: 10px; letter-spacing: .02em; text-align: center; }
+  #modePicker, #weatherPicker { display: flex; width: 100%; }
+  #modePicker button, #weatherPicker button { flex: 1 1 0; padding: 3.5px 1px; font-size: 10px; letter-spacing: .02em; text-align: center; }
+
+  /* 匯出模型：清楚三列卡片式清單（左：用途與說明，右：格式徽章） */
+  .export-list { display: flex; flex-direction: column; gap: 4px; }
+  .exp-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: var(--r);
+    background: var(--chip); color: var(--ink); cursor: pointer; text-align: left;
+    transition: border-color .15s, background .15s;
+  }
+  .exp-item:hover:not(:disabled) { border-color: var(--ink-soft); background: var(--panel); }
+  .exp-item:disabled { opacity: .65; cursor: wait; }
+  .exp-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .exp-title { font-size: 10.5px; letter-spacing: .04em; line-height: 1.2; color: var(--ink); }
+  .exp-sub { font-size: 9px; color: var(--ink-soft); letter-spacing: .02em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .exp-tag {
+    flex: none; min-width: 30px; padding: 2px 5px; border: 1px solid var(--line); border-radius: var(--r);
+    font-size: 9px; font-weight: 500; letter-spacing: .06em; text-align: center;
+    color: var(--ink-soft); background: var(--panel); font-variant-numeric: tabular-nums;
+  }
+  .exp-item:hover:not(:disabled) .exp-tag { color: var(--ink); border-color: var(--ink-soft); }
   #railLegend { display: none; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
   #railLegend.on { display: flex; }
   .rail-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; color: var(--ink-soft); padding: 1.5px 5px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); }
@@ -181,7 +201,8 @@
       <div class="seg" id="weatherPicker">
         <button data-w="clear" class="on">晴朗</button>
         <button data-w="cloudy">多雲</button>
-        <button data-w="rain">下雨</button>
+        <button data-w="drizzle">細雨</button>
+        <button data-w="rain">驟雨</button>
       </div>
     </div>
     <div class="sep"></div>
@@ -209,10 +230,19 @@
 
     <div class="grp">
       <span class="lbl">匯出模型</span>
-      <div class="seg" id="exportRow">
-        <button id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">海報 PNG</button>
-        <button id="expStl" title="匯出 150 mm 水密實心 3D 列印 STL（支援所有切型）">3D 列印 STL</button>
-        <button id="expGlb" title="匯出通用 3D 場景檔 GLB（Blender / AR）">GLB</button>
+      <div class="export-list" id="exportList">
+        <button class="exp-item" id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">
+          <span class="exp-info"><span class="exp-title">展覽海報</span><span class="exp-sub">高解析白邊截圖</span></span>
+          <span class="exp-tag">PNG</span>
+        </button>
+        <button class="exp-item" id="expStl" title="匯出 150 mm 水密實心 3D 列印 STL（支援所有切型）">
+          <span class="exp-info"><span class="exp-title">3D 列印模型</span><span class="exp-sub">150 mm 水密實心</span></span>
+          <span class="exp-tag">STL</span>
+        </button>
+        <button class="exp-item" id="expGlb" title="匯出通用 3D 場景檔 GLB（Blender / AR）">
+          <span class="exp-info"><span class="exp-title">3D 場景檔</span><span class="exp-sub">Blender ／ AR 通用</span></span>
+          <span class="exp-tag">GLB</span>
+        </button>
       </div>
     </div>
     <div class="sep"></div>

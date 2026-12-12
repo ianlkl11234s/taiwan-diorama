@@ -232,8 +232,13 @@ solid.add(waterWall);
 const tops = bldGeo.userData.tops;
 const maxTopM = Math.max(...tops, meta.height.max_m - BASE);
 
-// ---------- 天氣系統（晴朗／多雲浮雲與雲影／下雨雨絲＋濕潤路面＋水面漣漪） ----------
-const weather = createWeather(half, maxTopM, clipRing);
+// ---------- 天氣系統（晴朗／多雲立體浮雲與雲影／細雨・驟雨微縮雨絲＋水花＋濕潤反光＋水面細漣漪） ----------
+const weather = createWeather(
+  half,
+  maxTopM,
+  clipRing,
+  (xM, yM) => Math.max(0.2, sampleE(surf.E, surf.half, surf.N, Math.max(-half, Math.min(half, xM)), Math.max(-half, Math.min(half, yM)))),
+);
 solid.add(weather.group);
 
 // ---------- 全臺真實軌道光帶（非同步載入 rail_z14.pmtiles，支援任意裁切輪廓） ----------
@@ -716,9 +721,10 @@ function terrainMaterial(st) {
         vec3 rc = mix(uRoadC, uTrailC, isTrail);
         float grain = hsh(vec3(floor(vXZ * 2500.0), 5.0));
         rc *= 1.0 - uGrain + 2.0 * uGrain * grain;
-        // 下雨時柏油路面濕潤變深
+        // 下雨時柏油路面濕潤變深＋有機積水反光層次
         float isCarRoad = smoothstep(0.7, 0.95, gm.r);
-        rc *= 1.0 - 0.34 * uRain * isCarRoad;
+        float puddleN = smoothstep(0.38, 0.78, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
+        rc *= 1.0 - (0.30 + 0.16 * puddleN) * uRain * isCarRoad;
         float roadMix = min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail) * mix(1.0, 0.28, uEtch);
         tc = mix(tc, rc, roadMix);
         tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92));
@@ -728,10 +734,10 @@ function terrainMaterial(st) {
         float edge = clamp(abs(gm.r - rAvg) * 4.0, 0.0, 1.0) * (1.0 - isTrail);
         tc *= 1.0 - uCurb * edge;
         tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;
-        // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上）
+        // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
         if (uCloud > 0.01) {
           float cm = cloudMask(vXZ, uWeatherTime);
-          tc *= 1.0 - 0.26 * uCloud * cm * (1.0 - 0.75 * uNight);
+          tc *= 1.0 - 0.30 * uCloud * cm * (1.0 - 0.75 * uNight);
         }
         // 夜間地表保留月光層次（在正確 sRGB 管線下呈現沉穩藍調暮色，襯托路燈與窗光）
         tc *= mix(1.0, 0.34, uNight);
@@ -741,7 +747,10 @@ function terrainMaterial(st) {
         if (uRain > 0.01) {
           vec2 guvR = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
           float roadR = smoothstep(0.68, 0.95, texture2D(uGround, guvR).r);
-          roughnessFactor = mix(roughnessFactor, 0.20, roadR * uRain);
+          float pud = smoothstep(0.35, 0.76, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
+          // 積水路面光滑鏡面反射＋周邊潮濕地面微降粗糙度
+          roughnessFactor = mix(roughnessFactor, mix(0.24, 0.09, pud), roadR * uRain);
+          roughnessFactor = mix(roughnessFactor, 0.58, (1.0 - roadR) * uRain * 0.42);
         }`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         {
@@ -909,8 +918,13 @@ function buildingMaterial(st) {
         diffuseColor.rgb *= 1.0 - 0.14 * uRain;
         diffuseColor.rgb *= mix(1.0, 0.34, uNight);`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
-        // 下雨時屋頂與玻璃帷幕變得略為濕滑反光
-        roughnessFactor = mix(roughnessFactor, 0.34, uRain * 0.55);`)
+        // 下雨時平屋頂積水反光＋玻璃帷幕微濕滑光澤
+        if (uRain > 0.01) {
+          float isRoofR = step(0.5, vON.y);
+          float roofPud = smoothstep(0.35, 0.75, vnoise2(vWP.xz * 28.0));
+          float targetR = mix(0.34, mix(0.32, 0.14, roofPud), isRoofR);
+          roughnessFactor = mix(roughnessFactor, targetR, uRain * mix(0.52, 0.78, isRoofR));
+        }`)
       .replace('#include <emissivemap_fragment>', /* glsl */`
         #include <emissivemap_fragment>
         {
@@ -1085,14 +1099,26 @@ function waterMaterial(st) {
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
-        // 下雨水面雨滴擴散漣漪（細緻同心小波環）
+        // 下雨水面極細微縮雨滴漣漪（三層錯位隨機散落細環，比例縮小至真實 3–7 m 級微漣漪、完全無巨圈網格感）
         if (uRain > 0.01) {
-          vec2 rp = vWPos.xz * 26.0;
-          vec2 cell = floor(rp), f = fract(rp) - 0.5;
-          float ph = fract(uWeatherTime * 1.15 + hsh(vec3(cell, 4.2)));
-          float d = length(f);
-          float ring = exp(-pow((d - ph * 0.48) / 0.045, 2.0)) * (1.0 - ph);
-          wc += vec3(0.22, 0.28, 0.34) * ring * uRain * (1.0 - 0.45 * uNight);
+          float ripSum = 0.0;
+          mat2 rRot1 = mat2(0.82, -0.57, 0.57, 0.82);
+          mat2 rRot2 = mat2(-0.48, 0.88, -0.88, -0.48);
+          for (int k = 0; k < 3; k++) {
+            vec2 p = k == 0 ? vWPos.xz * 145.0 : (k == 1 ? (rRot1 * vWPos.xz) * 215.0 + 13.7 : (rRot2 * vWPos.xz) * 310.0 - 7.3);
+            vec2 cell = floor(p);
+            // 隨機偏移每格落點並稀疏化（僅約 45% 格內落雨，消除規則棋盤感）
+            float act = step(0.55 - 0.18 * uRain, hsh(vec3(cell, float(k) * 7.1 + 1.3)));
+            if (act > 0.5) {
+              vec2 jitter = vec2(hsh(vec3(cell, float(k) + 2.1)), hsh(vec3(cell, float(k) + 5.4))) * 0.56 - 0.28;
+              vec2 f = fract(p) - 0.5 - jitter;
+              float ph = fract(uWeatherTime * (1.25 + 0.35 * float(k)) + hsh(vec3(cell, float(k) * 3.7 + 4.2)));
+              float d = length(f);
+              float ring = exp(-pow((d - ph * 0.30) / 0.020, 2.0)) * (1.0 - ph) * smoothstep(0.0, 0.08, ph);
+              ripSum += ring * (k == 2 ? 0.55 : 0.80);
+            }
+          }
+          wc += vec3(0.24, 0.30, 0.38) * min(1.0, ripSum) * uRain * (1.0 - 0.38 * uNight);
         }
         diffuseColor.rgb = wc;
         #include <color_fragment>`)
@@ -1705,7 +1731,7 @@ function refreshHeightTexture() {
 }
 
 const MODE_NAMES = { style: '原色', mono: '單色', home: '我家', poi: 'POI', height: '高度' };
-const WEATHER_NAMES = { clear: '晴朗', cloudy: '多雲', rain: '下雨' };
+const WEATHER_NAMES = { clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨' };
 function updateDockSummary() {
   const el = $('dockSummaryText');
   if (!el) return;
@@ -2097,6 +2123,10 @@ function setStyle(id) {
   if (!floatOn) { model.position.y = solid.position.y = ground.position.y = 0; }
   document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.id === current.id));
   document.body.classList.toggle('seamless', !!current.floor.shadowOnly);
+  if (current.defaultWeather && weather.mode() === 'clear') {
+    weather.setMode(current.defaultWeather, false);
+    document.querySelectorAll('#weatherPicker button').forEach((b) => b.classList.toggle('on', b.dataset.w === weather.mode()));
+  }
   layout();
   applyShell();
   applyLook(false);
@@ -2198,10 +2228,19 @@ $('resetViewBtn').onclick = () => setView('float');
 
 // 一鍵匯出：高畫質海報 PNG／3D 列印水密 STL／通用 3D GLB
 const withExportBusy = (btn, fn) => async () => {
-  const orig = btn.textContent;
-  btn.disabled = true; btn.textContent = '匯出中…';
-  try { await fn(); btn.textContent = '已匯出'; setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1200); }
-  catch (e) { console.warn('匯出失敗', e); btn.textContent = '失敗'; setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 1600); }
+  const tagEl = btn.querySelector('.exp-tag');
+  const orig = tagEl ? tagEl.textContent : btn.textContent;
+  btn.disabled = true;
+  if (tagEl) tagEl.textContent = '…'; else btn.textContent = '匯出中…';
+  try {
+    await fn();
+    if (tagEl) tagEl.textContent = '完成'; else btn.textContent = '已匯出';
+    setTimeout(() => { if (tagEl) tagEl.textContent = orig; else btn.textContent = orig; btn.disabled = false; }, 1200);
+  } catch (e) {
+    console.warn('匯出失敗', e);
+    if (tagEl) tagEl.textContent = '失敗'; else btn.textContent = '失敗';
+    setTimeout(() => { if (tagEl) tagEl.textContent = orig; else btn.textContent = orig; btn.disabled = false; }, 1600);
+  }
 };
 $('expPoster').onclick = withExportBusy($('expPoster'), () => exportPosterPNG({
   renderer, renderSync: () => renderMain(), canvas, meta,
@@ -2284,7 +2323,7 @@ function frame(now) {
   }
   const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
   const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value;
-  const weatherAnim = weather.update(now, exag, nightK);
+  const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
   if (Math.abs(weather.uniforms.uCloud.value - wPrevC) > 0.005 || Math.abs(weather.uniforms.uRain.value - wPrevR) > 0.005) {
     applyLook(true);
   }
@@ -2343,7 +2382,7 @@ window.__diorama = {
   setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
   setLandmarkColor: (on) => { landmarkColorOn = !!on; $('lmColorChk').checked = landmarkColorOn; exprUniforms.uLandmarkColor.value = landmarkColorOn ? 1.0 : 0.0; dirty = true; return 'ok'; },
   setDof: (on) => { dofOn = !!on; $('dofChk').checked = dofOn; dirty = true; return 'ok'; },
-  setWeather: (w, instant = true) => { setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value); applyLook(false); return 'ok'; },
+  setWeather: (w, instant = true) => { setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),

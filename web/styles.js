@@ -133,6 +133,23 @@ export const STYLES = [
     day: { bg: '#e9e3d8', fog: '#e9e3d8', fogD: 0.0, sun: '#fff1db', sunI: 2.75, sky: '#fbf4e8', gnd: '#cdbfa8', hemiI: 0.88, rim: '#fff4e0', rimI: 0.55, env: 0.85, exposure: 1.0, floorK: 1.0, duskWarm: 0.65 },
     night: { bg: '#0f0e12', fog: '#0f0e12', fogD: 0.0, sun: '#95ade0', sunI: 0.34, sunAz: 40, sunEl: 44, sky: '#373e59', gnd: '#2f2014', hemiI: 0.22, rim: '#ffc480', rimI: 0.30, env: 0.08, exposure: 1.0, floorK: 0.14 },
   },
+  {
+    id: 'rainy', name: '煙雨微境', en: 'Rainy Slate', timeOfDay: true, float: true,
+    defaultTime: 0.42, defaultWeather: 'rain',
+    terrain: { low: '#6d7b8c', high: '#8998aa', slope: '#586678', rough: 0.72 },
+    ground: { road: '#3a4654', trail: '#5e6d7e', green: '#5a736e', paved: '#778698', curb: 0.45, grain: 0.05, lane: '#a7b9cc', laneI: 0.42, lamp: '#ffd494', lampI: 0.95, warmBase: 0.28 },
+    building: { color: '#d7e0ea', rough: 0.42, facade: 0.72, parapet: 0.65, interior: 0.22, interiorColor: '#ffd490', sss: 0.0, paper: 0.0 },
+    tree: { color: '#4d6a66', flock: 0.32 },
+    water: { color: '#416375', deep: '#243d4d', rough: 0.08, shore: '#8eb1c2', shoreI: 0.35, sheen: '#ffd294', sheenI: 0.55 },
+    wall: { mode: 'follow', scale: 1.0,
+      strata: [['#4d5c6e', 4], ['#627285', 1.2], ['#3f4d5e', 5], ['#708094', 0.8], ['#354252', 6]] },
+    base: { color: '#1b222c', rough: 0.38, h: 0.036, grow: 1.032 },
+    floor: { color: '#8d9baa', shadow: 0.24 },
+    shadowRadius: 2.0,
+    shell: { kind: 'clear', toggle: true, color: '#dce9f6', opacity: 0.08, envI: 1.0, edge: '#bfd2e6', edgeOp: 0.55, pad: 0.02 },
+    day: { bg: '#8a99aa', fog: '#93a2b3', fogD: 0.048, sun: '#dbe8f8', sunI: 2.05, sky: '#b8c8db', gnd: '#4f5d6e', hemiI: 0.86, rim: '#cfe0f5', rimI: 0.72, env: 0.58, exposure: 1.02, floorK: 0.88, duskWarm: 0.45 },
+    night: { bg: '#070d18', fog: '#0b1424', fogD: 0.052, sun: '#89a8e6', sunI: 0.36, sunAz: 42, sunEl: 44, sky: '#2e4670', gnd: '#2c1e14', hemiI: 0.24, rim: '#8fb4f2', rimI: 0.36, env: 0.12, exposure: 1.02, floorK: 0.14 },
+  },
 ];
 
 // 夜間窗光（各風格共用；暖白＋少量冷白）
