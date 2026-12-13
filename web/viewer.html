@@ -58,7 +58,7 @@
   #barMoreBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
   #studioPanel summary { cursor:pointer; font-size:11px; padding:5px 0; letter-spacing:.09em }
   #studioPanel .seg { display:flex; margin:4px 0 7px }
-  #studioPanel button { flex:1; padding:5px 2px; font-size:10px }
+  #studioPanel button, #lensPicker button { flex:1; padding:5px 2px; font-size:10px }
   #studioPanel [hidden] { display:none }
   #bar .grp { display: flex; flex-direction: column; gap: 4px; }
   #bar .lbl { color: var(--ink-soft); letter-spacing: .12em; font-size: 9.5px; }
@@ -229,6 +229,15 @@
       </div>
     </div>
 
+    <div class="grp">
+      <span class="lbl">焦段 · 35 mm 等效</span>
+      <div class="seg" id="lensPicker" role="group" aria-label="鏡頭焦段">
+        <button data-val="0" class="on" aria-pressed="true">原始</button>
+        <button data-val="35" aria-pressed="false">35 mm</button>
+        <button data-val="50" aria-pressed="false">50 mm</button>
+        <button data-val="85" aria-pressed="false">85 mm</button>
+      </div>
+    </div>
     <details id="studioPanel">
       <summary>模型攝影棚</summary>
       <div class="seg" id="framePicker" aria-label="展示框">
@@ -238,10 +247,6 @@
         <span class="lbl">攝影燈光</span>
         <div class="seg" id="lightPicker">
           <button data-val="soft">柔光</button><button data-val="side">側光</button><button data-val="sun">日照</button>
-        </div>
-        <span class="lbl">焦段 · 35 mm 等效</span>
-        <div class="seg" id="lensPicker">
-          <button data-val="35">35 mm</button><button data-val="50">50 mm</button><button data-val="85">85 mm</button>
         </div>
         <div class="seg"><button id="standView">展示全景</button></div>
       </div>

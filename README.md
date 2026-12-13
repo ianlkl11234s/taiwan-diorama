@@ -22,7 +22,7 @@
 
 ## 模型攝影棚
 
-在模型側欄展開「模型攝影棚」，選木框後可切換柔光、側光或原場景日照。35、50、85 mm 會補償拍攝距離，方便比較同一主體的透視。玻璃與浮動在棚拍時暫停。木框、底座與棚燈只用在畫面及 PNG。
+在模型側欄直接選擇 35、50、85 mm 焦段，或按「原始」回到預設視角。切換焦段會補償拍攝距離，開關攝影棚會保留焦段。展開「模型攝影棚」選木框後可切換柔光、側光或原場景日照。玻璃與浮動在棚拍時暫停。木框、底座與棚燈只用在畫面及 PNG。
 
 - [白卡紙藝 × 白橡木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&glass=0&studio=oak&light=soft&lens=50)
 - [純白建築 × 胡桃木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&time=0.34&glass=0&studio=walnut&light=side&lens=85)

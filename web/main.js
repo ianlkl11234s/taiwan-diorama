@@ -164,7 +164,7 @@ const VIEWS = {
   for (const k of ['hero', 'close', 'float', 'low']) { VIEWS[k].dist *= KS * tall; VIEWS[k].target = VIEWS[k].target.map((v) => v * KS); }
 }
 const frameColors = { oak: '#d5ac77', walnut: '#88512e', black: '#322d2b' };
-let frameType = 'off', lightMode = 'soft', focal = 50, stand;
+let frameType = 'off', lightMode = 'soft', focal = 0, stand;
 const lensScale = () => Math.tan(THREE.MathUtils.degToRad(16)) / Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
 function setView(name) {
   const v = VIEWS[name];
@@ -2406,27 +2406,39 @@ function standView() {
   setView('stand');
 }
 
-function configureStudio(frame, light, mm) {
-  const opening = frameType === 'off' && frame !== 'off';
-  if (frame !== 'off' && !Object.hasOwn(frameColors,frame)) return;
-  if (!['sun','soft','side'].includes(light) || ![35,50,85].includes(mm)) return;
-  const changedFrame = frameType !== frame;
-  frameType = frame;
-  lightMode = light;
+function setLens(mm) {
+  if (![0,35,50,85].includes(mm) || focal === mm) return;
   focal = mm;
-  const mounted = frame !== 'off';
   const old = lensScale();
-  camera.fov = mounted ? THREE.MathUtils.radToDeg(2*Math.atan(12/mm)) : 32;
+  camera.fov = mm ? THREE.MathUtils.radToDeg(2*Math.atan(12/mm)) : 32;
   camera.updateProjectionMatrix();
   // 移動相機補償視角，讓焦段改變透視，同時維持焦平面的構圖。
   camera.position.sub(controls.target).multiplyScalar(lensScale()/old).add(controls.target);
   controls.maxDistance = 12*Math.max(1,0.85/camera.aspect)*lensScale();
   controls.update();
+  for (const button of $('lensPicker').children) {
+    const on = Number(button.dataset.val) === mm;
+    button.classList.toggle('on',on);
+    button.setAttribute('aria-pressed',on);
+  }
+  dirty = true;
+}
+for (const button of $('lensPicker').children) button.onclick = () => setLens(Number(button.dataset.val));
+
+function configureStudio(frame, light, mm = focal) {
+  const opening = frameType === 'off' && frame !== 'off';
+  if (frame !== 'off' && !Object.hasOwn(frameColors,frame)) return;
+  if (!['sun','soft','side'].includes(light)) return;
+  const changedFrame = frameType !== frame;
+  frameType = frame;
+  lightMode = light;
+  setLens(mm);
+  const mounted = frame !== 'off';
   $('studioTools').hidden = !mounted;
   $('glass').disabled = $('floatChk').disabled = mounted;
   $('glass').checked = !mounted && shellTarget > 0;
   $('floatChk').checked = !mounted && floatOn;
-  for (const [id,val] of [['framePicker',frame],['lightPicker',light],['lensPicker',String(mm)]]) {
+  for (const [id,val] of [['framePicker',frame],['lightPicker',light]]) {
     for (const button of $(id).children) {
       const on = button.dataset.val === val;
       button.classList.toggle('on',on);
@@ -2441,11 +2453,10 @@ function configureStudio(frame, light, mm) {
   }
   applyLook(false);
 }
-for (const id of ['framePicker','lightPicker','lensPicker']) {
+for (const id of ['framePicker','lightPicker']) {
   for (const button of $(id).children) button.onclick = () => {
     const val = button.dataset.val;
-    configureStudio(id==='framePicker' ? val : frameType, id==='lightPicker' ? val : lightMode,
-      id==='lensPicker' ? Number(val) : focal);
+    configureStudio(id==='framePicker' ? val : frameType, id==='lightPicker' ? val : lightMode);
   };
 }
 $('standView').onclick = standView;
@@ -2928,7 +2939,7 @@ setView('float');
 if (Object.hasOwn(frameColors,qParams.get('studio'))) {
   $('studioPanel').open = true;
   configureStudio(qParams.get('studio'), qParams.get('light') || 'soft', Number(qParams.get('lens') || 50));
-}
+} else setLens(Number(qParams.get('lens')));
 if (qParams.get('view') === 'landmark') landmarkView();
 if (tower101 && qParams.get('view') === 'tower') $('towerView').click();
 if (qParams.get('mode')) setMode(qParams.get('mode'));
