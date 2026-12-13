@@ -222,7 +222,7 @@ if (tower101) {
   facades.receiveShadow = true;
   model.add(facades);
   controls.minDistance = Math.min(controls.minDistance, 0.009);
-  $('xinyiViews').hidden = false;
+  // 信義區先隱藏整排視角捷徑，保留既有 view 連結。
   $('towerView').onclick = () => {
     const { cx, cy } = tower101.rect;
     VIEWS.tower = { az: 148, el: 26, dist: 1.22 * exag, target: [cx*S + 0.086, (tops[blds.indexOf(tower101)] - 280)*S*exag, -cy*S + 0.033] };
