@@ -73,7 +73,7 @@ export function exportPosterPNG({
   // 下方展間落款區
   const baseY = padTop + boxH + 72;
   ctx.fillStyle = ink;
-  ctx.font = '400 52px "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif';
+  ctx.font = '500 50px "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(meta.title || '某處', padX, baseY);
 

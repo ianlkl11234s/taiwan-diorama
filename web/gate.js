@@ -23,7 +23,7 @@
         font-family: "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 300; }
       #gate img { width: min(520px, 92vw); max-height: 46vh; object-fit: contain; }
       #gate .eyebrow { font-size: 10px; letter-spacing: .32em; color: rgba(42,42,40,.5); }
-      #gate h1 { margin: 0; font: 400 24px/1.3 "Songti TC", "Noto Serif TC", serif; letter-spacing: .16em; }
+      #gate h1 { margin: 0; font: 500 23px/1.3 "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif; letter-spacing: .14em; }
       #gate p { margin: 0; font-size: 13px; line-height: 1.8; color: rgba(42,42,40,.62); max-width: 22em; }
       #gate a { margin-top: 8px; font-size: 11px; color: rgba(42,42,40,.45); letter-spacing: .1em; text-decoration: none;
         border-bottom: 1px solid rgba(42,42,40,.2); padding-bottom: 1px; cursor: pointer; }`;

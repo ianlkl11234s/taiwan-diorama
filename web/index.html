@@ -20,7 +20,7 @@
 
   /* 面板：纖細白紙卡片 */
   #panel { top: 18px; left: 18px; max-height: calc(100vh - 36px); box-sizing: border-box; width: 312px; display: flex; flex-direction: column; gap: 15px; padding: 22px 20px 16px;
-    --panel: rgba(250, 249, 246, .76); overflow-y: auto; transition: opacity .5s, transform .5s; }
+    --panel: rgba(250, 249, 246, .94); overflow-y: auto; transition: opacity .5s, transform .5s; }
   body.viewing #panel { opacity: 0; transform: translateX(-12px); pointer-events: none; }
   /* 收合：只留一條窄的標題條「微縮地景」＋展開鈕，地圖全露出 */
   #panelFold { position: absolute; top: 14px; right: 14px; z-index: 2; width: 26px; height: 26px; font-size: 12px; }
@@ -30,31 +30,31 @@
   #panel.mini #panelFold { top: 10px; right: 10px; }
   #panel > *, #panel h1 { animation: panelIn .25s ease; }
   @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
-  .eyebrow { font-size: 9.5px; letter-spacing: .28em; color: var(--ink-soft); }
-  #panel h1 { margin: 4px 0 0; font: 400 23px/1.2 var(--serif); letter-spacing: .14em; }
+  .eyebrow { font-size: 9.5px; font-weight: 500; letter-spacing: .34em; color: rgba(36, 36, 34, .48); }
+  #panel h1 { margin: 5px 0 0; font: 500 24px/1.22 var(--display); letter-spacing: .16em; }
   #panel p.lead { margin: 7px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--ink-soft); }
   .sec-t { font-size: 10px; letter-spacing: .2em; color: var(--ink-soft); margin-bottom: 7px; }
   #search { position: relative; }
   #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 6px 0; font: 300 12.5px var(--sans); color: var(--ink); outline: none; }
   #q:focus { border-bottom-color: var(--ink); }
-  #results { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; --panel: rgba(255,255,255,.90); max-height: 240px; overflow: auto; display: none; }
+  #results { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; --panel: rgba(252,251,248,.96); max-height: 240px; overflow: auto; display: none; }
   #results.on { display: block; }
   #results div { padding: 7px 10px; font-size: 11.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   #results div:hover { background: rgba(0,0,0,.04); }
   #results small { color: var(--ink-soft); font-size: 10px; white-space: nowrap; }
   #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .card { border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; cursor: pointer; background: rgba(255,255,255,.28); text-align: left; transition: border-color .2s, background .2s; }
+  .card { border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; cursor: pointer; background: rgba(255,255,255,.55); text-align: left; transition: border-color .2s, background .2s; }
   .card:hover { border-color: rgba(0,0,0,.35); }
-  .card.on { border-color: var(--ink); background: rgba(255,255,255,.78); }
-  .card b { display: block; font: 400 12.5px var(--serif); letter-spacing: .08em; }
+  .card.on { border-color: var(--ink); background: rgba(255,255,255,.95); }
+  .card b { display: block; font: 500 12.5px var(--display); letter-spacing: .06em; }
   .card small { display: block; margin-top: 2px; font-size: 9.5px; color: var(--ink-soft); letter-spacing: .02em; }
   .card i { font-style: normal; font-size: 9px; color: #7a8a6a; margin-left: 3px; }
   .size-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; }
-  .size-row output { font: 400 15px var(--serif); font-variant-numeric: tabular-nums; }
+  .size-row output { font: 500 14px var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
   #size { width: 100%; }
   #coords { font-size: 10px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   #qualityBadge { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; padding: 5px 8px;
-    border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.42); font-size: 10px; line-height: 1.4; }
+    border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.68); font-size: 10px; line-height: 1.4; }
   #qualityBadge .qb-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
   #qualityBadge .qb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
   #qualityBadge .qb-txt { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -96,13 +96,13 @@
 
   /* 地圖右上角底圖切換＋建物精細度圖層開關（選地點時顯示、看模型時隱藏） */
   #mapTools { top: 22px; right: 22px; display: flex; align-items: center; gap: 8px; transition: opacity .4s; }
-  #basemapPick { position: static; padding: 3px; --panel: rgba(250, 249, 246, .82); display: flex; }
+  #basemapPick { position: static; padding: 3px; --panel: rgba(250, 249, 246, .92); display: flex; }
   #basemapPick .seg { border: 0; background: transparent; }
   #basemapPick button { padding: 5px 10px; font-size: 11px; }
-  #qualityBtn { padding: 7px 11px; font-size: 11px; --panel: rgba(250, 249, 246, .84); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #qualityBtn { padding: 7px 11px; font-size: 11px; --panel: rgba(250, 249, 246, .92); display: flex; align-items: center; gap: 6px; cursor: pointer; }
   #qualityBtn i { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, #268259, #2f78b8); display: inline-block; }
   #qualityBtn.on { background: #2a2a28; color: #fff; border-color: #2a2a28; }
-  #qualityLegend { top: 64px; right: 22px; width: 256px; padding: 12px 14px; --panel: rgba(250, 249, 246, .90); display: none; flex-direction: column; gap: 8px; transition: opacity .35s; }
+  #qualityLegend { top: 64px; right: 22px; width: 256px; padding: 12px 14px; --panel: rgba(250, 249, 246, .95); display: none; flex-direction: column; gap: 8px; transition: opacity .35s; }
   #qualityLegend.on { display: flex; }
   #qualityLegend .ql-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; letter-spacing: .12em; color: var(--ink); }
   #qualityLegend .ql-head button { border: 1px solid var(--line); background: rgba(255,255,255,.65); border-radius: var(--r); padding: 2px 7px; font-size: 9.5px; cursor: pointer; color: var(--ink); }
@@ -121,8 +121,8 @@
   /* 生成中 */
   #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
   #progress.on { display: flex; }
-  #progress .box { width: 320px; padding: 30px 32px 26px; text-align: center; --panel: rgba(255,255,255,.55); }
-  #progress h2 { margin: 0; font: 400 24px var(--serif); letter-spacing: .16em; }
+  #progress .box { width: 320px; padding: 30px 32px 26px; text-align: center; --panel: rgba(250,249,246,.94); }
+  #progress h2 { margin: 0; font: 500 22px var(--display); letter-spacing: .14em; }
   #progress .meta { margin-top: 6px; font-size: 11px; color: var(--ink-soft); letter-spacing: .05em; }
   #steps { list-style: none; padding: 0; margin: 26px 0 18px; text-align: left; font-size: 12.5px; line-height: 2.1; }
   #steps li { color: rgba(42,42,40,.3); display: flex; justify-content: space-between; }
@@ -141,7 +141,7 @@
   body.viewing.loaded #viewer { opacity: 1; }
   #curtain { inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 8px; pointer-events: none; z-index: 4; }
   body.viewing:not(.loaded) #curtain { display: flex; }
-  #curtain b { font: 400 26px var(--serif); letter-spacing: .2em; }
+  #curtain b { font: 500 24px var(--display); letter-spacing: .18em; }
   #curtain small { font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
   #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
   body.viewing #nav { display: flex; }

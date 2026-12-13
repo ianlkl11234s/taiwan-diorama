@@ -1,35 +1,33 @@
-/* 微縮地景：共用的字、色、間距（選地點頁與看模型頁一起用）。
-   主軸是「藝術品展間」：安靜、留白、字少；標題用明體、其餘用細的黑體。
-   面板與按鈕是「方形的漂浮玻璃」：直角（圓角 ≤ 2 px）、半透明＋背景模糊、上緣一道 1 px 亮邊、很淡的影子，
-   像懸在空中的玻璃片，呼應模型的玻璃外殼。沒有膠囊形。
-   深色背景（夜景、霧玻璃）用預設的淺字；淺色背景時 body.light 換成深字。 */
+/* 某處 SOMEWHERE：共用的字、色、間距（選地點頁與看模型頁一起用）。
+   主軸是「當代建築展間」：安靜、留白、非襯線字體與清晰的霧面實底玻璃片。
+   深色背景（夜景、煙雨）用預設淺字；淺色背景時 body.light 換成深字。 */
 :root {
-  --serif: "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif;
+  --display: "PingFang TC", "SF Pro Display", "Noto Sans TC", "Helvetica Neue", sans-serif;
   --sans: "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif;
   --ink: #efede8;
-  --ink-soft: rgba(239, 237, 232, .62);
+  --ink-soft: rgba(239, 237, 232, .64);
   --line: rgba(255, 255, 255, .16);
-  --panel: rgba(30, 32, 36, .38);
-  --chip: rgba(255, 255, 255, .06);
-  --chip-on: rgba(255, 255, 255, .88);
+  --panel: rgba(22, 25, 30, .78);
+  --chip: rgba(255, 255, 255, .07);
+  --chip-on: rgba(255, 255, 255, .90);
   --chip-on-ink: #1d1d1f;
-  --edge: rgba(255, 255, 255, .22);          /* 玻璃片的亮邊 */
-  --edge-top: rgba(255, 255, 255, .42);      /* 上緣（迎光那一側）更亮一點 */
-  --shadow: 0 18px 50px rgba(0, 0, 0, .22);
+  --edge: rgba(255, 255, 255, .18);          /* 玻璃片的細邊 */
+  --edge-top: rgba(255, 255, 255, .34);      /* 上緣（迎光那一側）更亮一點 */
+  --shadow: 0 18px 50px rgba(0, 0, 0, .28);
   --r: 2px;                                   /* 所有面板、按鈕的圓角 */
-  --blur: blur(16px) saturate(1.15);
+  --blur: blur(22px) saturate(1.15);
 }
 body.light {
-  --ink: #2a2a28;
-  --ink-soft: rgba(42, 42, 40, .56);
-  --line: rgba(0, 0, 0, .1);
-  --panel: rgba(255, 255, 255, .42);
-  --chip: rgba(0, 0, 0, .035);
-  --chip-on: #2a2a28;
+  --ink: #242422;
+  --ink-soft: rgba(36, 36, 34, .58);
+  --line: rgba(0, 0, 0, .11);
+  --panel: rgba(250, 249, 246, .88);
+  --chip: rgba(0, 0, 0, .038);
+  --chip-on: #242422;
   --chip-on-ink: #fff;
-  --edge: rgba(255, 255, 255, .75);
-  --edge-top: rgba(255, 255, 255, .95);
-  --shadow: 0 18px 50px rgba(60, 50, 30, .09), 0 1px 0 rgba(0, 0, 0, .04);
+  --edge: rgba(36, 36, 34, .11);
+  --edge-top: rgba(255, 255, 255, .92);
+  --shadow: 0 14px 40px rgba(45, 40, 30, .10), 0 1px 2px rgba(0, 0, 0, .05);
 }
 /* 玻璃片：半透明＋模糊＋1 px 亮邊＋淡影 */
 .glass { background: var(--panel); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
