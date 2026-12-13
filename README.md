@@ -20,6 +20,14 @@
 
 ---
 
+## 模型攝影棚
+
+在模型側欄展開「模型攝影棚」，選木框後可切換柔光、側光或原場景日照。35、50、85 mm 會補償拍攝距離，方便比較同一主體的透視。玻璃與浮動在棚拍時暫停。木框、底座與棚燈只用在畫面及 PNG。
+
+- [白卡紙藝 × 白橡木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&glass=0&studio=oak&light=soft&lens=50)
+- [純白建築 × 胡桃木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&time=0.34&glass=0&studio=walnut&light=side&lens=85)
+- [素模攝影 × 黑木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=atelier&time=0.34&glass=0&studio=black&light=soft&lens=35)
+
 ## 三座地標近景
 
 本機開發頁可直接查看 [台北 101](http://localhost:4385/scripts/experiments/xinyi.html?site=core&baseline&view=landmark)、[高雄 85 大樓](http://localhost:4385/scripts/experiments/xinyi.html?site=kaohsiung&view=landmark)、[臺中國家歌劇院](http://localhost:4385/scripts/experiments/xinyi.html?site=taichung&view=landmark) 並下載素模攝影海報。三座地標為依基地定位的程序化近似，以上連結使用既有圖磚，不讀取市府分段白模。一般模型頁可用 `view=landmark` 進入近景。

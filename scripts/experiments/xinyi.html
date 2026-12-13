@@ -60,7 +60,13 @@ a{color:#205556}
 <nav aria-label="光影風格"><button id="ink" disabled>深底白模</button><button id="photo" disabled>素模攝影</button></nav>
 <label id="lens" hidden><input type="checkbox" id="focusBlur" checked> 景深 · 對焦畫面中心</label>
 <nav id="geometry" aria-label="建物資料"><button id="a" aria-pressed="true" disabled>A　現有版</button><button id="b" aria-pressed="false" disabled>B　官方分段</button></nav>
-<select style="margin-top:8px" id="view" aria-label="對照視角" disabled><option value="focus">東側高樓與裙樓</option><option value="district">街廓全景</option><option value="street">街廓斜俯視</option></select>
+<select style="margin-top:8px" id="view" aria-label="對照視角" disabled><option value="focus">東側高樓與裙樓</option><option value="stand" hidden>展示全景</option><option value="district">街廓全景</option><option value="street">街廓斜俯視</option></select>
+<select id="studio" style="margin-top:6px" aria-label="攝影棚預設" disabled>
+<option value="off">原場景 · 無框</option>
+<option value="oak">白橡木 · 柔光 · 50 mm</option>
+<option value="walnut">胡桃木 · 側光 · 85 mm</option>
+<option value="black">黑木 · 柔光 · 35 mm</option>
+</select>
 <button id="poster" hidden style="margin-top:8px;width:100%">下載展覽海報 PNG</button>
 <p id="metric"></p>
 <p id="status">正在生成地景…</p>

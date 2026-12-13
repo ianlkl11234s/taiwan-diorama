@@ -2,12 +2,20 @@
 
 新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
 
-## 最新交接｜台北 101 建築素模
+## 最新交接｜P8、P9 本機收尾
+
+本輪優化已暫停，合回本機 main。沒有 push、部署或更新 R2。前一階段存於 dc0dfbe。先用 `npm run dev` 開 [白卡紙藝攝影棚](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&glass=0&studio=oak)。本機現有 12 種風格，攝影棚可獨立開關。
+
+- P8 地標零件見 `web/landmark-parts.js` 與 `web/landmarks-geo.js`，程序建模屬外觀近似。P9 木框與底座見 `web/studio.js`，燈光、焦段、狀態及輸出在 `web/main.js`。
+- P2 台北 I3S 仍在本機比較頁，未納入一般檢視器。P5 全國三維服務尚未接入，非加值型服務條件與衍生使用須分別核實。基準資料仍含 GBA，商業限制未解除。
+- P4–P9 測試、授權與限制見 [實驗紀錄](EXPERIMENTS.md)。本機海報在 `renders/preview/p89/`，不隨 Git 提交。
+
+## 前輪交接｜台北 101 建築素模
 
 **已按站主要求暫停。** 彩色小店和機車讓畫面偏向可愛玩具，站主更喜歡建築事務所的素模。保留彩色試驗供對照，下一次若續作，先看白模的量體、陰影、材質與比例。這一輪只存本機，沒有 push、部署或更動 R2。下方第十一至十七輪是先前的發布紀錄。
 
 1. 用 `npm run dev` 啟動，先開 [信義街屋白模](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&view=block&time=0.35&glass=0)，切「屋頂」「騎樓」「台北 101」看不同尺度。用 [同視角彩色版](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=city&view=block&time=0.35&glass=0) 比較。
-2. 本機共 10 套風格。新增的「白卡紙藝」與原本的「紙質透光」各自獨立。這次選定的素模是「純白建築」搭配「原色」。新街區零件只在含台北 101 地標的場景試作，近景按鈕依可用位置顯示。
+2. 當時共 10 套風格。新增的「白卡紙藝」與原本的「紙質透光」各自獨立。這次選定的素模是「純白建築」搭配「原色」。新街區零件只在含台北 101 地標的場景試作，近景按鈕依可用位置顯示。
 3. `web/main.js` 管理視角、光照與風格切換，`web/xinyi.js` 負責選點和分距離顯示，`web/parts.js` 與 `web/stores.js` 產生幾何。Blender 小吃店與機車的重建方式見 [README](../README.md#台北-101-微縮街景試作)。
 4. 附加細節為示意，只用於互動畫面及 PNG 海報。整城 GLB、STL 未納入這批附加零件，未做列印驗收。Chrome 實測、限制與本機截圖目錄見 [實驗紀錄第四節](EXPERIMENTS.md#xinyi-1213)。
 

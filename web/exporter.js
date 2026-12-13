@@ -191,7 +191,7 @@ export function exportGLB({ terrain, walls, buildings, waterMesh, base, exag, me
   if (mWat) scaled.add(mWat);
   root.add(scaled);
   if (mWal) root.add(mWal);
-  if (base?.visible && base.geometry) {
+  if (base?.geometry) {
     const mBase = new THREE.Mesh(base.geometry, new THREE.MeshStandardMaterial({ color: '#2b2926', roughness: 0.5 }));
     mBase.scale.copy(base.scale);
     mBase.position.copy(base.position);

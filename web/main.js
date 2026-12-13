@@ -1,6 +1,7 @@
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
 // 3 種表現法（單色／我家紅塊往外擴散／迷你台灣 POI 分色與插針）＋Worker 非同步 AO 與節流烘焙。
 import * as THREE from 'three';
+import { displayStand } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
@@ -162,10 +163,13 @@ const VIEWS = {
   const tall = 1 + Math.max(0, ((meta.height.max_m - (meta.base_m || 0)) * DEFAULT_EXAG - 300) / 1000) * 0.6;
   for (const k of ['hero', 'close', 'float', 'low']) { VIEWS[k].dist *= KS * tall; VIEWS[k].target = VIEWS[k].target.map((v) => v * KS); }
 }
+const frameColors = { oak: '#d5ac77', walnut: '#88512e', black: '#322d2b' };
+let frameType = 'off', lightMode = 'soft', focal = 50, stand;
+const lensScale = () => Math.tan(THREE.MathUtils.degToRad(16)) / Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
 function setView(name) {
   const v = VIEWS[name];
   const az = THREE.MathUtils.degToRad(v.az), el = THREE.MathUtils.degToRad(v.el);
-  const dist = v.dist * Math.max(1, 0.85 / camera.aspect);
+  const dist = v.dist * lensScale() * Math.max(1, 0.85 / camera.aspect);
   controls.target.set(...v.target);
   camera.position.set(
     v.target[0] + dist * Math.cos(el) * Math.sin(az),
@@ -441,7 +445,7 @@ function blurPass(src, dst, dx, dy) {
   renderer.render(quadScene, quadCam);
 }
 function bakeFloorShadow(fast = false) {
-  if (!current.floor.baked) return;
+  if (frameType !== 'off' || !current.floor.baked) return;
   const L = key.position.clone().normalize();
   flatMat.uniforms.uL.value.copy(L);
   flatMat.uniforms.uFloor.value = floorY;
@@ -2182,6 +2186,19 @@ function layout() {
   } else {
     floorY = WALL_BOTTOM - (st.floor.gap || 0.002);
   }
+  const mounted = frameType !== 'off';
+  if (mounted) {
+    if (!stand) { stand = displayStand(W); solid.add(stand.group); }
+    stand.wood.color.set(frameColors[frameType]);
+    base.visible = false;
+    floorY = -0.059*W;
+  }
+  if (stand) stand.group.visible = mounted;
+  floor.visible = mounted || !st.floor.shadowOnly;
+  shadowFloor.visible = !mounted && !!st.floor.shadowOnly && !st.floor.baked;
+  contact.visible = mounted || !!st.floor.shadowOnly;
+  bakedShadow.visible = !mounted && !!st.floor.baked;
+  document.body.classList.toggle('seamless', !mounted && !!st.floor.shadowOnly);
   floor.position.y = shadowFloor.position.y = floorY;
   bakedShadow.position.y = floorY + 0.0008;
   contact.position.y = floorY + 0.001;
@@ -2267,6 +2284,17 @@ let lastShadowBakeMs = 0, settleShadowTimer = null;
 function applyLook(fastDrag = false, weatherOnly = false) {
   const st = current;
   const p = timeLook(st, tTime);
+  // 棚燈只調整既有光源，不增加投影燈或改動城市的時間與窗燈。
+  const mounted = frameType !== 'off';
+  if (mounted && lightMode !== 'sun') {
+    const soft = lightMode === 'soft';
+    Object.assign(p, {
+      sunAz: soft ? 218 : 54, sunEl: soft ? 52 : 24, sun: soft ? '#fff3df' : '#ffe0b9',
+      sunI: soft ? 2.08 : 3.35, sky: '#e4efff', gnd: '#b2a493', hemiI: soft ? 0.65 : 0.45,
+      fillAz: 132, fillI: soft ? 0.38 : 0.22, rim: '#dceaff', rimI: 0.38,
+      env: soft ? 0.27 : 0.16, exposure: 0.92, floorK: 1, bg: '#bcb5ab', fogD: 0,
+    });
+  }
   const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
   const cloudK = weather.uniforms.uCloud.value;
   const rainK = weather.uniforms.uRain.value;
@@ -2287,6 +2315,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   exprUniforms.uSunDir.value.copy(dir);
   key.position.copy(dir.clone().multiplyScalar(8));
   key.target.position.set(0, 0, 0);
+  key.shadow.radius = mounted && lightMode === 'soft' ? 4.5 : (st.shadowRadius ?? 1.5);
   key.color.copy(new THREE.Color(p.sun));
   if (st.id === 'city') key.color.lerp(new THREE.Color('#96c6ff'), nightK);
   key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK);
@@ -2316,7 +2345,9 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   bloomExtractMat.uniforms.uThresh.value = lerpN(0.78, 0.24, nightK);
   bloomStrength = Math.max(styleBloom, nightK * (0.63 + 0.16 * rainK));
 
-  if (!st.floor.shadowOnly) {
+  if (mounted) {
+    floor.material.color.set(frameType === 'black' ? '#b1a89c' : '#d5cec1').multiplyScalar(p.floorK);
+  } else if (!st.floor.shadowOnly) {
     floor.material.color.set(st.floor.color).multiplyScalar(p.floorK * (1 - 0.12 * rainK));
     if (st.id === 'city') floor.material.color.lerp(new THREE.Color('#55769b'), nightK);
   }
@@ -2324,7 +2355,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
   bakedShadow.material.color.copy(lerpC('#7d776d', '#03060c', nightK));
   bakedShadow.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
-  contact.material.opacity = (st.floor.contact || 0) * p.shadowK;
+  contact.material.opacity = mounted ? 0.46 : (st.floor.contact || 0) * p.shadowK;
   const L = scene.background.r * 0.3 + scene.background.g * 0.59 + scene.background.b * 0.11;
   document.body.classList.toggle('light', L > 0.45);
 
@@ -2352,7 +2383,7 @@ function setWeather(mode, instant = false) {
 function applyShell() {
   const st = current, M = materialsFor(st);
   const k = shellK;
-  const on = !!st.shell && k > 0.004;
+  const on = frameType === 'off' && !!st.shell && k > 0.004;
   shell.visible = shellEdges.visible = on;
   if (!st.shell) return;
   shell.material = M.shell;
@@ -2367,6 +2398,57 @@ function applyShell() {
   shellEdges.material.opacity = st.shell.edgeOp * k;
   dirty = true;
 }
+
+function standView() {
+  const w = meta.size_m*S;
+  VIEWS.stand = { az: 142, el: 37, dist: w*2.34 + Math.max(0,maxTopM*S*exag-w*0.22),
+    target: [0,-0.023*w,0] };
+  setView('stand');
+}
+
+function configureStudio(frame, light, mm) {
+  const opening = frameType === 'off' && frame !== 'off';
+  if (frame !== 'off' && !Object.hasOwn(frameColors,frame)) return;
+  if (!['sun','soft','side'].includes(light) || ![35,50,85].includes(mm)) return;
+  const changedFrame = frameType !== frame;
+  frameType = frame;
+  lightMode = light;
+  focal = mm;
+  const mounted = frame !== 'off';
+  const old = lensScale();
+  camera.fov = mounted ? THREE.MathUtils.radToDeg(2*Math.atan(12/mm)) : 32;
+  camera.updateProjectionMatrix();
+  // 移動相機補償視角，讓焦段改變透視，同時維持焦平面的構圖。
+  camera.position.sub(controls.target).multiplyScalar(lensScale()/old).add(controls.target);
+  controls.maxDistance = 12*Math.max(1,0.85/camera.aspect)*lensScale();
+  controls.update();
+  $('studioTools').hidden = !mounted;
+  $('glass').disabled = $('floatChk').disabled = mounted;
+  $('glass').checked = !mounted && shellTarget > 0;
+  $('floatChk').checked = !mounted && floatOn;
+  for (const [id,val] of [['framePicker',frame],['lightPicker',light],['lensPicker',String(mm)]]) {
+    for (const button of $(id).children) {
+      const on = button.dataset.val === val;
+      button.classList.toggle('on',on);
+      button.setAttribute('aria-pressed',on);
+    }
+  }
+  if (mounted) model.position.y = solid.position.y = ground.position.y = 0;
+  if (opening) standView();
+  if (changedFrame) {
+    layout();
+    applyShell();
+  }
+  applyLook(false);
+}
+for (const id of ['framePicker','lightPicker','lensPicker']) {
+  for (const button of $(id).children) button.onclick = () => {
+    const val = button.dataset.val;
+    configureStudio(id==='framePicker' ? val : frameType, id==='lightPicker' ? val : lightMode,
+      id==='lensPicker' ? Number(val) : focal);
+  };
+}
+$('standView').onclick = standView;
 
 let previousDof = false;
 function setStyle(id) {
@@ -2394,15 +2476,10 @@ function setStyle(id) {
   if (grove) grove.visible = !treeInst.visible;
   if (M.base) base.material = M.base;
   floor.material = M.floor;
-  floor.visible = !current.floor.shadowOnly;
-  shadowFloor.visible = !!current.floor.shadowOnly && !current.floor.baked;
-  contact.visible = !!current.floor.shadowOnly;
-  bakedShadow.visible = !!current.floor.baked;
-  key.shadow.radius = current.shadowRadius ?? 1.5;
+
   shadowFloor.receiveShadow = !current.floor.baked;
   if (!floatOn) { model.position.y = solid.position.y = ground.position.y = 0; }
   document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.id === current.id));
-  document.body.classList.toggle('seamless', !!current.floor.shadowOnly);
   if (current.defaultWeather && weather.mode() === 'clear') {
     weather.setMode(current.defaultWeather, false);
     document.querySelectorAll('#weatherPicker button').forEach((b) => b.classList.toggle('on', b.dataset.w === weather.mode()));
@@ -2536,7 +2613,7 @@ function savePoster() {
       timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
       exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '',
       renderSync: (w,h) => {
-        if (current.id === 'atelier' && Math.max(w,h) <= renderer.capabilities.maxTextureSize) {
+        if ((current.id === 'atelier' || frameType !== 'off') && Math.max(w,h) <= renderer.capabilities.maxTextureSize) {
           resized = true;
           renderer.setDrawingBufferSize(w,h,1);
           camera.aspect = w/h;
@@ -2559,7 +2636,7 @@ $('expStl').onclick = withExportBusy($('expStl'), () => exportSTL({
   terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: 150,
 }));
 $('expGlb').onclick = withExportBusy($('expGlb'), () => exportGLB({
-  terrain, walls, buildings, waterMesh, base, exag, meta,
+  terrain, walls, buildings, waterMesh, base: current.base ? base : null, exag, meta,
 }));
 
 // 按住 Ctrl / ⌘ / Shift 時顯示平移游標回饋；按 R 重設視角；方向鍵水平平移模型（輸入框內除外）
@@ -2598,7 +2675,7 @@ let lastCamZoomPct = -1;
 function updateCamZoomText() {
   const el = $('camZoomText');
   if (!el) return;
-  const baseDist = VIEWS.float.dist * Math.max(1, 0.85 / camera.aspect);
+  const baseDist = VIEWS.float.dist * lensScale() * Math.max(1, 0.85 / camera.aspect);
   const curDist = Math.max(0.05, camera.position.distanceTo(controls.target));
   const pct = Math.max(10, Math.round((baseDist / curDist) * 100));
   if (pct !== lastCamZoomPct) {
@@ -2658,7 +2735,7 @@ function frame(now) {
     overlayAnim = true;
   }
   // 統一全風格浮動效果：任何風格開啟「浮動」皆會柔和懸浮上下律動
-  const bob = floatOn;
+  const bob = floatOn && frameType === 'off';
   if (bob) {
     const wave = 0.022 * Math.sin((now / 8500) * Math.PI * 2);
     if (current.floor.shadowOnly) {
@@ -2726,10 +2803,10 @@ window.__diorama = {
   setHeightMode: (rampId = 'skyline', minM = 0) => { heightRampId = rampId; heightMinM = minM; setMode('height'); return 'ok'; },
   exportPoster: savePoster,
   exportSTL: (mm = 150) => exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: mm }),
-  exportGLB: () => exportGLB({ terrain, walls, buildings, waterMesh, base, exag, meta }),
+  exportGLB: () => exportGLB({ terrain, walls, buildings, waterMesh, base: current.base ? base : null, exag, meta }),
   setExag: (v) => { exag = Math.min(3, Math.max(1, +v || 1)); $('exag').value = exag; layout(); rebakeAO(); return exag; },
   setView: (v = 'hero') => (setView(v), 'ok'),
-  landmarkView,
+  setStudio: configureStudio, standView, landmarkView,
   setCamera: (az, el, dist, target = [0, 0.06, 0]) => ((VIEWS._c = { az, el, dist, target }), setView('_c'), 'ok'),
   clean: (on = true) => (document.body.classList.toggle('clean', on), 'ok'),
   frames: () => frames,
@@ -2848,6 +2925,10 @@ setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTim
 setGlass(qParams.get('glass') !== null ? qParams.get('glass') !== '0' : (initStyle === 'white' || initStyle === 'fog' || initStyle === 'resin'), true);
 setStyle(initStyle);
 setView('float');
+if (Object.hasOwn(frameColors,qParams.get('studio'))) {
+  $('studioPanel').open = true;
+  configureStudio(qParams.get('studio'), qParams.get('light') || 'soft', Number(qParams.get('lens') || 50));
+}
 if (qParams.get('view') === 'landmark') landmarkView();
 if (tower101 && qParams.get('view') === 'tower') $('towerView').click();
 if (qParams.get('mode')) setMode(qParams.get('mode'));

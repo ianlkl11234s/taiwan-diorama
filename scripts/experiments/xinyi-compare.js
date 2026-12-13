@@ -93,7 +93,10 @@ async function init() {
   if (!form.site.value || !form.size.value || !document.forms[0].checkValidity()) throw new Error('請檢查選區座標與邊長');
   const input = test.input = { lat, lon, size_m: +form.size.value, title: form.site.selectedOptions[0].text, name: 'study' };
   $('area').textContent = input.title + '　' + input.size_m / 1000 + ' km 見方';
-  if (site !== 'core') $('view').options[0].remove();
+  if (site !== 'core') {
+    $('view').options[0].remove();
+    $('view').value = 'district';
+  }
   const localOnly = ['banqiao','taichung','kaohsiung'].includes(site);
   const useCity = !baseline && !localOnly;
   const source = site === 'taichung' ? '專案 v4 · 含臺中市政府 114 年建物圖' : '專案 v4 建物圖磚';
@@ -181,7 +184,8 @@ async function init() {
   };
   const choose = () => {
     describe();
-    if (view.value === 'landmark') viewer.landmarkView();
+    if (view.value === 'stand') viewer.standView();
+    else if (view.value === 'landmark') viewer.landmarkView();
     else if (view.value === 'district') viewer.setCamera(152, 43, input.size_m * 0.00185, [0,0.09,0]);
     else if (view.value === 'street') {
       const az = { kaohsiung: 207, taichung: 104, banqiao: 122 }[site] ?? 132;
@@ -194,9 +198,21 @@ async function init() {
     }
     viewer.renderNow();
   };
+  const studio = $('studio');
+  studio.onchange = () => {
+    const frame = studio.value;
+    viewer.setStudio(frame, frame === 'walnut' ? 'side' : 'soft', {off:50, oak:50, walnut:85, black:35}[frame]);
+    view.querySelector('[value="stand"]').hidden = frame === 'off';
+    view.value = frame === 'off' ? 'district' : 'stand';
+    choose();
+  };
+  studio.disabled = false;
   view.onchange = choose;
   view.disabled = false;
-  choose();
+  if (['oak','walnut','black'].includes(query.get('studio'))) {
+    studio.value = query.get('studio');
+    studio.onchange();
+  } else choose();
   iframe.style.visibility = 'visible';
   await frame(); await frame();
   test.timing.baseFirst = elapsed();

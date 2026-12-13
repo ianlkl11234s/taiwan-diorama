@@ -2,6 +2,8 @@
 // 所有函式接收 Solids 實例 sol，座標單位公尺（x 東、y 北、z 上）。
 // accent 參數為 [r, g, b]（0..1），開啟「地標色」時呈現，關閉或切單色／POI 時自動融入模型色。
 
+import { joinSections, curvedCurtainWall, rooftopEquipment, steppedSetbacks } from './landmark-parts.js';
+
 const WHITE = [1, 1, 1];
 
 export function hexToRgb01(hex) {
@@ -44,9 +46,9 @@ export function flaredSection(sol, frame, w0, w1, z0, z1, bid, height, base) {
     return pts;
   };
   const lo = ring(w0, z0), hi = ring(w1, z1);
+  joinSections(sol, lo, hi, bid, height, base);
   for (let i = 0; i < lo.length; i++) {
     const j = (i + 1) % lo.length;
-    sol.quad(lo[i], lo[j], hi[j], hi[i], bid, height, base);
     sol.tri([frame.cx, frame.cy, z1], hi[i], hi[j], bid, 0, base);
     sol.tri([frame.cx, frame.cy, z0], lo[j], lo[i], bid, 0, base);
   }
@@ -95,6 +97,11 @@ export function buildTower101(sol, b, bid, gmin, gmean) {
   sol.frustum(cx, cy, ang, 31, 30, z(391), z(410), bid, b.h, gmean, true);
   sol.frustum(cx, cy, ang, 18, 16, z(410), z(449), bid, b.h, gmean, true);
   sol.frustum(cx, cy, ang, 13, 8, z(449), z(463), bid, 0, gmean, true);
+  // 觀景台上方的低矮排風帽，略嵌進平台以確保隨塔身而非漂浮。
+  rooftopEquipment(sol, b.rect, z(390.7), bid, gmean, [
+    { u: -19.5, v: -5.8, length: 3.0, width: 2.2, height: 2.3, kind: 'vent' },
+    { u: 19.5, v: 5.8, length: 3.0, width: 2.2, height: 2.3, kind: 'vent' },
+  ]);
   // 塔冠的觀景層、設備帶與分段桅杆。
   for (const [h,w] of [[386,49],[391,49.5],[405,32],[410,32],[420,19],[434,18.5],[449,17.5]]) {
     sol.frustum(cx,cy,ang,w,w,z(h-0.85),z(h+0.12),bid,0,gmean,true);
@@ -147,9 +154,11 @@ export function build85Sky(sol, b, bid, gmin, gmean) {
   sol.quad(soffit(-0.48,0.395),soffit(0.48,0.395),soffit(0.48,-0.395),soffit(-0.48,-0.395),bid,0,gmean);
 
   // 4) 中央收分主塔身（208–304 m，四面經典階梯式立面退縮）
-  sol.boxRot(cx, cy, r.ang, L * 0.64, W * 0.66, z(208), z(252), bid, hRoof, gmean);
-  sol.boxRot(cx, cy, r.ang, L * 0.54, W * 0.58, z(252), z(286), bid, hRoof, gmean);
-  sol.boxRot(cx, cy, r.ang, L * 0.45, W * 0.50, z(286), z(308), bid, hRoof, gmean);
+  steppedSetbacks(sol, { ...r, L, W }, [
+    { scaleL: 0.64, scaleW: 0.66, z0: z(208), z1: z(252) },
+    { scaleL: 0.54, scaleW: 0.58, z0: z(252), z1: z(286) },
+    { scaleL: 0.45, scaleW: 0.50, z0: z(286), z1: z(308) },
+  ], bid, hRoof, gmean);
   // 前後立面中央垂直主肋（強化「高」字垂直雕塑感）
   sol.boxRot(cx, cy, r.ang, L * 0.30, W * 0.70, z(208), z(296), bid, hRoof, gmean);
 
@@ -180,6 +189,10 @@ export function build85Sky(sol, b, bid, gmin, gmean) {
   sol.frustum(cx, cy, r.ang, crownW, crownW * 0.72, z(308), z(324), bid, hRoof, gmean, true);
   sol.frustum(cx, cy, r.ang, crownW * 0.72, crownW * 0.36, z(324), z(338), bid, hRoof, gmean, true);
   sol.frustum(cx, cy, r.ang, crownW * 0.36, 4.5, z(338), z(hRoof), bid, 0, gmean, true);
+  rooftopEquipment(sol, r, z(207.8), bid, gmean, [
+    { u: -0.37*L, v: 0, length: 4, width: 7, height: 2.3 },
+    { u: 0.37*L, v: 0, length: 4, width: 7, height: 2.3 },
+  ]);
   sol.frustum(cx, cy, r.ang, 3.8, 0.85, z(hRoof), z(spireTop), bid, 0, gmean);
   return z(spireTop);
 }
@@ -471,7 +484,7 @@ export function buildOpera(sol, b, bid, gmin, gmean) {
       return side===2 ? point(-u,-v,h) : point(v,-u,h);
     };
     // 窗梃沿內牆連續排列，曲牆遮去開口以外的部分。
-    for (let u=-span/2+inset+1; u<span/2-inset; u+=2.5) {
+    for (let u=-span/2+inset+1; side%2 && u<span/2-inset; u+=2.5) {
       const [x,y] = wall(u,inset,0);
       sol.boxRot(x,y,r.ang+side*Math.PI/2,0.20,0.65,z(0.8),z(H),bid,0,gmean);
     }
@@ -495,6 +508,16 @@ export function buildOpera(sol, b, bid, gmin, gmean) {
     }
   }
   sol.boxRot(cx,cy,r.ang,L+0.45,W+0.45,z(H),z(H+0.7),bid,0,gmean);
+  // 面向主要長邊的內退曲面帷幕牆，保留既有連續混凝土曲牆的素模輪廓。
+  for (const sign of [-1, 1]) {
+    const n = Math.max(8, Math.round((L-2*inset)/2.5));
+    const curve = Array.from({ length: n+1 }, (_, i) => {
+      const t = i/n;
+      const depth = inset * (0.96 - 0.32*Math.sin(5*Math.PI*t)**2);
+      return [-sign*(t-0.5)*(L-2*inset), sign*(W/2-depth)];
+    });
+    curvedCurtainWall(sol, r, curve, z(0.8), z(H), bid, gmean, { mullionEvery: 1 });
+  }
   // 低矮女兒牆沿屋頂收邊。
   for (const sign of [-1,1]) {
     const [x,y] = point(0,sign*(W/2-0.4),0);
@@ -511,9 +534,8 @@ export function buildOpera(sol, b, bid, gmin, gmean) {
       const a = i*Math.PI/12, [f,t] = profile[k];
       return point(u*L+R*f*Math.cos(a),v*W+R*f*Math.sin(a),H+0.7+rise*t*(0.85+0.15*Math.sin(a)));
     };
-    for (let i=0;i<24;i++) for (let k=0;k<profile.length-1;k++) {
-      sol.quad(edge(i,k),edge(i+1,k),edge(i+1,k+1),edge(i,k+1),bid,0,gmean);
-    }
+    const rings = profile.map((_,k) => Array.from({length:24}, (_,i) => edge(i,k)));
+    for (let k=1;k<rings.length;k++) joinSections(sol,rings[k-1],rings[k],bid,0,gmean);
   }
   return z(H+5.7);
 }
