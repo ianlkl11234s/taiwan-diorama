@@ -17,13 +17,14 @@
   body.seamless #vignette { display: none; }
   #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #bbb; font: 300 13px var(--sans); letter-spacing: .2em; }
 
-  /* 左側超細緻可收納側欄（204px 展覽級微縮控制條，留出最大模型視野） */
-  #dock { position: fixed; top: 18px; left: 18px; width: 204px; max-height: calc(100vh - 36px); display: flex; flex-direction: column; gap: 6px; z-index: 6; pointer-events: none; }
+  /* 左側超細緻三段式可收納側欄（218px 展覽級微縮控制條：1 收合摘要 → 2 精簡風格/時間/天氣 → 3 完整選項與匯出） */
+  #dock { position: fixed; top: 18px; left: 18px; width: 218px; max-height: calc(100vh - 36px); display: flex; flex-direction: column; gap: 6px; z-index: 6; pointer-events: none; }
   #dock > * { pointer-events: auto; }
 
-  /* 展品標題卡（精簡留白，右側附收合鈕） */
-  #label { position: relative; padding: 10px 36px 9px 12px; transition: padding .25s ease; }
-  #label h1 { margin: 0; font: 500 15.5px/1.28 var(--display); letter-spacing: .08em; }
+  /* 展品標題卡（精簡留白，右上附三段「收｜簡｜全」控制） */
+  #label { position: relative; padding: 10px 10px 9px 12px; transition: padding .25s ease; }
+  #label .lh-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+  #label h1 { margin: 0; font: 500 15px/1.28 var(--display); letter-spacing: .07em; min-width: 0; }
   #label .sub { margin-top: 4px; font-size: 9.5px; color: var(--ink-soft); letter-spacing: .02em; font-variant-numeric: tabular-nums; line-height: 1.45; }
   #label details { margin-top: 5px; }
   #label summary { font-size: 9.5px; color: var(--ink-soft); cursor: pointer; list-style: none; letter-spacing: .05em; }
@@ -31,18 +32,28 @@
   #label summary::before { content: "＋ "; }
   #label details[open] summary::before { content: "－ "; }
   #credits { margin-top: 6px; padding: 7px 8px; font-size: 9.5px; line-height: 1.55; color: var(--ink); max-height: 28vh; overflow: auto; }
-  #barToggle { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; font-size: 12px; }
 
-  /* 收合時顯示的精細「整體狀態摘要條」 */
+  /* 三段式收合控制列（收｜簡｜全） */
+  .stage-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); overflow: hidden; }
+  .stage-seg button { border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink-soft); font-size: 9.5px; padding: 2.5px 5.5px; cursor: pointer; letter-spacing: .02em; line-height: 1.25; transition: all .14s; }
+  .stage-seg button:first-child { border-left: 0; }
+  .stage-seg button:hover { color: var(--ink); }
+  .stage-seg button.on { background: var(--chip-on); color: var(--chip-on-ink); }
+
+  /* 第 1 段收合時顯示的精細「整體狀態摘要條」 */
   #dockSummary { display: none; align-items: center; justify-content: space-between; gap: 4px; padding: 5px 9px; font-size: 9.5px; letter-spacing: .01em; color: var(--ink); cursor: pointer; text-align: left; }
   #dockSummary .sum-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #dockSummary .sum-hint { flex: none; font-size: 9px; color: var(--ink-soft); }
   #dockSummary:hover { border-color: var(--ink-soft); }
-  body.bar-hidden #dockSummary { display: flex; }
+  #dock[data-stage="1"] #dockSummary { display: flex; }
 
-  /* 左側展開控制側欄（細膩緊湊排版＋隱藏捲軸感） */
+  /* 左側展開控制側欄（第 2 段精簡／第 3 段完整） */
   #bar { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 11px; font-size: 10.5px; overflow-y: auto; max-height: calc(100vh - 148px); scrollbar-width: thin; transition: opacity .25s ease, transform .25s ease; }
-  body.bar-hidden #bar { display: none; }
+  #dock[data-stage="1"] #bar { display: none; }
+  #dock[data-stage="2"] .bar-full { display: none !important; }
+  #dock[data-stage="3"] #barMoreBtn { display: none !important; }
+  #barMoreBtn { border: 1px dashed var(--line); background: transparent; color: var(--ink-soft); border-radius: var(--r); padding: 5px 8px; font-size: 9.5px; letter-spacing: .06em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: border-color .15s, color .15s; }
+  #barMoreBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
   #bar .grp { display: flex; flex-direction: column; gap: 4px; }
   #bar .lbl { color: var(--ink-soft); letter-spacing: .12em; font-size: 9.5px; }
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
@@ -148,11 +159,17 @@
 <div id="vignette"></div>
 <div id="loading">模型載入中</div>
 
-<!-- 左側可收納控制側欄（標題＋整體狀態摘要＋完整控制面板） -->
-<aside id="dock" class="ui">
+<!-- 左側三段式可收納控制側欄（標題＋摘要＋精簡／完整控制面板） -->
+<aside id="dock" class="ui" data-stage="2">
   <div id="label" class="glass">
-    <button id="barToggle" class="pill sq" title="收合控制側欄">－</button>
-    <h1 id="titleText"></h1>
+    <div class="lh-top">
+      <h1 id="titleText"></h1>
+      <div class="stage-seg" id="viewerStagePick" title="切換側欄展開段位（收／簡／全）">
+        <button type="button" data-vstage="1" title="第 1 段：收成摘要條">收</button>
+        <button type="button" data-vstage="2" class="on" title="第 2 段：風格、表現法、時間與天氣">簡</button>
+        <button type="button" data-vstage="3" title="第 3 段：完整選項、匯出與視角">全</button>
+      </div>
+    </div>
     <div class="sub" id="subText"></div>
     <details><summary>資料來源與推估</summary><div id="credits" class="glass"></div></details>
   </div>
@@ -205,15 +222,18 @@
         <button data-w="rain">驟雨</button>
       </div>
     </div>
-    <div class="sep"></div>
 
-    <div class="grp">
+    <button id="barMoreBtn" type="button"><span>展開比例 · 顯示 · 匯出</span><span>全 ▾</span></button>
+
+    <div class="sep bar-full"></div>
+
+    <div class="grp bar-full">
       <div class="row"><span class="lbl">垂直比例</span><span id="exagLabel">1.0×</span></div>
       <input type="range" id="exag" min="1" max="3" step="0.1" value="1.0">
     </div>
-    <div class="sep"></div>
+    <div class="sep bar-full"></div>
 
-    <div class="grp">
+    <div class="grp bar-full">
       <span class="lbl">顯示選項</span>
       <div class="toggles">
         <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
@@ -226,9 +246,9 @@
       </div>
       <div id="railLegend"></div>
     </div>
-    <div class="sep"></div>
+    <div class="sep bar-full"></div>
 
-    <div class="grp">
+    <div class="grp bar-full">
       <span class="lbl">匯出模型</span>
       <div class="export-list" id="exportList">
         <button class="exp-item" id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">
@@ -245,9 +265,9 @@
         </button>
       </div>
     </div>
-    <div class="sep"></div>
+    <div class="sep bar-full"></div>
 
-    <div class="cam-foot">
+    <div class="cam-foot bar-full">
       <div class="row"><span>視角操作</span><button class="mini-btn" id="resetViewBtn" title="回到預設視角（快速鍵 R）">重設視角</button></div>
       <span>拖曳旋轉 · Ctrl/右鍵平移 · 滾輪縮放</span>
     </div>
@@ -270,18 +290,24 @@
   (function () {
     const embedded = window.parent !== window;
     if (embedded) document.body.classList.add('embedded');
-    const t = document.getElementById('barToggle');
+    const dock = document.getElementById('dock');
     const sum = document.getElementById('dockSummary');
-    function fold(h, remember = true) {
-      document.body.classList.toggle('bar-hidden', h);
-      t.textContent = h ? '＋' : '－';
-      t.title = h ? '展開控制側欄' : '收合控制側欄';
-      if (remember) localStorage.setItem('diorama.barHidden', h ? '1' : '');
+    const more = document.getElementById('barMoreBtn');
+    const btns = document.querySelectorAll('#viewerStagePick button');
+    function setStage(st, remember = true) {
+      const s = st === 1 || st === 3 ? st : 2;
+      dock.dataset.stage = String(s);
+      document.body.classList.toggle('bar-hidden', s === 1);
+      btns.forEach((b) => b.classList.toggle('on', +b.dataset.vstage === s));
+      if (remember) localStorage.setItem('diorama.viewerStage', String(s));
     }
-    t.onclick = () => fold(!document.body.classList.contains('bar-hidden'));
-    sum.onclick = () => fold(false);
-    fold(!!localStorage.getItem('diorama.barHidden'), false);
-    window.__ui = { fold: (h) => fold(h, false), layout: () => 'left' };
+    btns.forEach((b) => (b.onclick = () => setStage(+b.dataset.vstage)));
+    sum.onclick = () => setStage(2);
+    more.onclick = () => setStage(3);
+    const saved = +localStorage.getItem('diorama.viewerStage');
+    const legacyHidden = localStorage.getItem('diorama.barHidden') === '1';
+    setStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyHidden ? 1 : 2), false);
+    window.__ui = { fold: (h) => setStage(h ? 1 : 3, false), setStage: (s) => setStage(s, false), layout: () => 'left' };
   })();
 </script>
 <script src="./gate.js"></script>

@@ -18,21 +18,36 @@
   #map { position: fixed; inset: 0; transition: opacity .7s ease; }
   body.viewing #map { opacity: 0; pointer-events: none; }
 
-  /* 面板：纖細白紙卡片 */
-  #panel { top: 18px; left: 18px; max-height: calc(100vh - 36px); box-sizing: border-box; width: 312px; display: flex; flex-direction: column; gap: 15px; padding: 22px 20px 16px;
-    --panel: rgba(250, 249, 246, .94); overflow-y: auto; transition: opacity .5s, transform .5s; }
+  /* 面板：霧面實底白紙卡片（三段式收合：1 收成標題條 → 2 日常精簡 → 3 完整展開） */
+  #panel { top: 18px; left: 18px; max-height: calc(100vh - 36px); box-sizing: border-box; width: 312px; display: flex; flex-direction: column; gap: 14px; padding: 18px 18px 15px;
+    --panel: rgba(250, 249, 246, .94); overflow-y: auto; scrollbar-width: thin; transition: opacity .5s, transform .5s, width .28s cubic-bezier(.22,1,.36,1), padding .24s ease, gap .24s ease; }
   body.viewing #panel { opacity: 0; transform: translateX(-12px); pointer-events: none; }
-  /* 收合：只留一條窄的標題條「微縮地景」＋展開鈕，地圖全露出 */
-  #panelFold { position: absolute; top: 14px; right: 14px; z-index: 2; width: 26px; height: 26px; font-size: 12px; }
-  #panel.mini { width: auto; padding: 10px 50px 10px 16px; gap: 0; overflow: hidden; }
-  #panel.mini > :not(#panelHead):not(#panelFold), #panel.mini .eyebrow, #panel.mini .lead { display: none; }
-  #panel.mini h1 { margin: 0; font-size: 16px; line-height: 26px; }
-  #panel.mini #panelFold { top: 10px; right: 10px; }
-  #panel > *, #panel h1 { animation: panelIn .25s ease; }
+  #panel[data-stage="1"] { width: auto; min-width: 248px; padding: 10px 12px 10px 15px; gap: 0; overflow: hidden; }
+  #panelHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  #panel[data-stage="1"] #panelHead { align-items: center; }
+  #panelHead .ph-main { min-width: 0; }
+  #panel[data-stage="1"] .eyebrow, #panel[data-stage="1"] .lead { display: none; }
+  #panel[data-stage="1"] h1 { margin: 0; font-size: 15px; line-height: 1.25; letter-spacing: .12em; display: inline; }
+  #panelMiniMeta { display: none; font-size: 10.5px; color: var(--ink-soft); margin-left: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #panel[data-stage="1"] #panelMiniMeta { display: inline; }
+  #panel[data-stage="1"] > :not(#panelHead) { display: none !important; }
+  #panel[data-stage="2"] .stage-full { display: none !important; }
+  #panel[data-stage="3"] #panelMoreBtn { display: none !important; }
+
+  /* 頂部三段式收合控制列（收｜簡｜全） */
+  .stage-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); overflow: hidden; }
+  .stage-seg button { border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink-soft); font-size: 10px; padding: 4px 7px; cursor: pointer; letter-spacing: .04em; line-height: 1.2; transition: all .14s; }
+  .stage-seg button:first-child { border-left: 0; }
+  .stage-seg button:hover { color: var(--ink); background: rgba(0,0,0,.04); }
+  .stage-seg button.on { background: var(--chip-on); color: var(--chip-on-ink); }
+  #panelMoreBtn { border: 1px dashed rgba(36,36,34,.22); background: transparent; color: var(--ink-soft); border-radius: var(--r); padding: 6px 10px; font-size: 10.5px; letter-spacing: .08em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: border-color .15s, color .15s; }
+  #panelMoreBtn:hover { border-color: var(--ink); color: var(--ink); }
+
+  #panel > *, #panel h1 { animation: panelIn .22s ease; }
   @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
   .eyebrow { font-size: 9.5px; font-weight: 500; letter-spacing: .34em; color: rgba(36, 36, 34, .48); }
-  #panel h1 { margin: 5px 0 0; font: 500 24px/1.22 var(--display); letter-spacing: .16em; }
-  #panel p.lead { margin: 7px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--ink-soft); }
+  #panel h1 { margin: 4px 0 0; font: 500 23px/1.2 var(--display); letter-spacing: .16em; }
+  #panel p.lead { margin: 7px 0 0; font-size: 11.5px; line-height: 1.68; color: var(--ink-soft); }
   .sec-t { font-size: 10px; letter-spacing: .2em; color: var(--ink-soft); margin-bottom: 7px; }
   #search { position: relative; }
   #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 6px 0; font: 300 12.5px var(--sans); color: var(--ink); outline: none; }
@@ -171,13 +186,19 @@
 <div id="map"></div>
 <iframe id="viewer" title="模型"></iframe>
 
-<aside id="panel" class="ui glass">
-  <button class="pill sq" id="panelFold" title="收合面板">－</button>
+<aside id="panel" class="ui glass" data-stage="2">
   <div id="panelHead">
-    <div class="eyebrow">SOMEWHERE</div>
-    <h1>某處</h1>
-    <p class="lead dyn-only">在地圖上切下一塊，把臺灣的某處做成玻璃箱裡的小模型。拖曳移動，或點地圖換位置。</p>
-    <p class="lead static-only">把臺灣的某處，放進玻璃箱裡。搜尋地名或點地圖切下一塊，模型就在你的瀏覽器裡生成。</p>
+    <div class="ph-main">
+      <div class="eyebrow">SOMEWHERE</div>
+      <h1>某處</h1><span id="panelMiniMeta"></span>
+      <p class="lead dyn-only">在地圖上切下一塊，把臺灣的某處做成玻璃箱裡的小模型。拖曳移動，或點地圖換位置。</p>
+      <p class="lead static-only">把臺灣的某處，放進玻璃箱裡。搜尋地名或點地圖切下一塊，模型就在你的瀏覽器裡生成。</p>
+    </div>
+    <div class="stage-seg" id="panelStagePick" title="切換側欄展開段位（收／簡／全）">
+      <button type="button" data-pstage="1" title="第 1 段：收成標題條">收</button>
+      <button type="button" data-pstage="2" class="on" title="第 2 段：精簡選點與切形">簡</button>
+      <button type="button" data-pstage="3" title="第 3 段：完整展開（含邊長、完整度與收藏）">全</button>
+    </div>
   </div>
   <div id="search">
     <div class="sec-t">找地方或輸入經緯度</div>
@@ -209,22 +230,23 @@
         <button id="drawClear">重新繪製</button>
       </div>
     </div>
-    <div id="sizeWrap">
+    <div id="sizeWrap" class="stage-full">
       <div class="size-row"><span class="sec-t" id="sizeLabel" style="margin:0">方框邊長</span><output id="sizeOut">2.4 km</output></div>
       <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
     </div>
-    <div id="coords"></div>
-    <div id="qualityBadge" title="依據目前位置建物來源（官方逐棟／OSM 人工精繪／AI 混合／衛星補底）推估模型完整度">
+    <div id="coords" class="stage-full"></div>
+    <div id="qualityBadge" class="stage-full" title="依據目前位置建物來源（官方逐棟／OSM 人工精繪／AI 混合／衛星補底）推估模型完整度">
       <div class="qb-main"><i class="qb-dot" id="qbDot" style="background:#9b968c"></i><span class="qb-txt" id="qbTxt">讀取完整度…</span></div>
       <button id="qbToggle" type="button">看分布</button>
     </div>
   </div>
+  <button id="panelMoreBtn" type="button"><span>展開邊長 · 完整度 · 收藏</span><span>全 ▾</span></button>
   <button id="go">生成模型</button>
-  <div>
+  <div class="stage-full">
     <div class="sec-t">收藏</div>
     <div id="shelf"></div>
   </div>
-  <div class="fine"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物已涵蓋臺灣本島與澎湖、金門、馬祖、小琉球、綠島、蘭嶼（樹冠目前涵蓋本島）；臺中市用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方整合 Overture Maps、各縣市門牌坐標與 GBA 建物（CC BY-NC 4.0），整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
+  <div class="fine stage-full"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物已涵蓋臺灣本島與澎湖、金門、馬祖、小琉球、綠島、蘭嶼（樹冠目前涵蓋本島）；臺中市用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方整合 Overture Maps、各縣市門牌坐標與 GBA 建物（CC BY-NC 4.0），整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
 </aside>
 
 <div id="mapTools" class="ui">

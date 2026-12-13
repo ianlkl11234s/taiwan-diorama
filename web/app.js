@@ -463,6 +463,8 @@ function refresh() {
   $('size').value = state.size;
   const shTag = state.shapeKind === 'circle' ? '　圓形' : state.shapeKind === 'polygon' ? '　多邊形' : state.shapeKind === 'freehand' ? '　貝茲曲線' : '';
   $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}${shTag}`;
+  const miniMeta = $('panelMiniMeta');
+  if (miniMeta) miniMeta.textContent = `${state.title || `${state.lat.toFixed(2)}°N`} · ${state.size.toFixed(1)} km`;
   const isCustom = state.shapeKind === 'polygon' || state.shapeKind === 'freehand';
   const readyShape = !isCustom || state.ringLL?.length >= 3;
   const hit = state.shapeKind === 'square' ? packFor(state) : null;
@@ -1547,15 +1549,21 @@ function backToMap() {
 }
 $('toMap').onclick = backToMap;
 $('toMap2').onclick = backToMap;
-// 選地點頁的大面板：可收成標題條＋方鈕（記在 localStorage）
-function setPanelFolded(f) {
-  $('panel').classList.toggle('mini', f);   // 不用 .folded（ui.css 的 .folded 是整個淡出）
-  $('panelFold').textContent = f ? '＋' : '－';
-  $('panelFold').title = f ? '展開面板' : '收合面板';
-  localStorage.setItem('diorama.panelFolded', f ? '1' : '');
+// 選地點頁側欄三段式收合（1 收成標題條 → 2 精簡選點與切形 → 3 完整展開，記在 localStorage）
+function setPanelStage(st, remember = true) {
+  const s = st === 1 || st === 3 ? st : 2;
+  $('panel').dataset.stage = String(s);
+  $('panel').classList.toggle('mini', s === 1);
+  document.querySelectorAll('#panelStagePick button').forEach((b) => b.classList.toggle('on', +b.dataset.pstage === s));
+  if (remember) localStorage.setItem('diorama.panelStage', String(s));
 }
-$('panelFold').onclick = () => setPanelFolded(!$('panel').classList.contains('mini'));
-setPanelFolded(!!localStorage.getItem('diorama.panelFolded'));
+document.querySelectorAll('#panelStagePick button').forEach((b) => (b.onclick = () => setPanelStage(+b.dataset.pstage)));
+$('panelMoreBtn').onclick = () => setPanelStage(3);
+{
+  const saved = +localStorage.getItem('diorama.panelStage');
+  const legacyFold = localStorage.getItem('diorama.panelFolded') === '1';
+  setPanelStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyFold ? 1 : 2), false);
+}
 $('toSwitch').onclick = () => {
   // 側邊版面時模型頁右側有控制面板：收藏面板改開在它左邊，不疊在一起
   $('switcher').classList.toggle('side', viewerUI()?.layout() === 'b');
