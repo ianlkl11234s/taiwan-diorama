@@ -117,7 +117,7 @@
   #qualityBtn { padding: 7px 11px; font-size: 11px; --panel: rgba(250, 249, 246, .92); display: flex; align-items: center; gap: 6px; cursor: pointer; }
   #qualityBtn i { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, #268259, #2f78b8); display: inline-block; }
   #qualityBtn.on { background: #2a2a28; color: #fff; border-color: #2a2a28; }
-  #qualityLegend { top: 64px; right: 22px; width: 256px; padding: 12px 14px; --panel: rgba(250, 249, 246, .95); display: none; flex-direction: column; gap: 8px; transition: opacity .35s; }
+  #qualityLegend { top: 86px; right: 22px; width: 256px; padding: 12px 14px; --panel: rgba(250, 249, 246, .95); display: none; flex-direction: column; gap: 8px; transition: opacity .35s; }
   #qualityLegend.on { display: flex; }
   #qualityLegend .ql-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; letter-spacing: .12em; color: var(--ink); }
   #qualityLegend .ql-head button { border: 1px solid var(--line); background: rgba(255,255,255,.65); border-radius: var(--r); padding: 2px 7px; font-size: 9.5px; cursor: pointer; color: var(--ink); }
@@ -133,20 +133,28 @@
   #qualityLegend .ql-picks button i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
   body.viewing #mapTools, body.viewing #qualityLegend, body.viewing #mapHud { opacity: 0; pointer-events: none; }
 
-  /* 地圖右下角即時座標、縮放級別與比例尺條（三段收合皆常駐可見） */
+  /* 右上角工具列下方：無底框極簡即時座標、縮放與比例尺數字條 */
   #mapHud {
-    right: 16px; bottom: 34px; padding: 6px 11px; --panel: rgba(250, 249, 246, .92);
-    display: flex; align-items: center; gap: 10px; font-size: 10.5px; color: var(--ink);
-    font-variant-numeric: tabular-nums; letter-spacing: .02em; transition: opacity .35s;
+    right: 24px; top: 56px; padding: 0; background: none; border: 0; box-shadow: none; pointer-events: none;
+    display: flex; align-items: center; gap: 9px; font-size: 10.5px; font-weight: 400; color: rgba(36, 36, 34, .84);
+    font-variant-numeric: tabular-nums; letter-spacing: .04em; transition: opacity .35s, color .25s;
+    text-shadow: 0 0 5px rgba(250, 249, 246, 1), 0 0 10px rgba(250, 249, 246, .96), 0 1px 2px rgba(250, 249, 246, .98);
   }
-  #mapHud .mh-sep { width: 1px; height: 11px; background: var(--line); flex: none; }
-  #mapHud .mh-muted { color: var(--ink-soft); }
+  #mapHud .mh-sep { width: 1px; height: 9px; background: rgba(36, 36, 34, .28); flex: none; }
+  #mapHud .mh-muted { color: rgba(36, 36, 34, .70); }
   #mapHud .mh-scale { display: inline-flex; align-items: center; gap: 6px; }
   #mapHud .mh-bar {
-    display: inline-block; height: 5px; width: 64px;
-    border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+    display: inline-block; height: 4px; width: 60px;
+    border-left: 1px solid rgba(36, 36, 34, .66); border-right: 1px solid rgba(36, 36, 34, .66); border-bottom: 1px solid rgba(36, 36, 34, .66);
     transform: translateY(-1px);
   }
+  body[data-bm="satellite"] #mapHud {
+    color: rgba(255, 255, 255, .90);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .82), 0 0 10px rgba(0, 0, 0, .55);
+  }
+  body[data-bm="satellite"] #mapHud .mh-muted { color: rgba(255, 255, 255, .74); }
+  body[data-bm="satellite"] #mapHud .mh-sep { background: rgba(255, 255, 255, .36); }
+  body[data-bm="satellite"] #mapHud .mh-bar { border-color: rgba(255, 255, 255, .76); }
 
   /* 生成中 */
   #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
@@ -283,12 +291,12 @@
   <div class="ql-list" id="qlList"></div>
   <div class="ql-picks" id="qlPicks"></div>
 </div>
-<div id="mapHud" class="ui glass" title="選框中心經緯度、地圖縮放級別與目前比例尺">
+<div id="mapHud" class="ui" title="選框中心經緯度、地圖縮放級別與目前比例尺">
   <span id="mhCoords">25.0337°N 121.5648°E</span>
   <span class="mh-sep"></span>
-  <span id="mhZoom" class="mh-muted">Z 13.5</span>
+  <span id="mhZoom" class="mh-muted">Z 14.7</span>
   <span class="mh-sep"></span>
-  <span class="mh-scale"><span id="mhScaleTxt" class="mh-muted">1 : 25,000</span><i id="mhBar" class="mh-bar"></i><span id="mhDist">500 m</span></span>
+  <span class="mh-scale"><span id="mhScaleTxt" class="mh-muted">1 : 20,000</span><i id="mhBar" class="mh-bar"></i><span id="mhDist">500 m</span></span>
 </div>
 
 <div id="hint" class="ui glass"></div>

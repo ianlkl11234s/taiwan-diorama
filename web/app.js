@@ -652,6 +652,7 @@ const BASEMAPS = {
   satellite: { name: '衛星影像', dark: true, style: () => rasterStyle(['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], '© Esri, Maxar, Earthstar Geographics', 19) },
 };
 let basemapId = BASEMAPS[localStorage.getItem('diorama.basemap')] ? localStorage.getItem('diorama.basemap') : 'positron';
+document.body.dataset.bm = basemapId;
 
 function addBoxLayers() {
   if (!map) return;
@@ -716,6 +717,7 @@ function addBoxLayers() {
 function setBasemap(id) {
   if (!BASEMAPS[id]) return;
   basemapId = id;
+  document.body.dataset.bm = id;
   localStorage.setItem('diorama.basemap', id);
   document.querySelectorAll('#basemapPick button').forEach((b) => b.classList.toggle('on', b.dataset.bm === id));
   if (!map) return;
