@@ -1,6 +1,15 @@
-# 接手入口（2026-12-13 收尾上線狀態）
+# 接手入口（2026-12-13 本機試作暫停）
 
 新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
+
+## 最新交接｜台北 101 建築素模
+
+**已按站主要求暫停。** 彩色小店和機車讓畫面偏向可愛玩具，站主更喜歡建築事務所的素模。保留彩色試驗供對照，下一次若續作，先看白模的量體、陰影、材質與比例。這一輪只存本機，沒有 push、部署或更動 R2。下方第十一至十七輪是先前的發布紀錄。
+
+1. 用 `npm run dev` 啟動，先開 [信義街屋白模](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&view=block&time=0.35&glass=0)，切「屋頂」「騎樓」「台北 101」看不同尺度。用 [同視角彩色版](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=city&view=block&time=0.35&glass=0) 比較。
+2. 本機共 10 套風格。新增的「白卡紙藝」與原本的「紙質透光」各自獨立。這次選定的素模是「純白建築」搭配「原色」。新街區零件只在含台北 101 地標的場景試作，近景按鈕依可用位置顯示。
+3. `web/main.js` 管理視角、光照與風格切換，`web/xinyi.js` 負責選點和分距離顯示，`web/parts.js` 與 `web/stores.js` 產生幾何。Blender 小吃店與機車的重建方式見 [README](../README.md#台北-101-微縮街景試作)。
+4. 附加細節為示意，只用於互動畫面及 PNG 海報。整城 GLB、STL 未納入這批附加零件，未做列印驗收。Chrome 實測、限制與本機截圖目錄見 [實驗紀錄第四節](EXPERIMENTS.md#xinyi-1213)。
 
 ## 東西在哪
 
@@ -20,7 +29,7 @@
 | 建物資料研究筆記 | analytics 分支 `docs/official-buildings-diorama`（worktree `taipei-gis-analytics/.worktrees/docs-official-buildings/`）：`docs/topic-research/official_buildings_for_diorama.md`、`open_buildings_sources_for_diorama.md`，已 push（未開 PR） |
 | 預覽與驗收截圖 | repo 內 `renders/preview/`（歷史基準圖）；各輪最新對照截圖存於本機桌面的歸檔資料夾（不進公開 repo） |
 
-## 現況
+## 先前發布紀錄（第十一至十七輪）
 
 - **第十一～十七輪升級已全數完成、部署至正式站 https://somewhere.itsmigu.com/ 並同步 GitHub `main`**（R2 `v4/buildings_z14.pmtiles`、`v2/poi_z14.pmtiles`、`v2/rail_z14.pmtiles` 皆已上傳並通過公開網址 SHA-256 核對）：
   - **品牌定名與現代無襯線介面（第十七輪）**：正式定名 **「某處 · SOMEWHERE」**（`somewhere.itsmigu.com`）；全站改為俐落無襯線字體（`PingFang TC / SF Pro Display / Noto Sans TC`），面板霧面實底拉高至 `0.94`／`0.88` 徹底防止底圖透字重疊；選點頁與模型檢視頁同步實裝 **三段式收合側欄（`收｜簡｜全`，版本 D 定案）**。

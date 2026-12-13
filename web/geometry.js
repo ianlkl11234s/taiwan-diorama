@@ -618,7 +618,7 @@ export function shapeEdgesGeometry(clipRing, padM, bottomY, topY) {
 // ---------- 索引化 TypedArray 建物合併網格（Phase 5 效能升級） ----------
 // 每個四邊形只存 4 個頂點＋6 個索引（原本非索引 6 頂點），記憶體少 ~33%、大市區零 GC 卡頓。
 // 頂點屬性：position(3)、normal(3)、aBid(1)、aH(1)、aBase(1)、aColor(3，地標原色，預設 1,1,1)。
-class Solids {
+export class Solids {
   constructor(initVerts = 32768) {
     this.vCap = initVerts;
     this.iCap = initVerts * 2;
@@ -1103,6 +1103,76 @@ export function treeMesh(trees, surf, material) {
   }
   mesh.instanceMatrix.needsUpdate = true;
   return mesh;
+}
+
+// 彩色微縮城市用的低面數自然樹叢：每棵一個樹幹和一個樹冠，仍保留來源樹高。
+export function groveMesh(trees, surf, material) {
+  const group = new THREE.Group();
+  const n = Math.floor(trees.length / 3);
+  if (!n) return group;
+
+  // 20 / 12 / 36 個樹冠三角形；加上六角柱樹幹後，每棵最多 60 個三角形。
+  const crownGeometries = [
+    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.ConeGeometry(1, 2, 6, 1),
+    new THREE.SphereGeometry(1, 6, 4),
+  ];
+  const shapeCounts = [0, 0, 0];
+  for (let k = 0; k < n; k++) shapeCounts[Math.min(2, Math.floor(hash2(k, 19) * 3))]++;
+
+  const crowns = crownGeometries.map((geo, shape) => {
+    const mesh = new THREE.InstancedMesh(geo, material, shapeCounts[shape]);
+    mesh.name = `grove-crown-${shape}`;
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  });
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: '#70462b', roughness: 1 });
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), trunkMaterial, n);
+  trunks.name = 'grove-trunks';
+  trunks.castShadow = true; trunks.receiveShadow = true;
+  group.add(trunks);
+
+  const { E, N, half } = surf;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  const leafColor = new THREE.Color(), trunkColor = new THREE.Color();
+  const shapeOffsets = [0, 0, 0];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let k = 0; k < n; k++) {
+    const x = trees[k * 3], y = trees[k * 3 + 1], h = trees[k * 3 + 2];
+    const ground = sampleE(E, half, N, x, y);
+    const shape = Math.min(2, Math.floor(hash2(k, 19) * 3));
+    const trunkH = h * (0.26 + 0.18 * hash2(k, 23));
+    const crownH = h - trunkH;
+    const radius = Math.min(7.6, 2.3 + h * (0.22 + 0.13 * hash2(k, 29)));
+    const angle = hash2(k, 31) * Math.PI * 2;
+
+    p.set(x * S, (ground + trunkH * 0.5) * S, -y * S);
+    sc.set(radius * 0.18 * S, trunkH * S, radius * 0.18 * S);
+    q.setFromAxisAngle(up, angle);
+    m.compose(p, q, sc);
+    trunks.setMatrixAt(k, m);
+    const bark = 0.82 + 0.18 * hash2(k, 37);
+    trunks.setColorAt(k, trunkColor.setRGB(bark, 0.86 * bark, 0.72 * bark));
+
+    p.set(x * S, (ground + trunkH + crownH * 0.5) * S, -y * S);
+    const crownRadius = radius * (shape === 1 ? 0.78 : 1);
+    sc.set(crownRadius * S, crownH * 0.5 * S, crownRadius * S);
+    m.compose(p, q, sc);
+    const crown = crowns[shape];
+    crown.setMatrixAt(shapeOffsets[shape]++, m);
+    const tone = 0.66 + 0.65 * hash2(k, 41);
+    leafColor.setRGB((shape === 1 ? 0.58 : 0.98) * tone, tone, (0.62 + 0.51 * hash2(k, 43)) * tone);
+    crown.setColorAt(shapeOffsets[shape] - 1, leafColor);
+  }
+  for (const crown of crowns) {
+    crown.instanceMatrix.needsUpdate = true;
+    if (crown.instanceColor) crown.instanceColor.needsUpdate = true;
+  }
+  trunks.instanceMatrix.needsUpdate = true;
+  trunks.instanceColor.needsUpdate = true;
+  group.userData.treeTriangleBudget = { perTreeMax: 60, crownShapes: 3 };
+  return group;
 }
 
 // ---------- 2D 建物空間點選索引（毫秒級精準命中 bid，免跑全網格 3D Raycast） ----------

@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
-  waterGeometry, waterWallGeometry, treeMesh, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
+  waterGeometry, waterWallGeometry, treeMesh, groveMesh, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
   shapePrismGeometry, shapeEdgesGeometry,
 } from './geometry.js';
 import { ptInRing } from './shape-utils.js';
@@ -15,6 +15,7 @@ import { tmerc, inRing } from './gen/geom.js';
 import { readVectorOptional } from './gen/sources.js';
 import { createWeather } from './weather.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
+import { districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
 
@@ -198,6 +199,52 @@ buildings.castShadow = true; buildings.receiveShadow = true;
 model.add(buildings);
 
 const picker2D = new BuildingPicker(blds, 40);
+const tower101 = blds.find(b => b.lm === '101' && b.rect);
+let facades, sites;
+const detailLayers = new Map();
+if (tower101) {
+  const district = districtDetails(blds, surf, tower101, clipRing);
+  facades = new THREE.Mesh(district.geometry);
+  facades.name = 'facades';
+  facades.userData.fronts = district.fronts;
+  facades.receiveShadow = true;
+  model.add(facades);
+  controls.minDistance = Math.min(controls.minDistance, 0.009);
+  $('xinyiViews').hidden = false;
+  $('towerView').onclick = () => {
+    const { cx, cy } = tower101.rect;
+    VIEWS.tower = { az: 148, el: 26, dist: 1.22 * exag, target: [cx*S + 0.086, (tops[blds.indexOf(tower101)] - 280)*S*exag, -cy*S + 0.033] };
+    setView('tower');
+  };
+  $('districtView').onclick = () => setView('float');
+  const focusPart = (site, az, el, dist, height) => {
+    if (floatOn) $('floatChk').click();
+    VIEWS.detail = { az: 180 - THREE.MathUtils.radToDeg(site.angle) + az, el,
+      dist: dist * S * exag, target: [site.x*S, (site.z + height)*S*exag, -site.y*S] };
+    setView('detail');
+  };
+  $('shopView').onclick = () => focusPart(sites.blocks[0], 23, 14, 17, 1.55);
+  $('blockView').onclick = () => focusPart(sites.blocks[0], 26, 30, 39, 6.65);
+  $('roofView').onclick = () => focusPart(sites.roofs.find(r => r.tank) || sites.roofs[0], -30, 33, 20, 1.2);
+}
+function prepareShops() {
+  const id = current.id;
+  if (!facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
+  sites ??= streetLayout(facades.userData.fronts, blds, surf, roads, picker2D, clipRing, feats);
+  detailLayers.set(id, null);
+  cityParts(sites, windowUniforms.uNight, id === 'white').then(group => {
+    group.visible = false;
+    detailLayers.set(id, group);
+    model.add(group);
+    const view = qParams.get('view');
+    if (current.id === id && exprMode === 'style' && ((sites.blocks.length && ['block', 'shop'].includes(view)) ||
+        (sites.roofs.length && view === 'roof'))) $(view + 'View').click();
+    dirty = true;
+  }).catch(e => {
+    detailLayers.delete(id);
+    console.warn('街景模型載入失敗', e);
+  });
+}
 
 const waterMesh = new THREE.Mesh(waterGeometry(water, surf, clipRing));
 waterMesh.receiveShadow = true;
@@ -207,6 +254,7 @@ const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.94 });
 const treeInst = treeMesh(trees, surf, treeMat);
 treeInst.castShadow = true; treeInst.receiveShadow = true;
 model.add(treeInst);
+let grove = null;
 
 // 「我家」3D 同心圓距離環（250 m / 500 m / 自訂半徑）
 const homeRingsGroup = new THREE.Group();
@@ -269,7 +317,15 @@ async function initRailOverlay() {
 // ---------- GPU 主幹道微縮車流光軌（1 draw call，可選開關） ----------
 const trafficOverlay = createTrafficOverlay(roads, surf);
 model.add(trafficOverlay.group);
-let trafficOn = false;
+let trafficOn = false, trafficPreference = null;
+function syncTraffic() {
+  trafficOn = trafficOverlay.count > 0 && (trafficPreference ?? (tTimeTarget >= 0.85));
+  $('trafficChk').checked = trafficOn;
+  $('trafficChk').disabled = !trafficOverlay.count;
+  trafficOverlay.group.visible = trafficOn;
+  trafficOverlay.uniforms.uOpacity.value = trafficOn ? 1 : 0;
+  dirty = true;
+}
 
 const base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
 base.receiveShadow = true; base.castShadow = true;
@@ -767,8 +823,20 @@ function terrainMaterial(st) {
 
           // 低調街道環境漫射底光（勾勒城市路網脈絡，絕不過曝成螢光黃）
           float dayWarm = uWarmBase * 0.44 * (1.0 - 0.76 * uNight);
-          float nightWash = uNight * (0.24 + 0.28 * uRain * roadM);
-          totalEmissiveRadiance += vec3(1.0, 0.74, 0.42) * ltex.b * (dayWarm + nightWash);
+          // 濕路上的反光受視角和積水影響，沿視線朝路燈拉長。
+          if (uRain > 0.01 && roadM > 0.01) {
+            vec2 viewXZ = cameraPosition.xz - vXZ;
+            vec2 dir = viewXZ * vec2(1.0, -1.0) / max(0.001, length(viewXZ));
+            float broken = vnoise2(vXZ * 370.0 + uWeatherTime * 0.43);
+            vec2 delta = dir * (2.0 + broken) / (2.0 * uHalf);
+            float glint = 0.0;
+            for (int i = 1; i <= 4; i++) {
+              glint += texture2D(uLights, guv - delta * float(i)).r * (1.0 - 0.18 * float(i));
+            }
+            totalEmissiveRadiance += amberC * glint * (0.3 + broken) * uNight * uRain * roadM;
+          }
+          float nightWash = uNight * (0.79 + 0.21 * uRain * roadM);
+          totalEmissiveRadiance += vec3(1.0, 0.38, 0.085) * ltex.b * (dayWarm + nightWash);
         }`);
   };
   m.customProgramCacheKey = () => 'terrain-v3-' + st.id;
@@ -804,6 +872,10 @@ function buildingMaterial(st) {
   const b = st.building;
   const m = new THREE.MeshStandardMaterial({ color: b.color, roughness: b.rough, metalness: 0, emissive: 0x000000 });
   const u = {
+    uCity: { value: st.id === 'city' ? 1 : 0 },
+    uCard: { value: st.id === 'card' ? 1 : 0 },
+    uLights: groundUniforms.uLights,
+    uHalf: groundUniforms.uHalf,
     uFacade: { value: b.facade ?? 0.65 },
     uParapet: { value: b.parapet ?? 0.6 },
     uInterior: { value: b.interior ?? 0.0 },
@@ -819,7 +891,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uCity, uCard, uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
@@ -827,6 +899,21 @@ function buildingMaterial(st) {
         float isBld = step(vBid, 64999.5);
         float hasLmCol = step(0.02, length(vec3(1.0) - vColor));
 
+        // 沿外牆法線向外取樣道路照明，讓街面反光與騎樓跟著路網走。
+        float street = 0.0;
+        if ((uCity > 0.5 || uNight > 0.01) && vH > 4.0 && isRoof < 0.5) {
+          vec2 curb = (vLP.xz + vON.xz * 7.0) * vec2(1.0, -1.0);
+          vec3 lightMap = texture2D(uLights, 0.5 + curb / (2.0 * uHalf), 1.6).rgb;
+          street = smoothstep(0.008, 0.12, lightMap.b + 0.16 * lightMap.r);
+        }
+        if (uCity > 0.5 && uMode < 0.5 && isBld > 0.5 && vH > 0.0) {
+          float finish = hsh(vec3(vBid, 12.6, 9.1));
+          vec3 tile = mix(vec3(0.65, 0.44, 0.33), vec3(0.94, 0.89, 0.78), smoothstep(0.0, 0.55, finish));
+          vec3 glass = mix(vec3(0.23, 0.41, 0.46), vec3(0.62, 0.72, 0.74), finish);
+          vec3 roof = mix(vec3(0.57, 0.56, 0.51), vec3(0.85, 0.82, 0.73), finish);
+          if (vH < 21.0 && finish < 0.19) roof = finish < 0.08 ? vec3(0.48, 0.17, 0.11) : vec3(0.18, 0.38, 0.42);
+          diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)), roof, isRoof);
+        }
         if (hasLmCol > 0.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);
         }
@@ -898,10 +985,46 @@ function buildingMaterial(st) {
             float groove = isSky * gSky + isMid * gMid + isLow * gLow;
             diffuseColor.rgb *= 1.0 - uFacade * groove;
 
+            if (uCity > 0.5 && uMode < 0.5) {
+              // 帷幕樓板與垂直窗框的間距依樓高變化，避免中距離只剩平面色塊。
+              float storey = mix(3.25, 3.8, isSky);
+              float slab = smoothstep(0.23, 0.46, abs(fract(above / storey) - 0.5));
+              float clearPane = (1.0 - slab) * (1.0 - smoothstep(1.2, 4.2, fwY));
+              diffuseColor.rgb *= 1.0 - clearPane * mix(0.14, 0.38, isSky);
+              diffuseColor.rgb += vec3(0.095) * slab * isSky * lodY;
+              float pane = (1.0 - mMid) * (1.0 - fMid) * smoothstep(3.8, 4.3, above);
+              diffuseColor.rgb *= 1.0 - pane * lodY * mix(0.29, 0.16, isSky);
+              // 近看街屋時顯示外牆小口磚，縮小後淡出磁磚縫。
+              if (isSky < 0.5 && max(fwU, fwY) < 0.12) {
+                vec2 tiles = vec2(uCoord, above) / vec2(0.24, 0.12);
+                vec2 edge = abs(fract(tiles) - 0.5);
+                float joint = smoothstep(0.42, 0.49, max(edge.x, edge.y));
+                float glaze = hsh(vec3(floor(tiles), vBid));
+                diffuseColor.rgb *= 1.0 + (0.10 * glaze - 0.035 - 0.14 * joint) *
+                  (1.0 - smoothstep(0.025, 0.12, max(fwU, fwY)));
+              }
+              // 臨路低樓的騎樓陰影、分間柱與紅綠帆布遮簷。
+              float bay = floor(uCoord / 5.5);
+              float openBay = smoothstep(0.04, 0.12, abs(fract(uCoord / 5.5) - 0.5));
+              float awning = 1.0 - smoothstep(0.28, 0.56, abs(above - 3.5));
+              vec3 cloth = hsh(vec3(bay, vBid, 8.0)) > 0.5 ? vec3(0.59, 0.13, 0.075) : vec3(0.05, 0.31, 0.26);
+              float frontage = isLow * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
+              diffuseColor.rgb *= 1.0 - frontage * openBay * (1.0 - smoothstep(2.9, 3.3, above)) * 0.64;
+              diffuseColor.rgb = mix(diffuseColor.rgb, cloth, frontage * awning * openBay);
+            }
             // 屋頂邊緣女兒牆高光緣線
             float parapet = smoothstep(vH - 1.5, vH - 0.15, above) * step(above, vH + 0.1);
             diffuseColor.rgb *= 1.0 + uParapet * 0.06 * parapet;
           }
+        }
+        if (uCard > 0.5) {
+          // 纖維固定在模型表面，遠處淡出，切面露出較深的紙芯。
+          vec2 sheet = mix(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)), above), vLP.xz, isRoof);
+          float fibre = vnoise2(sheet * vec2(0.8, 3.6)) - 0.5;
+          float tooth = vnoise2(sheet * 0.78) - 0.5;
+          float edge = 1.0 - smoothstep(0.18, 0.55 + fwidth(above), abs(vH - above));
+          diffuseColor.rgb *= 1.0 + (0.12 * fibre + 0.09 * tooth) * (1.0 - smoothstep(0.25, 2.0, length(fwidth(sheet))));
+          diffuseColor.rgb *= 1.0 - vec3(0.09, 0.14, 0.22) * edge * (1.0 - isRoof);
         }
         // 紙質透光模型：細膩美術紙纖維微粒肌理
         if (uPaper > 0.01) {
@@ -916,7 +1039,8 @@ function buildingMaterial(st) {
           diffuseColor.rgb *= 1.0 - 0.20 * uCloud * cm * (1.0 - 0.8 * uNight);
         }
         diffuseColor.rgb *= 1.0 - 0.14 * uRain;
-        diffuseColor.rgb *= mix(1.0, 0.34, uNight);`)
+        diffuseColor.rgb *= mix(1.0, 0.72, uNight);
+        if (uMode < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.51, 0.72), uNight * 0.28);`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
         // 下雨時平屋頂積水反光＋玻璃帷幕微濕滑光澤
         if (uRain > 0.01) {
@@ -933,12 +1057,18 @@ function buildingMaterial(st) {
           float uCoord = dot(vLP.xz, tg);
           float yy = vLP.y - vBase;
 
-          // ===== 全面重做的電影感真實夜景系統 =====
+          // 用像素覆蓋範圍將遠景窗格逐步平均成樓層與整棟亮度。
+          vec2 footprint = fwidth(vec2(uCoord, yy));
           if (uNight > 0.01) {
             vec3 nightEmit = vec3(0.0);
 
             if (vH > 4.0 && wall > 0.5) {
               float isSky = step(52.0, vH);
+              float occupancy = hsh(vec3(vBid, 2.37, 8.52));
+              float distant = smoothstep(2.0, 7.0, footprint.y);
+              float streetScale = smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
+              float streetBounce = mix(0.045, street + 0.16, streetScale) * exp(-max(yy, 0.0) / 19.0);
+              nightEmit += vec3(0.53, 0.175, 0.038) * streetBounce;
               // (A) 摩天與商辦大樓（≥ 52 m）：整層辦公室連片燈帶＋冷暖白自然混搭＋機械暗層＋窗內垂直景深漸層
               if (isSky > 0.5) {
                 float flrIdx = floor(yy / 3.8);
@@ -957,20 +1087,39 @@ function buildingMaterial(st) {
                 float tempR = hsh(vec3(bayIdx + 2.3, flrIdx, vBid));
                 vec3 offCol = tempR < 0.50 ? vec3(1.0, 0.84, 0.58) : (tempR < 0.82 ? vec3(1.0, 0.93, 0.80) : vec3(0.76, 0.88, 1.0));
                 float br = 0.72 + 0.58 * hsh(vec3(bayIdx, flrIdx + 5.1, vBid));
-                nightEmit += offCol * lit * depthGrad * br * 1.85;
+                float floorOn = hsh(vec3(flrIdx, vBid, 1.8));
+                float offices = (0.12 + 0.49 * bayOn) * (0.22 + 0.78 * floorOn);
+                float slat = mix(0.22, 0.76, 1.0 - smoothstep(0.19, 0.49, abs(winV - 0.54)));
+                float bands = mix(pane * subOn, mix(slat, 0.48, smoothstep(1.2, 3.8, footprint.y)), smoothstep(0.45, 2.3, max(footprint.x, footprint.y)));
+                float resolved = mix(lit * br * depthGrad, offices * bands, smoothstep(0.32, 1.65, max(footprint.x, footprint.y)));
+                float tower = mix(0.24, 1.0, occupancy) * (vH > 450.0 ? 1.65 : 1.0);
+                float glow = mix(resolved, 0.10 + 0.055 * vnoise2(vLP.xz * 0.05 + yy * 0.04), distant);
+                vec3 tint = mix(vec3(1.0, 0.49, 0.17), vec3(0.69, 0.83, 1.0), smoothstep(0.68, 0.92, occupancy));
+                // 樓層背光柔和連續，亮窗保留局部差異，主塔用獨立的八層節距。
+                float strip = mix(slat, 0.42, smoothstep(1.6, 4.8, footprint.y));
+                vec3 roomLight = mix(offCol, tint, 0.63 + 0.37 * distant) * glow * tower;
+                if (vH >= 450.0) {
+                  float fl = fract((yy - 100.0) / 4.25);
+                  float pane101 = 1.0 - smoothstep(0.21, 0.46, abs(fl - 0.48));
+                  float band101 = mix(pane101, 0.58, smoothstep(1.8, 4.5, footprint.y));
+                  vec3 gold = mix(vec3(1.0, 0.47, 0.16), vec3(1.0, 0.86, 0.64), smoothstep(65.0, 390.0, yy));
+                  nightEmit += gold * (0.055 + band101 * (0.36 + 0.31 * floorOn) * mix(0.55, 1.0, smoothstep(30.0, 110.0, yy))) + roomLight * 0.64;
+                } else {
+                  nightEmit += roomLight * 1.28 + tint * strip * (0.024 + 0.14 * occupancy);
+                }
 
                 // 高樓建築冠頂光帶（≥ 85 m）：柔和金白建築洗牆冠光
                 if (vH >= 85.0) {
                   float crownBand = smoothstep(vH - 5.5, vH - 1.2, yy) * step(yy, vH + 0.2);
                   vec3 crownCol = mix(vec3(1.0, 0.82, 0.52), vec3(0.85, 0.92, 1.0), step(0.65, hsh(vec3(vBid, 4.1, 2.7))));
-                  nightEmit += crownCol * crownBand * 1.15;
+                  nightEmit += crownCol * crownBand * (0.22 + 0.58 * occupancy);
                 }
                 // 台北 101（≥ 450 m）：每節斗簷上洗暖金光＋塔冠金輝
                 if (vH >= 450.0) {
                   float modV = fract((yy - 100.0) / 34.0);
                   float bambooUp = step(98.0, yy) * step(yy, 376.0) * smoothstep(0.76, 0.98, modV);
                   float c101 = smoothstep(395.0, 446.0, yy) * step(yy, 452.0);
-                  nightEmit += vec3(1.0, 0.80, 0.44) * (bambooUp * 0.95 + c101 * 1.65);
+                  nightEmit += vec3(1.0, 0.80, 0.44) * (bambooUp * 0.68 + c101 * 0.19);
                 }
                 // 高雄 85 大樓（320–420 m）：經典門洞上緣洗光＋金字塔冠頂暖光
                 if (vH >= 320.0 && vH < 420.0) {
@@ -990,23 +1139,26 @@ function buildingMaterial(st) {
                 float tempR = hsh(vec3(cell + 3.1, vBid));
                 vec3 resCol = tempR < 0.76 ? vec3(1.0, 0.76, 0.44) : (tempR < 0.93 ? vec3(1.0, 0.89, 0.72) : vec3(0.70, 0.84, 1.0));
                 float br = 0.60 + 0.70 * hsh(vec3(cell + 9.7, vBid));
-                nightEmit += resCol * lit * depthGrad * br * 1.55;
+                float rooms = mix(lit * depthGrad * br, 0.024 + 0.13 * litProb * tempR, smoothstep(0.52, 3.4, max(footprint.x, footprint.y)));
+                float soft = mix(rooms, 0.036, distant) * (0.12 + occupancy * occupancy);
+                nightEmit += mix(resCol, vec3(1.0, 0.47, 0.16), 0.62 + 0.38 * distant) * soft * 1.52;
               }
 
               // (C) 臺灣街景 1F 店面／騎樓暖光帶（0.6–4.0 m，沿街超商與騎樓店面點亮城市底層）
               float shopBand = step(0.6, yy) * step(yy, 4.0) * smoothstep(0.08, 0.16, fract(uCoord / 5.5)) * (1.0 - smoothstep(0.84, 0.92, fract(uCoord / 5.5)));
               float shopOn = step(hsh(vec3(floor(uCoord / 5.5), 0.5, vBid)), 0.42);
               vec3 shopCol = mix(vec3(1.0, 0.80, 0.50), vec3(1.0, 0.94, 0.84), step(0.55, hsh(vec3(floor(uCoord / 5.5), 2.1, vBid))));
-              nightEmit += shopCol * shopBand * shopOn * 1.15;
+              nightEmit += shopCol * street * streetScale * mix(shopBand * shopOn, 0.23 * exp(-abs(yy - 2.0) / 2.2), distant) * 1.28;
             }
 
             // (D) 超高樓航空警示紅燈（≥ 140 m 塔頂屋緣微紅光點）
-            if (vH >= 140.0 && yy > vH - 3.0) {
+            if (vH >= 140.0 && wall > 0.5 && yy > vH - 1.0 && abs(uCoord) < 0.65) {
               float pulse = 0.65 + 0.35 * sin(uWeatherTime * 2.4 + vBid);
               nightEmit += vec3(1.0, 0.16, 0.12) * pulse * 0.65;
             }
 
             // (E) 地標橋梁夜間建築投光（關渡大橋紅拱、淡江大橋主塔拉索、大直橋等，aH = -2）
+            if (vH == -1.0) nightEmit += vec3(1.1, 0.85, 0.58);
             if (vH < -1.5) {
               vec3 brGlow = hasLmCol > 0.5 ? mix(vec3(1.0, 0.76, 0.44), vColor * 1.6 + vec3(0.35, 0.18, 0.08), uLandmarkColor) : vec3(1.0, 0.80, 0.50);
               nightEmit += brGlow * 0.62;
@@ -1114,7 +1266,8 @@ function waterMaterial(st) {
               vec2 f = fract(p) - 0.5 - jitter;
               float ph = fract(uWeatherTime * (1.25 + 0.35 * float(k)) + hsh(vec3(cell, float(k) * 3.7 + 4.2)));
               float d = length(f);
-              float ring = exp(-pow((d - ph * 0.30) / 0.020, 2.0)) * (1.0 - ph) * smoothstep(0.0, 0.08, ph);
+              float dr = (d - ph * 0.30) / 0.020;
+              float ring = exp(-dr * dr) * (1.0 - ph) * smoothstep(0.0, 0.08, ph);
               ripSum += ring * (k == 2 ? 0.55 : 0.80);
             }
           }
@@ -1219,7 +1372,13 @@ function rebakeAO(now = false) {
 // ---------- 表現法系統：單色／我家紅塊往外擴散／迷你台灣 POI 分色 ----------
 let exprMode = 'style'; // 'style' | 'mono' | 'home' | 'poi'
 let monoHex = MONO_PALETTE[0].color;
-let landmarkColorOn = true;
+let landmarkChoice = null;
+function syncLandmarkColor() {
+  const on = landmarkChoice ?? (current.id !== 'card' && !(tower101 && current.id === 'white'));
+  $('lmColorChk').checked = on;
+  exprUniforms.uLandmarkColor.value = on ? 1 : 0;
+  dirty = true;
+}
 let homeBid = -1;
 let homeXY = null;      // [x_east, y_north] 公尺
 let homeRadiusM = 600;
@@ -1973,6 +2132,8 @@ function sunAt(T) {
 function timeLook(st, T) {
   const d = st.day, n = st.night;
   const { az, el } = sunAt(T);
+  const card = st.id === 'card';
+  const studio = st.id === 'white' && tower101;
   const duskK = d.duskWarm ?? 0.55;
   const warm = (1 - sstep(4, 34, el)) * duskK;
   const nk = sstep(0.76, 0.93, T);
@@ -1985,14 +2146,14 @@ function timeLook(st, T) {
     bg: lerpC(lerpC(d.bg, duskBg, warm * 0.55), n.bg, nk),
     fog: lerpC(d.fog || d.bg, n.fog || n.bg, nk),
     fogD: lerpN(d.fogD || 0, n.fogD || 0, nk),
-    sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(el, n.sunEl, nk),
+    sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(card || studio ? el * 0.68 : el, n.sunEl, nk),
     sun: lerpC(sunC, n.sun, nk), sunI: lerpN(sunI, n.sunI, nk),
     sky: lerpC(d.sky, n.sky, nk), gnd: lerpC(d.gnd, n.gnd, nk),
     hemiI: lerpN(d.hemiI * (0.78 + 0.22 * (1 - warm * 0.6)), n.hemiI, nk),
     rim: lerpC(d.rim || '#ffffff', n.rim || '#8fb0ff', nk),
     rimI: lerpN(d.rimI, n.rimI, nk),
     env: lerpN(d.env, n.env, nk), exposure: lerpN(d.exposure, n.exposure, nk),
-    fillI: lerpN((isWarmStyle ? 0.50 : isPaperStyle ? 0.65 : 0.72) * sstep(18, 48, el), 0, nk), fillAz: az + 110,
+    fillI: lerpN((card || studio ? 0.21 : isWarmStyle ? 0.50 : isPaperStyle ? 0.65 : 0.72) * sstep(18, 48, el), 0, nk), fillAz: az + 110,
     win: isWarmStyle ? (0.24 + nk * 0.76) : nk * 0.95,
     winFrac: isWarmStyle ? 0.34 : WINDOW.frac,
     floorK: lerpN(d.floorK ?? 1, n.floorK ?? 0.24, nk),
@@ -2005,7 +2166,7 @@ let shellK = 1, shellTarget = 1;
 let floatOn = false;
 let lastShadowBakeMs = 0, settleShadowTimer = null;
 
-function applyLook(fastDrag = false) {
+function applyLook(fastDrag = false, weatherOnly = false) {
   const st = current;
   const p = timeLook(st, tTime);
   const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
@@ -2014,14 +2175,14 @@ function applyLook(fastDrag = false) {
 
   // 天氣氛圍微調（多雲柔化直射光、下雨加冷灰霧氣與陰雨氛圍）
   const bgCol = new THREE.Color(p.bg);
-  if (rainK > 0.01) bgCol.lerp(new THREE.Color(nightK > 0.45 ? '#080e19' : '#9aa6b5'), rainK * 0.52);
-  else if (cloudK > 0.01) bgCol.lerp(new THREE.Color(nightK > 0.45 ? '#0c1320' : '#cfd5dc'), cloudK * 0.28);
+  bgCol.lerp(lerpC('#cfd5dc', '#0c1320', nightK), cloudK * 0.28);
+  bgCol.lerp(lerpC('#9aa6b5', '#080e19', nightK), rainK * 0.52);
   scene.background.copy(bgCol);
 
   const fogCol = new THREE.Color(p.fogD > 0 ? p.fog : bgCol);
-  if (rainK > 0.01) fogCol.lerp(bgCol, 0.65);
+  fogCol.lerp(bgCol, rainK * 0.65);
   scene.fog.color.copy(fogCol);
-  scene.fog.density = p.fogD + rainK * (nightK > 0.45 ? 0.036 : 0.046) + cloudK * 0.008;
+  scene.fog.density = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008;
 
   const az = THREE.MathUtils.degToRad(p.sunAz), el = THREE.MathUtils.degToRad(p.sunEl);
   const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
@@ -2029,6 +2190,7 @@ function applyLook(fastDrag = false) {
   key.position.copy(dir.clone().multiplyScalar(8));
   key.target.position.set(0, 0, 0);
   key.color.copy(new THREE.Color(p.sun));
+  if (st.id === 'city') key.color.lerp(new THREE.Color('#96c6ff'), nightK);
   key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK);
   rim.position.set(-dir.x * 5, 2.5, -dir.z * 5);
   rim.color.copy(new THREE.Color(p.rim));
@@ -2053,9 +2215,13 @@ function applyLook(fastDrag = false) {
 
   // 夜景、夕陽暖光與紙質透光自動開啟四分之一解析度柔光 Bloom（白天純白晴朗為 0＝零成本）
   const styleBloom = st.id === 'paper' ? 0.22 : (st.id === 'warm' ? 0.18 : 0);
-  bloomStrength = Math.max(styleBloom, nightK * (0.48 + 0.16 * rainK));
+  bloomExtractMat.uniforms.uThresh.value = lerpN(0.78, 0.24, nightK);
+  bloomStrength = Math.max(styleBloom, nightK * (0.63 + 0.16 * rainK));
 
-  if (!st.floor.shadowOnly) floor.material.color.copy(new THREE.Color(st.floor.color)).multiplyScalar(p.floorK * (1 - 0.12 * rainK));
+  if (!st.floor.shadowOnly) {
+    floor.material.color.set(st.floor.color).multiplyScalar(p.floorK * (1 - 0.12 * rainK));
+    if (st.id === 'city') floor.material.color.lerp(new THREE.Color('#55769b'), nightK);
+  }
   const shWeather = 1 - 0.30 * cloudK - 0.25 * rainK;
   shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
   bakedShadow.material.color.copy(lerpC('#7d776d', '#03060c', nightK));
@@ -2065,6 +2231,7 @@ function applyLook(fastDrag = false) {
   document.body.classList.toggle('light', L > 0.45);
 
   const now = performance.now();
+  if (weatherOnly) { dirty = true; return; }
   if (!fastDrag || now - lastShadowBakeMs >= 65) {
     lastShadowBakeMs = now;
     bakeFloorShadow(fastDrag);
@@ -2105,13 +2272,22 @@ function applyShell() {
 
 function setStyle(id) {
   current = STYLES.find((s) => s.id === id) || STYLES[0];
+  syncLandmarkColor();
   const M = materialsFor(current);
   terrain.material = M.terrain;
   walls.material = M.wall;
   buildings.material = M.building;
+  if (facades) facades.material = M.building;
+  prepareShops();
   waterMesh.material = M.water;
   waterWall.material = M.waterWall;
   treeMat.color.copy(M.tree);
+  if (id === 'city' && !grove) {
+    grove = groveMesh(trees, surf, treeMat);
+    model.add(grove);
+  }
+  treeInst.visible = id !== 'city';
+  if (grove) grove.visible = !treeInst.visible;
   if (M.base) base.material = M.base;
   floor.material = M.floor;
   floor.visible = !current.floor.shadowOnly;
@@ -2147,6 +2323,7 @@ function syncTimeQuick(T) {
 }
 function setTime(T, instant = false) {
   tTimeTarget = T;
+  syncTraffic();
   $('time').value = T;
   $('timeLabel').textContent = clockLabel(T);
   syncTimeQuick(T);
@@ -2173,6 +2350,7 @@ function updateCredits() {
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     src.sea ? `海底：${src.sea.label}` : null,
+    '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
     `地形高程與建物高度為真實資料；垂直誇大 ${exag.toFixed(1)}×${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
     ...(meta.missing || []).map((m) => `未涵蓋：${m}。`),
@@ -2210,7 +2388,7 @@ $('floatChk').onchange = (e) => {
   if (!floatOn) { model.position.y = solid.position.y = ground.position.y = 0; }
   dirty = true;
 };
-$('lmColorChk').onchange = (e) => { landmarkColorOn = e.target.checked; exprUniforms.uLandmarkColor.value = landmarkColorOn ? 1.0 : 0.0; dirty = true; };
+$('lmColorChk').onchange = (e) => { landmarkChoice = e.target.checked; syncLandmarkColor(); };
 $('dofChk').onchange = (e) => { dofOn = e.target.checked; dirty = true; };
 $('railChk').onchange = (e) => {
   railOn = e.target.checked;
@@ -2218,12 +2396,7 @@ $('railChk').onchange = (e) => {
   renderRailLegend();
   dirty = true;
 };
-$('trafficChk').onchange = (e) => {
-  trafficOn = e.target.checked;
-  trafficOverlay.group.visible = trafficOn;
-  trafficOverlay.uniforms.uOpacity.value = trafficOn ? 1 : 0;
-  dirty = true;
-};
+$('trafficChk').onchange = (e) => { trafficPreference = e.target.checked; syncTraffic(); };
 $('resetViewBtn').onclick = () => setView('float');
 
 // 一鍵匯出：高畫質海報 PNG／3D 列印水密 STL／通用 3D GLB
@@ -2336,8 +2509,8 @@ function frame(now) {
   const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
   const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value;
   const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
-  if (Math.abs(weather.uniforms.uCloud.value - wPrevC) > 0.005 || Math.abs(weather.uniforms.uRain.value - wPrevR) > 0.005) {
-    applyLook(true);
+  if (weather.uniforms.uCloud.value !== wPrevC || weather.uniforms.uRain.value !== wPrevR) {
+    applyLook(false, true);
   }
   const tSec = now * 0.001;
   let overlayAnim = false;
@@ -2364,6 +2537,22 @@ function frame(now) {
     }
   }
   const moved = controls.update();
+  if (facades) {
+    const dist = camera.position.distanceTo(controls.target);
+    const near = Math.min(0.02, dist * 0.038);
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+    facades.visible = dist < 2.9 * exag;
+    const active = exprMode === 'style' && detailLayers.get(current.id);
+    if (dirty) {
+      $('shopView').hidden = $('blockView').hidden = !active || !sites.blocks.length;
+      $('roofView').hidden = !active || !sites.roofs.length;
+    }
+    for (const layer of detailLayers.values()) {
+      if (!layer) continue;
+      layer.visible = layer === active && dist < 1.65 * exag;
+      if (layer.visible) layer.userData.update(dist / exag, controls.target);
+    }
+  }
   const treeGeo = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? treeInst.userData.lod.far : treeInst.userData.lod.near;
   if (treeInst.geometry !== treeGeo) treeInst.geometry = treeGeo;
   if (!dirty && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
@@ -2392,7 +2581,7 @@ window.__diorama = {
   setHomeBid: (bid, r = 600, anim = false) => { homeRadiusM = r; setMode('home'); setHomeBuilding(bid, anim); return bid; },
   setPoiPins: (on) => { poiPinsOn = !!on; rebuildPoiPins(); if (exprMode === 'poi') renderModeBar(); return 'ok'; },
   setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
-  setLandmarkColor: (on) => { landmarkColorOn = !!on; $('lmColorChk').checked = landmarkColorOn; exprUniforms.uLandmarkColor.value = landmarkColorOn ? 1.0 : 0.0; dirty = true; return 'ok'; },
+  setLandmarkColor: (on) => { landmarkChoice = !!on; syncLandmarkColor(); return 'ok'; },
   setDof: (on) => { dofOn = !!on; $('dofChk').checked = dofOn; dirty = true; return 'ok'; },
   setWeather: (w, instant = true) => { setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
@@ -2400,7 +2589,7 @@ window.__diorama = {
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),
   setFloat: (on) => ((floatOn = !!on), ($('floatChk').checked = floatOn), (!floatOn && (model.position.y = solid.position.y = ground.position.y = 0)), (dirty = true), 'ok'),
   setRail: (on) => { railOn = !!on; $('railChk').checked = railOn; if (railOverlay) railOverlay.group.visible = railOn; renderRailLegend(); dirty = true; return railOverlay?.lines || []; },
-  setTraffic: (on) => { trafficOn = !!on; $('trafficChk').checked = trafficOn; trafficOverlay.group.visible = trafficOn; trafficOverlay.uniforms.uOpacity.value = trafficOn ? 1 : 0; dirty = true; return trafficOverlay.count; },
+  setTraffic: (on) => { trafficPreference = !!on; syncTraffic(); return trafficOverlay.count; },
   setHeightMode: (rampId = 'skyline', minM = 0) => { heightRampId = rampId; heightMinM = minM; setMode('height'); return 'ok'; },
   exportPoster: () => exportPosterPNG({ renderer, renderSync: () => renderMain(), canvas, meta, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色', timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗', exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '' }),
   exportSTL: (mm = 150) => exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: mm }),
@@ -2525,6 +2714,7 @@ setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTim
 setGlass(qParams.get('glass') !== null ? qParams.get('glass') !== '0' : (initStyle === 'white' || initStyle === 'fog' || initStyle === 'resin'), true);
 setStyle(initStyle);
 setView('float');
+if (tower101 && qParams.get('view') === 'tower') $('towerView').click();
 if (qParams.get('mode')) setMode(qParams.get('mode'));
 if (qParams.get('weather')) setWeather(qParams.get('weather'), true);
 if (qParams.get('home')) {

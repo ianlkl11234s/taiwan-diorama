@@ -1,8 +1,8 @@
-// 風格 preset：同一份幾何，只換材質、光、外殼、水體與建築質感（7 種並列，全風格選項統一）。
+// 風格 preset：同一份幾何，只換材質、光、外殼、水體與建築質感（10 種並列，全風格選項統一）。
 // 每種風格皆支援連續時間（日出→正午→日落→夜）、統一玻璃外殼開關、統一浮動開關與天氣系統。
 // 光的方向用方位角 az（從北順時針，度）與仰角 el（度）。
 //
-// 7 種風格：
+// 基礎風格：
 //   1. white   純白建築（細緻格柵刻線、柔光軟影）
 //   2. paper   紙質透光（霧面美術紙／描圖紙肌理＋內部柔和暖白 LED 透光，非夕陽色調）
 //   3. warm    夕陽暖光（象牙樹脂＋夕陽金暖內透光＋深霧面樹脂水體）
@@ -151,6 +151,33 @@ export const STYLES = [
     night: { bg: '#070d18', fog: '#0b1424', fogD: 0.052, sun: '#89a8e6', sunI: 0.36, sunAz: 42, sunEl: 44, sky: '#2e4670', gnd: '#2c1e14', hemiI: 0.24, rim: '#8fb4f2', rimI: 0.36, env: 0.12, exposure: 1.02, floorK: 0.14 },
   },
 ];
+
+// 沿用白模的時間與外殼設定，材質和底板另配。
+const studio = STYLES[0];
+STYLES.push({
+  ...studio, id: 'city', name: '微縮街景', en: 'Miniature City',
+  terrain: { low: '#ccc4af', high: '#99aa79', slope: '#859368', rough: 0.97 },
+  ground: { ...studio.ground, road: '#888889', trail: '#c3b698', green: '#70945f', paved: '#beb6a9', laneI: 0.62 },
+  building: { ...studio.building, color: '#eee8db', facade: 1.3, rough: 0.69 },
+  tree: { color: '#548457', flock: 0.7 },
+  water: { ...studio.water, color: '#8dcaca', deep: '#447e91', opacity: 0.89, wall: '#486877' },
+  wall: { mode: 'follow', scale: 1.5, strata: [['#a49a80', 8], ['#94896e', 3], ['#b3a88f', 5]] },
+  base: { color: '#393937', rough: 0.83, h: 0.045, grow: 1.035 },
+  floor: { color: '#dfdbd3', shadow: 0.28 },
+  day: { ...studio.day, bg: '#dfdbd3', sun: '#fff1d8', hemiI: 0.62, env: 0.25 },
+}, {
+  ...studio, id: 'card', name: '白卡紙藝', en: 'Ivory Cardstock', defaultTime: 0.21,
+  terrain: { low: '#efe6d3', high: '#fff9ea', slope: '#ded2bc', rough: 1 },
+  ground: { ...studio.ground, road: '#cfc1a9', trail: '#ddd1bc', green: '#e8dfcb', paved: '#e5dac5', grain: 0.07, laneI: 0 },
+  building: { ...studio.building, color: '#fff9ea', rough: 1, facade: 0.24 },
+  tree: { color: '#ebe2ce', flock: 0.5 },
+  water: { ...studio.water, color: '#e2d6c0', deep: '#c8baa2', rough: 1, opacity: 1, wall: '#c8baa2', shore: '#fff8e6' },
+  wall: { mode: 'follow', scale: 1, strata: [['#ebe0c9', 4], ['#b69d76', 0.65], ['#f6ebd6', 5], ['#c3ad87', 0.55]] },
+  base: { color: '#ae8358', rough: 0.93, h: 0.032, grow: 1.024 },
+  floor: { color: '#d7c7ac', shadow: 0.35 },
+  shadowRadius: 2.2,
+  day: { ...studio.day, bg: '#d7c7ac', sun: '#ffefd2', sunI: 2.85, env: 0.12, hemiI: 0.38, exposure: 0.94 },
+});
 
 // 夜間窗光（各風格共用；暖白＋少量冷白）
 export const WINDOW = { warm: '#ffc77a', cool: '#cfe3ff', frac: 0.32 };

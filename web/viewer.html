@@ -53,6 +53,8 @@
   #dock[data-stage="2"] .bar-full { display: none !important; }
   #dock[data-stage="3"] #barMoreBtn { display: none !important; }
   #barMoreBtn { border: 1px dashed var(--line); background: transparent; color: var(--ink-soft); border-radius: var(--r); padding: 5px 8px; font-size: 9.5px; letter-spacing: .06em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: border-color .15s, color .15s; }
+  #xinyiViews .seg { display: flex; }
+  #xinyiViews button { flex: 1; font-size: 10.5px; padding: 4px 2px; }
   #barMoreBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
   #bar .grp { display: flex; flex-direction: column; gap: 4px; }
   #bar .lbl { color: var(--ink-soft); letter-spacing: .12em; font-size: 9.5px; }
@@ -223,6 +225,15 @@
       </div>
     </div>
 
+    <div id="xinyiViews" hidden>
+      <div class="seg">
+        <button id="districtView">全景</button>
+        <button id="towerView">台北 101</button>
+        <button id="blockView" title="查看模擬街屋與陽台" hidden>街屋</button>
+        <button id="roofView" title="查看鐵皮加蓋與水塔" hidden>屋頂</button>
+        <button id="shopView" title="查看模擬騎樓店面與機車" hidden>騎樓</button>
+      </div>
+    </div>
     <button id="barMoreBtn" type="button"><span>展開比例 · 顯示 · 匯出</span><span>全 ▾</span></button>
 
     <div class="sep bar-full"></div>
@@ -241,7 +252,7 @@
         <label class="chk" id="glassRow" title="透明／磨砂展示玻璃箱外殼"><input type="checkbox" id="glass" checked><span>玻璃</span></label>
         <label class="chk" id="floatRow" title="模型輕柔懸浮律動"><input type="checkbox" id="floatChk"><span>浮動</span></label>
         <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>軌道光帶</span></label>
-        <label class="chk" title="主幹道雙向流動微縮車流光軌（夜景尤佳）"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
+        <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
         <label class="chk" title="自動緩慢旋轉檢視模型"><input type="checkbox" id="autoRot"><span>慢轉</span></label>
       </div>
       <div id="railLegend"></div>

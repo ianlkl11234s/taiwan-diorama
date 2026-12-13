@@ -267,7 +267,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         float ny = fbm(np + vec2(0.0, eps)) - n1;
 
         float shapeD = rad + (n1 - 0.5) * 0.54 + (n2 - 0.5) * 0.20;
-        float falloff = smoothstep(1.02, 0.14, shapeD);
+        float falloff = 1.0 - smoothstep(0.14, 1.02, shapeD);
         float density = smoothstep(0.12, 0.86, falloff * (0.72 + 0.54 * n1));
         if (density < 0.015) discard;
 
@@ -294,10 +294,10 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         float underGlow = (1.0 - smoothstep(0.0, 0.62, vUv.y)) * (1.0 - vMeta.y * 0.55) * uNight * (0.34 + 0.32 * uRain);
         col += vec3(0.32, 0.20, 0.11) * underGlow;
 
-        // 較扎實的雲體不透明度（雲頂更清亮、雲底更沉實，不再像薄紙片）
-        float tierOp = mix(0.56, 0.68, vMeta.y);
-        float alpha = density * uCloud * vMeta.z * (tierOp + 0.12 * uRain) * (1.0 - 0.14 * uNight);
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+        // 保留雲的量體但降低中段不透明面積；模型地標仍能透出，而雲緣維持體積感。
+        float tierOp = mix(0.42, 0.56, vMeta.y);
+        float alpha = density * uCloud * vMeta.z * (tierOp + 0.07 * uRain) * (1.0 - 0.14 * uNight);
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.76));
       }`,
     transparent: true,
     depthWrite: false,
@@ -314,7 +314,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   const rainGeo = makeRainFilaments(halfM, 3600, clipRing);
   const rainMat = new THREE.ShaderMaterial({
     uniforms: {
-      uTime: uniforms.uWeatherTime,
+      uTime: { value: 0 },
       uRain: uniforms.uRain,
       uOpacity: { value: 0 },
       uTopY: { value: 0.9 },
@@ -322,37 +322,42 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
       uScale: { value: scaleK },
       uColor: { value: new THREE.Color('#d2e2f5') },
       uHeadColor: { value: new THREE.Color('#f4f9ff') },
+      uWind: { value: new THREE.Vector2(0.10, 0.045) },
     },
     vertexShader: /* glsl */`
       attribute vec2 aDropPos;
       attribute vec4 aDropSeed; // [phase, speed, tier, sizeJitter]
       uniform float uTime, uRain, uTopY, uBotY, uScale;
+      uniform vec2 uWind;
       varying vec2 vUv;
       varying float vFade;
       void main() {
         vUv = uv;
-        // 細雨只啟用約 48% 雨絲；驟雨全部啟用並略增風傾角與長度
-        float isOn = smoothstep(aDropSeed.z - 0.12, aDropSeed.z + 0.08, uRain * 1.15);
+        // 細雨保留稀疏空隙；驟雨才逐步填滿整個雨場，避免低雨量看成均勻雨牆。
+        float rainDensity = mix(0.30, 1.0, smoothstep(0.34, 1.0, uRain));
+        float isOn = smoothstep(aDropSeed.z - 0.12, aDropSeed.z + 0.08, rainDensity);
         if (isOn < 0.01) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           vFade = 0.0;
           return;
         }
-        float speedK = mix(0.68, 1.12, uRain);
-        float t = fract(aDropSeed.x + uTime * aDropSeed.y * speedK);
+        float t = fract(aDropSeed.x + uTime * aDropSeed.y);
         float hSpan = max(0.28, uTopY - uBotY);
         float yCenter = uTopY - t * hSpan;
 
-        // 極細針狀雨絲比例：細雨短而柔和，驟雨纖細拉長如絲、絕不粗重
-        float len = mix(0.032, 0.064, uRain) * aDropSeed.w * max(0.75, uScale);
-        float wid = mix(0.0011, 0.0017, uRain) * (0.8 + 0.35 * aDropSeed.w) * max(0.75, uScale);
+        // 微縮尺度下縮短雨絲；近鏡頭則淡出，避免前景出現粗長、遮畫面的雨線。
+        float len = mix(0.016, 0.038, uRain) * aDropSeed.w * max(0.75, uScale);
+        float wid = mix(0.0008, 0.00135, uRain) * (0.8 + 0.35 * aDropSeed.w) * max(0.75, uScale);
 
-        // 輕微斜風方向（向東南微傾 ~7°–10°）
-        vec3 velDir = normalize(vec3(0.09 + 0.06 * uRain, -1.0, 0.04 + 0.03 * uRain));
+        // 每根雨絲承接一致主風、不同相位的陣風與微小橫擺，避免整片平行移動。
+        float gust = 0.72 + 0.28 * sin(uTime * (0.75 + aDropSeed.y * 0.18) + aDropSeed.x * 18.0);
+        vec2 wind = uWind * gust * mix(0.58, 1.15, uRain);
+        wind += vec2(-wind.y, wind.x) * (aDropSeed.z - 0.5) * 0.18;
+        vec3 velDir = normalize(vec3(wind.x, -1.0, wind.y));
         vec3 center = vec3(
-          aDropPos.x + (uTopY - yCenter) * velDir.x * 0.22,
+          aDropPos.x + (uTopY - yCenter) * velDir.x * (0.18 + 0.08 * gust),
           yCenter,
-          aDropPos.y + (uTopY - yCenter) * velDir.z * 0.22
+          aDropPos.y + (uTopY - yCenter) * velDir.z * (0.18 + 0.08 * gust)
         );
 
         vec3 toCam = normalize(cameraPosition - center);
@@ -361,7 +366,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         vec3 wp = center + side * (position.x * wid) - velDir * (position.y * len);
 
         float env = smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.86, 1.0, t));
-        vFade = env * isOn * (0.45 + 0.55 * aDropSeed.w);
+        float cameraFade = smoothstep(0.16, 0.42, length(cameraPosition - center));
+        vFade = env * isOn * cameraFade * (0.45 + 0.55 * aDropSeed.w);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
       }`,
     fragmentShader: /* glsl */`
@@ -375,8 +381,10 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         float cx = abs(vUv.x - 0.5) * 2.0;
         float across = exp(-cx * cx * 7.5);
         // 縱向雨滴頭亮、尾端漸淡成霧絲
-        float head = smoothstep(0.0, 0.14, vUv.y) * exp(-pow((vUv.y - 0.16) * 4.5, 2.0));
-        float tail = smoothstep(0.0, 0.12, vUv.y) * pow(1.0 - vUv.y, 1.45);
+        // GLSL pow 的負底數可能產生 NaN，會沿景深取樣擴散。
+        float dy = (vUv.y - 0.16) * 4.5;
+        float head = smoothstep(0.0, 0.14, vUv.y) * exp(-dy * dy);
+        float tail = smoothstep(0.0, 0.12, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.45);
         float a = across * (tail * 0.72 + head * 0.48) * vFade * uOpacity;
         if (a < 0.008) discard;
         vec3 col = mix(uColor, uHeadColor, clamp(head * 1.2, 0.0, 1.0));
@@ -412,7 +420,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
       varying float vVis;
       void main() {
         vUv = uv;
-        float isOn = smoothstep(aSplSeed.z - 0.15, aSplSeed.z + 0.10, uRain * 1.1);
+        float rainDensity = mix(0.22, 1.0, smoothstep(0.34, 1.0, uRain));
+        float isOn = smoothstep(aSplSeed.z - 0.15, aSplSeed.z + 0.10, rainDensity);
         float cyc = fract(aSplSeed.x + uTime * aSplSeed.y * 2.15);
         // 僅在週期前 42% 綻放小水花，其餘時間靜止，避免整片同時閃爍
         float life = cyc / 0.42;
@@ -442,7 +451,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         if (vVis < 0.01) discard;
         float d = length((vUv - 0.5) * 2.0);
         // 極細小水花環＋瞬間落點中心微光點
-        float ring = exp(-pow((d - vPhase * 0.85) / 0.14, 2.0)) * (1.0 - vPhase);
+        float dr = (d - vPhase * 0.85) / 0.14;
+        float ring = exp(-dr * dr) * (1.0 - vPhase);
         float dotC = exp(-d * d * 18.0) * (1.0 - smoothstep(0.0, 0.35, vPhase));
         float a = (ring * 0.72 + dotC * 0.55) * vVis * uOpacity;
         if (a < 0.01) discard;
@@ -519,8 +529,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
       }
       void main() {
         // 細長斜向雨霧條紋，上下與左右極度柔化無接縫
-        float envX = smoothstep(0.0, 0.35, vUv.x) * smoothstep(1.0, 0.65, vUv.x);
-        float envY = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
+        float envX = smoothstep(0.0, 0.35, vUv.x) * (1.0 - smoothstep(0.65, 1.0, vUv.x));
+        float envY = smoothstep(0.0, 0.30, vUv.y) * (1.0 - smoothstep(0.72, 1.0, vUv.y));
         vec2 su = vec2(vUv.x * 7.5 + vUv.y * 0.75 + vSeed.x, vUv.y * 1.8 + uTime * 0.42);
         float streak = 0.55 + 0.45 * vn(su);
         float a = envX * envY * streak * uRain * vSeed.y * mix(0.055, 0.036, uNight);
@@ -544,6 +554,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   let mode = 'clear'; // 'clear' | 'cloudy' | 'drizzle' | 'rain'
   let cloudK = 0, cloudTarget = 0;
   let rainK = 0, rainTarget = 0;
+  let lastUpdateMs = null;
 
   // 日間立體積雲（亮白雲頂 → 珍珠灰中調 → 鮮明冷藍灰雲底陰影）
   const cDayTop = new THREE.Color('#ffffff');
@@ -561,7 +572,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
 
   function setMode(m, instant = false) {
     mode = (m === 'cloudy' || m === 'drizzle' || m === 'rain') ? m : 'clear';
-    cloudTarget = mode === 'clear' ? 0 : (mode === 'drizzle' ? 0.88 : 1.0);
+    // 多雲與細雨維持可辨識的天空空隙，驟雨才形成較完整的積雨雲。
+    cloudTarget = mode === 'clear' ? 0 : (mode === 'cloudy' ? 0.78 : (mode === 'drizzle' ? 0.72 : 0.92));
     rainTarget = mode === 'rain' ? 1.0 : (mode === 'drizzle' ? 0.45 : 0);
     if (instant) {
       cloudK = cloudTarget;
@@ -573,22 +585,25 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
 
   function update(nowMs, exag, nightK = 0, sunDir = null) {
     const tSec = nowMs * 0.001;
+    const dt = lastUpdateMs === null ? (1 / 60) : Math.min(0.1, Math.max(0, (nowMs - lastUpdateMs) * 0.001));
+    lastUpdateMs = nowMs;
     uniforms.uWeatherTime.value = tSec;
     let animating = false;
     if (Math.abs(cloudK - cloudTarget) > 0.002) {
-      cloudK += (cloudTarget - cloudK) * 0.08;
-      if (Math.abs(cloudK - cloudTarget) < 0.004) cloudK = cloudTarget;
+      cloudK += (cloudTarget - cloudK) * (1 - Math.exp(-2.7 * dt));
+      if (Math.abs(cloudK - cloudTarget) < 0.002) cloudK = cloudTarget;
       animating = true;
     }
     if (Math.abs(rainK - rainTarget) > 0.002) {
-      rainK += (rainTarget - rainK) * 0.08;
-      if (Math.abs(rainK - rainTarget) < 0.004) rainK = rainTarget;
+      rainK += (rainTarget - rainK) * (1 - Math.exp(-3.6 * dt));
+      if (Math.abs(rainK - rainTarget) < 0.002) rainK = rainTarget;
       animating = true;
     }
     uniforms.uCloud.value = cloudK;
     uniforms.uRain.value = rainK;
 
-    const topY = Math.max(0.46, maxTopM * S * exag + 0.20);
+    // 保持在最高建築上方的安全間距，降低雲層掠過台北 101 的視覺遮擋。
+    const topY = Math.max(0.52, maxTopM * S * exag + 0.30);
     clouds.visible = cloudK > 0.01;
     if (clouds.visible) {
       animating = true;
@@ -630,14 +645,17 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     rainVeil.visible = raining;
     if (raining) {
       animating = true;
+      rainMat.uniforms.uTime.value += dt * (0.68 + 0.44 * rainK);
       rainMat.uniforms.uTopY.value = topY + 0.16;
       rainMat.uniforms.uBotY.value = -0.01;
-      rainMat.uniforms.uOpacity.value = (0.36 + 0.28 * rainK) * (1.0 + 0.25 * nightK);
+      rainMat.uniforms.uOpacity.value = Math.min(1, rainK * 5) * (0.15 + 0.35 * Math.pow(rainK, 1.12)) * (1.0 + 0.20 * nightK);
+      const windPhase = Math.sin(tSec * 0.19);
+      rainMat.uniforms.uWind.value.set(0.075 + rainK * 0.065 + windPhase * 0.018, 0.025 + rainK * 0.045 - windPhase * 0.010);
       rainMat.uniforms.uColor.value.set(nightK > 0.45 ? '#96b8e8' : '#c6d6e8');
       rainMat.uniforms.uHeadColor.value.set(nightK > 0.45 ? '#d9ebff' : '#ffffff');
 
       splashMat.uniforms.uExag.value = exag;
-      splashMat.uniforms.uOpacity.value = (0.24 + 0.26 * rainK) * (1.0 - 0.48 * nightK);
+      splashMat.uniforms.uOpacity.value = Math.min(1, rainK * 5) * (0.24 + 0.26 * rainK) * (1.0 - 0.48 * nightK);
       splashMat.uniforms.uColor.value.set(nightK > 0.45 ? '#8fb2de' : '#ebf3fc');
 
       const wrapV = halfM * 2.1 * S;
