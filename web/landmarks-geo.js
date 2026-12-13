@@ -12,42 +12,97 @@ export function hexToRgb01(hex) {
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
 
-// ---------- 1. 台北 101（8 節斗狀竹節＋轉角雙折線＋古錢如意浮雕＋冠層觀景台） ----------
-export const T101 = { base: 100, module: 34, modules: 8, crown: [410, 449], spire: 508 };
+// ---------- 1. 台北 101 ----------
+// 以 89F 觀景台 382 m 與總高 508 m 為錨點。節距、簷口、塔冠寬度為素模近似。
+export const T101 = { base: 110, module: 34, modules: 8, lower: 47, upper: 55, spire: 508 };
+
+// 裙樓相減後仍可能包含側翼。用長牆的四倍角平均求正交主軸，避免凸包對角線旋轉整棟塔。
+export function towerFrame(ring, [cx, cy], side) {
+  let u = 0, v = 0, sum = 0;
+  ring.forEach(([x, y], i) => {
+    const [xx, yy] = ring[(i + 1) % ring.length];
+    const len = Math.hypot(xx - x, yy - y);
+    if (len < 6) return;
+    const a = 4 * Math.atan2(yy - y, xx - x);
+    u += len * Math.cos(a);
+    v += len * Math.sin(a);
+    sum += len;
+  });
+  return { cx, cy, L: side, W: side, ang: Math.hypot(u, v) > sum * 0.6 ? Math.atan2(v, u) / 4 : 0 };
+}
+
+// 八節主塔與近景樓板共用雙階缺角，避免細節層重新填滿轉角。
+export function flaredSection(sol, frame, w0, w1, z0, z1, bid, height, base) {
+  const ring = (w, z) => {
+    const r = w / 2, pts = [];
+    for (let k = 0; k < 4; k++) {
+      const a = frame.ang + k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+      for (const [x, y] of [[r - 5, -r], [r - 5, -r + 2.5], [r - 2.5, -r + 2.5], [r - 2.5, -r + 5], [r, -r + 5]]) {
+        pts.push([frame.cx + x*c - y*s, frame.cy + x*s + y*c, z]);
+      }
+    }
+    return pts;
+  };
+  const lo = ring(w0, z0), hi = ring(w1, z1);
+  for (let i = 0; i < lo.length; i++) {
+    const j = (i + 1) % lo.length;
+    sol.quad(lo[i], lo[j], hi[j], hi[i], bid, height, base);
+    sol.tri([frame.cx, frame.cy, z1], hi[i], hi[j], bid, 0, base);
+    sol.tri([frame.cx, frame.cy, z0], lo[j], lo[i], bid, 0, base);
+  }
+}
+
 export function buildTower101(sol, b, bid, gmin, gmean) {
-  const r = b.rect, w0 = Math.max(66, Math.min(r.W, r.L)), z = (m) => gmean + m;
-  const ang = r.ang, cx = r.cx, cy = r.cy;
-  const co = Math.cos(ang), si = Math.sin(ang);
-  const at = (u, v) => [cx + u * co - v * si, cy + u * si + v * co];
-
-  // 基座（0–100 m 梯形收分＋底層裙座）
-  sol.frustum(cx, cy, ang, 0.88 * w0, 0.84 * w0, gmin - 0.6, z(24), bid, b.h, gmean);
-  sol.frustum(cx, cy, ang, 0.83 * w0, 0.65 * w0, z(24), z(T101.base), bid, b.h, gmean);
-
-  // 四面古錢圓徽（約 94 m 高處）
-  const coinR = 0.14 * w0;
-  for (const [u, v] of [[0, 0.34 * w0], [0, -0.34 * w0], [0.34 * w0, 0], [-0.34 * w0, 0]]) {
-    const [px, py] = at(u, v);
-    sol.boxRot(px, py, ang, u === 0 ? coinR * 2 : 3.2, v === 0 ? coinR * 2 : 3.2, z(86), z(101), bid, 0, gmean);
+  const { cx, cy, ang, W } = b.rect, z = m => gmean + m;
+  const { base, module, modules, lower, upper, spire } = T101;
+  sol.frustum(cx, cy, ang, W, lower, gmin - 0.6, z(base), bid, b.h, gmean);
+  // 沿基座收分的凸肋避開圓徽，塔身與近景樓板仍共用 T101。
+  for (let side = 0; side < 4; side++) {
+    const a = ang + side*Math.PI/2, c = Math.cos(a), s = Math.sin(a);
+    for (const u of [-0.89,-0.72,-0.46,0.46,0.72,0.89]) {
+      const rib = (h, dx, dy) => {
+        const r = (W + (lower-W)*h/base)/2;
+        const x = r*u+dx, y = -r-dy;
+        return [cx+x*c-y*s,cy+x*s+y*c,z(h)];
+      };
+      const edge = [[-0.6,-0.2],[-0.6,0.95],[0.6,0.95],[0.6,-0.2]];
+      for (let j=0; j<3; j++) {
+        sol.quad(rib(0,...edge[j]),rib(0,...edge[j+1]),rib(base,...edge[j+1]),rib(base,...edge[j]),bid,0,gmean);
+      }
+    }
   }
-
-  // 8 節倒梯形竹節（每節上緣挑簷＋四角翼鰭結構）
-  for (let i = 0; i < T101.modules; i++) {
-    const z0 = T101.base + i * T101.module;
-    const z1 = z0 + T101.module;
-    sol.frustum(cx, cy, ang, 0.58 * w0, 0.70 * w0, z(z0), z(z1), bid, b.h, gmean, true);
-    // 每節頂端挑簷線（形成清晰陰影折線）
-    sol.frustum(cx, cy, ang, 0.70 * w0, 0.725 * w0, z(z1 - 2.6), z(z1), bid, 0, gmean, false);
-    // 節間暗凹槽
-    sol.frustum(cx, cy, ang, 0.55 * w0, 0.58 * w0, z(z0 - 1.8), z(z0 + 1.2), bid, 0, gmean, false);
+  // 四面圓徽，沿收分基座表面放置薄環。
+  for (let k = 0; k < 4; k++) {
+    const a = ang + k * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+    const pt = (i, radius, depth) => {
+      const t = i * Math.PI / 12, x = radius * Math.cos(t), h = base - 9 + radius * Math.sin(t);
+      const y = -0.5 * (W + (lower - W) * h / base) - depth;
+      return [cx + x*c - y*s, cy + x*s + y*c, z(h)];
+    };
+    for (let i = 0; i < 24; i++) {
+      sol.quad(pt(i, 7, 1), pt(i+1, 7, 1), pt(i+1, 5, 1), pt(i, 5, 1), bid, 0, gmean);
+      sol.quad(pt(i, 7, 0), pt(i+1, 7, 0), pt(i+1, 7, 1), pt(i, 7, 1), bid, 0, gmean);
+      sol.quad(pt(i, 5, 1), pt(i+1, 5, 1), pt(i+1, 5, 0), pt(i, 5, 0), bid, 0, gmean);
+    }
   }
-  const top8 = T101.base + T101.modules * T101.module;
-  // 觀景台冠層（三層逐級內縮）＋尖塔
-  sol.frustum(cx, cy, ang, 0.53 * w0, 0.45 * w0, z(top8), z(T101.crown[0]), bid, b.h, gmean, true);
-  sol.frustum(cx, cy, ang, 0.38 * w0, 0.29 * w0, z(T101.crown[0]), z(T101.crown[1]), bid, b.h, gmean, true);
-  sol.frustum(cx, cy, ang, 0.16 * w0, 0.09 * w0, z(T101.crown[1]), z(T101.crown[1] + 12), bid, 0, gmean, true);
-  sol.frustum(cx, cy, ang, 0.068 * w0, 0.016 * w0, z(T101.crown[1] + 12), z(T101.spire), bid, 0, gmean);
-  return z(T101.spire);
+  for (let i = 0; i < modules; i++) {
+    const top = z(base + (i + 1) * module);
+    flaredSection(sol, b.rect, lower, upper, top - module, top - 1.5, bid, b.h, gmean);
+    flaredSection(sol, b.rect, upper + 0.4, upper + 1.2, top - 1.5, top, bid, 0, gmean);
+  }
+  const deck = base + modules * module;
+  sol.frustum(cx, cy, ang, 48, 48, z(deck), z(391), bid, b.h, gmean, true);
+  sol.frustum(cx, cy, ang, 31, 30, z(391), z(410), bid, b.h, gmean, true);
+  sol.frustum(cx, cy, ang, 18, 16, z(410), z(449), bid, b.h, gmean, true);
+  sol.frustum(cx, cy, ang, 13, 8, z(449), z(463), bid, 0, gmean, true);
+  // 塔冠的觀景層、設備帶與分段桅杆。
+  for (const [h,w] of [[386,49],[391,49.5],[405,32],[410,32],[420,19],[434,18.5],[449,17.5]]) {
+    sol.frustum(cx,cy,ang,w,w,z(h-0.85),z(h+0.12),bid,0,gmean,true);
+  }
+  for (const [h0,h1,r0,r1] of [[463,475,3.3,2.6],[475,489,2.2,1.7],[489,spire,1.4,0.45]]) {
+    sol.ngonFrustum(cx,cy,ang,12,r0,r1,z(h0),z(h1),bid,0,gmean);
+  }
+  return z(spire);
 }
 
 // ---------- 2. 高雄 85 大樓（徹底重修：還原真實厚實「高」字雙塔貫穿＋寬橫眉＋收分冠頂） ----------
@@ -87,6 +142,10 @@ export function build85Sky(sol, b, bid, gmin, gmean) {
   // 門洞正上方挑簷腰帶線
   sol.boxRot(cx, cy, r.ang, L * 0.96, W * 0.79, z(156), z(162), bid, 0, gmean);
 
+  // boxRot 沒有底板，補齊門洞上方可從街面看到的橫樑底面。
+  const soffit = (u,v) => [...at(L*u,W*v),z(156)];
+  sol.quad(soffit(-0.48,0.395),soffit(0.48,0.395),soffit(0.48,-0.395),soffit(-0.48,-0.395),bid,0,gmean);
+
   // 4) 中央收分主塔身（208–304 m，四面經典階梯式立面退縮）
   sol.boxRot(cx, cy, r.ang, L * 0.64, W * 0.66, z(208), z(252), bid, hRoof, gmean);
   sol.boxRot(cx, cy, r.ang, L * 0.54, W * 0.58, z(252), z(286), bid, hRoof, gmean);
@@ -94,6 +153,28 @@ export function build85Sky(sol, b, bid, gmin, gmean) {
   // 前後立面中央垂直主肋（強化「高」字垂直雕塑感）
   sol.boxRot(cx, cy, r.ang, L * 0.30, W * 0.70, z(208), z(296), bid, hRoof, gmean);
 
+  // 雙翼與中軸的窗間肋沿各段退縮，保留中央透空。
+  const fins = (center, width, depth, from, to, n) => {
+    for (const face of [-1,1]) {
+      for (let i=0; i<n; i++) {
+        const [x,y] = at(center + width*((i+0.5)/n-0.5), face*depth*0.5);
+        sol.boxRot(x,y,r.ang,i===0 || i===n-1 ? 1.35 : 0.68,1.65,z(from),z(to),bid,0,gmean);
+      }
+    }
+  };
+  for (const side of [-1,1]) {
+    fins(side*legOff,legW_u,legW_v,46,104,8);
+    fins(side*(legOff-L*0.015),legW_u*0.92,legW_v*0.94,104,156,8);
+  }
+  fins(0,L*0.94,W*0.76,162,188,24);
+  fins(0,L*0.30,W*0.70,208,296,9);
+  for (const side of [-1,1]) {
+    const [x,y] = at(side*legOff,0);
+    sol.boxRot(x,y,r.ang,legW_u+1,W*0.8,z(102.6),z(104),bid,0,gmean);
+  }
+  for (const [h,w,d] of [[188,0.95,0.78],[208,0.87,0.73],[252,0.65,0.67],[286,0.55,0.59],[308,0.46,0.51]]) {
+    sol.boxRot(cx,cy,r.ang,L*w,W*d,z(h-1.4),z(h),bid,0,gmean);
+  }
   // 5) 三階金字塔冠頂（308–347.5 m）＋細長避雷天線尖塔（347.5–378 m）
   const crownW = Math.min(L * 0.46, W * 0.52);
   sol.frustum(cx, cy, r.ang, crownW, crownW * 0.72, z(308), z(324), bid, hRoof, gmean, true);
@@ -374,15 +455,67 @@ export function buildTPAC(sol, b, bid, gmin, gmean, accent) {
 export function buildOpera(sol, b, bid, gmin, gmean) {
   const r = b.rect, L = Math.max(r.L, r.W), W = Math.min(r.L, r.W);
   const cx = r.cx, cy = r.cy, z = (m) => gmean + m;
-  const H = Math.max(b.h, 37.7);
-  sol.boxRot(cx, cy, r.ang, L * 0.94, W * 0.92, gmin - 0.6, z(H * 0.88), bid, H, gmean);
+  // 依基地長短軸構造連續曲牆與內退窗面；開口數與屋頂位置為外觀近似。
   const co = Math.cos(r.ang), si = Math.sin(r.ang);
-  const at = (u, v) => [cx + u * co - v * si, cy + u * si + v * co];
-  for (const [u, v, rad, hh] of [[-L * 0.22, -W * 0.14, W * 0.26, H * 1.02], [L * 0.18, W * 0.12, W * 0.28, H * 1.05], [0, -W * 0.04, W * 0.22, H * 0.98]]) {
-    const [px, py] = at(u, v);
-    sol.ngonFrustum(px, py, r.ang, 14, rad, rad * 0.72, z(H * 0.72), z(hh), bid, 0, gmean);
+  const point = (u,v,h) => [cx+u*co-v*si,cy+u*si+v*co,z(h)];
+  const H = 32, inset = Math.min(2.6,W*0.055);
+  sol.boxRot(cx,cy,r.ang,L,W,gmin-0.6,z(0.8),bid,0,gmean);
+  sol.boxRot(cx,cy,r.ang,L-2*inset,W-2*inset,z(0.8),z(H),bid,0,gmean);
+  for (let side=0; side<4; side++) {
+    const span = side%2 ? W : L, depth = side%2 ? L : W;
+    const bays = side%2 ? 3 : 5, pitch = span/bays;
+    const wall = (u,d,h) => {
+      const v = d-depth/2;
+      if (side===0) return point(u,v,h);
+      if (side===1) return point(-v,u,h);
+      return side===2 ? point(-u,-v,h) : point(v,-u,h);
+    };
+    // 窗梃沿內牆連續排列，曲牆遮去開口以外的部分。
+    for (let u=-span/2+inset+1; u<span/2-inset; u+=2.5) {
+      const [x,y] = wall(u,inset,0);
+      sol.boxRot(x,y,r.ang+side*Math.PI/2,0.20,0.65,z(0.8),z(H),bid,0,gmean);
+    }
+    for (let i=0; i<bays; i++) {
+      const left = i*pitch-span/2, mid = left+pitch/2;
+      // 瓶口曲線錯相，每個窗洞兩側以弧形折返牆接往內層。
+      const row = t => {
+        const h = 0.8+t*(H-0.8);
+        const width = pitch*(0.29+0.135*Math.cos(2*Math.PI*t+i*Math.PI));
+        const axis = mid+pitch*0.055*Math.sin(Math.PI*t+i);
+        return [[left,0],[axis-width,0],[axis-width*0.88,inset*0.25],
+          [axis-width*0.80,inset],[axis+width*0.80,inset],[axis+width*0.88,inset*0.25],
+          [axis+width,0],[left+pitch,0]].map(([u,d])=>wall(u,d,h));
+      };
+      let lo = row(0);
+      for (let j=1; j<=16; j++) {
+        const hi = row(j/16);
+        for (let k=0;k<7;k++) if (k!==3) sol.quad(lo[k],lo[k+1],hi[k+1],hi[k],bid,0,gmean);
+        lo = hi;
+      }
+    }
   }
-  return z(H * 1.05);
+  sol.boxRot(cx,cy,r.ang,L+0.45,W+0.45,z(H),z(H+0.7),bid,0,gmean);
+  // 低矮女兒牆沿屋頂收邊。
+  for (const sign of [-1,1]) {
+    const [x,y] = point(0,sign*(W/2-0.4),0);
+    const [a,b] = point(sign*(L/2-0.4),0,0);
+    sol.boxRot(x,y,r.ang,L-0.4,0.4,z(H+0.7),z(H+1.5),bid,0,gmean);
+    sol.boxRot(a,b,r.ang,0.4,W-1.2,z(H+0.7),z(H+1.5),bid,0,gmean);
+  }
+  // 屋頂平台上以中空曲面環和下凹內壁形成採光口。
+  for (const [u,v,radius,rise] of [[-0.34,-0.14,0.12,4.1],[-0.22,0.18,0.14,5],
+    [-0.05,-0.1,0.13,3.6],[0.12,0.17,0.10,3],[0.28,-0.08,0.18,5],[0.39,0.23,0.073,2.7]]) {
+    const R = Math.min(W,L*0.60)*radius;
+    const profile = [[1.2,0],[0.88,0.14],[0.69,0.48],[0.61,1],[0.52,1],[0.49,0]];
+    const edge = (i,k) => {
+      const a = i*Math.PI/12, [f,t] = profile[k];
+      return point(u*L+R*f*Math.cos(a),v*W+R*f*Math.sin(a),H+0.7+rise*t*(0.85+0.15*Math.sin(a)));
+    };
+    for (let i=0;i<24;i++) for (let k=0;k<profile.length-1;k++) {
+      sol.quad(edge(i,k),edge(i+1,k),edge(i+1,k+1),edge(i,k+1),bid,0,gmean);
+    }
+  }
+  return z(H+5.7);
 }
 
 export function buildHexCluster(sol, b, bid, gmin, gmean) {

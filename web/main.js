@@ -8,6 +8,7 @@ import {
   waterGeometry, waterWallGeometry, treeMesh, groveMesh, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
   shapePrismGeometry, shapeEdgesGeometry,
 } from './geometry.js';
+import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
 import { STYLES, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
 import { strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture } from './textures.js';
@@ -79,7 +80,14 @@ try {
   // 舊資料包建築地標即時補配（大巨蛋、國父紀念館、陶朱隱園、85 大樓、中正紀念堂等）
   const pickerPre = new BuildingPicker(blds, 50);
   for (const lm of lmCfg.landmarks || []) {
-    if (lm.kind === '101') continue;
+    if (lm.kind === '101') {
+      const tower = blds.find(b => b.lm === '101');
+      const anchor = P_PROJ.fwd(...lm.at);
+      if (tower && inRing(...anchor, tower.rings[0]) && !tower.rings.slice(1).some(r => inRing(...anchor, r))) {
+        tower.rect = towerFrame(tower.rings[0], anchor, lm.side);
+      }
+      continue;
+    }
     const [lx, ly] = P_PROJ.fwd(lm.at[0], lm.at[1]);
     if (Math.abs(lx) > half || Math.abs(ly) > half) continue;
     const bid = pickerPre.pick(lx, ly, lm.radius_m || 60);
@@ -227,8 +235,11 @@ if (tower101) {
   $('blockView').onclick = () => focusPart(sites.blocks[0], 26, 30, 39, 6.65);
   $('roofView').onclick = () => focusPart(sites.roofs.find(r => r.tank) || sites.roofs[0], -30, 33, 20, 1.2);
 }
+function detailStyle() {
+  return ['ink','atelier'].includes(current.id) ? 'white' : current.id;
+}
 function prepareShops() {
-  const id = current.id;
+  const id = detailStyle();
   if (!facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
   sites ??= streetLayout(facades.userData.fronts, blds, surf, roads, picker2D, clipRing, feats);
   detailLayers.set(id, null);
@@ -237,7 +248,7 @@ function prepareShops() {
     detailLayers.set(id, group);
     model.add(group);
     const view = qParams.get('view');
-    if (current.id === id && exprMode === 'style' && ((sites.blocks.length && ['block', 'shop'].includes(view)) ||
+    if (detailStyle() === id && exprMode === 'style' && ((sites.blocks.length && ['block', 'shop'].includes(view)) ||
         (sites.roofs.length && view === 'roof'))) $(view + 'View').click();
     dirty = true;
   }).catch(e => {
@@ -279,6 +290,25 @@ solid.add(waterWall);
 
 const tops = bldGeo.userData.tops;
 const maxTopM = Math.max(...tops, meta.height.max_m - BASE);
+
+// 地標近景跟隨建包後的主軸和實際地面，避免以絕對海拔移動相機。
+const portrait = tower101 || blds.find(b => b.rect && ['85sky','opera'].includes(b.lm));
+function landmarkView() {
+  if (!portrait) return;
+  const { rect: r, lm } = portrait;
+  const [height, dist, el] = { '101': [508,1.13,17], '85sky': [378,0.82,17], opera: [37.7,0.27,25] }[lm];
+  const mid = tops[blds.indexOf(portrait)] - height * 0.5;
+  VIEWS.landmark = { az: lm === '101' ? 138 : 204 - THREE.MathUtils.radToDeg(r.ang), el,
+    dist: dist * exag, target: [r.cx*S, mid*S*exag, -r.cy*S] };
+  setView('landmark');
+}
+if (portrait && !tower101) {
+  $('xinyiViews').hidden = false;
+  $('towerView').textContent = portrait.lm === 'opera' ? '歌劇院' : '85 大樓';
+  $('towerView').onclick = landmarkView;
+  $('districtView').onclick = () => setView('float');
+  controls.minDistance = Math.min(controls.minDistance, 0.12);
+}
 
 // ---------- 天氣系統（晴朗／多雲立體浮雲與雲影／細雨・驟雨微縮雨絲＋水花＋濕潤反光＋水面細漣漪） ----------
 const weather = createWeather(
@@ -526,6 +556,59 @@ const compositeMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false, toneMapped: false,
 });
 
+// 素模攝影。以 OrbitControls 目標的視深為焦平面，採樣半徑隨畫幅縮放。
+// 局部遮蔽只取近距離的凹角，避免遠處屋頂輪廓在地面留下黑邊。
+const photoMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tColor: { value: null }, tDepth: { value: null },
+    uPixel: { value: new THREE.Vector2() }, uClip: { value: new THREE.Vector2() },
+    uFocus: { value: 1 }, uRadius: { value: 0 }, uSamples: { value: 16 },
+  },
+  vertexShader: compositeMat.vertexShader,
+  fragmentShader: /* glsl */`
+    varying vec2 vUv;
+    uniform sampler2D tColor, tDepth;
+    uniform vec2 uPixel, uClip;
+    uniform float uFocus, uRadius;
+    uniform int uSamples;
+    float depthAt(vec2 uv) {
+      float z = texture2D(tDepth, uv).r;
+      return uClip.x * uClip.y / mix(uClip.y, uClip.x, z);
+    }
+    float valley(vec2 offset, float z, float span) {
+      vec2 dz = z - vec2(depthAt(vUv+offset), depthAt(vUv-offset));
+      float edge = max(abs(dz.x), abs(dz.y));
+      return smoothstep(0.18, 1.7, (dz.x+dz.y)/span)
+           * (1.0-smoothstep(3.0, 9.0, edge/span));
+    }
+    void main() {
+      float z = depthAt(vUv);
+      float coc = smoothstep(0.045, 0.34, abs(1.0-uFocus/z)) * uRadius;
+      vec4 color = texture2D(tColor, vUv);
+      if (coc > 0.25) {
+        float weight = 1.0;
+        vec2 ray = vec2(1.0,0.0);
+        for (int i = 0; i < uSamples; i++) {
+          vec2 uv = vUv + ray * sqrt((float(i)+0.5)/float(uSamples)) * coc * uPixel;
+          float d = depthAt(uv);
+          // 焦內的立面與塔尖不向散焦背景滲色。
+          float k = 1.0-smoothstep(0.045,0.19,abs(d-z)/z);
+          color += texture2D(tColor, uv) * k;
+          weight += k;
+          ray = mat2(-0.73737,0.67549,-0.67549,-0.73737) * ray;
+        }
+        color /= weight;
+      }
+      float span = max(0.0002, z*uPixel.y*1.7);
+      vec2 px = uPixel*3.0;
+      float ao = valley(vec2(px.x,0.0),z,span)+valley(vec2(0.0,px.y),z,span)
+               + valley(px*0.71,z,span)+valley(vec2(px.x,-px.y)*0.71,z,span);
+      color.rgb *= 1.0-0.10*ao/(1.0+coc);
+      gl_FragColor = color;
+    }`,
+  depthTest: false, depthWrite: false, toneMapped: false,
+});
+
 const DOF_BLUR_GLSL = /* glsl */`
   vec4 dofSample(sampler2D src, vec2 uv, vec2 dir, float focusY, float band, float strength) {
     float coc = smoothstep(band, 0.49, abs(uv.y - focusY));
@@ -595,11 +678,12 @@ const dofFinalMat = new THREE.ShaderMaterial({
 });
 
 function ensurePostTargets() {
-  const w = Math.max(1, Math.round(innerWidth * currentDpr));
-  const h = Math.max(1, Math.round(innerHeight * currentDpr));
-  if (rtScene && rtScene.width === w && rtScene.height === h) return;
+  const w = canvas.width, h = canvas.height;
+  const photo = current.id === 'atelier';
+  if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === photo) return;
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
   rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
+  if (photo) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
   const bOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
   rtBloomA = new THREE.WebGLRenderTarget(bw, bh, bOpt);
@@ -608,9 +692,10 @@ function ensurePostTargets() {
   rtDofB = new THREE.WebGLRenderTarget(w, h, dOpt);
 }
 
-function renderMain() {
+function renderMain(poster = false) {
   const useBloom = bloomStrength > 0.015;
-  if (!dofOn && !useBloom) {
+  const photo = current.id === 'atelier';
+  if (!photo && !dofOn && !useBloom) {
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
@@ -653,8 +738,21 @@ function renderMain() {
   const exp = renderer.toneMappingExposure;
   const bloomI = useBloom ? bloomStrength : 0;
 
-  if (!dofOn) {
-    compositeMat.uniforms.tScene.value = rtScene.texture;
+  if (photo) {
+    const u = photoMat.uniforms;
+    u.tColor.value = rtScene.texture;
+    u.tDepth.value = rtScene.depthTexture;
+    u.uPixel.value.set(1 / rtScene.width, 1 / rtScene.height);
+    u.uClip.value.set(camera.near, camera.far);
+    u.uFocus.value = camera.position.distanceTo(controls.target);
+    u.uSamples.value = poster ? 40 : 16;
+    u.uRadius.value = dofOn ? Math.min(10, rtScene.height * 0.0054) : 0;
+    quad.material = photoMat;
+    renderer.setRenderTarget(rtDofB);
+    renderer.render(quadScene, quadCam);
+  }
+  if (photo || !dofOn) {
+    compositeMat.uniforms.tScene.value = photo ? rtDofB.texture : rtScene.texture;
     compositeMat.uniforms.tBloom.value = rtBloomA.texture;
     compositeMat.uniforms.uBloomI.value = bloomI;
     compositeMat.uniforms.uBg.value.copy(savedBg);
@@ -1099,7 +1197,7 @@ function buildingMaterial(st) {
                 float strip = mix(slat, 0.42, smoothstep(1.6, 4.8, footprint.y));
                 vec3 roomLight = mix(offCol, tint, 0.63 + 0.37 * distant) * glow * tower;
                 if (vH >= 450.0) {
-                  float fl = fract((yy - 100.0) / 4.25);
+                  float fl = fract((yy - ${T101.base.toFixed(1)}) / ${(T101.module / 8).toFixed(2)});
                   float pane101 = 1.0 - smoothstep(0.21, 0.46, abs(fl - 0.48));
                   float band101 = mix(pane101, 0.58, smoothstep(1.8, 4.5, footprint.y));
                   vec3 gold = mix(vec3(1.0, 0.47, 0.16), vec3(1.0, 0.86, 0.64), smoothstep(65.0, 390.0, yy));
@@ -1116,8 +1214,8 @@ function buildingMaterial(st) {
                 }
                 // 台北 101（≥ 450 m）：每節斗簷上洗暖金光＋塔冠金輝
                 if (vH >= 450.0) {
-                  float modV = fract((yy - 100.0) / 34.0);
-                  float bambooUp = step(98.0, yy) * step(yy, 376.0) * smoothstep(0.76, 0.98, modV);
+                  float modV = fract((yy - ${T101.base.toFixed(1)}) / ${T101.module.toFixed(1)});
+                  float bambooUp = step(${T101.base.toFixed(1)}, yy) * step(yy, ${(T101.base + T101.module * T101.modules).toFixed(1)}) * smoothstep(0.76, 0.98, modV);
                   float c101 = smoothstep(395.0, 446.0, yy) * step(yy, 452.0);
                   nightEmit += vec3(1.0, 0.80, 0.44) * (bambooUp * 0.68 + c101 * 0.19);
                 }
@@ -1158,7 +1256,7 @@ function buildingMaterial(st) {
             }
 
             // (E) 地標橋梁夜間建築投光（關渡大橋紅拱、淡江大橋主塔拉索、大直橋等，aH = -2）
-            if (vH == -1.0) nightEmit += vec3(1.1, 0.85, 0.58);
+            if (vH == -1.0) nightEmit += vec3(0.42, 0.33, 0.24);
             if (vH < -1.5) {
               vec3 brGlow = hasLmCol > 0.5 ? mix(vec3(1.0, 0.76, 0.44), vColor * 1.6 + vec3(0.35, 0.18, 0.08), uLandmarkColor) : vec3(1.0, 0.80, 0.50);
               nightEmit += brGlow * 0.62;
@@ -1374,7 +1472,7 @@ let exprMode = 'style'; // 'style' | 'mono' | 'home' | 'poi'
 let monoHex = MONO_PALETTE[0].color;
 let landmarkChoice = null;
 function syncLandmarkColor() {
-  const on = landmarkChoice ?? (current.id !== 'card' && !(tower101 && current.id === 'white'));
+  const on = landmarkChoice ?? (!['ink','atelier','card'].includes(current.id) && !(tower101 && current.id === 'white'));
   $('lmColorChk').checked = on;
   exprUniforms.uLandmarkColor.value = on ? 1 : 0;
   dirty = true;
@@ -2133,7 +2231,7 @@ function timeLook(st, T) {
   const d = st.day, n = st.night;
   const { az, el } = sunAt(T);
   const card = st.id === 'card';
-  const studio = st.id === 'white' && tower101;
+  const studio = ['ink','atelier'].includes(st.id) || (st.id === 'white' && tower101);
   const duskK = d.duskWarm ?? 0.55;
   const warm = (1 - sstep(4, 34, el)) * duskK;
   const nk = sstep(0.76, 0.93, T);
@@ -2146,7 +2244,7 @@ function timeLook(st, T) {
     bg: lerpC(lerpC(d.bg, duskBg, warm * 0.55), n.bg, nk),
     fog: lerpC(d.fog || d.bg, n.fog || n.bg, nk),
     fogD: lerpN(d.fogD || 0, n.fogD || 0, nk),
-    sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(card || studio ? el * 0.68 : el, n.sunEl, nk),
+    sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(st.id === 'atelier' ? el * 0.36 : st.id === 'ink' ? el * 0.44 : card || studio ? el * 0.68 : el, n.sunEl, nk),
     sun: lerpC(sunC, n.sun, nk), sunI: lerpN(sunI, n.sunI, nk),
     sky: lerpC(d.sky, n.sky, nk), gnd: lerpC(d.gnd, n.gnd, nk),
     hemiI: lerpN(d.hemiI * (0.78 + 0.22 * (1 - warm * 0.6)), n.hemiI, nk),
@@ -2270,7 +2368,13 @@ function applyShell() {
   dirty = true;
 }
 
+let previousDof = false;
 function setStyle(id) {
+  if ((id === 'atelier') !== (current.id === 'atelier')) {
+    if (id === 'atelier') previousDof = dofOn;
+    dofOn = id === 'atelier' || previousDof;
+    $('dofChk').checked = dofOn;
+  }
   current = STYLES.find((s) => s.id === id) || STYLES[0];
   syncLandmarkColor();
   const M = materialsFor(current);
@@ -2415,13 +2519,42 @@ const withExportBusy = (btn, fn) => async () => {
     setTimeout(() => { if (tagEl) tagEl.textContent = orig; else btn.textContent = orig; btn.disabled = false; }, 1600);
   }
 };
-$('expPoster').onclick = withExportBusy($('expPoster'), () => exportPosterPNG({
-  renderer, renderSync: () => renderMain(), canvas, meta,
-  styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
-  timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
-  exag, isDark: !document.body.classList.contains('light'),
-  shapeLabel: SHAPE_LABEL[clipKind] || '',
-}));
+// 直接依裱框內的影像尺寸重繪。PNG 編碼前已複製像素，可立即還原互動畫布。
+function savePoster() {
+  const size = renderer.getSize(new THREE.Vector2());
+  const aspect = camera.aspect;
+  const ratio = renderer.getPixelRatio();
+  let resized = false;
+  let posterMeta = meta;
+  if (portrait && VIEWS.landmark && controls.target.distanceTo(new THREE.Vector3(...VIEWS.landmark.target)) < 0.001) {
+    const [lon,lat] = P_PROJ.inv(portrait.rect.cx,portrait.rect.cy);
+    posterMeta = { ...meta, title: portrait.lm_name, center: { lon, lat } };
+  }
+  try {
+    return exportPosterPNG({
+      canvas, meta: posterMeta, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
+      timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
+      exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '',
+      renderSync: (w,h) => {
+        if (current.id === 'atelier' && Math.max(w,h) <= renderer.capabilities.maxTextureSize) {
+          resized = true;
+          renderer.setDrawingBufferSize(w,h,1);
+          camera.aspect = w/h;
+          camera.updateProjectionMatrix();
+        }
+        renderMain(true);
+      },
+    });
+  } finally {
+    if (resized) {
+      renderer.setDrawingBufferSize(size.x,size.y,ratio);
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      renderMain();
+    }
+  }
+}
+$('expPoster').onclick = withExportBusy($('expPoster'), savePoster);
 $('expStl').onclick = withExportBusy($('expStl'), () => exportSTL({
   terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: 150,
 }));
@@ -2542,7 +2675,7 @@ function frame(now) {
     const near = Math.min(0.02, dist * 0.038);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     facades.visible = dist < 2.9 * exag;
-    const active = exprMode === 'style' && detailLayers.get(current.id);
+    const active = exprMode === 'style' && detailLayers.get(detailStyle());
     if (dirty) {
       $('shopView').hidden = $('blockView').hidden = !active || !sites.blocks.length;
       $('roofView').hidden = !active || !sites.roofs.length;
@@ -2591,11 +2724,12 @@ window.__diorama = {
   setRail: (on) => { railOn = !!on; $('railChk').checked = railOn; if (railOverlay) railOverlay.group.visible = railOn; renderRailLegend(); dirty = true; return railOverlay?.lines || []; },
   setTraffic: (on) => { trafficPreference = !!on; syncTraffic(); return trafficOverlay.count; },
   setHeightMode: (rampId = 'skyline', minM = 0) => { heightRampId = rampId; heightMinM = minM; setMode('height'); return 'ok'; },
-  exportPoster: () => exportPosterPNG({ renderer, renderSync: () => renderMain(), canvas, meta, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色', timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗', exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '' }),
+  exportPoster: savePoster,
   exportSTL: (mm = 150) => exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: mm }),
   exportGLB: () => exportGLB({ terrain, walls, buildings, waterMesh, base, exag, meta }),
   setExag: (v) => { exag = Math.min(3, Math.max(1, +v || 1)); $('exag').value = exag; layout(); rebakeAO(); return exag; },
   setView: (v = 'hero') => (setView(v), 'ok'),
+  landmarkView,
   setCamera: (az, el, dist, target = [0, 0.06, 0]) => ((VIEWS._c = { az, el, dist, target }), setView('_c'), 'ok'),
   clean: (on = true) => (document.body.classList.toggle('clean', on), 'ok'),
   frames: () => frames,
@@ -2714,6 +2848,7 @@ setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTim
 setGlass(qParams.get('glass') !== null ? qParams.get('glass') !== '0' : (initStyle === 'white' || initStyle === 'fog' || initStyle === 'resin'), true);
 setStyle(initStyle);
 setView('float');
+if (qParams.get('view') === 'landmark') landmarkView();
 if (tower101 && qParams.get('view') === 'tower') $('towerView').click();
 if (qParams.get('mode')) setMode(qParams.get('mode'));
 if (qParams.get('weather')) setWeather(qParams.get('weather'), true);

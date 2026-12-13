@@ -22,18 +22,18 @@ function safeName(s) {
 
 // ---------- 1. 高畫質展覽明信片／海報 PNG ----------
 export function exportPosterPNG({
-  renderer, renderSync, canvas, meta, styleName, modeName, timeLabel, weatherName, exag, isDark, shapeLabel,
+  renderSync, canvas, meta, styleName, modeName, timeLabel, weatherName, exag, isDark, shapeLabel,
 }) {
-  // 確保最新一格已完整渲染到主畫布（相容 preserveDrawingBuffer: false）
-  renderSync();
-  const srcW = canvas.width || renderer.domElement.width;
-  const srcH = canvas.height || renderer.domElement.height;
-  if (!srcW || !srcH) throw new Error('畫布尚未就緒');
-
   // 展覽海報尺寸：2400 × 1740（3:2 黃金展間畫幅＋留白裱框與明體落款）
   const W = 2400, H = 1740;
   const padX = 128, padTop = 112, padBot = 250;
   const boxW = W - padX * 2, boxH = H - padTop - padBot;
+
+  // 確保最新一格已完整渲染到主畫布（相容 preserveDrawingBuffer: false）
+  renderSync(boxW, boxH);
+  const srcW = canvas.width;
+  const srcH = canvas.height;
+  if (!srcW || !srcH) throw new Error('畫布尚未就緒');
 
   const out = document.createElement('canvas');
   out.width = W; out.height = H;

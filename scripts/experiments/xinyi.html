@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>城市素模攝影 · 某處</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#282e30;color:#252924;font:14px/1.6 "PingFang TC",sans-serif}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden}
+aside,footer{position:fixed;background:#faf9f5f5;border:1px solid #ffffff50;box-shadow:0 5px 24px #1020261c;border-radius:4px}
+aside{left:20px;top:20px;padding:17px;width:254px;max-height:calc(100vh - 82px);overflow:auto}
+header{display:flex;justify-content:space-between;align-items:center}
+small,summary{font-size:11px;color:#626862;letter-spacing:.05em}
+b{font-size:11px;letter-spacing:.2em}
+h1{font-size:20px;font-weight:550;margin:12px 0 0}
+form{margin-top:10px}input{width:75%;margin:4px}
+[hidden]{display:none!important}#lens{font-size:12px;color:#215855}#focusBlur{width:auto;vertical-align:middle}nav{display:flex;margin:16px 0 10px;gap:4px}
+button,select{font:inherit;color:inherit;border:1px solid #d3d6d1;border-radius:3px;background:#fff;padding:6px;cursor:pointer}
+button{flex:1;font-size:13px}
+button[aria-pressed=true]{background:#214c4c;color:white;border-color:#214c4c}
+button:disabled{opacity:.45;cursor:wait}
+select{width:100%;font-size:13px}
+#status,#metric{font-size:12px;margin:10px 0;white-space:pre-line}
+#metric{color:#215855;font-variant-numeric:tabular-nums}
+details{border-top:1px solid #ddd;padding-top:9px;font-size:12px}
+summary{cursor:pointer}
+footer{bottom:16px;left:20px;padding:6px 10px;font-size:11px}
+a{color:#205556}
+#fold{flex:none;border:none;background:none;padding:0 3px}
+.collapsed main{display:none}
+.collapsed{width:166px;padding:9px 12px}
+</style>
+<iframe title="城市互動模型" id="scene"></iframe>
+<aside>
+<header><b>SOMEWHERE</b><button id="fold" aria-label="收合或展開面板">−</button></header>
+<main>
+<h1>城市 · 素模攝影</h1>
+<small id="area"></small>
+<form>
+<select id="site" name="site" aria-label="試驗區域">
+<option value="core">信義 · 台北 101</option>
+<option value="north">信義 · 市府與松山車站</option>
+<option value="east">信義 · 永春與後山埤</option>
+<option value="south">信義 · 吳興街與象山</option>
+<option value="station">中正 · 台北車站</option>
+<option value="custom">台北市自訂中心</option>
+<option value="banqiao">新北 · 板橋新板特區</option>
+<option value="taichung">台中 · 七期市政中心</option>
+<option value="kaohsiung">高雄 · 亞洲新灣區</option>
+</select>
+<div id="coords" hidden>
+<label>緯度 <input name="lat" type="number" min="24.96" max="25.22" step="any" required></label>
+<label>經度 <input name="lon" type="number" min="121.45" max="121.67" step="any" required></label>
+</div>
+<div style="display:flex;gap:6px;margin-top:6px">
+<select name="size" aria-label="選區邊長" style="width:48%"><option value="800">0.8 km</option><option value="1600">1.6 km</option><option value="2400">2.4 km</option><option value="3000">3 km</option></select>
+<button>生成選區</button></div>
+</form>
+<nav aria-label="光影風格"><button id="ink" disabled>深底白模</button><button id="photo" disabled>素模攝影</button></nav>
+<label id="lens" hidden><input type="checkbox" id="focusBlur" checked> 景深 · 對焦畫面中心</label>
+<nav id="geometry" aria-label="建物資料"><button id="a" aria-pressed="true" disabled>A　現有版</button><button id="b" aria-pressed="false" disabled>B　官方分段</button></nav>
+<select style="margin-top:8px" id="view" aria-label="對照視角" disabled><option value="focus">東側高樓與裙樓</option><option value="district">街廓全景</option><option value="street">街廓斜俯視</option></select>
+<button id="poster" hidden style="margin-top:8px;width:100%">下載展覽海報 PNG</button>
+<p id="metric"></p>
+<p id="status">正在生成地景…</p>
+<details><summary>資料範圍與載入時間</summary><p id="report"></p>
+<span id="notes">每次最多 48 次市府請求，優先中心。保留地標與未通過比對的原建物。B 版依本地地面對齊官方構件，僅供視覺比較。</span>拖曳旋轉，滾輪縮放。</details>
+</main>
+</aside>
+<footer>本機試驗　·　<a id="source" href="https://www.historygis.udd.gov.taipei/urban/" target="_blank" rel="noopener">臺北市政府都市發展局 114 年白模</a>　·　© OpenStreetMap contributors　·　Overture / GBA / 內政部</footer>
+<script type="module" src="./xinyi-compare.js"></script>
+</html>

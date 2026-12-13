@@ -1,31 +1,32 @@
 // 信義區試作。這些細部只參與即時畫面與海報，與列印、建物量測分開。
 import * as THREE from 'three';
 import { S, Solids, sampleE, T101, pointInPoly } from './geometry.js';
+import { flaredSection } from './landmarks-geo.js';
 import { ptInRing, distToRing } from './shape-utils.js';
 
 function towerTrim(sol, b, bid, base) {
-  const { cx, cy, ang, L, W } = b.rect;
-  const w = Math.max(66, Math.min(L, W));
+  const { cx, cy, ang } = b.rect;
+  const widthAt = t => T101.lower + (T101.upper - T101.lower) * t * T101.module / (T101.module - 1.5);
   const co = Math.cos(ang), si = Math.sin(ang);
   // 每節八層。挑出的樓板和順著斜面上升的翼板共用同一條折線。
   for (let i = 0; i < T101.modules; i++) {
     const z = base + T101.base + i * T101.module;
     for (let j = 1; j < 8; j++) {
-      const width = w * (0.58 + 0.12 * j / 8);
+      const width = widthAt(j / 8);
       const top = z + j * T101.module / 8;
-      sol.frustum(cx, cy, ang, width + 1.2, width + 1.4, top - 0.56, top, bid, 0, base, true);
+      flaredSection(sol, b.rect, width + 0.6, width + 0.8, top - 0.42, top, bid, 0, base);
     }
     for (let side = 0; side < 4; side++) {
       const a = side * Math.PI / 2;
       const corner = (t, u, depth) => {
-        const r = w * (0.29 + t * 0.06);
-        const x = r * u, y = -r - depth;
+        const r = widthAt(t) / 2;
+        const x = (r - 5.5) * u, y = -r - depth;
         const dx = x * Math.cos(a) - y * Math.sin(a), dy = x * Math.sin(a) + y * Math.cos(a);
         return [cx + co * dx - si * dy, cy + si * dx + co * dy, z + T101.module * t];
       };
       for (const u of [-0.94, -0.78, -0.48, 0, 0.48, 0.78, 0.94]) {
-        const width = Math.abs(u) > 0.9 ? 0.036 : 0.015;
-        const ridge = Math.abs(u) > 0.9 ? 1.6 : 0.68;
+        const width = Math.abs(u) > 0.9 ? 0.026 : 0.012;
+        const ridge = Math.abs(u) > 0.9 ? 0.96 : 0.48;
         const edge = [[u - width, -0.1], [u - width, ridge], [u + width, ridge], [u + width, -0.1]];
         for (let k = 0; k < 3; k++) {
           const l = edge[k], r = edge[k + 1];
@@ -34,8 +35,13 @@ function towerTrim(sol, b, bid, base) {
       }
     }
   }
+  for (let i = 1; i < 13; i++) {
+    const z = base + 391 + 4.4 * i;
+    const w = i <= 4 ? 31 - i * 0.23 : 18 - (i - 4) * 0.22;
+    sol.frustum(cx, cy, ang, w + 0.85, w + 0.85, z, z + 0.48, bid, 0, base, true);
+  }
   for (let i = 0; i < 5; i++) {
-    const z = base + 451 + 10 * i, r = (0.064 - i * 0.011) * w;
+    const z = base + 465 + 9 * i, r = 6.6 - (z - base - 463) * 5.3 / 45;
     sol.frustum(cx, cy, ang, r + 0.8, r + 0.55, z, z + 1.2, bid, -1, base, true);
   }
 }

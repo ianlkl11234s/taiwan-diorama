@@ -319,15 +319,16 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
       uOpacity: { value: 0 },
       uTopY: { value: 0.9 },
       uBotY: { value: -0.02 },
-      uScale: { value: scaleK },
       uColor: { value: new THREE.Color('#d2e2f5') },
       uHeadColor: { value: new THREE.Color('#f4f9ff') },
       uWind: { value: new THREE.Vector2(0.10, 0.045) },
+      // 實際 drawing-buffer 高度；由 onBeforeRender 更新，讓雨絲以螢幕像素而非世界單位限幅。
+      uViewportHeight: { value: 900 },
     },
     vertexShader: /* glsl */`
       attribute vec2 aDropPos;
       attribute vec4 aDropSeed; // [phase, speed, tier, sizeJitter]
-      uniform float uTime, uRain, uTopY, uBotY, uScale;
+      uniform float uTime, uRain, uTopY, uBotY, uViewportHeight;
       uniform vec2 uWind;
       varying vec2 vUv;
       varying float vFade;
@@ -345,10 +346,6 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         float hSpan = max(0.28, uTopY - uBotY);
         float yCenter = uTopY - t * hSpan;
 
-        // 微縮尺度下縮短雨絲；近鏡頭則淡出，避免前景出現粗長、遮畫面的雨線。
-        float len = mix(0.016, 0.038, uRain) * aDropSeed.w * max(0.75, uScale);
-        float wid = mix(0.0008, 0.00135, uRain) * (0.8 + 0.35 * aDropSeed.w) * max(0.75, uScale);
-
         // 每根雨絲承接一致主風、不同相位的陣風與微小橫擺，避免整片平行移動。
         float gust = 0.72 + 0.28 * sin(uTime * (0.75 + aDropSeed.y * 0.18) + aDropSeed.x * 18.0);
         vec2 wind = uWind * gust * mix(0.58, 1.15, uRain);
@@ -360,6 +357,20 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
           aDropPos.y + (uTopY - yCenter) * velDir.z * (0.18 + 0.08 * gust)
         );
 
+        // 以中心點的投影比例反推世界尺寸：900px 高畫面中，細雨約 3–6px、驟雨約 7–12px，
+        // 極端 jitter 也不超過約 15px。這會隨相機距離縮小世界尺寸，消除前景大白線。
+        float viewDepth = max(0.001, -(modelViewMatrix * vec4(center, 1.0)).z);
+        float pxPerWorld = 0.5 * uViewportHeight * projectionMatrix[1][1] / viewDepth;
+        float tierScale = mix(0.76, 1.0, aDropSeed.z);
+        float jitter = clamp((aDropSeed.w - 0.72) / 0.58, 0.0, 1.0);
+        float intensity = smoothstep(0.3, 1.0, uRain);
+        float lenPx = mix(5.0, 11.8, intensity) * mix(0.82, 1.22, jitter) * tierScale;
+        lenPx = min(lenPx, 15.0);
+        // 保留至少一個像素的取樣範圍，靠透明度表達細度，避免小於像素時閃爍。
+        float widPx = mix(1.55, 2.05, intensity);
+        float len = lenPx / max(1.0, pxPerWorld);
+        float wid = widPx / max(1.0, pxPerWorld);
+
         vec3 toCam = normalize(cameraPosition - center);
         vec3 side = normalize(cross(velDir, toCam));
         // uv.y = 0 在雨滴底端（雨頭），uv.y = 1 在上端（尾跡）
@@ -367,7 +378,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
 
         float env = smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.86, 1.0, t));
         float cameraFade = smoothstep(0.16, 0.42, length(cameraPosition - center));
-        vFade = env * isOn * cameraFade * (0.45 + 0.55 * aDropSeed.w);
+        vFade = env * isOn * cameraFade * (0.34 + 0.18 * jitter);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
       }`,
     fragmentShader: /* glsl */`
@@ -398,6 +409,11 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   rain.visible = false;
   rain.frustumCulled = false;
   rain.renderOrder = 6;
+  const drawSize = new THREE.Vector2();
+  rain.onBeforeRender = (renderer) => {
+    renderer.getDrawingBufferSize(drawSize);
+    rainMat.uniforms.uViewportHeight.value = Math.max(1, drawSize.y);
+  };
   group.add(rain);
 
   // ---------- 3. 地表與水面微濺水花（850 組極小濺落水光環，1 draw call） ----------
@@ -433,7 +449,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
         }
         vPhase = life;
         vVis = isOn;
-        float r = (0.0042 + 0.0058 * life) * aSplSeed.w * max(0.7, uScale);
+        // 微縮雨景只留下落點的細小水光，避免地表水花變成顯眼白圈。
+        float r = (0.0023 + 0.0032 * life) * aSplSeed.w * max(0.7, uScale);
         vec3 wp = vec3(
           aSplPos.x + position.x * r,
           aSplPos.y * uExag + 0.0018,
@@ -645,7 +662,8 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     rainVeil.visible = raining;
     if (raining) {
       animating = true;
-      rainMat.uniforms.uTime.value += dt * (0.68 + 0.44 * rainK);
+      // 放慢落下循環，細雨與驟雨都保留可追蹤但不急促的節奏。
+      rainMat.uniforms.uTime.value += dt * (0.42 + 0.28 * rainK);
       rainMat.uniforms.uTopY.value = topY + 0.16;
       rainMat.uniforms.uBotY.value = -0.01;
       rainMat.uniforms.uOpacity.value = Math.min(1, rainK * 5) * (0.15 + 0.35 * Math.pow(rainK, 1.12)) * (1.0 + 0.20 * nightK);

@@ -1,4 +1,4 @@
-// 風格 preset：同一份幾何，只換材質、光、外殼、水體與建築質感（10 種並列，全風格選項統一）。
+// 風格 preset：同一份幾何，只換材質、光、外殼、水體與建築質感（全風格選項統一）。
 // 每種風格皆支援連續時間（日出→正午→日落→夜）、統一玻璃外殼開關、統一浮動開關與天氣系統。
 // 光的方向用方位角 az（從北順時針，度）與仰角 el（度）。
 //
@@ -155,6 +155,26 @@ export const STYLES = [
 // 沿用白模的時間與外殼設定，材質和底板另配。
 const studio = STYLES[0];
 STYLES.push({
+  ...studio, id: 'ink', name: '深底白模', en: 'Ink & Plaster', defaultTime: 0.26,
+  terrain: { low: '#344b5a', high: '#5a6d76', slope: '#293e4c', rough: 0.97 },
+  ground: { ...studio.ground, road: '#728994', trail: '#637681', green: '#33474a', paved: '#4e626c', lane: '#adcbd4', laneI: 0.38, curb: 0.26 },
+  building: { ...studio.building, color: '#fff8e9', rough: 0.96, facade: 0.45 },
+  tree: { color: '#263a40', flock: 0.68 },
+  water: { ...studio.water, color: '#344b55', deep: '#152730', rough: 0.48, opacity: 0.96, wall: '#25353b', shoreI: 0.21 },
+  wall: { mode: 'follow', scale: 1, strata: [['#273741', 10], ['#26353f', 1]] },
+  floor: { color: '#65605b', shadow: 0.35 },
+  day: { ...studio.day, bg: '#676461', fog: '#727474', sun: '#ffe8c8', sunI: 3.0, sky: '#cde7ff', gnd: '#647885', hemiI: 0.55, rim: '#cfeaff', rimI: 0.48, env: 0.18, exposure: 0.95 },
+}, {
+  ...studio, id: 'atelier', name: '素模攝影', en: 'Architectural Study', defaultTime: 0.24,
+  terrain: { low: '#344755', high: '#607380', slope: '#283947', rough: 1 },
+  ground: { ...studio.ground, road: '#758b98', trail: '#596b74', green: '#35464d', paved: '#4b606d', grain: 0.045, laneI: 0.18 },
+  building: { ...studio.building, color: '#fcf8ef', rough: 0.91, facade: 0.19, parapet: 0.42 },
+  tree: { color: '#283b41', flock: 0.54 },
+  water: { ...studio.water, color: '#233f52', deep: '#102730', rough: 0.31, opacity: 0.98, wall: '#23353e', shoreI: 0.13 },
+  wall: { mode: 'follow', scale: 1, strata: [['#26383f', 10], ['#223039', 1]] },
+  floor: { color: '#615d59', shadow: 0.48 }, shadowRadius: 2.1,
+  day: { ...studio.day, bg: '#615d59', fog: '#88929c', sun: '#ffe4bf', sunI: 3.55, sky: '#c4deff', gnd: '#587389', hemiI: 0.48, rim: '#badfff', rimI: 0.6, env: 0.11, exposure: 0.94 },
+}, {
   ...studio, id: 'city', name: '微縮街景', en: 'Miniature City',
   terrain: { low: '#ccc4af', high: '#99aa79', slope: '#859368', rough: 0.97 },
   ground: { ...studio.ground, road: '#888889', trail: '#c3b698', green: '#70945f', paved: '#beb6a9', laneI: 0.62 },
