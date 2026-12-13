@@ -11,9 +11,10 @@ import {
 } from './geometry.js';
 import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
-import { STYLES, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
+import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
 import { strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture } from './textures.js';
 import { tmerc, inRing } from './gen/geom.js';
+import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
 import { createWeather } from './weather.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
@@ -58,6 +59,25 @@ for (const b of blds) {
 }
 const P_PROJ = tmerc(meta.center.lon, meta.center.lat);
 const half = meta.size_m / 2;
+
+// 內附舊包在建立選取索引、陰影、列印幾何之前修正，並同步重排屋頂的宿主索引。
+if (!genPack && PACK_NAME === 'xiangshan-xinyi') {
+  const underground = stationFootprint(P_PROJ, half);
+  const id = blds.findIndex(b => underground(b.rings));
+  if (id >= 0) {
+    const remap = new Map();
+    const kept = blds.filter((b,i) => {
+      if (i === id || b.on === id) return false;
+      remap.set(i, remap.size);
+      return true;
+    });
+    for (const b of kept) if (b.on !== undefined) b.on = remap.get(b.on);
+    blds.splice(0, blds.length, ...kept);
+    feats.tanks = (feats.tanks || []).filter(t => remap.has(t[4]));
+    for (const t of feats.tanks) t[4] = remap.get(t[4]);
+    meta.buildings.count = blds.length;
+  }
+}
 
 // 若資料包尚未內嵌 bridges（舊資料包）或新地標，讀 web/landmarks.json 即時補上框內橋梁與代表建築
 try {
@@ -240,7 +260,7 @@ if (tower101) {
   $('roofView').onclick = () => focusPart(sites.roofs.find(r => r.tank) || sites.roofs[0], -30, 33, 20, 1.2);
 }
 function detailStyle() {
-  return ['ink','atelier'].includes(current.id) ? 'white' : current.id;
+  return (current.id === 'ink' || current.palette) ? 'white' : current.id;
 }
 function prepareShops() {
   const id = detailStyle();
@@ -478,7 +498,7 @@ function bakeFloorShadow(fast = false) {
 
 // ---------- 後處理管線：夜景／暖光光學柔光（Bloom）＋可選移軸景深（Tilt-Shift DOF） ----------
 // 白天晴朗且未開景深時完全略過，零額外 GPU 成本；夜景與暖光模型自動啟用四分之一解析度柔光 Bloom。
-let dofOn = false;
+let focusMode = 'off';
 let bloomStrength = 0;
 let rtScene = null, rtBloomA = null, rtBloomB = null, rtDofA = null, rtDofB = null;
 
@@ -683,7 +703,7 @@ const dofFinalMat = new THREE.ShaderMaterial({
 
 function ensurePostTargets() {
   const w = canvas.width, h = canvas.height;
-  const photo = current.id === 'atelier';
+  const photo = focusMode === 'lens';
   if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === photo) return;
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
   rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
@@ -698,8 +718,8 @@ function ensurePostTargets() {
 
 function renderMain(poster = false) {
   const useBloom = bloomStrength > 0.015;
-  const photo = current.id === 'atelier';
-  if (!photo && !dofOn && !useBloom) {
+  const photo = focusMode === 'lens';
+  if (focusMode === 'off' && !useBloom) {
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
@@ -750,12 +770,12 @@ function renderMain(poster = false) {
     u.uClip.value.set(camera.near, camera.far);
     u.uFocus.value = camera.position.distanceTo(controls.target);
     u.uSamples.value = poster ? 40 : 16;
-    u.uRadius.value = dofOn ? Math.min(10, rtScene.height * 0.0054) : 0;
+    u.uRadius.value = Math.min(10, rtScene.height * 0.0054);
     quad.material = photoMat;
     renderer.setRenderTarget(rtDofB);
     renderer.render(quadScene, quadCam);
   }
-  if (photo || !dofOn) {
+  if (focusMode !== 'tilt') {
     compositeMat.uniforms.tScene.value = photo ? rtDofB.texture : rtScene.texture;
     compositeMat.uniforms.tBloom.value = rtBloomA.texture;
     compositeMat.uniforms.uBloomI.value = bloomI;
@@ -1476,7 +1496,7 @@ let exprMode = 'style'; // 'style' | 'mono' | 'home' | 'poi'
 let monoHex = MONO_PALETTE[0].color;
 let landmarkChoice = null;
 function syncLandmarkColor() {
-  const on = landmarkChoice ?? (!['ink','atelier','card'].includes(current.id) && !(tower101 && current.id === 'white'));
+  const on = landmarkChoice ?? (!current.palette && !['ink','card'].includes(current.id) && !(tower101 && current.id === 'white'));
   $('lmColorChk').checked = on;
   exprUniforms.uLandmarkColor.value = on ? 1 : 0;
   dirty = true;
@@ -1536,6 +1556,7 @@ async function enrichCuratedPois() {
       const geom = f.geometry;
       const polyList = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
       for (const ringsLL of polyList) {
+        if (ringsLL[0]?.length && isStationPOI(cat, name, ...ringsLL[0][0])) continue;
         const ring = ringsLL[0]?.map(([lo, la]) => P_PROJ.fwd(lo, la));
         if (!ring || ring.length < 3) continue;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1570,6 +1591,10 @@ async function enrichCuratedPois() {
     const name = f.properties.name || null;
     const imp = +(f.properties.imp || 4);
     const pr = PRIO[cat] + imp * 0.5;
+    if (isStationPOI(cat, name, ...f.geometry.coordinates)) {
+      if (!pois.some(p => p.underground)) pois.push({ x, y, cat, name: '捷運象山站', imp, underground: true });
+      continue;
+    }
     pois.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, cat, name, imp });
     const bid = picker2D.pick(x, y, 22);
     if (bid >= 0 && pr > bPrio[bid]) {
@@ -1623,7 +1648,7 @@ function rebuildPoiPins() {
   const weight = { transit: 10, med: 8, edu: 7, temple: 6, safety: 5, civic: 5, comm: 4, park: 3, life: 1 };
   for (const p of pois) {
     if (!poiActive[p.cat]) continue;
-    cands.push({ x: p.x, y: p.y, cat: p.cat, name: p.name, w: (weight[p.cat] || 2) + (p.imp || 0) });
+    cands.push({ x: p.x, y: p.y, cat: p.cat, name: p.name, bid: p.underground ? -1 : undefined, w: (weight[p.cat] || 2) + (p.imp || 0) });
   }
   if (!cands.length) {
     for (let i = 0; i < blds.length; i++) {
@@ -2002,7 +2027,7 @@ function updateDockSummary() {
 function setMode(m) {
   exprMode = m;
   exprUniforms.uMode.value = m === 'mono' ? 1 : m === 'home' ? 2 : (m === 'poi' || m === 'height') ? 3 : 0;
-  document.querySelectorAll('#modePicker button').forEach((b) => b.classList.toggle('on', b.dataset.m === m));
+  document.querySelectorAll('#modePicker button').forEach(b => markSelected(b, b.dataset.m === m));
   if (m === 'poi') { refreshPoiTexture(); rebuildPoiPins(); }
   else { poiPinsGroup.visible = false; }
   if (m === 'height') { refreshHeightTexture(); }
@@ -2061,8 +2086,8 @@ function showTooltipAt(x, y, { color, title, catLabel, metaText }) {
   $('ttMeta').style.display = metaText ? '' : 'none';
   ttEl.classList.add('on');
   const tw = ttEl.offsetWidth || 180, th = ttEl.offsetHeight || 52;
-  const tx = Math.min(innerWidth - tw - 12, x + 16);
-  const ty = Math.min(innerHeight - th - 12, Math.max(12, y - 10));
+  const tx = x + tw + 28 <= innerWidth ? x + 16 : x - tw - 16;
+  const ty = y + th + 28 <= innerHeight ? y + 16 : Math.max(12, y - th - 16);
   ttEl.style.transform = `translate(${Math.max(12, tx)}px, ${ty}px)`;
 }
 function pickPinAtClient(clientX, clientY) {
@@ -2084,8 +2109,9 @@ function pickPinAtClient(clientX, clientY) {
 let downXY = null;
 canvas.addEventListener('pointerdown', (e) => { downXY = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey ? [e.clientX, e.clientY] : null; hideTooltip(); });
 canvas.addEventListener('pointerleave', hideTooltip);
+canvas.addEventListener('pointercancel', () => { downXY = null; hideTooltip(); });
 canvas.addEventListener('pointermove', (e) => {
-  if (downXY) { hideTooltip(); return; }
+  if (!$('hoverInfo').checked || e.buttons || e.pointerType === 'touch' || downXY) { hideTooltip(); return; }
   const now = performance.now();
   if (now - lastHoverMs < 28) return;
   lastHoverMs = now;
@@ -2095,7 +2121,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (pin) {
     const cat = POI_META[pin.cat];
     const b = pin.bid >= 0 ? blds[pin.bid] : null;
-    const parts = [];
+    const parts = pin.name === '捷運象山站' && pin.bid < 0 ? ['地下車站'] : [];
     if (b) parts.push(`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`);
     if (homeXY) {
       const d = Math.hypot(pin.x - homeXY[0], pin.y - homeXY[1]);
@@ -2248,7 +2274,7 @@ function timeLook(st, T) {
   const d = st.day, n = st.night;
   const { az, el } = sunAt(T);
   const card = st.id === 'card';
-  const studio = ['ink','atelier'].includes(st.id) || (st.id === 'white' && tower101);
+  const studio = st.id === 'ink' || (st.id === 'white' && tower101);
   const duskK = d.duskWarm ?? 0.55;
   const warm = (1 - sstep(4, 34, el)) * duskK;
   const nk = sstep(0.76, 0.93, T);
@@ -2261,7 +2287,7 @@ function timeLook(st, T) {
     bg: lerpC(lerpC(d.bg, duskBg, warm * 0.55), n.bg, nk),
     fog: lerpC(d.fog || d.bg, n.fog || n.bg, nk),
     fogD: lerpN(d.fogD || 0, n.fogD || 0, nk),
-    sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(st.id === 'atelier' ? el * 0.36 : st.id === 'ink' ? el * 0.44 : card || studio ? el * 0.68 : el, n.sunEl, nk),
+    sunAz: lerpAngle(az, n.sunAz, nk), sunEl: lerpN(st.id === 'ink' ? el * 0.44 : card || studio ? el * 0.68 : el, n.sunEl, nk),
     sun: lerpC(sunC, n.sun, nk), sunI: lerpN(sunI, n.sunI, nk),
     sky: lerpC(d.sky, n.sky, nk), gnd: lerpC(d.gnd, n.gnd, nk),
     hemiI: lerpN(d.hemiI * (0.78 + 0.22 * (1 - warm * 0.6)), n.hemiI, nk),
@@ -2375,7 +2401,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
 
 function setWeather(mode, instant = false) {
   weather.setMode(mode, instant);
-  document.querySelectorAll('#weatherPicker button').forEach((b) => b.classList.toggle('on', b.dataset.w === weather.mode()));
+  document.querySelectorAll('#weatherPicker button').forEach(b => markSelected(b, b.dataset.w === weather.mode()));
   updateDockSummary();
   applyLook(false);
 }
@@ -2461,14 +2487,20 @@ for (const id of ['framePicker','lightPicker']) {
 }
 $('standView').onclick = standView;
 
-let previousDof = false;
+// 舊連結仍可開啟。只有網址初始化解讀舊的天氣與攝影組合。
+const themeId = id => id === 'atelier' ? 'ink' : id === 'rainy' ? 'slate' : id;
+function setFocus(mode) {
+  focusMode = ['lens','tilt'].includes(mode) ? mode : 'off';
+  for (const b of $('focusPicker').children) markSelected(b, b.dataset.focus === focusMode);
+  $('focusHint').hidden = focusMode === 'off';
+  $('focusHint').textContent = focusMode === 'lens' ? '對焦旋轉中心，近處與遠處柔化' : '保留畫面中段，上下柔化';
+  dirty = true;
+}
+
 function setStyle(id) {
-  if ((id === 'atelier') !== (current.id === 'atelier')) {
-    if (id === 'atelier') previousDof = dofOn;
-    dofOn = id === 'atelier' || previousDof;
-    $('dofChk').checked = dofOn;
-  }
-  current = STYLES.find((s) => s.id === id) || STYLES[0];
+  const next = STYLES.find(s => s.id === themeId(id)) || STYLES[0];
+  if (next !== current) setGlass(next.id === 'fog', true);
+  current = next;
   syncLandmarkColor();
   const M = materialsFor(current);
   terrain.material = M.terrain;
@@ -2490,11 +2522,9 @@ function setStyle(id) {
 
   shadowFloor.receiveShadow = !current.floor.baked;
   if (!floatOn) { model.position.y = solid.position.y = ground.position.y = 0; }
-  document.querySelectorAll('#picker button').forEach((b) => b.classList.toggle('on', b.dataset.id === current.id));
-  if (current.defaultWeather && weather.mode() === 'clear') {
-    weather.setMode(current.defaultWeather, false);
-    document.querySelectorAll('#weatherPicker button').forEach((b) => b.classList.toggle('on', b.dataset.w === weather.mode()));
-  }
+  $('themeName').textContent = current.name;
+  showThemeGroup(Object.keys(THEME_GROUPS).find(group => THEME_GROUPS[group].includes(current.id)));
+  for (const b of picker.children) markSelected(b, b.dataset.id === current.id);
   layout();
   applyShell();
   applyLook(false);
@@ -2511,7 +2541,7 @@ function clockLabel(T) {
 }
 function syncTimeQuick(T) {
   const k = T >= 0.85 ? '0.96' : T >= 0.65 ? '0.74' : '0.40';
-  document.querySelectorAll('#timeQuick button').forEach((b) => b.classList.toggle('on', b.dataset.t === k));
+  document.querySelectorAll('#timeQuick button').forEach(b => markSelected(b, b.dataset.t === k));
 }
 function setTime(T, instant = false) {
   tTimeTarget = T;
@@ -2524,7 +2554,7 @@ function setTime(T, instant = false) {
 }
 function setGlass(on, instant = false) {
   shellTarget = on ? 1 : 0;
-  $('glass').checked = on;
+  $('glass').checked = frameType === 'off' && on;
   if (instant) { shellK = shellTarget; applyShell(); }
 }
 
@@ -2559,14 +2589,34 @@ $('titleText').textContent = meta.title;
 document.title = `${meta.title} · 某處 SOMEWHERE`;
 
 const picker = $('picker');
-for (const st of STYLES) {
-  const b = document.createElement('button');
-  b.dataset.id = st.id;
-  b.textContent = st.name;
-  b.title = st.en;
-  b.onclick = () => setStyle(st.id);
-  picker.appendChild(b);
+function markSelected(button, selected) {
+  button.classList.toggle('on', selected);
+  button.setAttribute('aria-pressed', selected);
 }
+function showThemeGroup(group) {
+  for (const b of $('themeGroups').children) markSelected(b, b.textContent === group);
+  for (const b of picker.children) b.hidden = b.dataset.group !== group;
+}
+for (const [group, ids] of Object.entries(THEME_GROUPS)) {
+  const tab = document.createElement('button');
+  tab.textContent = group;
+  tab.onclick = () => showThemeGroup(group);
+  $('themeGroups').appendChild(tab);
+  for (const id of ids) {
+    const st = STYLES.find(s => s.id === id);
+    const b = document.createElement('button');
+    b.dataset.id = id;
+    b.dataset.group = group;
+    const swatch = document.createElement('i');
+    swatch.setAttribute('aria-hidden', 'true');
+    swatch.style.cssText = `--b:${st.building.color};--land:${st.terrain.low};--trees:${st.tree.color};--water:${st.water.color}`;
+    b.append(swatch, st.name);
+    b.onclick = () => setStyle(id);
+    picker.appendChild(b);
+  }
+}
+for (const b of $('focusPicker').children) b.onclick = () => setFocus(b.dataset.focus);
+$('hoverInfo').onchange = hideTooltip;
 document.querySelectorAll('#modePicker button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
 document.querySelectorAll('#timeQuick button').forEach((b) => (b.onclick = () => setTime(+b.dataset.t)));
 document.querySelectorAll('#weatherPicker button').forEach((b) => (b.onclick = () => setWeather(b.dataset.w)));
@@ -2581,7 +2631,6 @@ $('floatChk').onchange = (e) => {
   dirty = true;
 };
 $('lmColorChk').onchange = (e) => { landmarkChoice = e.target.checked; syncLandmarkColor(); };
-$('dofChk').onchange = (e) => { dofOn = e.target.checked; dirty = true; };
 $('railChk').onchange = (e) => {
   railOn = e.target.checked;
   if (railOverlay) railOverlay.group.visible = railOn;
@@ -2624,7 +2673,7 @@ function savePoster() {
       timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
       exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '',
       renderSync: (w,h) => {
-        if ((current.id === 'atelier' || frameType !== 'off') && Math.max(w,h) <= renderer.capabilities.maxTextureSize) {
+        if ((focusMode === 'lens' || frameType !== 'off') && Math.max(w,h) <= renderer.capabilities.maxTextureSize) {
           resized = true;
           renderer.setDrawingBufferSize(w,h,1);
           camera.aspect = w/h;
@@ -2803,7 +2852,7 @@ window.__diorama = {
   setPoiPins: (on) => { poiPinsOn = !!on; rebuildPoiPins(); if (exprMode === 'poi') renderModeBar(); return 'ok'; },
   setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
   setLandmarkColor: (on) => { landmarkChoice = !!on; syncLandmarkColor(); return 'ok'; },
-  setDof: (on) => { dofOn = !!on; $('dofChk').checked = dofOn; dirty = true; return 'ok'; },
+  setDof: (on) => { setFocus(on ? 'lens' : 'off'); return 'ok'; },
   setWeather: (w, instant = true) => { setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
@@ -2931,10 +2980,12 @@ if (new URLSearchParams(location.search).has('perf')) {
 // ---------- 啟動 ----------
 initAOWorker();
 const initStyle = qParams.get('style') || 'white';
-const stInit = STYLES.find((s) => s.id === initStyle) || STYLES[0];
+const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40), true);
-setGlass(qParams.get('glass') !== null ? qParams.get('glass') !== '0' : (initStyle === 'white' || initStyle === 'fog' || initStyle === 'resin'), true);
 setStyle(initStyle);
+setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
+setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
+if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);
 setView('float');
 if (Object.hasOwn(frameColors,qParams.get('studio'))) {
   $('studioPanel').open = true;
@@ -2944,6 +2995,7 @@ if (qParams.get('view') === 'landmark') landmarkView();
 if (tower101 && qParams.get('view') === 'tower') $('towerView').click();
 if (qParams.get('mode')) setMode(qParams.get('mode'));
 if (qParams.get('weather')) setWeather(qParams.get('weather'), true);
+for (const b of $('weatherPicker').children) markSelected(b, b.dataset.w === weather.mode());
 if (qParams.get('home')) {
   const nums = qParams.get('home').split(',').map(Number);
   if (nums.length >= 2 && nums.every(Number.isFinite)) window.__diorama.setHome(nums[0], nums[1], 600, false);

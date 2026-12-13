@@ -2,6 +2,7 @@
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
 import pc from 'polygon-clipping';
+import { stationFootprint, isStationPOI } from './underground.js';
 import {
   tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
@@ -531,13 +532,16 @@ function buildingSources(blds, rules) {
 }
 function buildBuildings(o, P, half, bmap, dem, sampleBil, rules, clipPoly = null) {
   const clip = clipPoly || boxPoly(half)[0], out = [];
+  const underground = stationFootprint(P, half);
   const holes = { holes_removed: 0, holes_kept: 0 };
   let nIn = 0;
   for (const f of byId(bmap, 'line')) {
     nIn++;
     const p = f.properties;
     if (!p.h || p.h <= 0) continue;
-    const polys = geoPolys(f.geometry, P);
+    // 先辨識完整地下輪廓，再依使用者選區裁切。
+    const polys = geoPolys(f.geometry, P).filter(poly => !underground(poly));
+    if (!polys.length) continue;
     for (const q0 of intersect(polys, clip)) {
       if (polyArea(q0) < o.min_bld_area) continue;
       let q = simplifyPoly(q0, o.simplify_m); if (!q || polyArea(q) <= 0) continue;
@@ -764,6 +768,7 @@ function applyPOIs(P, half, blds, poiRaw, clipRing = null, clipPoly = null) {
     const geoms = f.merge || [f.geometry];
     const polys = intersect(union(geoms.flatMap((g) => geoPolys(g, P))), clip);
     for (const q of polys) {
+      if (cat === 'transit' && isStationPOI(cat, p.name, ...P.inv(...q[0][0]))) continue;
       if (polyArea(q) < 40) continue;
       const bb = bbox(q);
       const seen = new Set();
@@ -794,6 +799,10 @@ function applyPOIs(P, half, blds, poiRaw, clipRing = null, clipPoly = null) {
       const [x, y] = P.fwd(lo, la);
       if (Math.abs(x) > half || Math.abs(y) > half) continue;
       if (clipRing && !inRing(x, y, clipRing)) continue;
+      if (isStationPOI(cat, p.name, lo, la)) {
+        if (!pois.some(p => p.underground)) pois.push({ x: round(x), y: round(y), cat, name: '捷運象山站', imp: 5, underground: true });
+        continue;
+      }
       if (p.name) pois.push({ x: round(x), y: round(y), cat, name: p.name, imp: p.imp || 1 });
       const seen = new Set();
       let hit = -1, bestD2 = tol * tol;

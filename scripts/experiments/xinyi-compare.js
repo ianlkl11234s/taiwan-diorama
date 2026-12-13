@@ -146,22 +146,10 @@ async function init() {
   let toggle, rows = [];
   test.sources = pack.meta.buildings.by_src;
   const view = $('view');
-  const lighting = photo => {
-    viewer.setStyle(photo ? 'atelier' : 'ink');
-    const { model, buildings } = viewer._dbg();
-    const mesh = model.getObjectByName('i3s-study');
-    if (mesh) mesh.material = buildings.material;
-    viewer.setDof(photo && $('focusBlur').checked);
-    $('lens').hidden = !photo;
-    $('photo').setAttribute('aria-pressed', photo);
-    $('ink').setAttribute('aria-pressed', !photo);
-    viewer.renderNow();
-  };
-  $('photo').onclick = () => lighting(true);
-  $('ink').onclick = () => lighting(false);
+  $('focusBlur').disabled = false;
+  $('focusBlur').checked = query.get('style') !== 'ink';
   $('focusBlur').onchange = () => { viewer.setDof($('focusBlur').checked); viewer.renderNow(); };
-  $('ink').disabled = $('photo').disabled = false;
-  lighting(query.get('style') !== 'ink');
+  $('focusBlur').onchange();
   if (localOnly) view.value = 'street';
   const landmark = viewer._dbg().blds.find(b => ['101','85sky','opera'].includes(b.lm) && b.rect);
   if (landmark) {

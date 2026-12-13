@@ -1,14 +1,23 @@
-# 接手入口（2026-12-13 本機試作暫停）
+# 接手入口（2026-12-14 正式站已更新）
 
 新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
 
-## 最新交接｜P8、P9 本機收尾
+## 最新交接｜16 個主題與象山站修正
 
-本輪優化已暫停，合回本機 main。沒有 push、部署或更新 R2。前一階段存於 dc0dfbe。先用 `npm run dev` 開 [白卡紙藝攝影棚](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&glass=0&studio=oak)。本機現有 12 種風格，攝影棚可獨立開關。
+本次發布範圍包含主題色票、獨立景深、霧玻璃箱預設與象山站地下輪廓修正。操作入口見 [README](../README.md)，驗證條件見 [實驗紀錄第十二節](EXPERIMENTS.md)。資料修正在瀏覽器套用，未重建 R2。正式版辨識方式為三個分類共 16 張色票，內附象山包載入後為 4,808 筆建物。實際發布結果以 Cloudflare 版本與 GitHub Pages 執行紀錄為準。
 
-- P8 地標零件見 `web/landmark-parts.js` 與 `web/landmarks-geo.js`，程序建模屬外觀近似。P9 木框與底座見 `web/studio.js`，燈光、焦段、狀態及輸出在 `web/main.js`。
-- P2 台北 I3S 仍在本機比較頁，未納入一般檢視器。P5 全國三維服務尚未接入，非加值型服務條件與衍生使用須分別核實。基準資料仍含 GBA，商業限制未解除。
-- P4–P9 測試、授權與限制見 [實驗紀錄](EXPERIMENTS.md)。本機海報在 `renders/preview/p89/`，不隨 Git 提交。
+## 前次發版｜b033cce 無框焦段
+
+`b033cce`（`feat(viewer): 焦段控制獨立於攝影棚並保留無框鏡頭設定`）已推送至 GitHub `main`，並部署至正式站：Cloudflare 版本 `45d6111b-98f3-4dca-8c3a-daf1402d8440`、[正式站](https://somewhere.itsmigu.com/) 與 GitHub Pages workflow `49131008606` 均已成功。未更新 R2。
+
+- 正式站實測：以台北 101 周邊、2 km 產生 5,886 筆建物；12 個風格按鈕正常，信義近景選項隱藏無誤。已驗證白卡紙藝與無框鏡頭。2400 × 1740 PNG 下載驗證屬前版 c741b9f。遠端 `index.html`、`viewer.html` 及兩個 JS bundle 與本次 build 逐檔比對一致。
+- 焦段現在不再依賴攝影棚：無框狀態即可使用 35／50／85 mm；50 mm 對應垂直 FOV `26.99°`，直接開啟 `viewer.html?pack=xiangshan-xinyi&style=card&lens=50&glass=0` 亦已驗證。切換木框後再關閉仍會保留焦段。
+- P8 地標零件見 `web/landmark-parts.js` 與 `web/landmarks-geo.js`，程序建模屬外觀近似；P9 木框與底座見 `web/studio.js`，燈光、焦段、狀態及輸出在 `web/main.js`。P2 台北 I3S 仍只在本機比較頁，P5 全國三維服務尚未接入；基準資料仍含 GBA，商業限制未解除。
+- 效能抽測、方法與未涵蓋範圍見 [實驗紀錄第十一節](EXPERIMENTS.md#十一正式發版無框焦段與效能抽測2026-12-14)。本機海報在 `renders/preview/p89/`，不隨 Git 提交。
+
+## 前輪交接｜P8、P9 本機收尾
+
+P8、P9 於 4f85deb 合回 main，原始試作基準為 `dc0dfbe`。可用 `npm run dev` 開 [白卡紙藝攝影棚](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&glass=0&studio=oak) 比對；當時有 12 種風格，攝影棚可獨立開關。
 
 ## 前輪交接｜台北 101 建築素模
 

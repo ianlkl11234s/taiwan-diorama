@@ -48,7 +48,7 @@ export const STYLES = [
     night: { bg: '#0e131e', fog: '#0e131e', fogD: 0.0, sun: '#9ab4df', sunI: 0.34, sunAz: 35, sunEl: 46, sky: '#3e5478', gnd: '#2e2318', hemiI: 0.22, rim: '#ffdfa6', rimI: 0.26, env: 0.08, exposure: 1.0, floorK: 0.14 },
   },
   {
-    id: 'warm', name: '夕陽暖光', en: 'Sunset Warmth', timeOfDay: true, float: true,
+    id: 'warm', name: '暖色樹脂', en: 'Sunset Warmth', timeOfDay: true, float: true,
     defaultTime: 0.74,
     // 夕陽暖光模型：啞光象牙白樹脂＋夕陽金暖內透光＋深霧面樹脂水體
     terrain: { low: '#ded5c5', high: '#e8e0d2', slope: '#ccc0ab', rough: 0.88 },
@@ -84,7 +84,7 @@ export const STYLES = [
     night: { bg: '#0b1619', fog: '#0b1619', fogD: 0.0, sun: '#88cfc9', sunI: 0.34, sunAz: 50, sunEl: 44, sky: '#33575f', gnd: '#241e16', hemiI: 0.22, rim: '#88ded3', rimI: 0.28, env: 0.08, exposure: 1.0, floorK: 0.14 },
   },
   {
-    id: 'acrylic', name: '日落壓克力', en: 'Sunset Acrylic', timeOfDay: true, float: true,
+    id: 'acrylic', name: '藍灰壓克力', en: 'Sunset Acrylic', timeOfDay: true, float: true,
     defaultTime: 0.72,
     // 半透明霧面壓克力高樓＋暖桃紅夕陽透射邊緣光＋深灰藍底板與細白路網刻線
     terrain: { low: '#435163', high: '#55657a', slope: '#364354', rough: 0.82 },
@@ -134,8 +134,8 @@ export const STYLES = [
     night: { bg: '#0f0e12', fog: '#0f0e12', fogD: 0.0, sun: '#95ade0', sunI: 0.34, sunAz: 40, sunEl: 44, sky: '#373e59', gnd: '#2f2014', hemiI: 0.22, rim: '#ffc480', rimI: 0.30, env: 0.08, exposure: 1.0, floorK: 0.14 },
   },
   {
-    id: 'rainy', name: '煙雨微境', en: 'Rainy Slate', timeOfDay: true, float: true,
-    defaultTime: 0.42, defaultWeather: 'rain',
+    id: 'slate', name: '岩灰藍', en: 'Slate', timeOfDay: true, float: true,
+    defaultTime: 0.42,
     terrain: { low: '#6d7b8c', high: '#8998aa', slope: '#586678', rough: 0.72 },
     ground: { road: '#3a4654', trail: '#5e6d7e', green: '#5a736e', paved: '#778698', curb: 0.45, grain: 0.05, lane: '#a7b9cc', laneI: 0.42, lamp: '#ffd494', lampI: 0.95, warmBase: 0.28 },
     building: { color: '#d7e0ea', rough: 0.42, facade: 0.72, parapet: 0.65, interior: 0.22, interiorColor: '#ffd490', sss: 0.0, paper: 0.0 },
@@ -165,16 +165,6 @@ STYLES.push({
   floor: { color: '#65605b', shadow: 0.35 },
   day: { ...studio.day, bg: '#676461', fog: '#727474', sun: '#ffe8c8', sunI: 3.0, sky: '#cde7ff', gnd: '#647885', hemiI: 0.55, rim: '#cfeaff', rimI: 0.48, env: 0.18, exposure: 0.95 },
 }, {
-  ...studio, id: 'atelier', name: '素模攝影', en: 'Architectural Study', defaultTime: 0.24,
-  terrain: { low: '#344755', high: '#607380', slope: '#283947', rough: 1 },
-  ground: { ...studio.ground, road: '#758b98', trail: '#596b74', green: '#35464d', paved: '#4b606d', grain: 0.045, laneI: 0.18 },
-  building: { ...studio.building, color: '#fcf8ef', rough: 0.91, facade: 0.19, parapet: 0.42 },
-  tree: { color: '#283b41', flock: 0.54 },
-  water: { ...studio.water, color: '#233f52', deep: '#102730', rough: 0.31, opacity: 0.98, wall: '#23353e', shoreI: 0.13 },
-  wall: { mode: 'follow', scale: 1, strata: [['#26383f', 10], ['#223039', 1]] },
-  floor: { color: '#615d59', shadow: 0.48 }, shadowRadius: 2.1,
-  day: { ...studio.day, bg: '#615d59', fog: '#88929c', sun: '#ffe4bf', sunI: 3.55, sky: '#c4deff', gnd: '#587389', hemiI: 0.48, rim: '#badfff', rimI: 0.6, env: 0.11, exposure: 0.94 },
-}, {
   ...studio, id: 'city', name: '微縮街景', en: 'Miniature City',
   terrain: { low: '#ccc4af', high: '#99aa79', slope: '#859368', rough: 0.97 },
   ground: { ...studio.ground, road: '#888889', trail: '#c3b698', green: '#70945f', paved: '#beb6a9', laneI: 0.62 },
@@ -198,6 +188,34 @@ STYLES.push({
   shadowRadius: 2.2,
   day: { ...studio.day, bg: '#d7c7ac', sun: '#ffefd2', sunI: 2.85, env: 0.12, hemiI: 0.38, exposure: 0.94 },
 });
+
+// 新色票共用同一套素模幾何、光源和材質，避免切換配色時連動鏡頭或天氣。
+function palette(id, name, building, land, tree, water, road, floor) {
+  return {
+    ...studio, id, name, palette: true,
+    terrain: { ...studio.terrain, low: land, high: land, slope: tree },
+    ground: { ...studio.ground, road, trail: road, lane: building, laneI: 0.2, green: tree, paved: land },
+    building: { ...studio.building, color: building, rough: 0.93, facade: 0.36 },
+    tree: { ...studio.tree, color: tree },
+    water: { ...studio.water, color: water, deep: water, wall: water, shore: building, opacity: 0.96, rough: 0.38 },
+    wall: { mode: 'follow', scale: 1, strata: [[land, 10], [tree, 1]] },
+    floor: { color: floor, shadow: 0.32 },
+    day: { ...studio.day, bg: floor, fog: floor },
+  };
+}
+STYLES.push(
+  palette('moss', '山林青苔', '#eee8cf', '#8b9c78', '#365c49', '#8bc0ba', '#c5c3a0', '#d5d5c6'),
+  palette('clay', '赤陶砂岩', '#c47755', '#ead1ad', '#897759', '#7caaac', '#f5e4c9', '#dfc3a6'),
+  palette('rose', '櫻色石灰', '#efc6c3', '#e5d9d1', '#9f7683', '#a6bace', '#fff2e9', '#cfbbc0'),
+  palette('blueprint', '群青藍圖', '#a9d9f0', '#203965', '#172d52', '#4377ab', '#688bbc', '#192743'),
+  palette('graphite', '石墨黑', '#44474b', '#9b9b94', '#575e59', '#bec9c7', '#d4d2c8', '#b3afa7'),
+);
+
+export const THEME_GROUPS = {
+  '素模': ['white', 'card', 'ink', 'graphite'],
+  '配色': ['moss', 'clay', 'rose', 'blueprint', 'slate', 'city'],
+  '材質': ['paper', 'warm', 'jade', 'resin', 'acrylic', 'fog'],
+};
 
 // 夜間窗光（各風格共用；暖白＋少量冷白）
 export const WINDOW = { warm: '#ffc77a', cool: '#cfe3ff', frac: 0.32 };

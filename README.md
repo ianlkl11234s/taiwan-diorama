@@ -1,53 +1,65 @@
 # 某處 · SOMEWHERE
 
-**線上網站**：https://somewhere.itsmigu.com/  
-**GitHub Pages 備用站**：https://ianlkl11234s.github.io/taiwan-diorama/
+在地圖上圈出一段街道、一座山，或你住過的街區。某處會在瀏覽器裡把建物、地形、樹冠、道路和水面組成一座可旋轉的臺灣微縮模型。你可以替它配色、布光、拍成海報，也能下載 3D 檔案。
 
-把臺灣的某處，放進玻璃箱裡。在地圖上任選位置與形狀（方形、圓形、多邊形、貝茲曲線），在瀏覽器內即時結合真實地形、全臺建物、樹冠、道路、水體與軌道，生成可旋轉檢視、切換日夜雨景、並能一鍵匯出海報 PNG／3D 列印 STL／GLB 的微縮立體地景模型。
+**[開啟地圖](https://somewhere.itsmigu.com/)** · [直接看台北 101](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=ink&dof=lens&view=tower&time=0.32) · [GitHub Pages 備用站](https://ianlkl11234s.github.io/taiwan-diorama/)
 
----
+| [象山・信義](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=moss) | [淡水河口](https://somewhere.itsmigu.com/web/viewer.html?pack=tamsui-estuary&style=blueprint) | [九份](https://somewhere.itsmigu.com/web/viewer.html?pack=jiufen&style=clay) | [日月潭](https://somewhere.itsmigu.com/web/viewer.html?pack=sun-moon-lake&style=jade) |
+|---|---|---|---|
+| ![象山與信義區](data/packs/xiangshan-xinyi/thumb.png) | ![淡水河口](data/packs/tamsui-estuary/thumb.png) | ![九份山城](data/packs/jiufen/thumb.png) | ![日月潭](data/packs/sun-moon-lake/thumb.png) |
 
-## 主要功能
+建議使用支援 WebGL 2 的桌面瀏覽器。程式碼採 [MIT](LICENSE)，目前的建物資料含非商業授權來源。使用或分享作品前請先看[資料來源與授權](#資料來源與授權)。
 
-- **全臺＋六大離島瀏覽器即時生成**：涵蓋臺灣本島、澎湖、金門、馬祖、小琉球、綠島、蘭嶼（預烤圖磚託管於 Cloudflare R2 `https://data.itsmigu.com/diorama/`）。
-- **四種裁切輪廓＋貝茲曲線節點編輯器**：方形、圓形、多邊形與三次貝茲曲線（點拖拉把手、手繪圈畫轉節點、平滑／尖角切換）；另附全臺 1,477 格建物精細度熱圖、經緯度定位與 4 種地圖底圖切換。
-- **12 套實體模型風格**：純白建築、紙質透光、夕陽暖光、翡翠切塊、日落壓克力、霧玻璃箱、樹脂沙層、煙雨微境、微縮街景、白卡紙藝、深底白模、素模攝影（預設垂直 `1.0×`，全風格統一連續時間、玻璃外殼、浮動與慢轉）。
-- **寫實日夜、景深與四段天氣**：14 座臺灣地標建築＋5 座橋梁模型、零色差 Linear HDR 移軸景深與光學 Bloom、三層 3D 立體積雲、`晴朗｜多雲｜細雨｜驟雨` 四段雨景（極細反鋸齒雨絲、地形微濺水花、濕潤路面反光與極細水面漣漪）。
-- **5 種表現法與動態疊層**：原色、單色、「我家」紅塊與同步波紋擴散、9 大類 POI 分色與細針懸停提示、高度天際線；可疊加全臺 38 條真實軌道光帶與 GPU 主幹道車流光軌。入夜自動開啟車流，手動切換後沿用該選擇。樹形、建築配色、店面、燈光及車流皆為示意，完整材質效果可用 PNG 海報保存。
-- **一鍵匯出**：2400×1740 展覽海報 PNG、150 mm 水密實心 3D 列印 STL（支援所有切型）、通用 3D 場景檔 GLB。
-- **雙頁三段式收合側欄**：選點頁與模型檢視頁皆採統一的無襯線霧面實底側欄與 `收｜簡｜全` 三段展開控制。
-- **桌機限定門口**：手機或無 WebGL2 環境顯示靜態引導頁（可選「仍要嘗試」）。
+## 做出第一座模型
 
----
+1. **選地點**　搜尋地名或輸入經緯度。範圍涵蓋臺灣本島、澎湖、金門、馬祖、小琉球、綠島與蘭嶼。可開啟建物精細度圖層，先看當地資料覆蓋。
+2. **圈範圍**　調整邊長至 0.8–3 公里。可用方形、圓形、多邊形，或以貝茲曲線沿河岸和街廓描邊，再按「生成模型」。
+3. **找視角**　拖曳旋轉、按住 Ctrl 或滑鼠右鍵拖曳平移、滾輪縮放。按 R 回到全景。
+4. **挑主題**　側欄的「收／簡／全」控制顯示內容。「簡」可以配色與調鏡頭，「全」還能調整垂直比例、圖層、游標提示和匯出。
+5. **分享或下載**　分享連結記錄中心、範圍與主題。要保留自訂輪廓、相機、光影和當下的構圖，請匯出 PNG。
 
-## 模型攝影棚
+## 主題、天氣與鏡頭
 
-在模型側欄直接選擇 35、50、85 mm 焦段，或按「原始」回到預設視角。切換焦段會補償拍攝距離，開關攝影棚會保留焦段。展開「模型攝影棚」選木框後可切換柔光、側光或原場景日照。玻璃與浮動在棚拍時暫停。木框、底座與棚燈只用在畫面及 PNG。
+先選分類，再點色票套用主題。每張色票由左至右顯示建物、地形、樹木和水面。切換分類只會瀏覽選項，切換主題也會保留當前天氣與景深。
 
-- [白卡紙藝 × 白橡木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&glass=0&studio=oak&light=soft&lens=50)
-- [純白建築 × 胡桃木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&time=0.34&glass=0&studio=walnut&light=side&lens=85)
-- [素模攝影 × 黑木](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=atelier&time=0.34&glass=0&studio=black&light=soft&lens=35)
+| 分類 | 主題 |
+|---|---|
+| 素模 | 純白建築、白卡紙藝、深底白模、石墨黑 |
+| 配色 | 山林青苔、赤陶砂岩、櫻色石灰、群青藍圖、岩灰藍、微縮街景 |
+| 材質 | 紙質透光、暖色樹脂、翡翠切塊、樹脂沙層、藍灰壓克力、霧玻璃箱 |
 
-## 三座地標近景
+- **建物顯色**　用主題原色或單色看量體，也可以標記「我家」、依地點類別分色、顯示插針或用色階看樓高。
+- **環境**　拖動時間軸，搭配晴朗、多雲、細雨或驟雨。入夜會自動開啟車流，手動切換後沿用你的選擇。軌道光帶可另外開啟。
+- **焦段**　不加木框也能使用 35、50、85 mm。切換時相機會補償距離，方便比較透視。按「原始」可還原預設視角。
+- **景深**　「全清晰」適合讀街廓。「鏡頭對焦」以旋轉中心為焦平面，前後景柔化。「移軸柔焦」保留畫面中段清晰。
+- **玻璃與攝影棚**　只有「霧玻璃箱」預設開啟玻璃罩。選擇木框後，可切換柔光、側光或日照。棚拍會暫停玻璃和浮動，開關攝影棚會保留焦段。
 
-本機開發頁可直接查看 [台北 101](http://localhost:4385/scripts/experiments/xinyi.html?site=core&baseline&view=landmark)、[高雄 85 大樓](http://localhost:4385/scripts/experiments/xinyi.html?site=kaohsiung&view=landmark)、[臺中國家歌劇院](http://localhost:4385/scripts/experiments/xinyi.html?site=taichung&view=landmark) 並下載素模攝影海報。三座地標為依基地定位的程序化近似，以上連結使用既有圖磚，不讀取市府分段白模。一般模型頁可用 `view=landmark` 進入近景。
+試試同一片信義區的三種構圖：[白卡紙藝與白橡木，50 mm](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=card&time=0.34&studio=oak&light=soft&lens=50) · [純白建築與胡桃木，85 mm](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=white&time=0.34&studio=walnut&light=side&lens=85) · [深底白模與黑木，35 mm](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=ink&dof=lens&time=0.34&studio=black&light=soft&lens=35)。
 
-## 台北 101 微縮街景試作
+## 選擇輸出格式
 
-包含台北 101 的模型可切換「全景」和「台北 101」。在「原色」表現法下，純白建築、深底白模、素模攝影與微縮街景另提供「街屋」「屋頂」「騎樓」近景，依可用位置顯示。進入近景會關閉浮動。
+| 格式 | 適合用途 | 輸出內容 |
+|---|---|---|
+| PNG | 分享、展覽海報 | 2400 × 1740 像素，保留主題、景深、棚拍木框和落款 |
+| STL | 交給切片軟體 | 預設 150 mm 的模型幾何。列印前請檢查封閉性、薄壁與懸空細節 |
+| GLB | 在 Blender 等工具繼續編輯 | 地形、建物、水面、側壁及適用的模型底座。棚拍木框、燈光與畫面後製不隨檔案匯出 |
 
-- [素模攝影](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=atelier&view=tower&time=0.32&glass=0) 以相機旋轉中心為焦平面，搭配低角度暖光、冷色補光與接觸陰影。取消「景深」可查看全清晰畫面。
-- [深底白模](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=ink&view=tower&time=0.32&glass=0) 用深色地形、淺色量體與低角度日照呈現街廓，可搭配景深。
-- [純白建築](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&view=block&time=0.35&glass=0) 保留屋頂、陽台與騎樓柱列，以霧面白材質表現建築結構。
-- [微縮街景](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=city&view=shop&time=0.35&glass=0) 另加入飲料店、水果店、小吃店、停放機車及夜間燈光。
-- `web/xinyi.js` 依建物輪廓與道路選點，沿用原有水塔、加蓋，另在符合條件的空屋頂補充細節。附加零件皆為示意，僅顯示在互動畫面與 PNG 海報，不代表實際商家、車位或逐棟調查結果。
-- 屋頂、陽台與店面幾何見 `web/parts.js` 和 `web/stores.js`。在專案根目錄執行 `blender --background --factory-startup --python scripts/build_shop.py` 或 `blender --background --factory-startup --python scripts/build_scooter.py` 可重建小吃店或機車。腳本會清空啟動場景並覆寫對應的 GLB。
+**效能提示**　一般靜態場景在畫面穩定後會停止重繪。若操作卡頓或筆電發熱，可先關閉慢轉、浮動、車流與軌道光帶，改用晴朗和全清晰，再縮小選區。[效能實測與限制](docs/EXPERIMENTS.md)記錄了桌機測試環境、背景分頁與記憶體觀察。
+
+## 模型精度與示意細節
+
+- 建物輪廓、樓層和高度來自多種資料。台北 101、高雄 85 大樓、臺中國家歌劇院等地標按基地定位，以程序幾何近似外觀。模型可供視覺探索，不宜用作測量或工程依據。
+- 象山站地下站體已從內附模型與瀏覽器即時建模中排除，站名保留為地下地點。這項校正只涵蓋象山站，其他車站仍可能有地下輪廓或高度誤差。
+- [信義街屋](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=white&view=block&time=0.35)與[騎樓店面](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=city&view=shop&time=0.35)沿用街區輪廓與道路選點。附加的陽台、店家、機車和車流為示意，僅供畫面及海報呈現。
 
 ## 本機開發與部署
 
 ### 網頁開發（Vite）
+
+建議使用 Node.js 22.12 以上與 npm。在專案根目錄執行以下指令。預設讀取線上圖磚，不需另架建包伺服器。
+
 ```bash
-npm install
+npm ci
 npm run dev      # 預設連線上 R2，開 http://localhost:4385/web/
 npm run build    # 建置靜態產物至 dist/
 ```
@@ -56,7 +68,14 @@ npm run build    # 建置靜態產物至 dist/
 VITE_DIORAMA_DATA=/local-data/ npm run dev
 ```
 
+### 本機實驗與素材
+
+- 啟動開發伺服器後，可開啟 [台北 101](http://localhost:4385/scripts/experiments/xinyi.html?site=core&baseline&view=landmark)、[高雄 85 大樓](http://localhost:4385/scripts/experiments/xinyi.html?site=kaohsiung&view=landmark)與[臺中國家歌劇院](http://localhost:4385/scripts/experiments/xinyi.html?site=taichung&view=landmark)近景。這三個連結使用專案既有圖磚。
+- 台北市府 I3S 白模比較頁僅供本機研究，未打包至公開網站。全國三維模型服務尚未接入。範圍、流量限制與授權查核見 [實驗紀錄](docs/EXPERIMENTS.md)。
+- 在專案根目錄執行 `blender --background --factory-startup --python scripts/build_shop.py` 或 `blender --background --factory-startup --python scripts/build_scooter.py` 可重建小吃店或機車。腳本會清空啟動場景並覆寫對應的 GLB。
+
 ### 部署
+
 - **正式站（Cloudflare Workers 靜態資產）**：設定見 `wrangler.jsonc` 與 `_headers`，執行 `npm run build` 後透過 `wrangler deploy` 部署至 `https://somewhere.itsmigu.com/`。
 - **備用站（GitHub Pages）**：`push main` 由 `.github/workflows/pages.yml` 自動建置部署。
 
@@ -70,7 +89,7 @@ python3 scripts/serve.py --port 4384
 
 ## 資料來源與授權
 
-程式碼（`web/`、`scripts/`）採 **MIT 授權**（見 `LICENSE`）；MIT **不適用於**下列第三方地理資料與其衍生圖磚／資料包。詳細口徑見 `data/SOURCE.md`。
+程式碼（`web/`、`scripts/`）採 **MIT 授權**（見 `LICENSE`）；MIT **不適用於**下列第三方地理資料與其衍生圖磚／資料包。詳細口徑見 [data/SOURCE.md](data/SOURCE.md)。
 
 | 資料 | 來源 | 授權 |
 |---|---|---|
@@ -91,9 +110,9 @@ python3 scripts/serve.py --port 4384
 
 | 路徑 | 說明 |
 |---|---|
-| `index.html`、`web/` | 網站前端（`index.html`／`app.js` 選點與切形、`viewer.html`／`main.js` 3D 引擎、`styles.js` 8 風格、`weather.js` 3D 雲與雨景、`landmarks-geo.js` 地標庫、`rail.js`、`traffic.js`、`exporter.js`、`gen/` 瀏覽器 Worker 建包） |
+| `index.html`、`web/` | 網站前端（`index.html`／`app.js` 選點與切形、`viewer.html`／`main.js` 3D 引擎、`styles.js` 16 個主題、`weather.js` 3D 雲與雨景、`landmarks-geo.js` 地標庫、`rail.js`、`traffic.js`、`exporter.js`、`gen/` 瀏覽器 Worker 建包） |
 | `wrangler.jsonc`、`_headers` | Cloudflare Workers 靜態部署（`somewhere.itsmigu.com`）與快取／安全標頭 |
-| `data/packs/` | 內附 4 處示範資料包（象山・信義、淡水河口、九份、日月潭）與 `data/SOURCE.md` |
+| `data/packs/` | 內附 4 處示範資料包（象山・信義、淡水河口、九份、日月潭），來源見 [data/SOURCE.md](data/SOURCE.md) |
 | `scripts/p1/` | 全臺預烤圖磚管線（`run.py`、`fetch_addresses.py`、`build_buildings_v3.py`、`build_buildings_v4.py`、`patch_v4_islands.py`、`build_quality_map.py`、`build_poi.py`、`build_rail.py`） |
 | `scripts/experiments/` | 資料補強先導實驗腳本（如 `exp_addr_enrich.py` 三城門牌／建照誤差驗證） |
 | `scripts/verify/` | 各階段 Playwright 真實 GPU 視覺與功能自動驗收腳本 |
