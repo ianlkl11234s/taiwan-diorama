@@ -2184,7 +2184,7 @@ function updateCredits() {
 // ---------- UI 綁定 ----------
 const SHAPE_LABEL = { circle: '圓形切塊', polygon: '多邊形切塊', freehand: '曲線切塊' };
 const shapeBadge = SHAPE_LABEL[clipKind] ? ` · ${SHAPE_LABEL[clipKind]}` : '';
-$('subText').innerHTML = `${meta.center.lat.toFixed(4)}°N ${meta.center.lon.toFixed(4)}°E<br>${(meta.size_m / 1000).toFixed(1)} km${shapeBadge} · 海拔 ${Math.max(0, meta.height.min_m).toFixed(0)}–${meta.height.max_m.toFixed(0)} m${meta.sea ? ' · 含海域' : ''}`;
+$('subText').innerHTML = `${meta.center.lat.toFixed(4)}°N ${meta.center.lon.toFixed(4)}°E<br>${(meta.size_m / 1000).toFixed(1)} km${shapeBadge} · 海拔 ${Math.max(0, meta.height.min_m).toFixed(0)}–${meta.height.max_m.toFixed(0)} m${meta.sea ? ' · 含海域' : ''} · <span id="camZoomText">縮放 100%</span>`;
 $('titleText').textContent = meta.title;
 document.title = `${meta.title} · 某處 SOMEWHERE`;
 
@@ -2288,7 +2288,19 @@ addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   dirty = true;
 });
-controls.addEventListener('change', () => (dirty = true));
+let lastCamZoomPct = -1;
+function updateCamZoomText() {
+  const el = $('camZoomText');
+  if (!el) return;
+  const baseDist = VIEWS.float.dist * Math.max(1, 0.85 / camera.aspect);
+  const curDist = Math.max(0.05, camera.position.distanceTo(controls.target));
+  const pct = Math.max(10, Math.round((baseDist / curDist) * 100));
+  if (pct !== lastCamZoomPct) {
+    lastCamZoomPct = pct;
+    el.textContent = `縮放 ${pct}%`;
+  }
+}
+controls.addEventListener('change', () => { dirty = true; updateCamZoomText(); });
 
 // ---------- 主迴圈：靜止時零重繪；動態 DPR 保護流暢度 ----------
 let dirty = true;

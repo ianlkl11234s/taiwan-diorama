@@ -131,7 +131,22 @@
   #qualityLegend .ql-picks button { border: 1px solid var(--line); background: rgba(255,255,255,.6); border-radius: var(--r); padding: 3px 6px; font-size: 9.5px; cursor: pointer; color: var(--ink); display: flex; align-items: center; gap: 4px; }
   #qualityLegend .ql-picks button:hover { border-color: var(--ink); background: #fff; }
   #qualityLegend .ql-picks button i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
-  body.viewing #mapTools, body.viewing #qualityLegend { opacity: 0; pointer-events: none; }
+  body.viewing #mapTools, body.viewing #qualityLegend, body.viewing #mapHud { opacity: 0; pointer-events: none; }
+
+  /* 地圖右下角即時座標、縮放級別與比例尺條（三段收合皆常駐可見） */
+  #mapHud {
+    right: 16px; bottom: 34px; padding: 6px 11px; --panel: rgba(250, 249, 246, .92);
+    display: flex; align-items: center; gap: 10px; font-size: 10.5px; color: var(--ink);
+    font-variant-numeric: tabular-nums; letter-spacing: .02em; transition: opacity .35s;
+  }
+  #mapHud .mh-sep { width: 1px; height: 11px; background: var(--line); flex: none; }
+  #mapHud .mh-muted { color: var(--ink-soft); }
+  #mapHud .mh-scale { display: inline-flex; align-items: center; gap: 6px; }
+  #mapHud .mh-bar {
+    display: inline-block; height: 5px; width: 64px;
+    border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+    transform: translateY(-1px);
+  }
 
   /* 生成中 */
   #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
@@ -231,8 +246,8 @@
       </div>
     </div>
     <div id="sizeWrap" class="stage-full">
-      <div class="size-row"><span class="sec-t" id="sizeLabel" style="margin:0">方框邊長</span><output id="sizeOut">2.4 km</output></div>
-      <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.4">
+      <div class="size-row"><span class="sec-t" id="sizeLabel" style="margin:0">方框邊長</span><output id="sizeOut">2.0 km</output></div>
+      <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.0">
     </div>
     <div id="coords" class="stage-full"></div>
     <div id="qualityBadge" class="stage-full" title="依據目前位置建物來源（官方逐棟／OSM 人工精繪／AI 混合／衛星補底）推估模型完整度">
@@ -267,6 +282,13 @@
   </div>
   <div class="ql-list" id="qlList"></div>
   <div class="ql-picks" id="qlPicks"></div>
+</div>
+<div id="mapHud" class="ui glass" title="選框中心經緯度、地圖縮放級別與目前比例尺">
+  <span id="mhCoords">25.0337°N 121.5648°E</span>
+  <span class="mh-sep"></span>
+  <span id="mhZoom" class="mh-muted">Z 13.5</span>
+  <span class="mh-sep"></span>
+  <span class="mh-scale"><span id="mhScaleTxt" class="mh-muted">1 : 25,000</span><i id="mhBar" class="mh-bar"></i><span id="mhDist">500 m</span></span>
 </div>
 
 <div id="hint" class="ui glass"></div>

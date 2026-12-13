@@ -19,7 +19,7 @@ const API = '../api/';
 let STATIC = false;
 const asset = (u) => (!u || /^(\/|https?:|data:)/.test(u) ? u : '../' + u);   // 資料包裡的路徑以 repo 根目錄為基準
 const PRESETS = [
-  { name: 'xiangshan-xinyi', title: '象山・信義', lon: 121.5704, lat: 25.0306, size: 2.4 },
+  { name: 'taipei-101', title: '台北 101', lon: 121.5648, lat: 25.0337, size: 2.0 },
   { name: 'guandu-bridge', title: '關渡大橋', lon: 121.4572, lat: 25.1255, size: 2.4 },
   { name: 'tamsui-estuary', title: '淡水河口', lon: 121.428, lat: 25.166, size: 3.0 },
   { name: 'taichung-station', title: '臺中車站', lon: 120.6847, lat: 24.1372, size: 1.8 },
@@ -35,7 +35,7 @@ const SIZE_MIN = 0.8, SIZE_MAX = 3;
 const PLACES_KEY = 'diorama.places';
 
 const state = {
-  lon: PRESETS[0].lon, lat: PRESETS[0].lat, size: 2.4, title: PRESETS[0].title,
+  lon: PRESETS[0].lon, lat: PRESETS[0].lat, size: PRESETS[0].size, title: PRESETS[0].title,
   shapeKind: 'square', // 'square' | 'circle' | 'polygon' | 'freehand'
   ringLL: null,        // 優化閉合後的自訂輪廓 [[lon, lat], ...]（不重複首尾）
   drawPts: [],         // 多邊形／手繪描邊中的原始點 [[lon, lat], ...]
@@ -465,12 +465,14 @@ function refresh() {
   $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}${shTag}`;
   const miniMeta = $('panelMiniMeta');
   if (miniMeta) miniMeta.textContent = `${state.title || `${state.lat.toFixed(2)}°N`} · ${state.size.toFixed(1)} km`;
+  updateMapHud();
   const isCustom = state.shapeKind === 'polygon' || state.shapeKind === 'freehand';
   const readyShape = !isCustom || state.ringLL?.length >= 3;
   const hit = state.shapeKind === 'square' ? packFor(state) : null;
   $('go').disabled = !readyShape;
   $('go').textContent = !readyShape ? '請先在地圖畫出輪廓' : (hit && !hit.local ? '開啟模型' : '生成模型');
-  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === hit?.name));
+  const activePreset = PRESETS.find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
+  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === activePreset));
   updateQualityBadge();
   syncDrawUI();
 }
@@ -727,6 +729,33 @@ document.querySelectorAll('#basemapPick button').forEach((b) => {
 });
 
 // ---------- 地圖 ----------
+// 地圖右下即時經緯度、縮放級別與真實比例尺條
+const SCALE_STEPS_M = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+function updateMapHud() {
+  const cEl = $('mhCoords'), zEl = $('mhZoom'), sEl = $('mhScaleTxt'), bEl = $('mhBar'), dEl = $('mhDist');
+  if (!cEl) return;
+  cEl.textContent = `${state.lat.toFixed(4)}°N ${state.lon.toFixed(4)}°E`;
+  if (!map) return;
+  const z = map.getZoom();
+  const c = map.getCenter();
+  const mpp = 156543.03392 * Math.cos((c.lat * Math.PI) / 180) / Math.pow(2, z);
+  const rawDenom = mpp / 0.0002645833;
+  const roundStep = rawDenom >= 100000 ? 5000 : rawDenom >= 20000 ? 1000 : rawDenom >= 5000 ? 500 : 100;
+  const denom = Math.max(100, Math.round(rawDenom / roundStep) * roundStep);
+  zEl.textContent = `Z ${z.toFixed(1)}`;
+  sEl.textContent = `1 : ${denom.toLocaleString('en-US')}`;
+  // 挑選讓比例尺條落在 46–96 px 之間的整數公尺／公里
+  let distM = SCALE_STEPS_M[SCALE_STEPS_M.length - 1];
+  for (const m of SCALE_STEPS_M) {
+    const px = m / mpp;
+    if (px >= 46 && px <= 104) { distM = m; break; }
+    if (px > 104) { distM = m; break; }
+  }
+  const barPx = Math.max(28, Math.min(108, Math.round(distM / mpp)));
+  bEl.style.width = `${barPx}px`;
+  dEl.textContent = distM >= 1000 ? `${distM / 1000} km` : `${distM} m`;
+}
+
 function makeMap() {
   try { buildMap(); } catch (e) {
     // 地圖建不起來（WebGL 不可用）時，面板仍可用：預設地點與收藏照樣能開模型
@@ -743,7 +772,10 @@ function buildMap() {
   map.on('load', () => {
     addBoxLayers();
     fitBox(false);
+    updateMapHud();
   });
+  map.on('move', updateMapHud);
+  map.on('zoom', updateMapHud);
   // 像素空間精準命中測試：貝茲把手 → 錨點節點 → 曲線段中點加點
   const hitTestBezier = (pt) => {
     if (state.shapeKind !== 'freehand' || !state.bezierClosed || state.bezierNodes.length < 3) return null;
