@@ -1,68 +1,79 @@
-# 互動微縮地景模型（diorama）
+# 某處 · SOMEWHERE
 
-把一塊臺灣的地形＋建物做成玻璃箱裡的小模型：實心方塊、頂面是真實地形與建物、四面是剖面地層，可旋轉、可切三種風格（白色漂浮、霧玻璃箱、樹脂沙層）與時間。第一塊：台北信義區象山＋台北 101（2.4 km 見方）。
+**線上網站**：https://somewhere.itsmigu.com/  
+**GitHub Pages 備用站**：https://ianlkl11234s.github.io/taiwan-diorama/
 
-## 獨立 clone 時
+把臺灣的某處，放進玻璃箱裡。在地圖上任選位置與形狀（方形、圓形、多邊形、貝茲曲線），在瀏覽器內即時結合真實地形、全臺建物、樹冠、道路、水體與軌道，生成可旋轉檢視、切換日夜雨景、並能一鍵匯出海報 PNG／3D 列印 STL／GLB 的微縮立體地景模型。
 
-- **只看內附的四塊模型**（象山・信義、淡水河口、九份、日月潭）：不需要任何來源資料。
-  ```bash
-  python3 -m http.server 4380 --bind 127.0.0.1
-  # 開 http://127.0.0.1:4380/ （自動導到 web/）
-  ```
-  沒有後端時網站自動進「靜態模式」：選地點頁只列 `data/packs/index.json` 的內附地點，自由選點顯示「即將推出」。GitHub Pages 從 main 分支根目錄發布即可（已有 `.nojekyll`，所有路徑都是相對的，子路徑下可用）。
-- **桌機限定**：手機（觸控為主且螢幕窄）或瀏覽器不支援 WebGL2 時，顯示「請用電腦開啟」，不載入地圖與 3D；頁面上的「仍要嘗試」可強制進入。
-- **生成新地點**：需要本機的來源資料（內政部 20 m DTM、建物 PMTiles、OSM 臺灣 pbf、Meta 樹冠高、GEBCO、內政部地名），以及 gdal／ogr CLI。用環境變數 `DIORAMA_GIS_ROOT` 指向放這些資料的根目錄（目錄結構見 `scripts/01_build_pack.py` 的 `DEFAULTS`），再跑 `python3 scripts/serve.py --port 4383`。資料包 `meta.json` 裡的 `<GIS>/…` 就是相對這個根目錄的路徑。
-- 原始資料放在本 repo 的上一層（與 `taipei-gis-analytics/` 同層）時會自動找到，不必設環境變數。下方「啟動」一節的 `projects/2026-12-diorama/` 前綴是舊工作區的寫法，在本 repo 根目錄執行時去掉即可。
+---
 
-## 資料授權
+## 主要功能
 
-程式碼（`scripts/`、`web/`）採 MIT 授權（見 `LICENSE`）；MIT 不適用於下列資料與由其衍生的資料包、圖片。
+- **全臺＋六大離島瀏覽器即時生成**：涵蓋臺灣本島、澎湖、金門、馬祖、小琉球、綠島、蘭嶼（預烤圖磚託管於 Cloudflare R2 `https://data.itsmigu.com/diorama/`）。
+- **四種裁切輪廓＋貝茲曲線節點編輯器**：方形、圓形、多邊形與三次貝茲曲線（點拖拉把手、手繪圈畫轉節點、平滑／尖角切換）；另附全臺 1,477 格建物精細度熱圖、經緯度定位與 4 種地圖底圖切換。
+- **8 套實體模型風格**：純白建築、紙質透光、夕陽暖光、翡翠切塊、日落壓克力、霧玻璃箱、樹脂沙層、煙雨微境（預設垂直 `1.0×`，全風格統一連續時間、玻璃外殼、浮動與慢轉）。
+- **寫實日夜、景深與四段天氣**：14 座臺灣地標建築＋5 座橋梁模型、零色差 Linear HDR 移軸景深與光學 Bloom、三層 3D 立體積雲、`晴朗｜多雲｜細雨｜驟雨` 四段雨景（極細反鋸齒雨絲、地形微濺水花、濕潤路面反光與極細水面漣漪）。
+- **5 種表現法與動態疊層**：原色、單色、「我家」紅塊與同步波紋擴散、9 大類 POI 分色與細針懸停提示、高度天際線；可疊加全臺 38 條真實軌道光帶與 GPU 主幹道車流光軌。
+- **一鍵匯出**：2400×1740 展覽海報 PNG、150 mm 水密實心 3D 列印 STL（支援所有切型）、通用 3D 場景檔 GLB。
+- **雙頁三段式收合側欄**：選點頁與模型檢視頁皆採統一的無襯線霧面實底側欄與 `收｜簡｜全` 三段展開控制。
+- **桌機限定門口**：手機或無 WebGL2 環境顯示靜態引導頁（可選「仍要嘗試」）。
 
-資料包（`data/packs/`）由以下資料衍生，使用時請一併署名，詳細口徑見 `data/SOURCE.md`：
+---
 
-| 資料 | 授權 |
-|---|---|
-| 內政部 20 m 數值地形模型（2024） | 政府資料開放授權條款第 1 版 |
-| GlobalBuildingAtlas（TUM, Zhu et al. 2025） | **CC BY-NC 4.0（僅限非商業使用）** |
-| 臺中市政府 臺中市建物圖（114 年版，1/1000 地形圖建物層；瀏覽器生成的建物 v2，臺中範圍） | 政府資料開放授權條款第 1 版（可商用，須署名） |
-| OpenStreetMap（道路、水體、建物、地面分區） | ODbL，© OpenStreetMap contributors |
-| Meta × WRI Global Canopy Height Map v2 | CC BY 4.0 |
-| GEBCO 2025 | GEBCO 使用條款（署名） |
+## 本機開發與部署
 
-臺中的官方建物可以商用，但臺中以外（以及臺中裡官方沒畫到、保留下來的少數建物）仍是 GBA，所以本專案資料包與成品整體**仍不可商業使用**。水塔、頂樓加蓋、部分路幅、高架高度、河湖深度是推估或示意，清單見 `notes/DECISIONS.md`。
-
-## 啟動（內部版，只在本機跑）
-
+### 網頁開發（Vite）
 ```bash
-# 在 repo 根目錄：一個 port 同時提供網頁與建包 API（只綁 127.0.0.1）
-python3 scripts/serve.py --port 4383
-# 瀏覽器開 http://127.0.0.1:4383/web/
+npm install
+npm run dev      # 預設連線上 R2，開 http://localhost:4385/web/
+npm run build    # 建置靜態產物至 dist/
+```
+若本機已有 `work/p1/out*/` 預烤圖磚，可用本機圖磚開發：
+```bash
+VITE_DIORAMA_DATA=/local-data/ npm run dev
 ```
 
-- **選地點**（`web/index.html`）：淡色地圖上拖曳方框、調邊長（0.8–3 km）、搜尋地名（本機內政部地名 CSV）、或點四張預設地點卡；按「生成模型」後端跑 `01_build_pack.py`，畫面顯示各階段與秒數，完成後轉場進模型。生成過的地點留在「收藏」列（縮圖在第一次開模型時自動存）。同參數不重建。
-- **看模型**（`web/viewer.html?pack=<name>`，也可單獨開）：左上展品標籤（地名、座標、邊長、海拔；「資料來源與推估」可展開）；下方工具列：風格、時間或日夜、垂直誇大（預設＝資料包建議值）、玻璃／浮動／慢轉；右下可切「底部／側邊」兩種版面、收合工具列；右上「換地點」「回到地圖」。
-- 網頁靠 `web/backend.json` 判斷有沒有後端：檔案內容是 `{"api": false}`，`serve.py` 會攔下這個路徑回 `true`。
-- 建包或存縮圖後會自動重寫 `data/packs/index.json`（`scripts/pack_index.py`，本機生成的 `p…` 地點不列）。
-- 效能量測：`scripts/perf_bench.sh <標籤>`，或在模型頁主控台跑 `await __diorama.perf({ dpr: 2 })`；網址加 `?perf=1` 顯示即時面板。基準與優化紀錄在 `docs/PERF.md`。
-- 後端 API：`GET /api/packs`、`POST /api/build {lon,lat,size_m,title}`、`GET /api/job/<id>`、`GET /api/search?q=`、`POST /api/thumb/<name>`。建包一次一個，先寫到 `data/packs/.building-*` 再換名。
-- 從網頁生成的新地點名稱是 `p<緯度>n<經度>e<邊長>`，只留本機（已 gitignore）；要進 git 的地點寫進 `recipe.json` 用固定名稱。
+### 部署
+- **正式站（Cloudflare Workers 靜態資產）**：設定見 `wrangler.jsonc` 與 `_headers`，執行 `npm run build` 後透過 `wrangler deploy` 部署至 `https://somewhere.itsmigu.com/`。
+- **備用站（GitHub Pages）**：`push main` 由 `.github/workflows/pages.yml` 自動建置部署。
 
-Three.js 0.170 與 MapLibre 4.7 從 jsDelivr 載，底圖是 OpenFreeMap Positron（免金鑰），要有網路。
+### 內部後端建包（選用）
+若要在無 R2 情況下直接從本機原始圖資建包，需備妥 GDAL／OGR 與來源資料（以環境變數 `DIORAMA_GIS_ROOT` 指定根目錄，見 `scripts/01_build_pack.py` 的 `DEFAULTS`）：
+```bash
+python3 scripts/serve.py --port 4384
+```
 
-## 檔案
+---
 
-| 位置 | 內容 |
+## 資料來源與授權
+
+程式碼（`web/`、`scripts/`）採 **MIT 授權**（見 `LICENSE`）；MIT **不適用於**下列第三方地理資料與其衍生圖磚／資料包。詳細口徑見 `data/SOURCE.md`。
+
+| 資料 | 來源 | 授權 |
+|---|---|---|
+| 地形高程 | 內政部 20 m 數值地形模型（2024）＋ GEBCO 2025 海底地形 | 政府資料開放授權條款第 1 版 ／ GEBCO 使用條款 |
+| 臺中建物 | 臺中市政府 臺中市建物圖（114 年版，1/1000） | 政府資料開放授權條款第 1 版（可商用，須署名） |
+| 全臺與離島建物輪廓 | Overture Maps Buildings `2026-11-18`（© OpenStreetMap ＋ Shi et al. 2023） | ODbL ／ CC BY 4.0 |
+| 樓層校準與聚落補棟 | 臺北市建築執照套繪圖（`151936`）＋ 15 縣市門牌位置坐標開放資料 | 政府資料開放授權條款第 1 版 |
+| 建物高度回填／補底 | GlobalBuildingAtlas（TUM, Zhu et al. 2025） | **CC BY-NC 4.0（僅限非商業使用）** |
+| 樹冠高 | Meta × WRI Global Canopy Height Map v2 | CC BY 4.0 |
+| 道路／水體／軌道／POI | © OpenStreetMap contributors ＋ 政府開放資料 | ODbL ／ 政府資料開放授權條款第 1 版 |
+| 地圖底圖 | OpenFreeMap、OpenStreetMap、內政部國土測繪中心（NLSC）、Esri | 依各底圖條款署名 |
+
+> 因建物高度回填與部分補底仍含 GlobalBuildingAtlas（CC BY-NC 4.0），本專案衍生圖磚、資料包與線上服務整體**僅供非商業使用**。水塔、頂樓加蓋、部分路幅、高架高度與河湖深度為推估或示意，詳見 `notes/DECISIONS.md`。
+
+---
+
+## 專案結構
+
+| 路徑 | 說明 |
 |---|---|
-| `recipe.json` | 各區塊（pack）的參數 |
-| `scripts/01_build_pack.py` | 中心經緯度＋邊長 → 資料包。`python3 scripts/01_build_pack.py --recipe recipe.json xiangshan-xinyi` |
-| `scripts/02_capture.sh` | 用 agent-browser 拍各風格 × 日夜（要先開伺服器；`VIEW=close STYLES=… DNS=day PREFIX=… URL=…` 可改視角與範圍） |
-| `scripts/03_contact_sheet.py` | 8 張拼 2×4 對照圖 |
-| `scripts/04_before_after.py` | 兩張圖左右並排的前後對照（第二輪道路） |
-| `data/packs/<name>/` | 資料包（meta.json、height.f32、buildings.json、trees.f32、water.json、roads.json、landuse.json、features.json＝高架與頂樓水塔） |
-| `scripts/serve.py` | 本機後端：靜態檔＋建包排隊／進度／快取＋地名搜尋＋縮圖 |
-| `scripts/pack_index.py` | 產生 `data/packs/index.json`（靜態模式的地點清單） |
-| `scripts/perf_bench.sh` | 效能量測（有視窗的瀏覽器、真實 GPU），結果寫到 `docs/perf/` |
-| `web/` | index.html＋app.js（選地點外層）、viewer.html＋main.js（模型檢視）、ui.css（共用字體與方形玻璃元件）、gate.js（桌機限定門口）、geometry.js（幾何與 AO）、styles.js（風格 preset）、textures.js（程序化貼圖） |
-| `renders/preview/` | 第一輪 8 張＋對照圖；第二輪道路前後；第三輪 `r3_*`（白色漂浮時間序列、玻璃開關、特寫、`r3_overview.png` 總覽）；第四輪 `r4_*`；第五輪 `r5_*`（新地點、介面、`r5_overview.png`）；第六輪 `r6_*`（效能前後對照 `r6_overview_perf.png`、介面 `r6_overview_ui.png`） |
-
-換區塊：網頁上選，或在 recipe.json 加一個 pack 跑 01（`--recipe recipe.json <name>`），再開 `viewer.html?pack=<name>`。第五輪 recipe 有四塊：象山・信義、淡水河口、九份、日月潭。
+| `index.html`、`web/` | 網站前端（`index.html`／`app.js` 選點與切形、`viewer.html`／`main.js` 3D 引擎、`styles.js` 8 風格、`weather.js` 3D 雲與雨景、`landmarks-geo.js` 地標庫、`rail.js`、`traffic.js`、`exporter.js`、`gen/` 瀏覽器 Worker 建包） |
+| `wrangler.jsonc`、`_headers` | Cloudflare Workers 靜態部署（`somewhere.itsmigu.com`）與快取／安全標頭 |
+| `data/packs/` | 內附 4 處示範資料包（象山・信義、淡水河口、九份、日月潭）與 `data/SOURCE.md` |
+| `scripts/p1/` | 全臺預烤圖磚管線（`run.py`、`fetch_addresses.py`、`build_buildings_v3.py`、`build_buildings_v4.py`、`patch_v4_islands.py`、`build_quality_map.py`、`build_poi.py`、`build_rail.py`） |
+| `scripts/experiments/` | 資料補強先導實驗腳本（如 `exp_addr_enrich.py` 三城門牌／建照誤差驗證） |
+| `scripts/verify/` | 各階段 Playwright 真實 GPU 視覺與功能自動驗收腳本 |
+| `scripts/p2/`、`scripts/p3/` | 瀏覽器建包精度比對、三瀏覽器相容性與地名熱度腳本 |
+| `docs/` | 交接與技術文件：`HANDOFF.md`（現況入口）、`EXPERIMENTS.md`（實驗總結）、`PLAN-launch.md`、`PERF.md`、`P1`–`P3` 驗證報告 |
+| `notes/DECISIONS.md` | 第一至第十七輪完整設計決策與實測紀錄 |

@@ -1,27 +1,29 @@
-# 接手入口（2026-12-12 暫停時的狀態）
+# 接手入口（2026-12-13 收尾上線狀態）
 
-新 session 先讀這份，再按需讀 `docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（設計決定）、各階段 `docs/P*-PROGRESS.md`。
+新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
 
 ## 東西在哪
 
 | 項目 | 位置 |
 |---|---|
 | 專案（本 repo） | `GIS/taiwan-diorama`（正式名稱：**某處 · SOMEWHERE**），公開 repo https://github.com/ianlkl11234s/taiwan-diorama（main，MIT） |
-| 正式／測試站 | 正式站設定：`https://somewhere.itsmigu.com/`（`wrangler.jsonc` 純靜態資產 Cloudflare Worker＋`_headers`，已通過 `--dry-run`，待站主同意執行部署）；GitHub Pages 備用站：https://ianlkl11234s.github.io/taiwan-diorama/ |
-| 網頁原始碼 | `web/`（`app.js` 選點頁、`main.js` 模型、`geometry.js`、`styles.js`、Worker 建包）；`npm run dev`／`npm run build` |
-| 建包規則（Python 與瀏覽器共用） | `web/build-rules.json`、`web/landmarks.json` |
-| 預烤資料（線上） | R2 `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14.pmtiles`（臺中官方）＋`poi_z14.pmtiles`（4.66 MB）＋`rail_z14.pmtiles`（0.21 MB）；**v4＝`buildings_z14.pmtiles`（125.8 MB，全臺＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼）**。網頁各檔版本見 `web/data-sources.json` |
-| 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2）、`work/p1/out_v3/`（v3 88.7 MB）、`work/p1/out_v4/`（v4 全臺＋五大離島＋馬祖：`buildings_z14.pmtiles` 125.8 MB），gitignored |
-| 預烤流程 | `python3 scripts/p1/run.py`（可中斷續跑）；建物 v3：`scripts/p1/build_buildings_v3.py`；全臺門牌索引：`scripts/p1/fetch_addresses.py`；建物 v4：`scripts/p1/build_buildings_v4.py`＋離島真實輪廓補丁：`scripts/p1/patch_v4_islands.py`；全臺精細度摘要：`scripts/p1/build_quality_map.py`；POI：`scripts/p1/build_poi.py`；軌道光帶：`scripts/p1/build_rail.py` |
-| 上傳 R2 | 站主本機上傳工具的 `diorama-put` 子指令（預設 dry-run；可指定版本；同名不覆寫，上傳後逐檔核對）。**寫 R2 前要站主同意** |
-| 臺中官方建物原檔 | `GIS/taipei-gis-analytics/data/raw/base_map/taichung_buildings_114/`（含 SOURCE.md，gitignored）；處理檔 `work/p1/official/tc114.gpkg`（337 MB） |
-| 原始資料（Python 建包用） | DEM、GBA 建物、OSM、樹冠在 `GIS/` 其他 repo，路徑見 `README.md`「獨立 clone 時」（可用 `DIORAMA_GIS_ROOT` 指定） |
+| 正式站（Cloudflare） | **https://somewhere.itsmigu.com/**（`wrangler.jsonc`＋`_headers`，Worker `somewhere-itsmigu-com` 純靜態資產，Custom Domain ＋ HTTPS 自動維護） |
+| 備用站（GitHub Pages） | https://ianlkl11234s.github.io/taiwan-diorama/ （`push main` 由 `.github/workflows/pages.yml` 自動建置部署） |
+| 網頁原始碼 | `web/`（`index.html`/`app.js` 選點頁、`viewer.html`/`main.js` 模型引擎、`styles.js`、`weather.js`、`landmarks-geo.js`、`rail.js`、`traffic.js`、`exporter.js`、`gen/` Worker 建包）；`npm run dev`／`npm run build` |
+| 建包規則（Python 與瀏覽器共用） | `web/build-rules.json`、`web/landmarks.json`、`web/data-sources.json` |
+| 預烤資料（線上 R2） | `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14`（臺中官方）＋`poi_z14`（4.66 MB）＋`rail_z14`（0.21 MB）；**v4＝`buildings_z14.pmtiles`（125.8 MB，全臺＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼）** |
+| 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2）、`work/p1/out_v3/`（v3 88.7 MB）、`work/p1/out_v4/`（v4 125.8 MB），gitignored |
+| 預烤與實驗／驗收腳本 | 預烤管線：`scripts/p1/`（`run.py`、`fetch_addresses.py`、`build_buildings_v3.py`、`build_buildings_v4.py`、`patch_v4_islands.py`、`build_quality_map.py`、`build_poi.py`、`build_rail.py`）；實驗先導：`scripts/experiments/exp_addr_enrich.py`；GPU 自動驗收：`scripts/verify/` |
+| 上傳 R2 | 站主本機上傳工具 `pulse-secret-run diorama-put`（預設 dry-run；支援 `--version vN`；同名不覆寫，傳完公開網址逐檔核對 SHA-256）。**寫 R2 前要站主同意** |
+| 臺中官方建物原檔 | `GIS/taipei-gis-analytics/data/raw/base_map/taichung_buildings_114/`（含 SOURCE.md，gitignored）；處理檔 `work/p1/official/tc114.gpkg`（326 MB） |
+| 原始資料（Python 建包用） | DEM、GBA 建物、OSM、樹冠在 `GIS/` 其他 repo，路徑見 `README.md`（可用 `DIORAMA_GIS_ROOT` 指定） |
 | 建物資料研究筆記 | analytics 分支 `docs/official-buildings-diorama`（worktree `taipei-gis-analytics/.worktrees/docs-official-buildings/`）：`docs/topic-research/official_buildings_for_diorama.md`、`open_buildings_sources_for_diorama.md`，已 push（未開 PR） |
-| 預覽截圖 | 本機 `renders/preview/`（gitignored，不進 git） |
+| 預覽與驗收截圖 | repo 內 `renders/preview/`（歷史基準圖）；各輪最新對照截圖存於本機桌面的歸檔資料夾（不進公開 repo） |
 
 ## 現況
 
-- P0–P3 與第十輪臺中官方建物（v2）皆已上線；**第十一～十六輪升級已完成本機 commit 與實機 GPU 驗收，`v4/buildings_z14.pmtiles`（125.8 MB）、`v2/poi_z14.pmtiles`（4.66 MB）、`v2/rail_z14.pmtiles`（0.21 MB）均已上傳 R2 並經公開網址逐檔核對 SHA-256，`web/data-sources.json` 已切換指向 `v4`（待站主同意 `git push main` 部署 Pages）**：
+- **第十一～十七輪升級已全數完成、部署至正式站 https://somewhere.itsmigu.com/ 並同步 GitHub `main`**（R2 `v4/buildings_z14.pmtiles`、`v2/poi_z14.pmtiles`、`v2/rail_z14.pmtiles` 皆已上傳並通過公開網址 SHA-256 核對）：
+  - **品牌定名與現代無襯線介面（第十七輪）**：正式定名 **「某處 · SOMEWHERE」**（`somewhere.itsmigu.com`）；全站改為俐落無襯線字體（`PingFang TC / SF Pro Display / Noto Sans TC`），面板霧面實底拉高至 `0.94`／`0.88` 徹底防止底圖透字重疊；選點頁與模型檢視頁同步實裝 **三段式收合側欄（`收｜簡｜全`，版本 D 定案）**。
   - **8 套並列風格與真實建築細節**：純白建築、紙質透光、夕陽暖光、翡翠切塊、日落壓克力、霧玻璃箱、樹脂沙層、**煙雨微境**（4×2 對稱排列；預設垂直 `1.0×`，全風格統一連續時間、玻璃、浮動、慢轉與四段天氣）；建築外牆依高度分級＋ ≥ 24 m 屋突機房與水塔＋深淺岸線水體＋零色差 Linear HDR 移軸景深。
   - **模組化臺灣地標／橋梁庫（14 建築＋5 橋梁）**：`web/landmarks-geo.js`＋`web/landmarks.json`＋「地標色」開關＋平地超高樓自動誇張上限＋全站 OSM `building:part`。
   - **真實夜景與光學 Bloom**：商辦連片燈帶＋住宅暖窗＋一樓騎樓暖光＋針點路燈（`lighten` 最大值混合不過曝）＋塔冠與紅拱橋投光＋水面有機金色倒影＋四分之一解析度 HalfFloat 光學 Bloom（精準單次 ACES＋Linear→sRGB，景深開關零色差）。
@@ -29,11 +31,9 @@
   - **5 種表現法與迷你台灣 POI**：原色、單色、「我家」點選／座標紅塊同步擴散波紋（含地面動態波前環）、迷你台灣 9 大類 POI 分色與細針＋游標懸停提示（已上傳 R2 `v2/poi_z14.pmtiles`）、高度天際線（4 色帶＋樓高篩選）。
   - **多形狀裁切與貝茲曲線編輯器**：`web/shape-utils.js`＋`web/app.js` 支援方形／圓形／多邊形／**貝茲曲線**（鋼筆點拖拉把手、手繪圈畫轉可調節點、6 點圓起手、拖移節點與切線把手、de Casteljau 邊緣加點、雙擊切平滑／尖角、Alt 拆把手、右鍵／Delete 刪點）＋經緯度定位＋4 種底圖切換。
   - **軌道光帶、車流光軌與一鍵匯出**：全臺 38 條真實軌道光帶（已上傳 R2 `v2/rail_z14.pmtiles`、`web/rail.js`）、GPU 雙向車流光軌（`web/traffic.js`）、三列卡片式清晰匯出面板（2400×1740 展覽海報 PNG／150 mm 水密 3D 列印 STL／GLB，`web/exporter.js`）。
-  - **建物 v3 → v4（全臺本島＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼，已上傳 R2 `v4/buildings_z14.pmtiles` 125.8 MB）**：
-    - `scripts/p1/fetch_addresses.py` 彙整全臺 15 縣市免費開放門牌（原始 842.1 萬筆 → 421.0 萬獨特點、含 55.8 萬筆真實多樓層紀錄，`work/p1/addr/tw_addr_pts.parquet` 57.8 MB）。
-    - `scripts/p1/build_buildings_v4.py`＋`scripts/p1/patch_v4_islands.py`：臺中 114 官方 100% 保留＋臺北建照校準 6,698 棟＋門牌樓層校準 95,392 棟（MAE 17.0→7.7 m）＋Voronoi 切分 50,790 塊 GBA 糊塊為 434,001 棟＋五大離島疊合 Overture 2026-11 真實輪廓與門牌補棟（**馬祖 963 棟、金門 25,756 棟、澎湖 34,389 棟、小琉球 3,642 棟、綠島 987 棟、蘭嶼 1,438 棟**）。
-  - **全臺建物精細度分布圖與即時徽章**：`scripts/p1/build_quality_map.py` → `web/building-quality.json`（37.4 KB，1,477 個 z13 格涵蓋本島與所有主要離島含馬祖），選點頁即時顯示目前位置的建物完整度與來源，右上角一鍵開關全臺熱圖與 6 處推薦點（含澎湖馬公、馬祖南竿）。
-- 整站仍是非商用：臺中以外的建物輪廓與高度都來自 GlobalBuildingAtlas（CC BY-NC 4.0）。
+  - **建物 v4（全臺本島＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼，已上傳 R2 `v4/buildings_z14.pmtiles` 125.8 MB）**：臺中 114 官方 100% 保留＋臺北建照校準 6,698 棟＋15 縣市門牌樓層校準 95,392 棟（MAE 17.0→7.7 m）＋Voronoi 切分 50,790 塊 GBA 糊塊為 434,001 棟＋五大離島疊合 Overture 2026-11 真實輪廓與門牌補棟（**馬祖 963 棟、金門 25,756 棟、澎湖 34,389 棟、小琉球 3,642 棟、綠島 987 棟、蘭嶼 1,438 棟**）。
+  - **全臺建物精細度分布圖與即時徽章**：`scripts/p1/build_quality_map.py` → `web/building-quality.json`（37.4 KB，1,477 個 z13 格涵蓋本島與所有主要離島含馬祖），選點頁即時顯示建物完整度與來源，右上角一鍵開關全臺熱圖與 6 處推薦點（含澎湖馬公、馬祖南竿）。
+- 整站仍為非商業使用：臺中以外的建物高度回填與部分補底仍含 GlobalBuildingAtlas（CC BY-NC 4.0）。
 
 ## 待站主決定（2026-12-12 已問、未回）
 
@@ -56,7 +56,7 @@
 
 ## 慣例
 
-- 只支援桌機；風格只留白色漂浮、霧玻璃箱、樹脂沙層；UI 是方形漂浮玻璃（直角、半透明）。
+- 只支援桌機；UI 為霧面實底直角玻璃片（圓角 2px、無襯線字體、雙頁統一三段 `收｜簡｜全` 收合）。
 - 長工作要可中斷續跑（`.done` 標記＋原子改名）。
 - push 前掃描本機絕對路徑、公司名、祕密字樣（掃描指令記在站主的私人記憶，不放公開 repo）。
 - push、寫 R2、正式部署都要站主同意。

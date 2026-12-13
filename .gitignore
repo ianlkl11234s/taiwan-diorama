@@ -16,5 +16,5 @@ data/cache/
 node_modules/
 dist/
 
-# 預覽截圖（2026-12-12 起新圖不進 git，給站主看的圖放 ~/Desktop/Pulse圖片/）
+# 預覽截圖（2026-12-12 起新圖不進 git，另存於本機歸檔目錄）
 renders/preview/

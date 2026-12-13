@@ -331,3 +331,13 @@ transmission 一次只會有一個（目前風格的外殼）。
   - 天氣細分為四段：`晴朗｜多雲｜細雨｜驟雨`（`clear / cloudy / drizzle / rain`）。
 - **新增第 8 種風格「煙雨微境」（`web/styles.js`）**：與既有 7 風格構成對稱 4×2 格，採濕潤石板藍灰建築與水岸、暖黃室內微光，點選時若為晴朗自動切入雨景。
 - **「匯出模型」側欄排版重整（`web/viewer.html`、`web/main.js`）**：改為三列卡片式清單（左：清楚標題＋用途副標，右：對齊格式徽章 `PNG / STL / GLB`），消除原本三等分按鈕擁擠碰撞。
+
+## 第十七輪：定名「某處 · SOMEWHERE」、Cloudflare 上線、無襯線實底與三段式側欄收尾（2026-12-13）
+- **正式定名與正式網域**：定名 **「某處 · SOMEWHERE」**，綁定 **https://somewhere.itsmigu.com/**（比照個人官網採純靜態資產 Cloudflare Worker `somewhere-itsmigu-com`、`wrangler.jsonc` ＋ `_headers`，關閉 `workers_dev`／`preview_urls`），全站標題、眉標、引言、桌機門口、OG 標籤與匯出海報落款同步更新。
+- **防底圖透字重疊＋無襯線字體（`web/ui.css`、`web/index.html`、`web/viewer.html`、`web/gate.js`、`web/exporter.js`）**：
+  - 選點主面板實底由 `0.76 → 0.94`、模型頁淺／深側欄提至 `0.88 / 0.78` 並加強 `blur(22px)`，在臺北市中心密集底圖上不再透字干擾。
+  - 全站標題由明體切換為俐落無襯線中黑體（`PingFang TC / SF Pro Display / Noto Sans TC`，字重 500 配寬字距）。
+- **側邊欄四方案探索與版本 D 三段收合定案（`web/index.html`、`web/app.js`、`web/viewer.html`）**：
+  - 實作 A（標本冊頁）／B（浮塊階梯）／C（暗房觀景窗）／D（原版三段）四套可互動提案實機對照後，站主拍板 **版本 D**。
+  - 選點頁與模型檢視頁同步升級為 `收｜簡｜全` 三段式收合（預設「簡」免捲動、記憶於 `localStorage`）：選點頁「收」僅留單行標題與座標、「簡」留搜尋／預設／切形與行動鈕、「全」展開邊長／完整度／收藏；模型頁「收」留標題與摘要條、「簡」留風格／表現法／時間／天氣、「全」展開比例／顯示選項／匯出與視角操作。
+- **Repo 整理與實驗歸檔**：將階段驗收腳本移至 `scripts/verify/`、三城先導實驗移至 `scripts/experiments/exp_addr_enrich.py`，新增 `docs/EXPERIMENTS.md` 彙整全案資料／視覺／介面實驗紀錄，同步翻新 `README.md`、`data/SOURCE.md` 與 `docs/HANDOFF.md`。
