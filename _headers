@@ -1,0 +1,18 @@
+# Cloudflare Workers 靜態資產回應標頭（somewhere.itsmigu.com）
+# HTML 不設長快取（維持預設 must-revalidate），確保發版立即生效。
+
+# Vite 打包的 JS／CSS 含內容 hash，可永久快取
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# 內附示範資料包、精細度摘要與作品圖：快取一天、背景更新
+/data/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/renders/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/web/building-quality.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

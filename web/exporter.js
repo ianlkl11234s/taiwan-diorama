@@ -75,7 +75,7 @@ export function exportPosterPNG({
   ctx.fillStyle = ink;
   ctx.font = '400 52px "Songti TC", "Noto Serif TC", "Source Han Serif TC", serif';
   ctx.textBaseline = 'alphabetic';
-  ctx.fillText(meta.title || '臺灣微縮地景', padX, baseY);
+  ctx.fillText(meta.title || '某處', padX, baseY);
 
   // 座標與規格副文
   const coordLine = `${meta.center.lat.toFixed(4)}°N  ${meta.center.lon.toFixed(4)}°E   ·   ${(meta.size_m / 1000).toFixed(1)} km${shapeLabel ? ' ' + shapeLabel : ''}   ·   海拔 ${Math.max(0, meta.height.min_m).toFixed(0)}–${meta.height.max_m.toFixed(0)} m   ·   垂直 ${exag.toFixed(1)}×`;
@@ -91,7 +91,7 @@ export function exportPosterPNG({
 
   ctx.fillStyle = soft;
   ctx.font = '300 18px "Helvetica Neue", "PingFang TC", sans-serif';
-  ctx.fillText('TAIWAN DIORAMA  ·  臺灣微縮地景', W - padX, baseY + 48);
+  ctx.fillText('SOMEWHERE  ·  某處  ·  somewhere.itsmigu.com', W - padX, baseY + 48);
   ctx.textAlign = 'left';
 
   // 細比例尺（右下，對應 500 m）
@@ -105,13 +105,13 @@ export function exportPosterPNG({
 
   ctx.fillStyle = soft;
   ctx.font = '300 17px "PingFang TC", "Noto Sans TC", sans-serif';
-  ctx.fillText('地形：內政部 20 m DTM　建物：臺中官方／GBA／OSM　樹冠：Meta × WRI', padX, scY + 34);
+  ctx.fillText('地形：內政部 20 m DTM　建物：臺中官方／Overture／門牌／GBA　樹冠：Meta × WRI', padX, scY + 34);
   ctx.textAlign = 'right';
   ctx.fillText(`預覽尺寸 ${scalePx ? '2400 × 1740 px' : ''}`, W - padX, scY + 34);
 
   return new Promise((resolve) => {
     out.toBlob((blob) => {
-      if (blob) triggerDownload(blob, `${safeName(meta.title)}_微縮地景海報.png`);
+      if (blob) triggerDownload(blob, `${safeName(meta.title)}_somewhere海報.png`);
       resolve({ width: W, height: H, bytes: blob?.size || 0 });
     }, 'image/png');
   });
@@ -170,7 +170,7 @@ export function exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY,
 // ---------- 3. 通用 3D 場景檔 GLB（Blender／macOS Quick Look／AR） ----------
 export function exportGLB({ terrain, walls, buildings, waterMesh, base, exag, meta }) {
   const root = new THREE.Group();
-  root.name = meta.title || 'TaiwanDiorama';
+  root.name = meta.title || 'Somewhere';
 
   const scaled = new THREE.Group();
   scaled.name = 'SurfaceAndBuildings';
@@ -206,7 +206,7 @@ export function exportGLB({ terrain, walls, buildings, waterMesh, base, exag, me
       root,
       (buf) => {
         const blob = new Blob([buf], { type: 'model/gltf-binary' });
-        triggerDownload(blob, `${safeName(meta.title)}_微縮地景.glb`);
+        triggerDownload(blob, `${safeName(meta.title)}_somewhere.glb`);
         resolve({ bytes: blob.size });
       },
       (err) => reject(err),

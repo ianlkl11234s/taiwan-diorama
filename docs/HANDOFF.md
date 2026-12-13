@@ -6,8 +6,8 @@
 
 | 項目 | 位置 |
 |---|---|
-| 專案（本 repo） | `GIS/taiwan-diorama`，公開 repo https://github.com/ianlkl11234s/taiwan-diorama（main，MIT） |
-| 測試站 | https://ianlkl11234s.github.io/taiwan-diorama/ （push main → GitHub Actions `pages.yml` 自動建置部署） |
+| 專案（本 repo） | `GIS/taiwan-diorama`（正式名稱：**某處 · SOMEWHERE**），公開 repo https://github.com/ianlkl11234s/taiwan-diorama（main，MIT） |
+| 正式／測試站 | 正式站設定：`https://somewhere.itsmigu.com/`（`wrangler.jsonc` 純靜態資產 Cloudflare Worker＋`_headers`，已通過 `--dry-run`，待站主同意執行部署）；GitHub Pages 備用站：https://ianlkl11234s.github.io/taiwan-diorama/ |
 | 網頁原始碼 | `web/`（`app.js` 選點頁、`main.js` 模型、`geometry.js`、`styles.js`、Worker 建包）；`npm run dev`／`npm run build` |
 | 建包規則（Python 與瀏覽器共用） | `web/build-rules.json`、`web/landmarks.json` |
 | 預烤資料（線上） | R2 `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14.pmtiles`（臺中官方）＋`poi_z14.pmtiles`（4.66 MB）＋`rail_z14.pmtiles`（0.21 MB）；**v4＝`buildings_z14.pmtiles`（125.8 MB，全臺＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼）**。網頁各檔版本見 `web/data-sources.json` |

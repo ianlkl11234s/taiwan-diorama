@@ -2186,7 +2186,7 @@ const SHAPE_LABEL = { circle: '圓形切塊', polygon: '多邊形切塊', freeha
 const shapeBadge = SHAPE_LABEL[clipKind] ? ` · ${SHAPE_LABEL[clipKind]}` : '';
 $('subText').innerHTML = `${meta.center.lat.toFixed(4)}°N ${meta.center.lon.toFixed(4)}°E<br>${(meta.size_m / 1000).toFixed(1)} km${shapeBadge} · 海拔 ${Math.max(0, meta.height.min_m).toFixed(0)}–${meta.height.max_m.toFixed(0)} m${meta.sea ? ' · 含海域' : ''}`;
 $('titleText').textContent = meta.title;
-document.title = `${meta.title}・微縮地景`;
+document.title = `${meta.title} · 某處 SOMEWHERE`;
 
 const picker = $('picker');
 for (const st of STYLES) {

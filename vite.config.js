@@ -10,6 +10,7 @@ import { cpSync, mkdirSync, statSync, createReadStream } from 'node:fs';
 const ROOT = import.meta.dirname;
 // 執行時以相對網址讀取、不經過打包的檔案（來源 → dist 內的同一個位置）
 const COPY = [
+  '_headers',                         // Cloudflare Workers 靜態資產快取與安全標頭
   'index.html',                       // 根目錄轉址到 web/
   'web/gate.js',                      // 桌機門口（一般 script，最先執行）
   'web/backend.json',
