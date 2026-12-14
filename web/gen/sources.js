@@ -2,6 +2,7 @@
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
+import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
 import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   // 具名匯入：說明文字不進打包
 
@@ -9,6 +10,7 @@ import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   /
 const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
 export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
+  hiking: new URL(hikingURL, self.location.href).href,
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),
   canopy: dataURL('canopy'),

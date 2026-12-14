@@ -1,6 +1,7 @@
-// 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，只讀 R2 上的靜態圖磚，
-// 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features）。
+// 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
+// 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
 import { stationFootprint, isStationPOI } from './underground.js';
 import {
@@ -111,12 +112,13 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can, poiRaw] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw, rawTrails] = await Promise.all([
     readDEM(bb),
     readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], bb),
     readVector('buildings', ['buildings'], bb),
     covered ? readCanopy(bb) : Promise.resolve(null),
     readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
+    readHiking({ lon, lat }, half, P, clipRing),
   ]);
   const dlMs = performance.now() - tDl;
   progress('高程', 0.35);
@@ -156,6 +158,7 @@ export async function build(params, progress = () => {}, env = {}) {
   // 4) OSM
   progress('道路與分區', 0.55);
   const os = buildOSM(o, P, half, osm, nameWidths, overWater, clipRing, clipPoly);
+  const trails = prepareTrails(rawTrails, os.roads);
   mark('osm');
 
   // 5) 建物
@@ -179,7 +182,9 @@ export async function build(params, progress = () => {}, env = {}) {
 
   // 6) 樹
   progress('樹', 0.85);
-  const { trees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing) : { trees: new Float32Array(0), stats: {} };
+  const { trees: rawTrees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing) : { trees: new Float32Array(0), stats: {} };
+  const trees = clearTrailTrees(rawTrees, trails);
+  treeStats.dropped_on_trails = (rawTrees.length - trees.length) / 3;
   mark('trees');
 
   // 7) meta
@@ -202,6 +207,7 @@ export async function build(params, progress = () => {}, env = {}) {
   if (splits.length) estimates.push('101 塔樓竹節比例（依外觀推估）');
   if (tanks.length) estimates.push('頂樓水塔與加蓋（依規則隨機擺放的示意）');
   const missing = [];
+  if (!trails) missing.push('步道圖磚載入失敗，未生成步道');
   // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
   const coarse = dem.coarse;
   if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
@@ -258,8 +264,8 @@ export async function build(params, progress = () => {}, env = {}) {
   meta.build_seconds = round(meta.timing_ms.total / 1000, 1);
   progress('完成', 1);
   return {
-    meta, height: demA.buffer, buildings: bld, trees: trees.buffer,
-    water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
+    meta, trails, height: demA.buffer, buildings: bld, trees: trees.buffer,
+    water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
     features: { elevated, tanks, bridges: landmarkBridges },
     pois,
   };
@@ -443,7 +449,7 @@ function buildOSM(o, P, half, osm, nameWidths, overWater, clipRing = null, clipP
       for (const ln0 of pieces) {
         if (lineLength(ln0) < 1) continue;
         const ln = simplifyLine(ln0, 0.5);
-        roads.push({ c: hw, w: round(w), b: bridge ? 1 : 0, name, pts: ln.map(([x, y]) => [round(x), round(y)]), _g: ln });
+        roads.push({ _way: TRAIL.has(hw) ? `way/${f.id / 2}` : null, c: hw, w: round(w), b: bridge ? 1 : 0, name, pts: ln.map(([x, y]) => [round(x), round(y)]), _g: ln });
         stats.by_class[hw] = (stats.by_class[hw] || 0) + 1;
         stats.width_from[src] = (stats.width_from[src] || 0) + 1;
       }

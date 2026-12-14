@@ -116,6 +116,10 @@
     color: var(--ink-soft); background: var(--panel); font-variant-numeric: tabular-nums;
   }
   .exp-item:hover:not(:disabled) .exp-tag { color: var(--ink); border-color: var(--ink-soft); }
+  #hikingPanel { font-size:11px; line-height:1.6 }
+  #hikingSelect { width:100%; margin:4px 0; font:inherit; color:inherit; background:var(--chip); border:1px solid #8888; padding:4px }
+  #hikingSelect option { background:#222; color:white }
+  #hikingPanel::before { content:""; display:inline-block; width:17px; border-top:2px solid #f2c57f; vertical-align:middle; margin-right:5px }
   #railLegend { display: none; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
   #railLegend.on { display: flex; }
   .rail-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; color: var(--ink-soft); padding: 1.5px 5px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); }
@@ -268,6 +272,11 @@
         <label class="chk" id="glassRow"><input type="checkbox" id="glass"><span>玻璃罩</span></label>
         <label class="chk" id="floatRow"><input type="checkbox" id="floatChk"><span>浮動</span></label>
         <label class="chk"><input type="checkbox" id="autoRot"><span>慢轉</span></label>
+        <label class="chk"><input type="checkbox" id="hikingChk" aria-controls="hikingPanel"><span>步道標線</span></label>
+      </div>
+      <div id="hikingPanel" hidden>
+        <span id="hikingStatus" role="status"></span>
+        <select id="hikingSelect" aria-label="依步道名稱顯示" hidden></select>
       </div>
     </div>
     <details id="studioPanel">

@@ -17,6 +17,8 @@ import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
 import { createWeather } from './weather.js';
+import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
+import { createHikingOverlay } from './hiking.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
 import { districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
@@ -59,6 +61,9 @@ for (const b of blds) {
 }
 const P_PROJ = tmerc(meta.center.lon, meta.center.lat);
 const half = meta.size_m / 2;
+const clipRing = meta.clip?.ring && meta.clip.ring.length >= 3 ? meta.clip.ring : null;
+const hasPackedTrails = genPack && 'trails' in genPack;
+const hikingData = hasPackedTrails ? genPack.trails : readHiking(meta.center, half, P_PROJ, clipRing);
 
 // 內附舊包在建立選取索引、陰影、列印幾何之前修正，並同步重排屋頂的宿主索引。
 if (!genPack && PACK_NAME === 'xiangshan-xinyi') {
@@ -127,9 +132,10 @@ for (const w of water) { if (w.level !== undefined) { w.level -= BASE; w.bottom 
 const SEA = meta.sea ? (meta.sea.level_m || 0) - BASE : null;
 const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
 const KS = meta.size_m / 2400;
-const trees = new Float32Array(tBuf);
+const trails = hasPackedTrails ? hikingData : prepareTrails(await hikingData, roads);
+const trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float32Array(tBuf), trails);
 
-const groundTex = groundMaskTexture(roads, landuse, half);
+const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails);
 cutRoads(surf, groundTex.userData.image, CURB_M);
 
 for (const ck of meta.checks || []) {
@@ -225,7 +231,6 @@ const solid = new THREE.Group();
 const ground = new THREE.Group();
 scene.add(model, solid, ground);
 
-const clipRing = meta.clip?.ring && meta.clip.ring.length >= 3 ? meta.clip.ring : null;
 const clipKind = meta.clip?.kind || 'square';
 
 const terrainGeo = terrainGeometry(surf, TERRAIN_ERR, clipRing);
@@ -346,6 +351,30 @@ const weather = createWeather(
   (xM, yM) => Math.max(0.2, sampleE(surf.E, surf.half, surf.N, Math.max(-half, Math.min(half, xM)), Math.max(-half, Math.min(half, yM)))),
 );
 solid.add(weather.group);
+
+// ---------- Mini Taiwan Pulse 全台步道 ----------
+const hikingHolder = new THREE.Group();
+model.add(hikingHolder);
+const hikingChk = $('hikingChk'), hikingSelect = $('hikingSelect');
+let hikingOverlay;
+hikingChk.onchange = () => {
+  hikingHolder.visible = hikingChk.checked;
+  $('hikingPanel').hidden = !hikingChk.checked;
+  dirty = true;
+  if (!hikingChk.checked || hikingOverlay) return;
+  const status = $('hikingStatus');
+  if (!trails?.length) {
+    status.textContent = trails ? '此範圍未收錄步道' : '步道載入失敗，請重新生成';
+    return;
+  }
+  hikingOverlay = createHikingOverlay(trails, surf);
+  hikingHolder.add(hikingOverlay.group);
+  hikingSelect.replaceChildren(...(trails.some(t => !t.routeOnly) ? [new Option('地表步道', '')] : []), ...hikingOverlay.names.map(name => new Option(name, name)));
+  hikingSelect.hidden = false;
+  hikingSelect.onchange = () => { hikingOverlay.select(hikingSelect.value); dirty = true; };
+  hikingOverlay.select(hikingSelect.value);
+  status.textContent = '步道標示 · 僅供覽景，非即時路況';
+};
 
 // ---------- 全臺真實軌道光帶（非同步載入 rail_z14.pmtiles，支援任意裁切輪廓） ----------
 const railHolder = new THREE.Group();
@@ -480,7 +509,7 @@ function bakeFloorShadow(fast = false) {
   flatMat.uniforms.uFloor.value = floorY;
   bakeCam.position.set(0, floorY + 10, 0);
   bakeCam.lookAt(0, floorY, 0);
-  const hide = [shell, shellEdges, ground, base, homeRingsGroup, poiPinsGroup, weather.group, railHolder, trafficOverlay.group];
+  const hide = [shell, shellEdges, ground, base, homeRingsGroup, poiPinsGroup, weather.group, hikingHolder, railHolder, trafficOverlay.group];
   const vis = hide.map((o) => o.visible);
   hide.forEach((o) => (o.visible = false));
   const bg = scene.background, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
@@ -743,7 +772,7 @@ function renderMain(poster = false, ambient = false) {
   const savedAlpha = renderer.getClearAlpha();
   scene.background = null;
   renderer.setClearColor(0x000000, 0);
-  const reuse = crowdCache && motionFrames<3 && !poster && focusMode==='off' && !railOn && !floatOn && weather.mode()==='clear';
+  const reuse = crowdCache && motionFrames<3 && !poster && focusMode==='off' && !hikingChk.checked && !railOn && !floatOn && weather.mode()==='clear';
   // 移動中不取用底圖，省去多重取樣深度的解析。鏡頭景深仍需深度紋理。
   rtScene.resolveDepthBuffer = !!reuse || photo;
   if (reuse) {
@@ -912,7 +941,7 @@ function terrainMaterial(st) {
         float gr = hsh(vec3(floor(vXZ * 350.0), 1.0));
         tc *= 0.96 + 0.08 * gr;
         vec2 guv = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
-        vec3 gm = texture2D(uGround, guv).rgb;
+        vec4 gm = texture2D(uGround, guv);
         vec3 ltex = texture2D(uLights, guv).rgb;
         vec3 greenCol = mix(uGreenC, vec3(0.49, 0.67, 0.52), step(2.5, uMode) * 0.7);
         tc = mix(tc, greenCol * (0.95 + 0.09 * gr), gm.g * 0.85);
@@ -935,6 +964,9 @@ function terrainMaterial(st) {
                            + texture2D(uGround, guv + vec2(0.0, px)).r + texture2D(uGround, guv - vec2(0.0, px)).r);
         float edge = clamp(abs(gm.r - rAvg) * 4.0, 0.0, 1.0) * (1.0 - isTrail);
         tc *= 1.0 - uCurb * edge;
+        // 步道是地表材質的一部分，與車道、路燈分開，隨主題和光影變化。
+        vec3 pathColor = mix(uTrailC, vec3(0.56, 0.42, 0.26), 0.46);
+        tc = mix(tc, pathColor * (0.83 + 0.28 * grain), gm.a * 0.84);
         tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;
         // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
         if (uCloud > 0.01) {
@@ -2600,6 +2632,7 @@ function updateCredits() {
     src.buildings ? `建物${Object.keys(src).some((k) => k.startsWith('buildings_') && src[k]) ? '（高度／補底）' : ''}：${src.buildings.label}，${src.buildings.license}` : null,
     '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
+    '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     src.sea ? `海底：${src.sea.label}` : null,
     '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
@@ -2699,7 +2732,7 @@ function savePoster() {
   }
   try {
     return exportPosterPNG({
-      canvas, meta: posterMeta, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
+      canvas, meta: posterMeta, hasTrails: !!trails?.length, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
       timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
       exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '',
       renderSync: (w,h) => {

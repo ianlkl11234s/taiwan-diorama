@@ -49,10 +49,10 @@ export function contactShadowTexture(size = 256) {
 export const TRAILS = new Set(['footway', 'path', 'steps', 'cycleway', 'track', 'bridleway']);
 export const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 
-export function groundMaskTexture(roads, land, half, W = 2048) {
+export function groundMaskTexture(roads, land, half, W = 2048, trails = []) {
   const c = document.createElement('canvas');
   c.width = c.height = W;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
   const k = W / (2 * half);
   const px = (x) => (x + half) * k, py = (y) => (half - y) * k;
@@ -75,10 +75,32 @@ export function groundMaskTexture(roads, land, half, W = 2048) {
     r.pts.forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
     g.stroke();
   }
-  const tex = new THREE.CanvasTexture(c);
+  // A＝登山步道。以獨立遮罩合併重疊路段，避免加色後被當成車道下切或打光。
+  const image = g.getImageData(0, 0, W, W);
+  g.clearRect(0, 0, W, W);
+  if (trails?.length) {
+    g.globalCompositeOperation = 'source-over';
+    g.strokeStyle = '#fff';
+    // 窄路面外緣淡出，保留地表紋理。
+    g.beginPath();
+    for (const { pts, routeOnly } of trails) if (!routeOnly) pts.forEach(([x, y], i) => i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y)));
+    g.lineWidth = Math.max(1.6, 3.6 * k);
+    g.globalAlpha = 0.28;
+    g.stroke();
+    g.lineWidth = Math.max(1.1, 2.1 * k);
+    g.globalAlpha = 1;
+    g.stroke();
+  }
+  const mask = trails?.length && g.getImageData(0, 0, W, W).data;
+  for (let i = 3; i < image.data.length; i += 4) image.data[i] = mask ? mask[i] : 0;
+  const tex = new THREE.DataTexture(new Uint8Array(image.data.buffer), W, W);
+  tex.flipY = true;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 8;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.userData.image = g.getImageData(0, 0, W, W);
+  tex.needsUpdate = true;
+  tex.userData.image = image;
   return tex;
 }
 
