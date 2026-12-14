@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>某處 · 微縮山景</title>
+  <rect width="64" height="64" rx="15" fill="#102739"/>
+  <path fill="#77e1bc" d="M8 34 30 10Q32 8 34 10L56 34 32 44Z"/>
+  <path fill="#30ac95" d="M33 9.3 56 34 32 44 26 32Z"/>
+  <path fill="#fff4d9" d="M8 39 32 49 56 39V46L32 56 8 46Z"/>
+</svg>
