@@ -343,11 +343,15 @@
     </div>
     <div class="grp bar-full">
       <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
+      <div class="row" id="farmModeRow" hidden>
+        <label class="lbl" for="farmMode">田園範圍</label>
+        <select id="farmMode"><option value="natural">自然地景（模擬）</option><option value="source">圖資輪廓</option></select>
+      </div>
       <span id="farmStatus" role="status" hidden></span>
       <div id="riceTools" class="grp" hidden>
         <div class="row">
           <label for="riceStage" class="lbl">稻田示意</label>
-          <select id="riceStage"><option value="0">原田色</option><option value="1">青苗</option><option value="2">盛綠</option><option value="3">金黃</option></select>
+          <select id="riceStage"><option value="0">混合作物</option><option value="4">整地</option><option value="5">注水</option><option value="1">插秧</option><option value="2">盛綠</option><option value="6">結穗</option><option value="3">金黃</option><option value="7">收割</option></select>
           <label class="chk"><input id="riceWind" type="checkbox" disabled><span>微風</span></label>
         </div>
       </div>

@@ -988,11 +988,12 @@ function terrainMaterial(st) {
           vec4 farm = texture2D(uFarm, guv);
           float mask = (1.0 - smoothstep(0.0, 0.25, gm.r + gm.a)) * (1.0 - farm.a);
           pond = mask * smoothstep(0.015, 0.35, farm.b);
-          float field = mask * (1.0 - pond) * smoothstep(0.04, 0.19, farm.r);
+          float field = mask * (1.0 - pond) * smoothstep(0.015, 0.30, farm.r);
+          float maturity = smoothstep(0.27, 0.90, farm.r);
           float angle = 3.141593 * farm.g;
           float phase = dot(vXZ * 1000.0, vec2(sin(angle),cos(angle))) * 1.45;
           float rows = cos(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
-          vec3 crop = mix(vec3(0.12,0.23,0.064), vec3(0.68,0.56,0.19), farm.r * farm.r);
+          vec3 crop = mix(vec3(0.12,0.23,0.064), vec3(0.68,0.56,0.19), maturity * maturity);
           if (uRiceStage > 0.5 && field > 0.0) {
             // 以模型公尺為基準，風帶跨越田界，細部的反光沿田行偏轉。
             vec2 metres = vXZ * 1000.0;
@@ -1005,15 +1006,23 @@ function terrainMaterial(st) {
             float bend = uRiceWind * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65*gust);
             float tips = sin(dot(metres,grainDir) * 2.1 + phase * 0.3 + 3.5*bend);
             float glint = 0.30 * bend + 0.09 * uRiceWind * (gust - 0.5);
-            vec3 young = vec3(0.29,0.48,0.14);
-            vec3 green = vec3(0.14,0.34,0.055);
-            vec3 gold = vec3(0.76,0.47,0.078);
-            crop = uRiceStage < 1.5 ? young : (uRiceStage < 2.5 ? green : gold);
-            crop *= 0.68 + 0.54 * farm.r;
-            crop = mix(crop, vec3(0.92,0.86,0.49), glint);
+            float cropNoise = vnoise2(metres * 0.04) - 0.5;
+            float m = clamp(maturity + 0.14 * cropNoise, 0.0, 1.0);
+            vec3 green = mix(vec3(0.082,0.236,0.023),vec3(0.31,0.49,0.055), m);
+            vec3 gold = mix(vec3(0.52,0.54,0.044),vec3(0.97,0.60,0.053),smoothstep(0.05,0.91,m));
+            vec3 mud = mix(vec3(0.155,0.092,0.04),vec3(0.42,0.30,0.15), m);
+            if (uRiceStage == 4.0) crop = mud * (0.93 + 0.16*rows);
+            else if (uRiceStage == 5.0 || uRiceStage == 1.0) {
+              float sky = 1.0 - abs(normalize(cameraPosition - vec3(vXZ.x, vElev*0.001, vXZ.y)).y);
+              crop = mix(mud, vec3(0.42,0.63,0.76), 0.36 + 0.56*sky + 0.12*cropNoise);
+              if (uRiceStage == 1.0) crop = mix(crop, green, 0.43 + 0.26*rows);
+            } else if (uRiceStage == 7.0) crop = mix(mud, vec3(0.72,0.52,0.19),0.36+0.24*rows);
+            else if (uRiceStage == 6.0) crop = mix(green,gold,0.23 + 0.52*m);
+            else crop = uRiceStage == 2.0 ? green : gold;
+            crop = mix(crop * (0.91 + 0.12*m + 0.12*cropNoise), vec3(0.96,0.89,0.49), glint);
             rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
           }
-          tc = mix(tc, mix(uGreenC, crop, 0.82) * (0.94 + 0.08 * rows + 0.1 * gr), field);
+          tc = mix(tc, mix(uGreenC, crop, 0.96) * (0.96 + 0.05 * rows + 0.1 * gr), field);
           if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b), pond);
           tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
         }
@@ -2858,11 +2867,23 @@ coastChk.onchange = async () => {
 };
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
 let farmWorker;
+const growing = () => [1, 2, 3, 6].includes(rice.uRiceStage.value);
+$('farmMode').onchange = () => {
+  farmMap.value?.dispose();
+  farmMap.value = null;
+  if (riceMesh) {
+    riceMesh.removeFromParent();
+    riceMesh.geometry.dispose();
+    riceMesh.material.dispose();
+    riceMesh = null;
+  }
+  farmChk.onchange();
+};
 function riceControls() {
   $('riceTools').hidden = !farmEnabled.value || !hasFields;
   rice.uRiceStage.value = +$('riceStage').value;
-  $('riceWind').disabled = !rice.uRiceStage.value;
-  rice.uRiceWind.value = $('riceWind').checked && rice.uRiceStage.value ? 1 : 0;
+  $('riceWind').disabled = !growing();
+  rice.uRiceWind.value = $('riceWind').checked && growing() ? 1 : 0;
   dirty = true;
   wakeFrame();
 }
@@ -2870,7 +2891,7 @@ $('riceStage').onchange = $('riceWind').onchange = riceControls;
 farmChk.onchange = () => {
   farmWorker?.terminate();
   farmWorker = null;
-  farmStatus.hidden = !farmChk.checked;
+  $('farmModeRow').hidden = farmStatus.hidden = !farmChk.checked;
   farmEnabled.value = farmChk.checked && !!farmMap.value;
   dirty = true;
   riceControls();
@@ -2883,6 +2904,7 @@ farmChk.onchange = () => {
     farmWorker = null;
     if (!data.pixels) {
       farmStatus.textContent = data.error || data.missing?.length ? '圖資未完整載入，可重新勾選。' : '此範圍沒有可用的田區或水路圖資。';
+      $('farmModeRow').hidden = true;
       farmChk.checked = false;
       return;
     }
@@ -2904,7 +2926,14 @@ farmChk.onchange = () => {
   };
   worker.onerror = () => worker.onmessage({ data: { error: true } });
   const basins = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name).map(w => w.rings);
-  worker.postMessage({ center: meta.center, half, clipRing, basins, size: lowPower ? 1024 : 1536 });
+  const natural = $('farmMode').value === 'natural';
+  const options = natural ? {
+    natural, roads: roads.filter(r => !r.b).map(r => r.pts),
+    buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
+    water: water.map(w => w.rings).concat(landuse.filter(l =>
+      l.c === 'paved' || ['wood','forest','wetland','park'].includes(l.k)).map(l => l.rings)),
+  } : { natural };
+  worker.postMessage({ center: meta.center, half, clipRing, basins, options, size: lowPower ? 1024 : 1536 });
 };
 if (SEA !== null) {
   $('seaPanel').hidden = false;
@@ -3217,7 +3246,7 @@ function frame(now) {
   if (crowdMode && !perfRec) updateCrowdResolution(now);
   viewChanged=false;
   if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
-  const closeRice = farmEnabled.value && hasFields && rice.uRiceStage.value > 0 && camera.position.distanceTo(controls.target) < 0.46;
+  const closeRice = farmEnabled.value && hasFields && growing() && camera.position.distanceTo(controls.target) < 0.46;
   if (closeRice && !riceMesh) {
     riceMesh = riceClumps(surf, farmMap.value.image, groundTex.userData.image, { ...rice, uNight: windowUniforms.uNight }, lowPower);
     model.add(riceMesh);
