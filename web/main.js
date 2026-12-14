@@ -921,7 +921,10 @@ const COMMON_GLSL = /* glsl */`
   }
 `;
 const wallUniforms = { uExag: { value: exag } };
+const farmMap = { value: null };
+const farmEnabled = { value: false };
 const groundUniforms = {
+  uFarm: farmMap, uFarmEnabled: farmEnabled,
   uGround: { value: groundTex },
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
@@ -956,7 +959,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -969,6 +972,21 @@ function terrainMaterial(st) {
         vec3 greenCol = mix(uGreenC, vec3(0.49, 0.67, 0.52), step(2.5, uMode) * 0.7);
         tc = mix(tc, greenCol * (0.95 + 0.09 * gr), gm.g * 0.85);
         tc = mix(tc, uPavedC, gm.b * 0.88);
+        float pond = 0.0;
+        if (uFarmEnabled) {
+          vec4 farm = texture2D(uFarm, guv);
+          float mask = (1.0 - smoothstep(0.0, 0.25, gm.r + gm.a)) * (1.0 - farm.a);
+          pond = mask * smoothstep(0.12, 0.58, farm.b);
+          float field = mask * smoothstep(0.04, 0.19, farm.r);
+          float angle = 3.141593 * farm.g;
+          float phase = dot(vXZ * 1000.0, vec2(sin(angle),cos(angle))) * 1.45;
+          float rows = cos(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
+          vec3 crop = mix(vec3(0.12,0.23,0.064), vec3(0.68,0.56,0.19), farm.r * farm.r);
+          tc = mix(tc, mix(uGreenC, crop, 0.82) * (0.94 + 0.08 * rows + 0.1 * gr), field);
+          vec3 pool = mix(vec3(0.018,0.081,0.099), vec3(0.09,0.27,0.20), smoothstep(0.63,1.0,farm.b));
+          tc = mix(tc, pool * (0.74 + 0.12 * vnoise2(vXZ * vec2(85.,360.)) + 0.23 * vnoise2(vXZ * 6.0)), pond);
+          tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
+        }
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
         vec3 rc = mix(uRoadC, uTrailC, isTrail);
         float grain = hsh(vec3(floor(vXZ * 2500.0), 5.0));
@@ -992,7 +1010,7 @@ function terrainMaterial(st) {
         tc = mix(tc, pathColor * (0.83 + 0.28 * grain), gm.a * 0.84);
         ${SEA === null ? '' : `
         float depthM = uSea - vElev;
-        if (depthM > 0.0) {
+        if (depthM > 0.0 && pond < 0.1) {
           float t = clamp(depthM / uRange, 0.0, 1.0);
           vec3 bed = mix(mix(uLow, vec3(0.065,0.40,0.34), 0.72), uBed, pow(t, 0.42));
           tc = mix(tc, bed * (1.0 - 0.25 * min(vSlope, 1.0)), smoothstep(0.0, 2.0, depthM));
@@ -1014,6 +1032,7 @@ function terrainMaterial(st) {
         diffuseColor.rgb = tc;
         #include <color_fragment>`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.18, pond);
         if (uRain > 0.01) {
           float roadR = smoothstep(0.68, 0.95, gm.r);
           float pud = smoothstep(0.35, 0.76, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
@@ -1052,7 +1071,7 @@ function terrainMaterial(st) {
           totalEmissiveRadiance += vec3(1.0, 0.38, 0.085) * ltex.b * (dayWarm + nightWash);
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain-v3-' + st.id;
+  m.customProgramCacheKey = () => 'terrain-v4-' + st.id;
   return m;
 }
 
@@ -1445,7 +1464,7 @@ function waterMaterial(st) {
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
-    uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
+    uFarm: farmMap, uFarmEnabled: farmEnabled, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
@@ -1459,7 +1478,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform sampler2D uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform bool uFarmEnabled; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
@@ -1467,6 +1486,7 @@ function waterMaterial(st) {
         vec2 seaSlope = vec2(0.0);
         if (vMarine > 0.5) {
           vec2 p = vWPos.xz;
+          if (uFarmEnabled && texture2D(uFarm, vec2(p.x, -p.y) / uSeaSpan + 0.5).b > 0.12) discard;
           float d = max(0.0, vDepth);
           float windBand = vnoise2(p * 4.2);
           vec2 drift = vec2(0.003, 0.012) * uSeaTime;
@@ -1490,6 +1510,10 @@ function waterMaterial(st) {
         }`}
         float shRim = smoothstep(0.55, 0.98, vShore) * (1.0 - vMarine);
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
+        if (uFarmEnabled && vMarine < 0.5) {
+          float pool = texture2D(uFarm, vec2(vWPos.x, -vWPos.z) / uSeaSpan + 0.5).b;
+          wc = mix(wc, mix(vec3(0.016,0.092,0.122), vec3(0.08,0.26,0.19), smoothstep(0.63,1.0,pool)), smoothstep(0.09,0.45,pool));
+        }
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
         // 下雨水面極細微縮雨滴漣漪（三層錯位隨機散落細環，比例縮小至真實 3–7 m 級微漣漪、完全無巨圈網格感）
@@ -2719,6 +2743,7 @@ function updateCredits() {
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     src.sea ? `海底：${src.sea.label}` : null,
+    '田園圖層：Mini Taiwan Pulse／Fields of The World 2025（CC BY 4.0）、© OpenStreetMap contributors（ODbL）、衛星養殖水體（contains modified Copernicus Sentinel data）、宜蘭農田水利管理處與農村水保署農路。田界依主軸整形，分塊、田色、水色及線寬為示意。',
     '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
     `垂直比例 ${exag.toFixed(1)}×${SEA !== null ? `，海床另乘 ${$('seaScale').value}×` : ''}${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
@@ -2770,6 +2795,42 @@ document.querySelectorAll('#weatherPicker button').forEach((b) => (b.onclick = (
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
+const farmChk = $('farmChk'), farmStatus = $('farmStatus');
+let farmWorker;
+farmChk.onchange = () => {
+  farmWorker?.terminate();
+  farmWorker = null;
+  farmStatus.hidden = !farmChk.checked;
+  farmEnabled.value = farmChk.checked && !!farmMap.value;
+  dirty = true;
+  if (!farmChk.checked || farmMap.value) return;
+  farmStatus.textContent = '讀取田區與水路…';
+  const worker = farmWorker = new Worker(new URL('./gen/farm-worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }) => {
+    if (farmWorker !== worker) return;
+    worker.terminate();
+    farmWorker = null;
+    if (!data.pixels) {
+      farmStatus.textContent = data.error || data.missing?.length ? '圖資未完整載入，可重新勾選。' : '此範圍沒有可用的田區或水路圖資。';
+      farmChk.checked = false;
+      return;
+    }
+    const { size, pixels, counts, missing } = data;
+    const tex = new THREE.DataTexture(new Uint8Array(pixels), size, size);
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    farmMap.value = tex;
+    farmEnabled.value = true;
+    farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
+      (missing.length ? '（部分圖資未載入）' : '');
+    dirty = true;
+    wakeFrame();
+  };
+  worker.onerror = () => worker.onmessage({ data: { error: true } });
+  worker.postMessage({ center: meta.center, half, clipRing, size: lowPower ? 1024 : 1536 });
+};
 if (SEA !== null) {
   $('seaPanel').hidden = false;
   $('contourLabel').textContent = `海床等深線 · 每 ${seaStep} m`;
@@ -3286,4 +3347,7 @@ if (momentId) {
   }
 }
 $('loading').remove();
+// 指定的田園展示點才自動讀取額外圖磚。其他場景由使用者決定。
+if (meta.size_m === 1600 && ((meta.center.lon === 120.393 && meta.center.lat === 23.712) ||
+    (meta.center.lon === 120.12068 && meta.center.lat === 23.0231))) farmChk.click();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });

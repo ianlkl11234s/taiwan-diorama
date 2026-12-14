@@ -66,7 +66,7 @@
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
   #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
-  #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
+  #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
@@ -332,6 +332,10 @@
         <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
       </div>
       <div id="railLegend"></div>
+    </div>
+    <div class="grp bar-full">
+      <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
+      <span id="farmStatus" role="status" hidden></span>
     </div>
     <div class="sep bar-full"></div>
 
