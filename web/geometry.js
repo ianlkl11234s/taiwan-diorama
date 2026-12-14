@@ -822,15 +822,16 @@ export class Solids {
 
 // 廟宇屋頂：四坡歇山屋面＋兩端起翹燕尾屋脊
 function templeRoof(sol, b, bid, top) {
+  const tile = [0.48, 0.105, 0.054];
   const r = b.rect, L = r.L, W = r.W, co = Math.cos(r.ang), si = Math.sin(r.ang);
   const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
   const o = 0.6, rise = Math.max(1.5, 0.32 * W), lr = L * 0.32;
   const e = [at(-L / 2 - o, -W / 2 - o, top), at(L / 2 + o, -W / 2 - o, top), at(L / 2 + o, W / 2 + o, top), at(-L / 2 - o, W / 2 + o, top)];
   const ra = at(-lr, 0, top + rise), rb = at(lr, 0, top + rise);
-  sol.quad(e[0], e[1], rb, ra, bid, 0, top);
-  sol.quad(e[2], e[3], ra, rb, bid, 0, top);
-  sol.tri(e[1], e[2], rb, bid, 0, top);
-  sol.tri(e[3], e[0], ra, bid, 0, top);
+  sol.quad(e[0], e[1], rb, ra, bid, 0, top, tile);
+  sol.quad(e[2], e[3], ra, rb, bid, 0, top, tile);
+  sol.tri(e[1], e[2], rb, bid, 0, top, tile);
+  sol.tri(e[3], e[0], ra, bid, 0, top, tile);
   const ridge = [];
   const ext = L / 2 + o * 0.6, curl = Math.max(0.9, 0.18 * W);
   for (let k = 0; k <= 12; k++) {
@@ -838,7 +839,7 @@ function templeRoof(sol, b, bid, top) {
     const t = Math.max(0, (Math.abs(u) - lr) / (ext - lr));
     ridge.push(at(u, 0, top + rise + 0.35 + curl * t * t));
   }
-  sol.sweep(ridge, Math.max(0.35, 0.05 * W), Math.max(0.5, 0.06 * W), bid, 0, top);
+  sol.sweep(ridge, Math.max(0.35, 0.05 * W), Math.max(0.5, 0.06 * W), bid, 0, top, tile);
 }
 
 // 計算單棟建物外接矩形（fallback：若資料包未帶 rect，現場計算 OBB 近似）
@@ -913,7 +914,8 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) [bb, c] = [c, bb];
       sol.tri([all[a].x, all[a].y, zt], [all[bb].x, all[bb].y, zt], [all[c].x, all[c].y, zt], bid, b.h, gmean);
     }
-    if (b.t && b.rect) templeRoof(sol, b, bid, zt);
+    if (b.t && b.rect && b.h <= 28 && b.rect.L * b.rect.W <= Math.abs(area(fixed[0])) * 1.45 &&
+        pointInPoly(b.rect.cx,b.rect.cy,fixed)) templeRoof(sol, b, bid, zt);
 
     // 真實建築屋頂細節：中高樓（≥ 24 m、面積 ≥ 220 m²）補上電梯機房／空調核心＋超高樓屋頂冠架（固定雜湊，同地點每次一致）
     if (!b.t && !b.lm && b.on === undefined && b.h >= 24) {
@@ -924,15 +926,22 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
         const h2 = hash2(Math.round(rr.cx) + 19, Math.round(rr.cy) - 31);
         const pL = Math.max(5.5, Math.min(22, rr.L * (0.28 + 0.14 * h1)));
         const pW = Math.max(4.5, Math.min(18, rr.W * (0.26 + 0.14 * h2)));
-        // 確認機房中心落在多邊形內（避免凹形中庭大樓把機房放進天井）
-        if (pointInPoly(rr.cx, rr.cy, fixed)) {
+        // 確認機房中心及四周落在多邊形內（避免凹形中庭大樓把機房放進天井）
+        const fits = (x,y,length,width) => {
+          const c = Math.cos(rr.ang), s = Math.sin(rr.ang);
+          for (const u of [-length/2,0,length/2]) for (const v of [-width/2,0,width/2]) {
+            if (!pointInPoly(x+u*c-v*s,y+u*s+v*c,fixed)) return false;
+          }
+          return true;
+        };
+        if (fits(rr.cx,rr.cy,pL,pW)) {
           const pH = b.h >= 85 ? (5.0 + 3.2 * h1) : (3.0 + 2.4 * h1);
           sol.boxRot(rr.cx, rr.cy, rr.ang, pL, pW, zt - 0.15, zt + pH, bid, 0, zt);
           // 60 m 以上商辦再加一小組冷卻塔／空調機箱
           if (b.h >= 60 && rr.L >= 28 && rr.W >= 18) {
             const co = Math.cos(rr.ang), si = Math.sin(rr.ang);
             const ox = rr.cx + (pL * 0.42 + 2.8) * co, oy = rr.cy + (pL * 0.42 + 2.8) * si;
-            if (pointInPoly(ox, oy, fixed)) {
+            if (fits(ox,oy,3.6,3.2)) {
               sol.boxRot(ox, oy, rr.ang, 3.6, 3.2, zt - 0.1, zt + 2.6, bid, 0, zt);
             }
           }

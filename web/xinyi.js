@@ -1,6 +1,7 @@
 // 信義區試作。這些細部只參與即時畫面與海報，與列印、建物量測分開。
 import * as THREE from 'three';
 import { S, Solids, sampleE, T101, pointInPoly } from './geometry.js';
+import { distSeg } from './gen/geom.js';
 import { flaredSection } from './landmarks-geo.js';
 import { ptInRing, distToRing } from './shape-utils.js';
 
@@ -46,16 +47,41 @@ function towerTrim(sol, b, bid, base) {
   }
 }
 
-export function districtDetails(blds, surf, tower, clipRing) {
+// 只使用落在建物內的具名設施。限定一樓、近點位的短牆，再由道路遮罩判斷臨街面。
+export function markFrontages(geometry, pois, picker, blds) {
+  const shops = new Map();
+  for (const {x,y,name,cat} of pois) {
+    const market = cat === 'comm' && /市場|市集/.test(name);
+    if (!market && !(cat === 'life' && /便利商店|超商|7[- ]?eleven|全家|萊爾富|統一超|familymart|ok mart/i.test(name))) continue;
+    const id = picker.pick(x,y,0);
+    if (id < 0 || blds[id].lm || blds[id].t) continue;
+    shops.set(id,{x,y,market});
+  }
+  const {aBid,aH,position,normal} = geometry.attributes;
+  const tags = new Uint8Array(aBid.count);
+  // Solids 將每面牆展開為四個頂點，屋頂三角面及附屬造型略過。
+  if (shops.size) for (let i=0; i+3<aBid.count; i++) {
+    const shop = shops.get(aBid.getX(i));
+    if (!shop || aH.getX(i)<=4 || Math.abs(normal.getY(i))>0.01) continue;
+    const x=position.getX(i)/S, y=-position.getZ(i)/S;
+    const u=position.getX(i+1)/S, v=-position.getZ(i+1)/S;
+    if (Math.hypot(u-x,v-y) <= (shop.market ? 65 : 16) &&
+        distSeg(shop.x,shop.y,x,y,u,v) <= (shop.market ? 28 : 9)) tags.fill(shop.market ? 2 : 1,i,i+4);
+    i+=3;
+  }
+  geometry.setAttribute('aShop',new THREE.BufferAttribute(tags,1));
+}
+
+export function districtDetails(blds, surf, tower, clipRing, lowPower = false) {
   const sol = new Solids(8192);
-  const { cx, cy } = tower.rect;
+  const { cx, cy } = tower?.rect || {cx:0,cy:0};
   const ground = (x, y) => sampleE(surf.E, surf.half, surf.N, x, y);
   const center = (b) => b.rings[0].reduce((sum, p) => sum + ground(...p), 0) / b.rings[0].length;
-  towerTrim(sol, tower, blds.indexOf(tower), center(tower));
+  if (tower) towerTrim(sol, tower, blds.indexOf(tower), center(tower));
   // 依真實外牆方向配置樓板、窗框和女兒牆，優先處理鄰近高樓。
   const near = [];
   blds.forEach((b, bid) => {
-    if (b.lm || b.t || b.on !== undefined || b.min_h > 0 || b.h < 8) return;
+    if (b.lm || b.t || b.on !== undefined || b.min_h > 0 || b.h < (tower ? 8 : 18)) return;
     const ring = b.rings[0];
     const dist = Math.hypot(ring[0][0] - cx, ring[0][1] - cy);
     if (dist > 720 || ring.some(([x,y]) => Math.max(Math.abs(x),Math.abs(y)) > surf.half - 3)) return;
@@ -63,7 +89,9 @@ export function districtDetails(blds, surf, tower, clipRing) {
   });
   near.sort((a,b) => a.dist - b.dist);
   const fronts = [];
+  const budget = tower ? 135000 : lowPower ? 18000 : 54000;
   for (const { b, bid } of near) {
+    if (!tower && sol.iLen >= budget) break;
     const ring = b.rings[0], base = center(b), roof = base + b.h;
     const ccw = ring.reduce((sum, p, i) => {
       const q = ring[(i + 1) % ring.length];
@@ -76,25 +104,27 @@ export function districtDetails(blds, surf, tower, clipRing) {
       const nx = (ccw ? dy : -dy) / len, ny = (ccw ? -dx : dx) / len;
       const x = (a[0] + q[0]) / 2, y = (a[1] + q[1]) / 2;
       if (clipRing && [a, q, [x,y]].some(([u,v]) => !ptInRing(u + nx, v + ny, clipRing))) continue;
-      if (b.h < 32 && fronts.length < 4500) fronts.push({ x, y, nx, ny, len, bid, base, h: b.h, angle: Math.atan2(nx, -ny) });
-      if (sol.iLen > 135000) continue;
+      if (tower && b.h < 32 && fronts.length < 4500) fronts.push({ x, y, nx, ny, len, bid, base, h: b.h, angle: Math.atan2(nx, -ny) });
+      if (sol.iLen >= budget) continue;
       const angle = Math.atan2(dy, dx);
       sol.boxRot(x, y, angle, len, 0.48, roof - 0.2, roof + 1.1, bid, 0, base);
-      if (b.h < 26 || len < 12) continue;
+      if (b.h < (tower ? 26 : 36) || len < 12) continue;
       if (b.h > 60 && bid % 3 !== 1) {
         const n = Math.min(14, Math.floor(len / 4.5));
         for (let j = 1; j < n; j++) {
           sol.boxRot(a[0] + j * dx / n, a[1] + j * dy / n, angle, 0.65, 1.1, base + 4, roof, bid, 0, base);
         }
       } else {
-        const step = b.h > 52 ? 3.8 : 3.3;
+        const step = (b.h > 52 ? 3.8 : 3.3) * (tower ? 1 : 2);
         for (let h = step * 2; h < b.h - 1; h += step) {
           sol.boxRot(x, y, angle, len * 0.96, 1.45, base + h - 0.5, base + h, bid, 0, base);
         }
       }
     }
   }
-  return { geometry: sol.geometry(), fronts };
+  const geometry = sol.geometry();
+  geometry.setAttribute('aShop',new THREE.BufferAttribute(new Uint8Array(sol.vLen),1));
+  return { geometry, fronts };
 }
 
 // 沿外牆的局部座標。u 向店面右側、v 向街道，單位為公尺。

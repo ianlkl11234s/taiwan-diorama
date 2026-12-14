@@ -24,7 +24,7 @@ import { createWeather } from './weather.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
 import { createHikingOverlay } from './hiking.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
-import { districtDetails, streetLayout, cityParts } from './xinyi.js';
+import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
 
@@ -268,7 +268,8 @@ buildings.castShadow = true; buildings.receiveShadow = true;
 model.add(buildings);
 
 const picker2D = new BuildingPicker(blds, 40);
-let facades, sites;
+markFrontages(bldGeo,pois,picker2D,blds);
+let facades, sites, walkers, walkTime = 0;
 const detailLayers = new Map();
 if (tower101) {
   const district = districtDetails(blds, surf, tower101, clipRing);
@@ -300,7 +301,7 @@ function detailStyle() {
 }
 function prepareShops() {
   const id = detailStyle();
-  if (!facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
+  if (!tower101 || !facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
   sites ??= streetLayout(facades.userData.fronts, blds, surf, roads, picker2D, clipRing, feats);
   detailLayers.set(id, null);
   cityParts(sites, windowUniforms.uNight, id === 'white').then(group => {
@@ -1218,10 +1219,10 @@ function buildingMaterial(st) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <common>', '#include <common>\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
@@ -1338,7 +1339,10 @@ function buildingMaterial(st) {
               float openBay = smoothstep(0.04, 0.12, abs(fract(uCoord / 5.5) - 0.5));
               float awning = 1.0 - smoothstep(0.28, 0.56, abs(above - 3.5));
               vec3 cloth = hsh(vec3(bay, vBid, 8.0)) > 0.5 ? vec3(0.59, 0.13, 0.075) : vec3(0.05, 0.31, 0.26);
-              float frontage = isLow * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
+              if (vShop > 1.5) { cloth = vec3(0.57,0.19,0.08); openBay = 1.0; }
+              else if (vShop > 0.5) { cloth = vec3(0.14,0.53,0.42); openBay = 1.0; }
+              else cloth = mix(diffuseColor.rgb, cloth, 0.36);
+              float frontage = max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
               diffuseColor.rgb *= 1.0 - frontage * openBay * (1.0 - smoothstep(2.9, 3.3, above)) * 0.64;
               diffuseColor.rgb = mix(diffuseColor.rgb, cloth, frontage * awning * openBay);
             }
@@ -1478,6 +1482,10 @@ function buildingMaterial(st) {
               float shopBand = step(0.6, yy) * step(yy, 4.0) * smoothstep(0.08, 0.16, fract(uCoord / 5.5)) * (1.0 - smoothstep(0.84, 0.92, fract(uCoord / 5.5)));
               float shopOn = step(hsh(vec3(floor(uCoord / 5.5), 0.5, vBid)), 0.42);
               vec3 shopCol = mix(vec3(1.0, 0.80, 0.50), vec3(1.0, 0.94, 0.84), step(0.55, hsh(vec3(floor(uCoord / 5.5), 2.1, vBid))));
+              if (CITY_STYLE == 1 && uMode < 0.5 && vShop == 1.0) {
+                shopOn = 1.0;
+                shopCol = vec3(1.08,1.12,0.96);
+              }
               nightEmit += shopCol * street * streetScale * mix(shopBand * shopOn, 0.23 * exp(-abs(yy - 2.0) / 2.2), distant) * 1.28;
             }
 
@@ -2768,7 +2776,7 @@ function setStyle(id) {
   walls.material = M.wall;
   buildings.material = M.building;
   if (facades) facades.material = M.building;
-  prepareShops();
+  if (tower101 && ['shop','block','roof'].includes(qParams.get('view'))) prepareShops();
   waterMesh.material = M.water;
   waterWall.material = M.waterWall;
   treeMat.color.copy(M.tree);
@@ -3129,6 +3137,28 @@ $('railChk').onchange = (e) => {
   renderRailLegend();
   dirty = true;
 };
+$('walkChk').parentElement.hidden = crowdMode;
+$('walkChk').onchange = async e => {
+  const input = e.target, status = $('walkStatus');
+  status.hidden = !input.checked;
+  if (input.checked && !walkers) {
+    input.disabled = true;
+    status.textContent = '尋找可步行的路段…';
+    try {
+      const {streetWalkers} = await import('./walkers.js');
+      walkers = streetWalkers(roads,surf,picker2D,water,clipRing,lowPower);
+      model.add(walkers);
+    } catch {
+      input.checked = false;
+      status.textContent = '未能載入人流，可重新勾選。';
+      return;
+    } finally { input.disabled = false; }
+  }
+  if (walkers) walkers.visible = input.checked;
+  status.textContent = walkers?.children.length ? '拉近觀看沿步行路線移動的示意人流。' : '選區內沒有適合模擬人流的步行路段。';
+  dirty = true;
+  wakeFrame();
+};
 $('trafficChk').onchange = (e) => { trafficPreference = e.target.checked; syncTraffic(); };
 $('resetViewBtn').onclick = () => setView('float');
 
@@ -3335,6 +3365,14 @@ function frame(now) {
   }
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
+  if (walkers?.children.length && $('walkChk').checked) {
+    walkers.visible = camera.position.distanceTo(controls.target) < 1.35*exag && exprMode === 'style';
+    if (walkers.visible && tSec-walkTime >= 1/(lowPower ? 12 : 20)) {
+      walkTime = tSec;
+      walkers.userData.update(tSec);
+      overlayAnim = true;
+    }
+  }
   if (coastal?.group.visible) {
     const moving = $('coastMotion').checked && (coastal.counts.turbines || (coastal.counts.towers && nightK > 0.02));
     if (moving && tSec - coastTime >= 1 / 24) {
@@ -3406,11 +3444,20 @@ function frame(now) {
     riceMesh.visible = closeRice;
     if (closeRice) riceMesh.userData.place(controls.target);
   }
+  const streetDist = camera.position.distanceTo(controls.target) / exag;
+  if (!facades && current.id === 'city' && streetDist < 1.65 && blds.length) {
+    const district = districtDetails(blds, surf, null, clipRing, lowPower);
+    facades = new THREE.Mesh(district.geometry, buildings.material);
+    facades.name = 'facades';
+    facades.receiveShadow = true;
+    model.add(facades);
+  }
   if (facades && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
     const near = Math.min(0.02, dist * 0.038);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
-    facades.visible = dist < 2.9 * exag;
+    facades.visible = tower101 ? dist < 2.9 * exag : current.id === 'city' && exprMode === 'style' && streetDist < 1.8;
+    if (tower101 && !crowdMode && streetDist < 0.16) prepareShops();
     const active = exprMode === 'style' && detailLayers.get(detailStyle());
     if (dirty) {
       $('shopView').hidden = $('blockView').hidden = !active || !sites.blocks.length;
