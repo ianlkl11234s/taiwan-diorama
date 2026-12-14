@@ -3312,6 +3312,15 @@ function updateCamZoomText() {
 let viewChanged=false, motionFrames=0, slowFrames=0, lastMotion=-Infinity;
 let lastCrowdFrame=-Infinity, lastCrowdDraw=-Infinity;
 let frameTimer, lastDraw = 0;
+addEventListener('pagehide', event => {
+  if (event.persisted) return;
+  clearTimeout(frameTimer);
+  satelliteRequest?.abort();
+  farmWorker?.terminate();
+  aoWorker?.terminate();
+  renderer.dispose();
+  renderer.forceContextLoss();
+});
 for (const event of ['pointerdown', 'input', 'change', 'keydown', 'click', 'wheel']) {
   addEventListener(event, wakeFrame, { capture: true, passive: true });
 }
@@ -3330,7 +3339,7 @@ controls.addEventListener('change', () => {
 
 // 連續移動期間才觀察幀距，避免每次操作都重建 Retina 畫布與離屏紋理。
 // 慢幀累積達門檻才降一級，待鏡位穩定再恢復，避免來回切換。
-function updateCrowdResolution(now) {
+function updateResolution(now) {
   const gap=now-lastMotion;
   // 縮放折返處可能好幾幀才觸發一次 change。用實際 RAF 間隔判斷掉幀。
   const frameTime=now-lastCrowdFrame;
@@ -3364,6 +3373,13 @@ function frame(now) {
   const resting = crowdCache && !dirty && !viewChanged && !crowdChanged && !perfRec &&
     now-lastMotion>350 && !controls.autoRotate && !floatOn && !railOn && !rippleAnim &&
     weather.mode()==='clear' && tTime===tTimeTarget && shellK===shellTarget;
+  // 同時開啟多個動態圖層仍共用一次繪製。操作與轉場保持原本更新頻率。
+  if (!crowdMode && !perfRec && !dirty && !viewChanged && !controls.autoRotate &&
+      !rippleAnim && !motionFrames && tTime===tTimeTarget && shellK===shellTarget &&
+      now-lastDraw < 1000/(lowPower ? 20 : 30)-1) {
+    requestAnimationFrame(frame);
+    return;
+  }
   if (resting) {
     const wait=Math.min(100,updateMoment.nextDraw()-now-17);
     if (wait>5) {
@@ -3467,7 +3483,7 @@ function frame(now) {
     }
   }
   const moved = !resting && controls.update();
-  if (crowdMode && !perfRec) updateCrowdResolution(now);
+  if (!perfRec) updateResolution(now);
   viewChanged=false;
   if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
   const closePonds = farmEnabled.value && detailPools.length > 0 && camera.position.distanceTo(controls.target) < 2.4;

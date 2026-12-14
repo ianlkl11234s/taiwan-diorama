@@ -42,7 +42,8 @@ const getPM = (k) => (pm[k] ||= new PMTiles(k === 'hiking' ? hikingSource(DATA[k
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
-const MAX_TILE_REQUESTS = 6;
+const smallDevice = globalThis.navigator?.deviceMemory <= 4 || globalThis.navigator?.hardwareConcurrency <= 4;
+const MAX_TILE_REQUESTS = smallDevice ? 3 : 6;
 let activeTileRequests = 0;
 const waitingTileRequests = [];
 function limitTileRequest(work) {
@@ -136,8 +137,10 @@ async function decodePNG(buf) {
   const bmp = await createImageBitmap(new Blob([buf], { type: 'image/png' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const c = new OffscreenCanvas(bmp.width, bmp.height);
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(bmp, 0, 0);
-  return { w: bmp.width, h: bmp.height, rgba: ctx.getImageData(0, 0, bmp.width, bmp.height).data };
+  try {
+    ctx.drawImage(bmp, 0, 0);
+    return { w: bmp.width, h: bmp.height, rgba: ctx.getImageData(0, 0, bmp.width, bmp.height).data };
+  } finally { bmp.close(); }
 }
 
 // 樹冠高：z14 灰階 PNG → Map("x/y" → Uint8Array 256²)；沒有圖磚＝無資料／無樹
