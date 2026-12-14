@@ -2766,6 +2766,7 @@ function updateCredits() {
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     src.sea ? `海底：${src.sea.label}` : null,
+    '海岸景物：交通部航港局燈塔、農業部漁業署海上箱網範圍（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors 風機（ODbL）。造型、燈光、轉速與浮環排列為示意。',
     '田園圖層：Mini Taiwan Pulse／Fields of The World 2025（CC BY 4.0）、© OpenStreetMap contributors（ODbL）、衛星養殖水體（contains modified Copernicus Sentinel data）、宜蘭農田水利管理處與農村水保署農路。田界依主軸整形，分塊、田色、水色及線寬為示意。',
     '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
@@ -2818,6 +2819,33 @@ document.querySelectorAll('#weatherPicker button').forEach((b) => (b.onclick = (
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
+let coastal, coastTime = 0;
+const coastChk = $('coastChk'), coastStatus = $('coastStatus');
+coastChk.onchange = async () => {
+  coastStatus.hidden = !coastChk.checked;
+  if (coastChk.checked && !coastal) {
+    coastChk.disabled = true;
+    coastStatus.textContent = '讀取海岸景物…';
+    try {
+      const { createCoastal } = await import('./coastal.js');
+      coastal = createCoastal({ half, P: P_PROJ, clipRing, surf });
+      model.add(coastal.group);
+      const { towers, turbines, cages } = coastal.counts;
+      coastStatus.textContent = towers + turbines + cages ?
+        `燈塔 ${towers} · 風機 ${turbines} · 箱網區 ${cages}（造型及浮環位置示意）` :
+        '選區內沒有可顯示的海岸景物。';
+    } catch {
+      coastStatus.textContent = '海岸資料未載入，可重新勾選。';
+      coastChk.checked = false;
+    } finally { coastChk.disabled = false; }
+  }
+  if (coastal) {
+    coastal.group.visible = coastChk.checked;
+    $('coastMotionLabel').hidden = !coastChk.checked || !(coastal.counts.towers || coastal.counts.turbines);
+    dirty = true;
+    wakeFrame();
+  }
+};
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
 let farmWorker;
 function riceControls() {
@@ -3125,6 +3153,14 @@ function frame(now) {
   }
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
+  if (coastal?.group.visible) {
+    const moving = $('coastMotion').checked && (coastal.counts.turbines || (coastal.counts.towers && nightK > 0.02));
+    if (moving && tSec - coastTime >= 1 / 24) {
+      coastTime = tSec;
+      overlayAnim = true;
+    }
+    if (dirty || overlayAnim) coastal.update(coastTime, nightK);
+  }
   if (farmEnabled.value && rice.uRiceWind.value && tSec - rice.uRiceTime.value >= 1 / 24) {
     rice.uRiceTime.value = tSec;
     overlayAnim = true;
@@ -3398,4 +3434,5 @@ $('loading').remove();
 // 指定的田園展示點才自動讀取額外圖磚。其他場景由使用者決定。
 if (meta.size_m === 1600 && ((meta.center.lon === 120.393 && meta.center.lat === 23.712) ||
     (meta.center.lon === 120.12068 && meta.center.lat === 23.0231))) farmChk.click();
+if (meta.size_m === 2800 && meta.center.lon === 120.5403 && meta.center.lat === 24.3105) coastChk.click();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });

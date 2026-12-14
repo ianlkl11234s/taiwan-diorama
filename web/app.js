@@ -26,6 +26,7 @@ const PRESETS = [
   guishan,
   { name: 'huwei', title: '虎尾田園', lon: 120.393, lat: 23.712, size: 1.6 },
   { name: 'annan', title: '安南魚塭', lon: 120.12068, lat: 23.0231, size: 1.6 },
+  { name: 'gaomei', title: '高美海岸', lon: 120.5403, lat: 24.3105, size: 2.8 },
   { name: 'taichung-station', title: '臺中車站', lon: 120.6847, lat: 24.1372, size: 1.8 },
   { name: 'kaohsiung-85', title: '高雄亞灣', lon: 120.296, lat: 22.614, size: 2.4 },
   { name: 'sun-moon-lake', title: '日月潭', lon: 120.91, lat: 23.865, size: 2.4 },
