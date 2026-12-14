@@ -7,7 +7,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
-  waterGeometry, waterWallGeometry, treeMesh, groveMesh, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
+  waterGeometry, waterWallGeometry, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
   shapePrismGeometry, shapeEdgesGeometry,
 } from './geometry.js';
 import { towerFrame, T101 } from './landmarks-geo.js';
@@ -17,6 +17,7 @@ import { coastTexture, swellTexture, strataTexture, contactShadowTexture, ground
 import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
+import { vegetation } from './vegetation.js';
 import { farmDetails } from './farm-details.js';
 import { riceClumps } from './rice.js';
 import { createWeather } from './weather.js';
@@ -32,7 +33,7 @@ const PACK_NAME = qParams.get('pack') || 'xiangshan-xinyi';
 const PACK = `../data/packs/${encodeURIComponent(PACK_NAME)}/`;
 const TERRAIN_SEG = 512;
 const TERRAIN_ERR = 0.5;
-const TREE_LOD_DIST = 2.2;
+
 const CURB_M = 0.9;
 let wallBottom = -0.22;
 const DEFAULT_EXAG = 1.0;
@@ -320,8 +321,44 @@ const waterMesh = new THREE.Mesh(waterGeometry(water, surf, clipRing));
 waterMesh.receiveShadow = true;
 model.add(waterMesh);
 
-const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.94 });
-let treeInst = null, grove = null;
+const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.94, vertexColors: true });
+const barkMat = new THREE.MeshStandardMaterial({ color: 0x76553a, roughness: 1 });
+const treeWind = { value: 0 };
+const treeClock = { value: 0 };
+treeMat.onBeforeCompile = shader => {
+  Object.assign(shader.uniforms, { uTreeWind: treeWind, uTreeTime: treeClock });
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+    uniform float uTreeWind, uTreeTime;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+    if (uTreeWind > 0.) {
+      vec2 metres = instanceMatrix[3].xz * 1000.;
+      vec2 wind = vec2(0.83,0.557);
+      float along = dot(metres,wind);
+      float wave = sin(along*0.084 - uTreeTime*1.32 + 1.2*sin(dot(metres,vec2(-wind.y,wind.x))*0.008));
+      float strength = (0.048*wave + 0.018*sin(along*0.32-uTreeTime*2.9))*position.y*uTreeWind;
+      transformed.xz += strength*vec2(dot(wind,normalize(instanceMatrix[0].xz)),dot(wind,normalize(instanceMatrix[2].xz)));
+    }`);
+};
+let treeInst, forestClasses, mountainFeatures;
+let unshadedAO;
+function treeShade(rebaked) {
+  const tex = terrainGeo.userData.aoTex;
+  if (rebaked || !unshadedAO) unshadedAO = tex.image.data.slice();
+  else tex.image.data.set(unshadedAO);
+  treeInst?.userData.shade(tex.image.data);
+  tex.needsUpdate = true;
+}
+function refreshTrees() {
+  if (treeInst) {
+    treeInst.removeFromParent();
+    treeInst.userData.dispose();
+  }
+  treeInst = vegetation({ trees, surf, ground:groundTex.userData.image, landuse, base:BASE,
+    types:forestClasses, clearings:mountainFeatures?.clearings, farm:farmEnabled.value ? farmMap.value.image : null },
+    treeMat,barkMat,lowPower);
+  model.add(treeInst);
+  treeShade(false);
+  renderer.shadowMap.needsUpdate = true;
+}
 
 // 「我家」3D 同心圓距離環（250 m / 500 m / 自訂半徑）
 const homeRingsGroup = new THREE.Group();
@@ -1681,16 +1718,16 @@ function initAOWorker() {
       else if (m.type === 'baked' && m.id === aoReqId) {
         const tex = terrainGeo.userData.aoTex;
         tex.image.data.set(m.data);
-        tex.needsUpdate = true;
+        treeShade(true);
         dirty = true;
       }
     };
-    aoWorker.onerror = () => { aoWorker = null; bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo); dirty = true; };
+    aoWorker.onerror = () => { aoWorker = null; bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo); treeShade(true); dirty = true; };
     const slimBlds = blds.map((b) => (b.on !== undefined ? { on: b.on } : { h: b.h, rings: [b.rings[0]] }));
     aoWorker.postMessage({ type: 'init', E: surf.E, N: surf.N, half: surf.half, blds: slimBlds });
   } catch {
     aoWorker = null;
-    bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo);
+    bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo); treeShade(true);
   }
 }
 function rebakeAO(now = false) {
@@ -1699,7 +1736,7 @@ function rebakeAO(now = false) {
     if (aoWorker && aoReady) {
       aoWorker.postMessage({ type: 'bake', id: ++aoReqId, exag, strength: 0.9 });
     } else if (!aoWorker) {
-      bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo);
+      bakeTerrainAO(surf, blds, exag, 0.9, terrainGeo); treeShade(true);
       dirty = true;
     }
   };
@@ -2580,6 +2617,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
 
   // 樹冠隨夜色沉靜壓暗，保留月光下可辨識的山形層次
   const M = materialsFor(st);
+  barkMat.color.set(0x76553a).lerp(M.tree, st.id === 'paper' || st.id === 'white' ? 0.74 : 0.12).multiplyScalar(1 - 0.6*nightK);
   treeMat.color.copy(M.tree).multiplyScalar(1 - 0.64 * nightK - 0.10 * rainK);
 
   // 夜景、夕陽暖光與紙質透光自動開啟四分之一解析度柔光 Bloom（白天純白晴朗為 0＝零成本）
@@ -2727,18 +2765,7 @@ function setStyle(id) {
   waterMesh.material = M.water;
   waterWall.material = M.waterWall;
   treeMat.color.copy(M.tree);
-  // 彩色與一般樹冠各自在首次使用時建立。
-  if (id !== 'city' && !treeInst) {
-    treeInst = treeMesh(trees, surf, treeMat);
-    treeInst.castShadow = true; treeInst.receiveShadow = true;
-    model.add(treeInst);
-  }
-  if (id === 'city' && !grove) {
-    grove = groveMesh(trees, surf, treeMat);
-    model.add(grove);
-  }
-  if (treeInst) treeInst.visible = id !== 'city';
-  if (grove) grove.visible = id === 'city';
+  if (!treeInst) refreshTrees();
   if (M.base) base.material = M.base;
   floor.material = M.floor;
 
@@ -2876,6 +2903,7 @@ coastChk.onchange = async () => {
     wakeFrame();
   }
 };
+$('treeBreeze').onchange = () => { dirty = true; wakeFrame(); };
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
 let farmWorker, pondDetails;
 // 同一模型至多兩種輪廓，僅保留成功的像素緩衝區。GPU 同時只掛一張。
@@ -2921,9 +2949,9 @@ farmChk.onchange = () => {
   farmEnabled.value = farmChk.checked && !!farmMap.value;
   dirty = true;
   riceControls();
-  if (!farmChk.checked) return;
+  if (!farmChk.checked) { refreshTrees(); return; }
   if (farmMap.value) {
-    if (farmModes.has($('farmMode').value === 'natural')) return;
+    if (farmModes.has($('farmMode').value === 'natural')) { refreshTrees(); return; }
     // 部分圖磚缺失時，重勾可實際重試。
     $('farmMode').onchange();
     return;
@@ -2950,6 +2978,7 @@ farmChk.onchange = () => {
     farmEnabled.value = true;
     detailPools = data.confirmed.map(i => poolModels[i]);
     hasFields = counts.fields > 0;
+    refreshTrees();
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
       (counts.fields ? ' · 稻作季節為示意' : '') +
@@ -3256,8 +3285,11 @@ function frame(now) {
     pondTime.value = tSec;
     overlayAnim = true;
   }
-  if (farmEnabled.value && rice.uRiceWind.value && tSec - rice.uRiceTime.value >= 1 / (lowPower ? 12 : 24)) {
-    rice.uRiceTime.value = tSec;
+  const riceWindOn = farmEnabled.value && rice.uRiceWind.value;
+  const breeze = $('treeBreeze').checked || riceWindOn;
+  treeWind.value = breeze ? 1 : 0;
+  if (breeze && tSec - treeClock.value >= 1 / (lowPower ? 12 : 24)) {
+    treeClock.value = rice.uRiceTime.value = tSec;
     overlayAnim = true;
   }
   if (swell && $('seaMotion').checked && seaOpacity.value > 0 && tSec - seaClock.value >= 1 / 24) {
@@ -3324,10 +3356,7 @@ function frame(now) {
       if (layer.visible) layer.userData.update(dist / exag, controls.target);
     }
   }
-  if (treeInst?.visible) {
-    const lod = treeInst.userData.lod;
-    treeInst.geometry = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? lod.far : lod.near;
-  }
+  treeInst.userData.update(camera.position.distanceTo(controls.target), controls.target);
   if (crowdMode && !perfRec) {
     // 120 Hz 下合併緊鄰的相機更新。保留 dirty，最後一次操作仍會畫出。
     if (motionFrames>=3 && now-lastCrowdDraw<10) { dirty=true; return; }
