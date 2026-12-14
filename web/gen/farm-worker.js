@@ -1,7 +1,47 @@
 // 只有開啟田園圖層時才載入。一次烘成地表貼圖，避免每塊田各自一個 mesh。
-import { tmerc, fnv1a, minRect } from './geom.js';
+import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
 import { buildFarmland, pondSurfaces } from './farmland.js';
 import { readFarmland } from './farm-sources.js';
+
+// 雙向距離轉換讓相鄰田往共用中線延伸。道路、水面與建築不能傳播來源。
+// 每側最多延伸約一個衛星像素，超出範圍的空地保留。
+function bridgeFields(rgba, blocked, size, k) {
+  const limit = Math.round(9 * k * 3);
+  const dist = new Uint16Array(size * size).fill(limit+5);
+  const owner = new Int32Array(dist.length);
+  const visit = (n, m, step) => {
+    if (dist[m]+step < dist[n]) {
+      dist[n] = dist[m]+step;
+      owner[n] = owner[m];
+    }
+  };
+  for (let n=0;n<dist.length;n++) {
+    const i = n*4;
+    if (blocked[i+3] || rgba[i+2]) { owner[n] = -1; continue; }
+    if (rgba[i] >= 74 && rgba[i] === rgba[i-4] && rgba[i] === rgba[i+4]) {
+      dist[n] = 0;
+      owner[n] = n;
+    }
+  }
+  for (const dir of [1,-1]) {
+    for (let y=1;y<size-1;y++) for (let x=1;x<size-1;x++) {
+      const n = dir===1 ? y*size+x : dist.length-1-y*size-x;
+      if (!dist[n] || owner[n] < 0) continue;
+      const prev = n-dir*size;
+      visit(n,n-dir,3);
+      visit(n,prev,3);
+      visit(n,prev-1,4);
+      visit(n,prev+1,4);
+    }
+  }
+  for (let n=size;n<dist.length-size;n++) {
+    if (!dist[n] || dist[n]>limit) continue;
+    const i=n*4, j=owner[n]*4;
+    const boundary = m => dist[m] <= limit && (rgba[owner[m]*4] !== rgba[j] || rgba[owner[m]*4+1] !== rgba[j+1]);
+    rgba[i] = boundary(n-1) || boundary(n-size) ? 18 : rgba[j];
+    rgba[i+1] = rgba[j+1];
+  }
+}
 
 self.onmessage = async ({ data: { center, half, clipRing, size, basins, options } }) => {
   try {
@@ -72,16 +112,32 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
     lines(farm.canals, '#0000fc', 3);
     const pixels = ctx.getImageData(0, 0, size, size).data;
     ctx.clearRect(-half, -half, 2 * half, 2 * half);
+    if (options.natural && counts.fields) {
+      ctx.fillStyle = '#fff';
+      for (const rings of [...options.buildings, ...options.water, ...farm.ponds.map(p => p.rings)]) {
+        ctx.beginPath();
+        for (const ring of rings) draw(ring,true);
+        ctx.fill('evenodd');
+      }
+      lines(options.roads, '#fff', 4);
+      lines(farm.farmRoads, '#fff', 3.5);
+      if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#fff', 2/k);
+      bridgeFields(pixels,ctx.getImageData(0,0,size,size).data,size,k);
+      ctx.clearRect(-half, -half, 2 * half, 2 * half);
+    }
     if (farm.ponds.length) {
       // B 由岸向內漸深。全區只模糊一次，避免逐口池加濾鏡或多傳一張 GPU 貼圖。
       ctx.fillStyle = '#000';
       ctx.fillRect(-half, -half, 2 * half, 2 * half);
-      for (const rings of options.natural ? pondSurfaces(farm.ponds, basins) : farm.ponds.map(p => p.rings)) {
-        area(rings, `rgb(0,0,${204 + fnv1a(rings[0][0].join(',')) % 51})`, 0);
+      const surfaces = options.natural ? pondSurfaces(farm.ponds, basins) : farm.ponds.map(p => p.rings);
+      // 所有外埂先畫成同一層，再逐口覆上水面。相鄰窄岸共用植被與土色。
+      if (options.natural) lines(surfaces.flatMap(rings => rings.map(r => [...r,r[0]])), '#000029', 8);
+      for (const rings of surfaces) {
+        area(rings, `rgb(0,0,${184 + fnv1a(rings[0][0].join(',')) % 72})`, 0);
       }
       ctx.save();
       ctx.resetTransform();
-      ctx.filter = `blur(${Math.min(5, 2.4 * k)}px)`;
+      ctx.filter = `blur(${Math.min(5, 1.35 * k)}px)`;
       ctx.drawImage(ctx.canvas, 0, 0);
       ctx.restore();
       const pools = ctx.getImageData(0, 0, size, size).data;
@@ -93,7 +149,18 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
     lines(farm.farmRoads, '#fff', 3.5);
     const paths = ctx.getImageData(0, 0, size, size).data;
     for (let i = 3; i < pixels.length; i += 4) pixels[i] = paths[i];
-    self.postMessage({ counts, missing, pixels: pixels.buffer, size }, [pixels.buffer]);
+    const confirmed = [];
+    if (options.natural && counts.ponds) {
+      const grid = new Grid(100);
+      basins.forEach((rings,i) => grid.insert(bbox(rings), i));
+      for (const { rings } of farm.ponds) {
+        const { cx, cy } = minRect(rings);
+        for (const i of grid.query([cx,cy,cx,cy])) {
+          if (inPoly(cx,cy,basins[i]) && inPoly(cx,cy,rings)) confirmed.push(i);
+        }
+      }
+    }
+    self.postMessage({ counts, missing, confirmed: [...new Set(confirmed)], pixels: pixels.buffer, size }, [pixels.buffer]);
   } catch (e) {
     self.postMessage({ error: e.message });
   }
