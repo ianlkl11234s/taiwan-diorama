@@ -72,7 +72,7 @@
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
 
   /* 主題以實際材質色票預覽，分組切換不更換場景。 */
-  #bar button:focus-visible, #bar summary:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+  #bar button:focus-visible, #bar select:focus-visible, #bar summary:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
   #themeName { font-size:11px; font-weight:500 }
   #themeGroups, #focusPicker { display:flex }
   #seaPresets button, #themeGroups button, #focusPicker button { flex:1; padding:6px 0; font-size:11px }
@@ -120,8 +120,20 @@
   }
   .exp-item:hover:not(:disabled) .exp-tag { color: var(--ink); border-color: var(--ink-soft); }
   #hikingPanel { font-size:11px; line-height:1.6 }
-  #hikingSelect { width:100%; margin:4px 0; font:inherit; color:inherit; background:var(--chip); border:1px solid #8888; padding:4px }
-  #hikingSelect option { background:#222; color:white }
+  #bar select {
+    appearance:none; color-scheme:dark; color:var(--ink); font:inherit; font-size:11px; letter-spacing:.04em;
+    min-width:0; min-height:28px; padding:4px 24px 4px 8px; cursor:pointer;
+    border:1px solid var(--line); border-radius:var(--r);
+    background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 12px center / 4px 4px no-repeat,
+      linear-gradient(135deg,currentColor 50%,transparent 50%) right 8px center / 4px 4px no-repeat, var(--chip);
+  }
+  body.light #bar select { color-scheme:light }
+  #bar select:hover { border-color:var(--ink-soft) }
+  #hikingSelect { width:100%; margin:4px 0 }
+  #bar .layer-settings > .chk { min-height:24px; font-size:11px }
+  #bar .layer-settings [role=status] { line-height:1.6; overflow-wrap:anywhere }
+  #bar .layer-settings .row { display:grid; grid-template-columns: 5.5em minmax(0,1fr); gap:8px }
+  #bar .layer-settings .row .lbl { font-size:10.5px; font-weight:400; letter-spacing:.04em }
   #hikingPanel::before { content:""; display:inline-block; width:17px; border-top:2px solid #f2c57f; vertical-align:middle; margin-right:5px }
   #railLegend { display: none; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
   #railLegend.on { display: flex; }
@@ -181,7 +193,7 @@
   @media (max-width: 700px) {
     #dock { top: 12px; left: 12px; right: 12px; width: auto; max-height: calc(100vh - 24px); }
     #bar { max-height: 55vh; }
-    #bar .seg button, #picker button, #bar .chk { min-height:36px }
+    #bar .seg button, #picker button, #bar .chk, #bar .layer-settings > .chk, #bar select { min-height:36px }
     #inspectCard { right: 12px; bottom: 12px; }
   }
 </style>
@@ -328,7 +340,7 @@
     </div>
     <div class="sep bar-full"></div>
 
-    <div class="grp bar-full">
+    <div class="grp bar-full layer-settings">
       <span class="lbl">地圖圖層與提示</span>
       <div class="toggles">
         <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
@@ -341,7 +353,8 @@
       <label class="chk" id="coastMotionLabel" hidden><input type="checkbox" id="coastMotion"><span>風機轉動與夜間掃光</span></label>
       <span id="coastStatus" role="status" hidden></span>
     </div>
-    <div class="grp bar-full">
+    <div class="sep bar-full"></div>
+    <div class="grp bar-full layer-settings">
       <span class="lbl">森林與山林景物</span>
       <label class="chk"><input type="checkbox" id="forestChk"><span>依調查林型調整樹形</span></label>
       <span id="forestStatus" role="status" hidden></span>
@@ -351,21 +364,23 @@
       <span id="mistStatus" role="status" hidden></span>
       <label class="chk"><input type="checkbox" id="treeBreeze"><span>樹梢微風</span></label>
     </div>
-    <div class="grp bar-full">
+    <div class="sep bar-full"></div>
+    <div class="grp bar-full layer-settings">
+      <span class="lbl">田園與魚塭</span>
       <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
       <div class="row" id="farmModeRow" hidden>
         <label class="lbl" for="farmMode">田園範圍</label>
         <select id="farmMode"><option value="natural">自然地景（模擬）</option><option value="source">圖資輪廓</option></select>
       </div>
-      <span id="farmStatus" role="status" hidden></span>
       <label class="chk" id="pondMotionRow" hidden><input type="checkbox" id="pondMotion"><span>池面微波與打水機水花</span></label>
-      <div id="riceTools" class="grp" hidden>
+      <div id="riceTools" class="grp layer-settings" hidden>
         <div class="row">
           <label for="riceStage" class="lbl">稻田示意</label>
           <select id="riceStage"><option value="0">混合作物</option><option value="4">整地</option><option value="5">注水</option><option value="1">插秧</option><option value="2">盛綠</option><option value="6">結穗</option><option value="3">金黃</option><option value="7">收割</option></select>
-          <label class="chk"><input id="riceWind" type="checkbox" disabled><span>微風</span></label>
         </div>
+        <label class="chk"><input id="riceWind" type="checkbox" disabled><span>稻田微風</span></label>
       </div>
+      <span id="farmStatus" role="status" hidden></span>
     </div>
     <div class="sep bar-full"></div>
 
