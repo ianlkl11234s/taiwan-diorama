@@ -2887,7 +2887,50 @@ for (const b of $('focusPicker').children) b.onclick = () => setFocus(b.dataset.
 $('hoverInfo').onchange = hideTooltip;
 document.querySelectorAll('#modePicker button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
 document.querySelectorAll('#timeQuick button').forEach((b) => (b.onclick = () => setTime(+b.dataset.t)));
-document.querySelectorAll('#weatherPicker button').forEach((b) => (b.onclick = () => setWeather(b.dataset.w)));
+// 勾選時只取一次觀測。手動切換立即取消，以免慢回應蓋掉新的天氣。
+const satCheck = $('satelliteChk'), satPreview = $('satellitePreview'), satStatus = $('satelliteStatus');
+let satelliteRequest, manualWeather;
+function closeSatellite() {
+  satelliteRequest?.abort();
+  satelliteRequest = null;
+  satCheck.checked = false;
+  satPreview.replaceChildren();
+  satPreview.hidden = satStatus.hidden = true;
+}
+satCheck.onchange = async () => {
+  if (!satCheck.checked) {
+    closeSatellite();
+    setWeather(manualWeather);
+    return;
+  }
+  manualWeather = weather.mode();
+  const request = satelliteRequest = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 12000);
+  satStatus.hidden = false;
+  satStatus.textContent = '讀取日本氣象廳紅外線雲圖…';
+  try {
+    const { satelliteView } = await import('./satellite.js');
+    const { canvas, mode, time } = await satelliteView({...meta.center,signal:request.signal});
+    if (request !== satelliteRequest) return;
+    request.signal.throwIfAborted();
+    satPreview.replaceChildren(canvas);
+    satPreview.hidden = false;
+    satStatus.textContent = `日本氣象廳 Himawari B13 · ${time}。紅點為選區中心，依周邊紅外線亮度模擬晴陰，無法判斷降雨。`;
+    setWeather(mode);
+    wakeFrame();
+  } catch (error) {
+    if (request !== satelliteRequest) return;
+    satCheck.checked = false;
+    satStatus.textContent = error.code === 'SATELLITE_STALE' ? '雲圖時間過舊，保留手動天氣。' : '雲圖暫時無法讀取，保留手動天氣。';
+  } finally {
+    clearTimeout(timeout);
+    if (request === satelliteRequest) satelliteRequest = null;
+  }
+};
+document.querySelectorAll('#weatherPicker button').forEach(b => b.onclick = () => {
+  closeSatellite();
+  setWeather(b.dataset.w);
+});
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
@@ -3506,7 +3549,7 @@ window.__diorama = {
   setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
   setLandmarkColor: (on) => { landmarkChoice = !!on; syncLandmarkColor(); return 'ok'; },
   setDof: (on) => { setFocus(on ? 'lens' : 'off'); return 'ok'; },
-  setWeather: (w, instant = true) => { setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
+  setWeather: (w, instant = true) => { closeSatellite(); setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),

@@ -97,6 +97,8 @@
   #bar [hidden] { display:none!important }
 
   /* 表現與天氣等寬細分段鈕 */
+  #satellitePreview canvas { display:block; width:100%; height:auto; border-radius:var(--r); }
+  #satelliteStatus { font-size:10px; line-height:1.6; color:var(--ink-soft); }
   #modePicker, #weatherPicker { display: flex; width: 100%; }
   #modePicker button, #weatherPicker button { flex: 1 1 0; padding: 3.5px 1px; font-size: 10px; letter-spacing: .02em; text-align: center; }
 
@@ -266,6 +268,9 @@
         <button data-w="drizzle">細雨</button>
         <button data-w="rain">驟雨</button>
       </div>
+      <label class="chk"><input type="checkbox" id="satelliteChk"><span>依衛星雲圖調整晴陰</span></label>
+      <div id="satellitePreview" hidden></div>
+      <span id="satelliteStatus" role="status" hidden></span>
     </div>
 
     <div class="grp">
