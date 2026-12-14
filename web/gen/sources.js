@@ -19,8 +19,26 @@ export const DATA = {
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
+// Cloudflare 靜態資產有時忽略 Range。僅這份隨站打包、檔名帶 hash 的步道檔
+// 允許保留完整回應（約 2.6 MB）再切片，其他大型圖磚仍嚴格要求 Range。
+function hikingSource(url) {
+  let file;
+  return {
+    getKey: () => url,
+    async getBytes(offset, length, signal) {
+      if (!file) {
+        const res = await fetch(url, { signal, headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
+        if (res.status === 206) return { data: await res.arrayBuffer() };
+        if (res.status !== 200) throw new Error(`步道圖磚 HTTP ${res.status}`);
+        file = await res.arrayBuffer();
+      }
+      return { data: file.slice(offset, offset + length) };
+    },
+  };
+}
+
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(k === 'hiking' ? hikingSource(DATA[k]) : DATA[k]));
 
 export const lon2x = (lon, z) => ((lon + 180) / 360) * 2 ** z;
 export const lat2y = (lat, z) => ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** z;
