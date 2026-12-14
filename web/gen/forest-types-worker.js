@@ -33,11 +33,11 @@ function polygons(geometry, P) {
   return [];
 }
 
-function classify(features, x, y, key) {
+function classify(features, x, y) {
   for (const feature of features) {
     const [x0, y0, x1, y1] = feature.bounds;
     if (x0 > x || y0 > y || x1 < x || y1 < y) continue;
-    if (inPoly(x, y, feature.rings)) return feature.code(key);
+    if (inPoly(x, y, feature.rings)) return feature.code;
   }
   return 0;
 }
@@ -51,10 +51,12 @@ async function readTile(pm, source, tx, ty, P) {
   for (let i = 0; i < layer.length; i++) {
     const f = layer.feature(i);
     const raw = f.properties[source.property];
+    const code = source === FOREST ? FOREST_CODES.get(raw) : raw === 'shrub' ? 5 : 0;
+    if (!code) continue;
     const geometry = f.toGeoJSON(tx, ty, ZOOM).geometry;
     for (const rings of polygons(geometry, P)) {
       const bounds = bbox(rings);
-      features.push({ rings, bounds, code: source === FOREST ? () => FOREST_CODES.get(raw) || 0 : (key) => key === 'shrub' ? 5 : 0 });
+      features.push({ rings, bounds, code });
     }
   }
   return features;
@@ -75,23 +77,21 @@ async function classifyTrees(center, half, trees) {
     if (!group) byTile.set(key, (group = { tx, ty, trees: [] }));
     group.trees.push([i, x, y]);
   }
-  let forestFeatures = 0, vegetationFeatures = 0;
+  let vegetationMissing = false;
   for (const { tx, ty, trees: group } of byTile.values()) {
     const forest = await readTile(forestPm, FOREST, tx, ty, P);
-    forestFeatures += forest.length;
     for (const [i, x, y] of group) types[i] = classify(forest, x, y);
     const unresolved = group.filter(([i]) => !types[i]);
     if (!unresolved.length) continue;
-    const vegetation = await readTile(vegetationPm, VEGETATION, tx, ty, P);
-    vegetationFeatures += vegetation.length;
-    for (const [i, x, y] of unresolved) types[i] = classify(vegetation, x, y, 'shrub');
+    const vegetation = await readTile(vegetationPm, VEGETATION, tx, ty, P).catch(() => { vegetationMissing = true; return []; });
+    for (const [i, x, y] of unresolved) types[i] = classify(vegetation, x, y);
   }
   const matched = types.reduce((n, type) => n + (type ? 1 : 0), 0);
   const source = '林保署第四次森林資源調查／天然植群圖（z10 概覽）';
   const status = matched
     ? `林型：${matched}/${count} 株依${source}判讀（概覽約 100 m）；其餘為未涵蓋或無對應類別`
     : `${source}未覆蓋這些樹木或未有對應類別；未套用林型`;
-  return { types, status, forestFeatures, vegetationFeatures };
+  return { types, status: status + (vegetationMissing ? '（天然植群圖部分未載入）' : '') };
 }
 
 self.onmessage = async ({ data: { id, center, half, trees } }) => {

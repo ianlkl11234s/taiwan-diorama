@@ -16,6 +16,7 @@ function getWorker() {
     const resolve = pending.get(data.id);
     if (!resolve) return;
     pending.delete(data.id);
+    if (!pending.size) { worker.terminate(); worker = null; }
     resolve({ types: new Uint8Array(data.types), status: data.status || EMPTY_STATUS });
   };
   worker.onerror = () => {

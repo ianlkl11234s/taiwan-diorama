@@ -25,6 +25,8 @@ const PRESETS = [
   { name: 'guandu-bridge', title: '關渡大橋', lon: 121.4572, lat: 25.1255, size: 2.4 },
   { name: 'tamsui-estuary', title: '淡水河口', lon: 121.428, lat: 25.166, size: 3.0 },
   guishan,
+  { name: 'alishan', title: '阿里山林道', lon: 120.81, lat: 23.515, size: 1.6 },
+  { name: 'yushan', title: '玉山與排雲', lon: 120.9549, lat: 23.4671, size: 1.6 },
   ...farmPresets,
   { name: 'gaomei', title: '高美海岸', lon: 120.5403, lat: 24.3105, size: 2.8 },
   { name: 'taichung-station', title: '臺中車站', lon: 120.6847, lat: 24.1372, size: 1.8 },

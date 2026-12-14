@@ -66,7 +66,7 @@
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
   #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
-  #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
+  #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
@@ -342,6 +342,13 @@
       <span id="coastStatus" role="status" hidden></span>
     </div>
     <div class="grp bar-full">
+      <span class="lbl">森林與山林景物</span>
+      <label class="chk"><input type="checkbox" id="forestChk"><span>依調查林型調整樹形</span></label>
+      <span id="forestStatus" role="status" hidden></span>
+      <label class="chk"><input type="checkbox" id="mountainChk"><span>林道、山屋、路標與三角點</span></label>
+      <span id="mountainStatus" role="status" hidden></span>
+      <label class="chk"><input type="checkbox" id="mistChk"><span>山稜薄霧</span></label>
+      <span id="mistStatus" role="status" hidden></span>
       <label class="chk"><input type="checkbox" id="treeBreeze"><span>樹梢微風</span></label>
     </div>
     <div class="grp bar-full">

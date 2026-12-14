@@ -82,8 +82,8 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const forest=type || use==='forest' || use==='wood' || alt>650;
     const pine=type ? type===2 || (type===3 && u<0.46) : forest && alt>1150 && u<Math.min(0.9,(alt-950)/1300);
     const slender=pine || type===4 || (coast && height>7 && use!=='park');
-    const field=use==='farmland' || (farm && farm.data[f]>50);
-    const h=shrub ? Math.min(height,3.8) : height;
+    const field=use==='farmland' || use==='orchard' || (farm && farm.data[f]>50);
+    const h=shrub ? Math.min(height,3.8) : use==='orchard' ? Math.min(height,5.5) : height;
     const radius=Math.min(7.8,(1.15+h*0.34)*(0.88+v*0.26)) *
       (slender ? 0.64 : use==='park' ? 1.18 : forest ? 1.1 : field ? 1 : 0.86);
     const clearance=radius*(forest ? 0.40 : 0.64);
@@ -131,7 +131,7 @@ export function vegetation(options, leaf, bark, lowPower) {
     put(stems,i,x,g-0.45+length/2,y,r,length,r,angle);
   });
   const cap=Math.min(sites.length,lowPower?240:540);
-  let tips, limbs, lastCell;
+  let tips, limbs, needles, lastCell;
   const local=new Grid(70);
   for (const t of sites) local.insert([t.x,t.y,t.x,t.y],t);
   function update(distance,target) {
@@ -139,6 +139,7 @@ export function vegetation(options, leaf, bark, lowPower) {
     const middle=distance < (lowPower?1.6:2.3) && sites.length<(lowPower?15000:30000);
     for (const {mesh,far,mid} of crowns) mesh.geometry=middle?mid:far;
     if (tips) tips.visible=limbs.visible=near;
+    if (needles) needles.visible=near && !middle;
     if (!near) return;
     const x=Math.round(target.x/S/24)*24, y=-Math.round(target.z/S/24)*24;
     const cell=x+'/'+y;
@@ -149,8 +150,23 @@ export function vegetation(options, leaf, bark, lowPower) {
       limbs=batch(new THREE.CylinderGeometry(0.38,1,1,4,1,true),bark,cap*3,'branches');
       tips.castShadow=limbs.castShadow=false;
     }
-    const rows=[...local.query([x-200,y-200,x+200,y+200])].filter(t=>!t.kind);
+    const nearby=[...local.query([x-200,y-200,x+200,y+200])];
+    const rows=nearby.filter(t=>!t.kind);
     const d=t=>(t.x-x)**2+(t.y-y)**2;
+    // 密林維持遠景低面數，鏡頭周圍另補分層針葉，避免全山同時切成精細樹冠。
+    if (!middle) {
+      if (!needles) {
+        needles=batch(crown(1,false),leaf,cap,'needle-layers');
+        needles.castShadow=false;
+      }
+      const conifers=nearby.filter(t=>t.kind).sort((a,b)=>d(a)-d(b)).slice(0,cap);
+      conifers.forEach(({x,y,g,h,trunk,radius,angle,aspect,color},i)=>
+        put(needles,i,x,g+trunk,y,radius*1.22,h-trunk,radius*aspect*1.22,angle,color));
+      needles.count=conifers.length;
+      needles.instanceMatrix.needsUpdate=true;
+      if (needles.instanceColor) needles.instanceColor.needsUpdate=true;
+      needles.boundingSphere=null;
+    }
     rows.sort((a,b)=>d(a)-d(b));
     let n=0;
     const delta = new THREE.Vector3();
@@ -195,4 +211,59 @@ export function vegetation(options, leaf, bark, lowPower) {
   }
   group.userData={update,dispose,shade,count:sites.length};
   return group;
+}
+
+// 只在高差足夠的坡頂布置薄霧。頂點在相機空間展開，靠近鏡頭自動淡出。
+export function ridgeMist(surf, ring, night, clock) {
+  const {N,E,half,step} = surf;
+  const picks=[];
+  let low=Infinity, high=-Infinity;
+  const stride=Math.max(4,Math.ceil(75/step));
+  for (let i=stride;i<N-stride;i+=stride) for (let j=stride;j<N-stride;j+=stride) {
+    const x=j*step-half, y=half-i*step;
+    if (ring && !inPoly(x,y,[ring])) continue;
+    const z=E[i*(N+1)+j];
+    low=Math.min(low,z); high=Math.max(high,z);
+    const relief=2*z-Math.min(
+      sampleE(E,half,N,x-90,y)+sampleE(E,half,N,x+90,y),
+      sampleE(E,half,N,x,y-90)+sampleE(E,half,N,x,y+90));
+    if (relief>9) picks.push({x,y,z,relief});
+  }
+  if (high-low < 75) return null;
+  const ridge=picks.filter(p=>p.z>low+0.48*(high-low)).sort((a,b)=>b.relief-a.relief).slice(0,32);
+  if (!ridge.length) return null;
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{clock,night},transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float clock;
+      varying vec2 xy;
+      varying float fade;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(instanceMatrix[3].xyz,1.);
+        float seed=instanceMatrix[3].x*43.;
+        xy=uv;
+        fade=smoothstep(0.16,0.55,-p.z);
+        p.xy+=position.xy*vec2(0.44+0.12*sin(seed),0.085+0.023*cos(seed));
+        p.x+=0.048*sin(seed+clock*0.08);
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      uniform float night,clock;
+      varying vec2 xy;
+      varying float fade;
+      void main(){
+        vec2 q=xy*2.-1.;
+        q.y+=0.14*sin(q.x*6.+clock*0.12)+0.09*cos(q.x*11.-clock*0.08);
+        float opacity=0.19*fade*pow(max(0.,1.-dot(q,q)),2.);
+        gl_FragColor=vec4(mix(vec3(0.89,0.96,0.99),vec3(0.08,0.13,0.2),night),opacity);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mist=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),mat,ridge.length);
+  const m=new THREE.Matrix4();
+  ridge.forEach(({x,y,z},i)=>mist.setMatrixAt(i,m.makeTranslation(x*S,(z+28+random(i)*22)*S,-y*S)));
+  mist.name='ridge-mist';
+  mist.renderOrder=5;
+  return mist;
 }

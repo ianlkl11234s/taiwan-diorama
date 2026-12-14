@@ -17,7 +17,7 @@ import { coastTexture, swellTexture, strataTexture, contactShadowTexture, ground
 import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
-import { vegetation } from './vegetation.js';
+import { vegetation, ridgeMist } from './vegetation.js';
 import { farmDetails } from './farm-details.js';
 import { riceClumps } from './rice.js';
 import { createWeather } from './weather.js';
@@ -328,12 +328,15 @@ const treeClock = { value: 0 };
 treeMat.onBeforeCompile = shader => {
   Object.assign(shader.uniforms, { uTreeWind: treeWind, uTreeTime: treeClock });
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+    ${COMMON_GLSL}
     uniform float uTreeWind, uTreeTime;`).replace('#include <begin_vertex>', `#include <begin_vertex>
     if (uTreeWind > 0.) {
       vec2 metres = instanceMatrix[3].xz * 1000.;
       vec2 wind = vec2(0.83,0.557);
       float along = dot(metres,wind);
-      float wave = sin(along*0.084 - uTreeTime*1.32 + 1.2*sin(dot(metres,vec2(-wind.y,wind.x))*0.008));
+      float across = dot(metres,vec2(-wind.y,wind.x));
+      float gust = vnoise2(vec2((along-14.0*uTreeTime)*0.016,across*0.008));
+      float wave = sin(along*0.084 - uTreeTime*1.32 + 4.8*gust);
       float strength = (0.048*wave + 0.018*sin(along*0.32-uTreeTime*2.9))*position.y*uTreeWind;
       transformed.xz += strength*vec2(dot(wind,normalize(instanceMatrix[0].xz)),dot(wind,normalize(instanceMatrix[2].xz)));
     }`);
@@ -353,7 +356,8 @@ function refreshTrees() {
     treeInst.userData.dispose();
   }
   treeInst = vegetation({ trees, surf, ground:groundTex.userData.image, landuse, base:BASE,
-    types:forestClasses, clearings:mountainFeatures?.clearings, farm:farmEnabled.value ? farmMap.value.image : null },
+    types:$('forestChk').checked ? forestClasses : null,
+    clearings:$('mountainChk').checked ? mountainFeatures?.clearings : [], farm:farmEnabled.value ? farmMap.value.image : null },
     treeMat,barkMat,lowPower);
   model.add(treeInst);
   treeShade(false);
@@ -2903,6 +2907,59 @@ coastChk.onchange = async () => {
     wakeFrame();
   }
 };
+// 選用圖資延遲讀取，關閉再開時使用這座模型的分類結果。
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mistClock = {value:0};
+let mist;
+$('mistChk').onchange = () => {
+  const on = $('mistChk').checked;
+  if (on && !mist) {
+    mist = ridgeMist(surf,clipRing,windowUniforms.uNight,mistClock);
+    if (mist) model.add(mist);
+  }
+  if (mist) mist.visible = on;
+  $('mistStatus').hidden = !on || !!mist;
+  $('mistStatus').textContent = '此選區沒有明顯山稜。';
+  dirty = true;
+  wakeFrame();
+};
+function forestControl(id,load) {
+  const check = $(id+'Chk'), status = $(id+'Status');
+  let pending, result;
+  check.onchange = async () => {
+    status.hidden = !check.checked;
+    if (check.checked && !result) {
+      status.textContent = '讀取山林圖資…';
+      try {
+        pending ??= load();
+        result = await pending;
+        status.textContent = result.status;
+        if (result.group) {
+          mountainFeatures = result;
+          model.add(result.group);
+        } else forestClasses = result.types;
+      } catch {
+        pending = null;
+        status.textContent = '讀取失敗，可重新勾選。';
+        check.checked = false;
+      }
+    }
+    if (result?.group) result.group.visible = check.checked;
+    if (result && (result.types || result.clearings?.length)) refreshTrees();
+    dirty = true;
+    wakeFrame();
+  };
+}
+forestControl('forest',async () => {
+  const {forestTypes} = await import('./gen/forest-types.js');
+  return forestTypes({center:meta.center,half,trees});
+});
+forestControl('mountain',async () => {
+  const {mountainLayer} = await import('./mountain.js');
+  const result = await mountainLayer({center:meta.center,half,clipRing,surf,lowPower,blds,tops,picker:picker2D});
+  result.status += ' · 外觀示意，山屋與營地限玉山官方清單';
+  return result;
+});
 $('treeBreeze').onchange = () => { dirty = true; wakeFrame(); };
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
 let farmWorker, pondDetails;
@@ -3099,7 +3156,7 @@ function savePoster() {
   }
   try {
     return exportPosterPNG({
-      canvas, meta: posterMeta, hasTrails: !!trails?.length, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
+      canvas, meta: posterMeta, hasForest: $('forestChk').checked || $('mountainChk').checked, hasTrails: !!trails?.length, styleName: current.name, modeName: MODE_NAMES[exprMode] || '原色',
       timeLabel: clockLabel(tTimeTarget), weatherName: WEATHER_NAMES[weather.mode()] || '晴朗',
       exag, isDark: !document.body.classList.contains('light'), shapeLabel: SHAPE_LABEL[clipKind] || '',
       renderSync: (w,h) => {
@@ -3285,8 +3342,12 @@ function frame(now) {
     pondTime.value = tSec;
     overlayAnim = true;
   }
+  if (mist?.visible && !reduceMotion && camera.position.distanceTo(controls.target)>0.16 && tSec-mistClock.value >= 1/10) {
+    mistClock.value=tSec;
+    overlayAnim=true;
+  }
   const riceWindOn = farmEnabled.value && rice.uRiceWind.value;
-  const breeze = $('treeBreeze').checked || riceWindOn;
+  const breeze = ($('treeBreeze').checked && treeInst.userData.count > 0) || riceWindOn;
   treeWind.value = breeze ? 1 : 0;
   if (breeze && tSec - treeClock.value >= 1 / (lowPower ? 12 : 24)) {
     treeClock.value = rice.uRiceTime.value = tSec;
@@ -3570,6 +3631,11 @@ const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
 if (farmPreset) {
   $('riceStage').value = String(farmPreset.stage);
   farmChk.click();
+}
+if (meta.size_m === 1600 && ((meta.center.lon === 120.9549 && meta.center.lat === 23.4671) ||
+    (meta.center.lon === 120.81 && meta.center.lat === 23.515))) {
+  $('forestChk').click();
+  $('mountainChk').click();
 }
 if (meta.size_m === 2800 && meta.center.lon === 120.5403 && meta.center.lat === 24.3105) coastChk.click();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });

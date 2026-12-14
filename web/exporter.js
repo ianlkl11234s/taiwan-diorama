@@ -22,7 +22,7 @@ function safeName(s) {
 
 // ---------- 1. 高畫質展覽明信片／海報 PNG ----------
 export function exportPosterPNG({
-  renderSync, canvas, meta, hasTrails, styleName, modeName, timeLabel, weatherName, exag, isDark, shapeLabel,
+  renderSync, canvas, meta, hasForest, hasTrails, styleName, modeName, timeLabel, weatherName, exag, isDark, shapeLabel,
 }) {
   // 展覽海報尺寸：2400 × 1740（3:2 黃金展間畫幅＋留白裱框與明體落款）
   const W = 2400, H = 1740;
@@ -106,7 +106,7 @@ export function exportPosterPNG({
   ctx.fillStyle = soft;
   ctx.font = '300 17px "PingFang TC", "Noto Sans TC", sans-serif';
   const hikingCredit = hasTrails ? '　步道：Mini Taiwan Pulse（林業保育署、雪霸及金門國家公園、北市與新北市政府）' : '';
-  ctx.fillText('地形：內政部 20 m DTM　建物：臺中官方／Overture／門牌／GBA　樹冠：Meta × WRI　© OpenStreetMap contributors (ODbL)' + hikingCredit, padX, scY + 34, W - 2 * padX - 250);
+  ctx.fillText('地形：內政部 20 m DTM　建物：臺中官方／Overture／門牌／GBA　樹冠：Meta × WRI　© OpenStreetMap contributors (ODbL)' + hikingCredit + (hasForest ? '　山林：林業保育署、玉山國家公園、國土測繪中心（外觀示意）' : ''), padX, scY + 34, W - 2 * padX - 250);
   ctx.textAlign = 'right';
   ctx.fillText(`預覽尺寸 ${scalePx ? '2400 × 1740 px' : ''}`, W - padX, scY + 34);
 

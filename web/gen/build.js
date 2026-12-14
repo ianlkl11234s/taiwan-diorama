@@ -28,7 +28,7 @@ const ROAD_WIDTHS = {
 const TRAIL = new Set(['footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian']);
 const ROAD_SKIP = new Set(['construction', 'proposed', 'platform', 'elevator', 'corridor', 'ladder', 'abandoned', 'raceway', 'bus_stop']);
 const GREEN = new Set(['park', 'garden', 'grass', 'meadow', 'recreation_ground', 'village_green', 'common', 'playground',
-  'pitch', 'farmland', 'forest', 'wood', 'scrub', 'cemetery', 'golf_course', 'dog_park', 'nature_reserve']);
+  'pitch', 'farmland', 'orchard', 'forest', 'wood', 'scrub', 'cemetery', 'golf_course', 'dog_park', 'nature_reserve']);
 const PAVED = new Set(['parking', 'parking_space', 'motorcycle_parking', 'bicycle_parking', 'marketplace', 'square',
   'pedestrian', 'fuel', 'track']);
 const RIVER = new Set(['river', 'riverbank', 'canal', 'stream', 'tidal']);
@@ -992,9 +992,43 @@ function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
     return false;
   };
   const nearBld = (x, y) => { for (const g of bg.query([x - 20, y - 20, x + 20, y + 20])) if (inPoly(x, y, g) || distRings(x, y, g) <= 20) return true; return false; };
+  // 只微調已有樹冠訊號的落點。移位後仍需通過道路、建物與鋪面的排除測試。
+  const orchards = new Grid(60);
+  for (const l of land) if (l.k === 'orchard') {
+    orchards.insert(bbox(l._g), {rings:l._g, rect:minRect(l._g)});
+  }
+  function align(x,y) {
+    for (const {rings,rect} of orchards.query([x,y,x,y])) {
+      if (!inPoly(x,y,rings)) continue;
+      const c=Math.cos(rect.ang), s=Math.sin(rect.ang);
+      const u=Math.round(((x-rect.cx)*c+(y-rect.cy)*s)/7)*7;
+      const v=Math.round(((y-rect.cy)*c-(x-rect.cx)*s)/7)*7;
+      const a=rect.cx+u*c-v*s, b=rect.cy+u*s+v*c;
+      if (inPoly(a,b,rings)) return [a,b];
+    }
+    if (inAny(gg,x,y)) return [x,y];
+    // 長直路段旁 3 m 內的樹依路緣排齊，保留原道路的樹列空缺。
+    let best=3, result=[x,y];
+    for (const [ln,rad] of rg.query([x-4,y-4,x+4,y+4])) {
+      if (rad<4) continue;
+      for (let i=1;i<ln.length;i++) {
+        const [a,b]=ln[i-1], dx=ln[i][0]-a, dy=ln[i][1]-b, length=Math.hypot(dx,dy);
+        if (length<24) continue;
+        const u=((x-a)*dx+(y-b)*dy)/length, v=((y-b)*dx-(x-a)*dy)/length;
+        const delta=Math.abs(v)-rad;
+        if (u<4 || u>length-4 || delta<0 || delta>=best) continue;
+        best=delta;
+        const along=Math.round(u/8)*8, side=Math.sign(v)*(rad+1.15);
+        result=[a+(dx*along-dy*side)/length,b+(dy*along+dx*side)/length];
+      }
+    }
+    return result;
+  }
   const out = [];
   for (const [c, r, h] of cand) {
-    const x = -ext + c * res + (rng() - 0.5) * res, y = ext - r * res + (rng() - 0.5) * res;
+    const px=-ext+c*res+(rng()-0.5)*res, py=ext-r*res+(rng()-0.5)*res;
+    if (Math.max(Math.abs(px),Math.abs(py))>=half-2) continue;
+    const [x,y] = align(px,py);
     const inBounds = clipRing
       ? (inRing(x, y, clipRing) && distToRing(x, y, clipRing) >= 3.2)
       : (Math.abs(x) < half - 2 && Math.abs(y) < half - 2);
