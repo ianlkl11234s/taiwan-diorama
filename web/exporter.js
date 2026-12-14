@@ -132,7 +132,8 @@ export function exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY,
   scaledGroup.scale.set(1, exag, 1);
   if (terrain?.geometry) scaledGroup.add(new THREE.Mesh(terrain.geometry, mat));
   if (buildings?.geometry) scaledGroup.add(new THREE.Mesh(buildings.geometry, mat));
-  if (waterMesh?.geometry && waterMesh.geometry.attributes.position?.count > 0) {
+  // 海岸模型印出完整海床，避免在上方留下沒有厚度的水面薄片。
+  if (!meta.sea && waterMesh?.geometry?.attributes.position?.count) {
     scaledGroup.add(new THREE.Mesh(waterMesh.geometry, mat));
   }
   root.add(scaledGroup);
@@ -143,10 +144,18 @@ export function exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY,
   // 3) 方形模型補上水密底蓋（任意切塊已在 wallGeometry 內建底蓋）
   let capGeo = null;
   if (!clipRing) {
-    const w = half * 2 * 0.001;
-    capGeo = new THREE.PlaneGeometry(w, w);
-    capGeo.rotateX(Math.PI / 2); // 法線朝下 (0, -1, 0)
-    capGeo.translate(0, bottomY, 0);
+    // 底蓋與側牆逐段對齊，避免兩片大三角形與細分側壁形成 T 接縫。
+    const rim = walls.geometry.attributes.position;
+    const edgeCount = rim.count / 8 - 1;
+    const vertices = [];
+    for (let side = 0; side < 4; side++) {
+      for (let k = 0; k < edgeCount; k++) {
+        const i = 2 * (side * (edgeCount + 1) + k) + 1;
+        vertices.push(0, bottomY, 0, rim.getX(i + 2), bottomY, rim.getZ(i + 2), rim.getX(i), bottomY, rim.getZ(i));
+      }
+    }
+    capGeo = new THREE.BufferGeometry();
+    capGeo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     root.add(new THREE.Mesh(capGeo, mat));
   }
 
@@ -169,7 +178,7 @@ export function exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY,
 }
 
 // ---------- 3. 通用 3D 場景檔 GLB（Blender／macOS Quick Look／AR） ----------
-export function exportGLB({ terrain, walls, buildings, waterMesh, base, exag, meta }) {
+export function exportGLB({ terrain, walls, buildings, waterMesh, waterWall, seaAlpha = 0.6, base, exag, meta }) {
   const root = new THREE.Group();
   root.name = meta.title || 'Somewhere';
 
@@ -185,7 +194,29 @@ export function exportGLB({ terrain, walls, buildings, waterMesh, base, exag, me
   };
   const mTer = mk(terrain, 'Terrain', '#f0efe9');
   const mBld = mk(buildings, 'Buildings', '#ffffff');
-  const mWat = mk(waterMesh, 'Water', '#6fa6b8');
+  // 非索引水面依序是海、湖池。GLB 拆成獨立物件，方便單獨隱藏海水。
+  const surface = waterMesh?.geometry;
+  const seaCount = surface?.userData.seaVertices || 0;
+  function waterPart(start, end, name) {
+    if (end <= start) return null;
+    const geometry = new THREE.BufferGeometry();
+    for (const attr of ['position', 'normal']) {
+      const data = surface.attributes[attr].array;
+      geometry.setAttribute(attr, new THREE.BufferAttribute(data.slice(start * 3, end * 3), 3));
+    }
+    return mk({ geometry }, name, '#6fa6b8');
+  }
+  const mWat = seaCount ? waterPart(seaCount, surface.attributes.position.count, 'Water') : mk(waterMesh, 'Water', '#6fa6b8');
+  if (seaCount && seaAlpha > 0) {
+    const sea = waterPart(0, seaCount, 'Sea');
+    Object.assign(sea.material, { transparent: true, opacity: seaAlpha, depthWrite: false, roughness: 0.2 });
+    scaled.add(sea);
+    if (waterWall?.visible) {
+      const side = new THREE.Mesh(waterWall.geometry, sea.material);
+      side.name = 'WaterSection';
+      root.add(side);
+    }
+  }
   const mWal = mk(walls, 'Walls', '#e4e1d8');
   if (mTer) scaled.add(mTer);
   if (mBld) scaled.add(mBld);

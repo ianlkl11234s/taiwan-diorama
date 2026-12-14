@@ -2,6 +2,10 @@
 
 新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
 
+## 後續計畫｜水下地形與地方景物
+
+[地景藝術化計畫](PLAN-landscapes.md)（2026-12-14，本機開發，未發布）。龜山島海床、透明海水及省電調整已可預覽，下一步是七股、虎尾的魚塭與農田修形、稻浪。海岸漁村、山林登山、街區生活與天氣也列入。
+
 ## 本輪收尾｜微縮山景圖標與城市效能（2026-12-14）
 
 本輪最後發布的程式版本為 [eda104e](https://github.com/ianlkl11234s/taiwan-diorama/commit/eda104e)，Cloudflare 版本 `88a312b8-c67c-475f-aacc-fa43e48aec35`，[GitHub Pages 部署成功](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/49237490599)。兩站的首頁、選點頁、模型頁及兩個圖標檔都已回讀，與本機建置逐檔一致。

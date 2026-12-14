@@ -476,7 +476,7 @@ export function wallGeometry(surf, exag, bottomY, clipRing = null) {
 // ---------- 剖面側牆上的水（支援方形與任意曲線剖面水牆） ----------
 export function waterWallGeometry(surf, exag, clipRing = null) {
   const { E, N, M, step, half, WL } = surf;
-  const pos = [], nor = [], dep = [], idx = [];
+  const pos = [], nor = [], dep = [], marine = [], idx = [];
   let any = false;
 
   if (!clipRing || clipRing.length < 3) {
@@ -495,6 +495,8 @@ export function waterWallGeometry(surf, exag, clipRing = null) {
         if (top > bot) any = true;
         pos.push(x, top, z, x, bot, z); nor.push(...n, ...n);
         dep.push(0, d);
+        const ocean = wl === surf.seaLevel ? 1 : 0;
+        marine.push(ocean, ocean);
       }
       for (let k = 0; k < N; k++) { const t0 = start + k * 2, b0 = t0 + 1, t1 = t0 + 2, b1 = t0 + 3; idx.push(b0, b1, t1, b0, t1, t0); }
     });
@@ -527,6 +529,8 @@ export function waterWallGeometry(surf, exag, clipRing = null) {
       pos.push(ax, topA, az, ax, botA, az, bx, topB, bz, bx, botB, bz);
       nor.push(nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz);
       dep.push(0, da, 0, db);
+      const ocean = wa === surf.seaLevel || wb === surf.seaLevel ? 1 : 0;
+      marine.push(ocean, ocean, ocean, ocean);
       idx.push(base + 1, base + 3, base + 2, base + 1, base + 2, base);
     }
   }
@@ -534,6 +538,7 @@ export function waterWallGeometry(surf, exag, clipRing = null) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1));
+  if (surf.seaLevel !== null) g.setAttribute('aMarine', new THREE.Float32BufferAttribute(marine, 1));
   g.setIndex(idx);
   g.userData.any = any;
   return g;
@@ -709,6 +714,7 @@ export class Solids {
     });
     const lo = ring(rb, z0), hi = ring(rt, z1);
     for (let k = 0; k < K; k++) { const j = (k + 1) % K; this.quad(lo[k], lo[j], hi[j], hi[k], bid, h, g, col); }
+    if (rb > 1e-3) for (let k = 1; k < K - 1; k++) this.tri(lo[0], lo[k + 1], lo[k], bid, h, g, col);
     if (rt > 1e-3) for (let k = 1; k < K - 1; k++) this.tri(hi[0], hi[k], hi[k + 1], bid, h, g, col);
   }
   // 球體（北藝中心巨球等）
@@ -1055,6 +1061,7 @@ export function waterGeometry(water, surf, clipRing = null) {
     }
   }
 
+  const seaVertices = D.length;
   water.forEach((w, wi) => {
     if (surf.seaLevel !== null && Math.abs(surf.waterLevels[wi] - surf.seaLevel) < 0.05) return;
     const lvl = surf.waterLevels[wi];
@@ -1075,6 +1082,7 @@ export function waterGeometry(water, surf, clipRing = null) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1));
   g.setAttribute('aShore', new THREE.Float32BufferAttribute(SH, 1));
+  g.userData.seaVertices = seaVertices;
   g.computeVertexNormals();
   return g;
 }

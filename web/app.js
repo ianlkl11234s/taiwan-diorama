@@ -12,6 +12,7 @@ import {
   autoSmoothBezierNodes, computeSmoothHandlesFor,
   makeCircleBezierNodes, fitFreehandToBezier,
 } from './shape-utils.js';
+import { guishan, nearGuishan } from './gen/guishan.js';
 import { tmerc } from './gen/geom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,7 @@ const PRESETS = [
   { name: 'taipei-101', title: '台北 101', lon: 121.5648, lat: 25.0337, size: 2.0 },
   { name: 'guandu-bridge', title: '關渡大橋', lon: 121.4572, lat: 25.1255, size: 2.4 },
   { name: 'tamsui-estuary', title: '淡水河口', lon: 121.428, lat: 25.166, size: 3.0 },
+  guishan,
   { name: 'taichung-station', title: '臺中車站', lon: 120.6847, lat: 24.1372, size: 1.8 },
   { name: 'kaohsiung-85', title: '高雄亞灣', lon: 120.296, lat: 22.614, size: 2.4 },
   { name: 'sun-moon-lake', title: '日月潭', lon: 120.91, lat: 23.865, size: 2.4 },
@@ -458,6 +460,9 @@ $('drawClear').onclick = () => {
 };
 
 function refresh() {
+  const max = nearGuishan(state.lon, state.lat) ? guishan.size : SIZE_MAX;
+  $('size').max = max;
+  state.size = Math.min(state.size, max);
   map?.getSource('box')?.setData(boxGeo());
   $('sizeOut').textContent = `${state.size.toFixed(1)} km`;
   $('size').value = state.size;
@@ -1362,7 +1367,7 @@ $('go').onclick = async () => {
   const shape = state.shapeKind === 'square'
     ? null
     : { kind: state.shapeKind, ring_ll: state.ringLL || null, optimized: !!state.ringLL };
-  if (STATIC || shape) {
+  if (STATIC || shape || nearGuishan(state.lon, state.lat)) {
     return generate({
       name: placeKey(state.lon, state.lat, state.size, state.shapeKind, state.ringLL),
       title: state.title || '',
@@ -1432,6 +1437,7 @@ async function generate(p) {
   if (window.__dioramaPacks[p.name]) return showPack(p);
   $('go').disabled = true;
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000 });
+  if (!p.title && nearGuishan(p.center.lon, p.center.lat)) p.title = guishan.title;
   if (!p.title) p.title = await nearestName(p.center.lon, p.center.lat);
   const label = p.title || `${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E`;
   showProgress(label, GEN_STAGES, GEN_LABEL);
@@ -1458,6 +1464,7 @@ async function generate(p) {
     setTimeout(() => { $('progress').classList.remove('on'); showPack(p); }, 400);
   } catch (e) {
     $('progress').classList.remove('on');
+    if (!map) makeMap();
     refresh(); if (map) fitBox();
     // 安靜的提示：沒有陸地、網路失敗；其他錯誤才在進度框顯示細節
     if (e.code === 'sea' || e.code === 'size') hint(e.message, 4200);
@@ -1487,8 +1494,9 @@ function fromShareLink() {
   let km = parseFloat(q.get('size'));
   if (!Number.isFinite(km)) km = 2.4;
   if (km >= 100) km /= 1000;   // 也接受公尺（size=1800 → 1.8 km）；分享連結本身寫公里
-  const clamped = Math.min(SIZE_MAX, Math.max(SIZE_MIN, Math.round(km * 10) / 10));
-  if (clamped !== km) setTimeout(() => hint(`邊長只能 ${SIZE_MIN}–${SIZE_MAX} km，已改成 ${clamped.toFixed(1)} km。`, 4200), 300);
+  const max = nearGuishan(lon, lat) ? guishan.size : SIZE_MAX;
+  const clamped = Math.min(max, Math.max(SIZE_MIN, Math.round(km * 10) / 10));
+  if (clamped !== km) setTimeout(() => hint(`邊長只能 ${SIZE_MIN}–${max} km，已改成 ${clamped.toFixed(1)} km。`, 4200), 300);
   Object.assign(state, { lon, lat, size: clamped, title: null });
   state.style = q.get('style') || null;
   const hit = packFor(state);
@@ -1646,5 +1654,10 @@ window.__app = {
   searchGaz: async (q) => searchGaz(await loadGaz(), q),
 };
 
-loadPacks().then(() => { if (STATIC) fromShareLink(); });
-makeMap();
+// 直達模型時避免先建立一張隨即銷毀的 WebGL 地圖。失敗或返回選點時才建立。
+const query = new URLSearchParams(location.search);
+const direct = ['lon', 'lat'].every(k => Number.isFinite(parseFloat(query.get(k))));
+if (!direct) makeMap();
+loadPacks().then(() => {
+  if (direct && !(STATIC && fromShareLink())) makeMap();
+});

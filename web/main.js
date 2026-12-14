@@ -31,7 +31,7 @@ const TERRAIN_SEG = 512;
 const TERRAIN_ERR = 0.5;
 const TREE_LOD_DIST = 2.2;
 const CURB_M = 0.9;
-const WALL_BOTTOM = -0.22;
+let wallBottom = -0.22;
 const DEFAULT_EXAG = 1.0;
 const $ = (id) => document.getElementById(id);
 
@@ -131,6 +131,13 @@ if (BASE) for (let k = 0; k < grid.data.length; k++) grid.data[k] -= BASE;
 for (const w of water) { if (w.level !== undefined) { w.level -= BASE; w.bottom -= BASE; } }
 const SEA = meta.sea ? (meta.sea.level_m || 0) - BASE : null;
 const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
+// 水下倍率只影響展示幾何，等深線與吸色保留原始公尺值。
+const seaRange = Math.max(10, meta.sea?.max_depth_m || 0);
+const seaStep = [2, 5, 10, 20, 50, 100, 200, 500].find(v => v >= seaRange / 14) || 1000;
+const seaOpacity = { value: 1 - +$('seaClear').value / 100 };
+const contourStep = { value: 0 };
+let section = surf;
+let bedMin = 0;
 const KS = meta.size_m / 2400;
 const trails = hasPackedTrails ? hikingData : prepareTrails(await hikingData, roads);
 const trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float32Array(tBuf), trails);
@@ -151,8 +158,13 @@ const momentId = !GEN && PACK_NAME === 'xiangshan-xinyi' && tower101 &&
   ['nye', 'ascent'].includes(qParams.get('scene')) ? qParams.get('scene') : null;
 const crowdMode = momentId === 'nye';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !crowdMode, preserveDrawingBuffer: false });
-const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
-let currentDpr = MAX_DPR;
+// 以畫布總像素限制 HDR、MSAA 與景深緩衝，避免大螢幕按 DPR² 放大。
+const lowPower = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+function displayDpr() {
+  const pixels = lowPower ? 1800000 : 4000000;
+  return Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / Math.max(1, innerWidth * innerHeight)));
+}
+let currentDpr = displayDpr();
 renderer.setPixelRatio(currentDpr);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -217,7 +229,8 @@ function setView(name) {
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 const key = new THREE.DirectionalLight(0xffffff, 2);
 key.castShadow = true;
-key.shadow.mapSize.set(4096, 4096);
+const shadowSize = lowPower ? 2048 : 4096;
+key.shadow.mapSize.set(shadowSize, shadowSize);
 Object.assign(key.shadow.camera, { left: -2.0 * KS, right: 2.0 * KS, top: 2.0 * KS, bottom: -2.0 * KS, near: 0.1, far: 20 });
 key.shadow.bias = -0.0003;
 key.shadow.normalBias = 0.0025;
@@ -234,6 +247,10 @@ scene.add(model, solid, ground);
 const clipKind = meta.clip?.kind || 'square';
 
 const terrainGeo = terrainGeometry(surf, TERRAIN_ERR, clipRing);
+if (SEA !== null) {
+  terrainGeo.computeBoundingBox();
+  bedMin = terrainGeo.boundingBox.min.y;
+}
 const terrain = new THREE.Mesh(terrainGeo);
 terrain.receiveShadow = true; terrain.castShadow = true;
 model.add(terrain);
@@ -312,7 +329,8 @@ solid.add(poiPinsGroup);
 
 const qExag = parseFloat(qParams.get('exag'));
 let exag = Number.isFinite(qExag) ? Math.min(3, Math.max(1, Math.round(qExag * 10) / 10)) : DEFAULT_EXAG;
-const wallGeo = wallGeometry(surf, exag, WALL_BOTTOM, clipRing);
+if (SEA !== null) wallBottom = Math.min(-0.22, bedMin * exag - 0.06);
+const wallGeo = wallGeometry(surf, exag, wallBottom, clipRing);
 const walls = new THREE.Mesh(wallGeo);
 walls.receiveShadow = true; walls.castShadow = true;
 solid.add(walls);
@@ -747,7 +765,7 @@ function ensurePostTargets() {
   const keepDepth = photo || !!crowdCache;
   if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === keepDepth) return;
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
-  rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
+  rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: lowPower ? 0 : 4 });
   if (keepDepth) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
   const bOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
@@ -917,6 +935,8 @@ function terrainMaterial(st) {
   const g = st.ground;
   const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
   const u = {
+    uContour: contourStep, uSea: { value: SEA ?? -1e6 }, uRange: { value: seaRange },
+    uBed: { value: new THREE.Color(st.water.deep || st.water.color).lerp(new THREE.Color('#075584'), 0.48) },
     uLow: { value: new THREE.Color(t.low) }, uHigh: { value: new THREE.Color(t.high) }, uSlopeC: { value: new THREE.Color(t.slope) },
     uMin: { value: Math.max(meta.height.min_m - BASE, SEA ?? -1e9) }, uMax: { value: meta.height.max_m - BASE },
     uRoadC: { value: new THREE.Color(g.road) }, uTrailC: { value: new THREE.Color(g.trail || g.road) },
@@ -933,7 +953,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -967,6 +987,19 @@ function terrainMaterial(st) {
         // 步道是地表材質的一部分，與車道、路燈分開，隨主題和光影變化。
         vec3 pathColor = mix(uTrailC, vec3(0.56, 0.42, 0.26), 0.46);
         tc = mix(tc, pathColor * (0.83 + 0.28 * grain), gm.a * 0.84);
+        ${SEA === null ? '' : `
+        float depthM = uSea - vElev;
+        if (depthM > 0.0) {
+          float t = clamp(depthM / uRange, 0.0, 1.0);
+          vec3 bed = mix(mix(uLow, vec3(0.13,0.52,0.49), 0.50), uBed, pow(t, 0.42));
+          tc = mix(tc, bed * (1.0 - 0.25 * min(vSlope, 1.0)), smoothstep(0.0, 2.0, depthM));
+          if (uContour > 0.0) {
+            float band = depthM / uContour;
+            float px = max(0.001, fwidth(band));
+            float ink = 1.0 - smoothstep(0.12 * px, 1.1 * px, abs(fract(band + 0.5) - 0.5));
+            tc = mix(tc, vec3(0.83, 0.99, 0.96), ink * 0.66 * (1.0 - smoothstep(0.25, 0.7, px)));
+          }
+        }`}
         tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;
         // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
         if (uCloud > 0.01) {
@@ -1398,16 +1431,18 @@ function buildingMaterial(st) {
 // 升級水體材質：支援深淺漸層（圖 1 翡翠樹脂）、細白岸線（圖 2 壓克力）、深霧面暖反光樹脂（圖 4 暖光）
 function waterMaterial(st) {
   const w = st.water;
-  const isTrans = !!w.opacity && w.opacity < 0.99;
+  const isTrans = SEA !== null || (!!w.opacity && w.opacity < 0.99);
   const m = new THREE.MeshStandardMaterial({
     color: w.color,
     roughness: w.rough ?? 0.14,
     metalness: w.metalness ?? 0.1,
     transparent: isTrans,
     opacity: w.opacity ?? 1.0,
-    depthWrite: !isTrans || (w.opacity >= 0.9),
+    depthWrite: SEA === null && (!isTrans || w.opacity >= 0.9),
   });
+  if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
+    uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
@@ -1418,13 +1453,22 @@ function waterMaterial(st) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, weather.uniforms, { uNight: windowUniforms.uNight });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
+        ${SEA === null ? '' : `
+        if (vMarine > 0.5) {
+          float d = clamp(vDepth / uSeaRange, 0.0, 1.0);
+          float grazing = 1.0 - abs(normalize(cameraPosition - vWPos).y);
+          wc = mix(mix(uShallow, vec3(0.055, 0.57, 0.52), 0.54),
+                   mix(uDeep, vec3(0.003, 0.031, 0.14), 0.92), pow(d, 0.38));
+          wc *= 1.0 - 0.38 * d;
+          diffuseColor.a = uSeaOpacity * mix(0.54 + 0.46 * sqrt(d), 1.0, grazing * grazing);
+        }`}
         float shRim = smoothstep(0.55, 0.98, vShore);
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
         // 夜間水體沉靜加深，讓倒影更迷人
@@ -1487,14 +1531,31 @@ function materialsFor(st) {
       color: st.water.wall || st.water.color,
       roughness: 0.24,
       metalness: 0.05,
-      transparent: !!st.water.wallOpacity && st.water.wallOpacity < 0.99,
+      transparent: SEA !== null || !!st.water.wallOpacity && st.water.wallOpacity < 0.99,
       opacity: st.water.wallOpacity || st.water.opacity || 1,
-      depthWrite: !(st.water.wallOpacity && st.water.wallOpacity < 0.95),
+      depthWrite: SEA === null && !(st.water.wallOpacity && st.water.wallOpacity < 0.95),
     }),
     base: st.base ? new THREE.MeshStandardMaterial({ color: st.base.color, roughness: st.base.rough }) : null,
     floor: new THREE.MeshStandardMaterial({ color: st.floor.color || '#fff', roughness: 0.95 }),
     shell: null,
   };
+  if (SEA !== null) {
+    M.waterWall.onBeforeCompile = (sh) => {
+      sh.uniforms.uSeaOpacity = seaOpacity;
+      sh.uniforms.uRange = { value: seaRange };
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDepth, aMarine; varying float vWaterDepth; varying float vMarine;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWaterDepth = aDepth; vMarine = aMarine;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uSeaOpacity, uRange; varying float vWaterDepth, vMarine;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vMarine > 0.5) {
+            float t = clamp(vWaterDepth / uRange, 0.0, 1.0);
+            diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.06,0.56,0.54), 0.56), vec3(0.006,0.05,0.16), sqrt(t));
+            diffuseColor.a = uSeaOpacity * (0.66 + 0.34 * t);
+          }`);
+    };
+  }
   const sh = st.shell;
   if (sh && sh.kind === 'transmission') {
     M.shell = new THREE.MeshPhysicalMaterial({
@@ -2233,7 +2294,8 @@ let floorY = 0;
 function layout() {
   model.scale.y = exag;
   wallUniforms.uExag.value = exag;
-  const g = wallGeometry(surf, exag, WALL_BOTTOM, clipRing);
+  if (SEA !== null) wallBottom = Math.min(-0.22, bedMin * exag - 0.06);
+  const g = wallGeometry(section, exag, wallBottom, clipRing);
   if (clipRing) {
     walls.geometry.dispose();
     walls.geometry = g;
@@ -2245,7 +2307,7 @@ function layout() {
     g.dispose();
   }
   waterWall.geometry.dispose();
-  waterWall.geometry = waterWallGeometry(surf, exag, clipRing);
+  waterWall.geometry = waterWallGeometry(section, exag, clipRing);
   waterWall.visible = waterWall.geometry.userData.any;
   if (poiPinsOn && exprMode === 'poi') rebuildPoiPins();
 
@@ -2256,17 +2318,17 @@ function layout() {
     if (clipRing) {
       const padM = (st.base.grow - 1) * meta.size_m * 0.5;
       base.geometry.dispose();
-      base.geometry = shapePrismGeometry(clipRing, padM, WALL_BOTTOM - bh, WALL_BOTTOM + 0.0005, true);
+      base.geometry = shapePrismGeometry(clipRing, padM, wallBottom - bh, wallBottom + 0.0005, true);
       base.scale.set(1, 1, 1);
       base.position.set(0, 0, 0);
     } else {
       const bw = W * st.base.grow;
       base.scale.set(bw, bh, bw);
-      base.position.set(0, WALL_BOTTOM - bh / 2 + 0.0005, 0);
+      base.position.set(0, wallBottom - bh / 2 + 0.0005, 0);
     }
-    floorY = WALL_BOTTOM - bh;
+    floorY = wallBottom - bh;
   } else {
-    floorY = WALL_BOTTOM - (st.floor.gap || 0.002);
+    floorY = wallBottom - (st.floor.gap || 0.002);
   }
   const mounted = frameType !== 'off';
   if (mounted) {
@@ -2289,7 +2351,7 @@ function layout() {
   if (st.shell) {
     const pad = st.shell.pad;
     const top = maxTopM * S * exag + 0.035;
-    const bot = WALL_BOTTOM - (st.base ? 0 : 0.02);
+    const bot = wallBottom - (st.base ? 0 : 0.02);
     if (clipRing) {
       shell.geometry.dispose();
       shell.geometry = shapePrismGeometry(clipRing, pad / S, bot, top, false);
@@ -2626,6 +2688,7 @@ function updateCredits() {
   const est = (meta.estimates || []).map((e) => e.replace(/，見 water\.json 各塊 est/, '')).concat(meta.estimates ? [] : ['主幹道路幅、高架高度、地標比例、水塔與加蓋（示意）']);
   $('credits').innerHTML = [
     meta.generator !== 'browser' ? `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`
+      : meta.height.source?.startsWith('龜山島') ? '地形：龜山島 SRTM 30 m、© OpenStreetMap contributors 島界（ODbL）、GEBCO 2025 海床（約 450 m 一格，近岸推估）'
       : /只有 GEBCO/.test(meta.height?.source || '') ? '地形：GEBCO 2025 全球海底地形（此處沒有 20 m 數值地形）'
       : '地形：內政部 20 m 數值地形模型（2024）＋GEBCO 2025 海底地形',
     ...Object.keys(src).filter((k) => k.startsWith('buildings_') && src[k]).map((k) => `建物：${src[k].label}，${src[k].license}`),
@@ -2637,9 +2700,9 @@ function updateCredits() {
     src.sea ? `海底：${src.sea.label}` : null,
     '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
-    `地形高程與建物高度為真實資料；垂直誇大 ${exag.toFixed(1)}×${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
+    `垂直比例 ${exag.toFixed(1)}×${SEA !== null ? `，海床另乘 ${$('seaScale').value}×` : ''}${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
     ...(meta.missing || []).map((m) => `未涵蓋：${m}。`),
-    meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒；高程用 z13 圖磚，約 17 m 一格）`
+    meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒）`
       : meta.build_seconds ? `資料包 ${meta.built}，建包 ${meta.build_seconds} 秒` : null,
   ].filter(Boolean).join('<br>');
 }
@@ -2686,6 +2749,45 @@ document.querySelectorAll('#weatherPicker button').forEach((b) => (b.onclick = (
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
+if (SEA !== null) {
+  $('seaPanel').hidden = false;
+  $('contourLabel').textContent = `海床等深線 · 每 ${seaStep} m`;
+  const clarity = $('seaClear');
+  const scale = $('seaScale');
+  const labelClear = () => {
+    $('seaClearLabel').value = clarity.value === '100' ? '隱藏海水' : clarity.value + '%';
+    seaOpacity.value = 1 - +clarity.value / 100;
+  };
+  labelClear();
+  clarity.oninput = () => { labelClear(); dirty = true; };
+  $('seaContours').onchange = e => { contourStep.value = e.target.checked ? seaStep : 0; dirty = true; };
+  scale.oninput = () => { $('seaScaleLabel').value = (+scale.value).toFixed(1) + '×'; };
+  // 放開滑桿才更新網格與側壁。保留原始 aElev，反覆調整不會累積高程誤差。
+  let previous = 1;
+  scale.onchange = () => {
+    scale.oninput();
+    const factor = +scale.value;
+    if (factor === previous) return;
+    const { position, normal, aElev } = terrainGeo.attributes;
+    const n = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      const z = aElev.getX(i);
+      if (z >= SEA) continue;
+      position.setY(i, (SEA + (z - SEA) * factor) * S);
+      n.fromBufferAttribute(normal, i);
+      n.y *= previous / factor;
+      n.normalize();
+      normal.setXYZ(i, n.x, n.y, n.z);
+    }
+    previous = factor;
+    position.needsUpdate = normal.needsUpdate = true;
+    terrainGeo.computeBoundingBox();
+    terrainGeo.computeBoundingSphere();
+    bedMin = terrainGeo.boundingBox.min.y;
+    section = factor === 1 ? surf : { ...surf, E: surf.E.map(z => z < SEA ? SEA + (z - SEA) * factor : z) };
+    layout();
+  };
+}
 $('time').oninput = (e) => setTime(+e.target.value);
 $('glass').onchange = (e) => setGlass(e.target.checked);
 $('floatChk').onchange = (e) => {
@@ -2756,10 +2858,10 @@ function savePoster() {
 }
 $('expPoster').onclick = withExportBusy($('expPoster'), savePoster);
 $('expStl').onclick = withExportBusy($('expStl'), () => exportSTL({
-  terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: 150,
+  terrain, walls, buildings, waterMesh, exag, bottomY: wallBottom, half, clipRing, meta, targetSizeMm: 150,
 }));
 $('expGlb').onclick = withExportBusy($('expGlb'), () => exportGLB({
-  terrain, walls, buildings, waterMesh, base: current.base ? base : null, exag, meta,
+  terrain, walls, buildings, waterMesh, waterWall, seaAlpha: seaOpacity.value, base: current.base ? base : null, exag, meta,
 }));
 
 // 按住 Ctrl / ⌘ / Shift 時顯示平移游標回饋；按 R 重設視角；方向鍵水平平移模型（輸入框內除外）
@@ -2791,7 +2893,8 @@ addEventListener('blur', () => canvas.classList.remove('pan-ready'));
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  currentDpr = displayDpr();
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, currentDpr);
   dirty = true;
 });
 let lastCamZoomPct = -1;
@@ -2808,18 +2911,21 @@ function updateCamZoomText() {
 }
 let viewChanged=false, motionFrames=0, slowFrames=0, lastMotion=-Infinity;
 let lastCrowdFrame=-Infinity, lastCrowdDraw=-Infinity;
-let crowdTimer;
-function wakeCrowd() {
-  if (crowdTimer===undefined) return;
-  clearTimeout(crowdTimer);
-  crowdTimer=undefined;
+let frameTimer, lastDraw = 0;
+for (const event of ['pointerdown', 'input', 'change', 'keydown', 'click', 'wheel']) {
+  addEventListener(event, wakeFrame, { capture: true, passive: true });
+}
+function wakeFrame() {
+  if (frameTimer===undefined) return;
+  clearTimeout(frameTimer);
+  frameTimer=undefined;
   requestAnimationFrame(frame);
 }
 controls.addEventListener('change', () => {
   viewChanged=true;
   dirty=true;
-  if (crowdMode) wakeCrowd();
-  else updateCamZoomText();
+  wakeFrame();
+  if (!crowdMode) updateCamZoomText();
 });
 
 // 連續移動期間才觀察幀距，避免每次操作都重建 Retina 畫布與離屏紋理。
@@ -2837,7 +2943,8 @@ function updateCrowdResolution(now) {
     motionFrames++;
     lastMotion=now;
   } else if (gap>220) motionFrames=slowFrames=0;
-  const ratio=MAX_DPR>1.4 && slowFrames>=6 ? MAX_DPR*.84 : MAX_DPR;
+  const maxDpr = displayDpr();
+  const ratio=maxDpr>1.4 && slowFrames>=6 ? maxDpr*.84 : maxDpr;
   if (currentDpr===ratio) return;
   currentDpr=ratio;
   renderer.setPixelRatio(ratio);
@@ -2849,6 +2956,10 @@ let dirty = true;
 let frames = 0;
 let perfRec = null;
 function frame(now) {
+  if (document.hidden) {
+    document.addEventListener('visibilitychange', () => requestAnimationFrame(frame), { once: true });
+    return;
+  }
   // 固定鏡位時配合人車時鐘休眠，預留一個螢幕更新週期。拖曳或編輯立即喚醒。
   const resting = crowdCache && !dirty && !viewChanged && !crowdChanged && !perfRec &&
     now-lastMotion>350 && !controls.autoRotate && !floatOn && !railOn && !rippleAnim &&
@@ -2856,11 +2967,14 @@ function frame(now) {
   if (resting) {
     const wait=Math.min(100,updateMoment.nextDraw()-now-17);
     if (wait>5) {
-      crowdTimer=setTimeout(wakeCrowd,wait);
+      frameTimer=setTimeout(wakeFrame,wait);
       return;
     }
   }
-  requestAnimationFrame(frame);
+  // 一般場景連續靜止後改為低頻檢查，控制項與鏡頭輸入可立即喚醒。
+  if (!crowdMode && !dirty && !perfRec && now - lastDraw > 350) {
+    frameTimer = setTimeout(wakeFrame, 200);
+  } else requestAnimationFrame(frame);
   if (perfRec) { perfRec.t.push(now); perfRec.step?.(now); dirty = true; }
   if (Math.abs(tTime - tTimeTarget) > 1e-4) {
     tTime += (tTimeTarget - tTime) * 0.14;
@@ -2950,6 +3064,7 @@ function frame(now) {
   dirty = false;
   const c0 = performance.now();
   renderMain(false, resting && overlayAnim && !weatherAnim);
+  lastDraw = now;
   if (perfRec) perfRec.cpu.push(performance.now() - c0);
   frames++;
 }
@@ -2983,8 +3098,8 @@ window.__diorama = {
   setTraffic: (on) => { trafficPreference = !!on; syncTraffic(); return trafficOverlay.count; },
   setHeightMode: (rampId = 'skyline', minM = 0) => { heightRampId = rampId; heightMinM = minM; setMode('height'); return 'ok'; },
   exportPoster: savePoster,
-  exportSTL: (mm = 150) => exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY: WALL_BOTTOM, half, clipRing, meta, targetSizeMm: mm }),
-  exportGLB: () => exportGLB({ terrain, walls, buildings, waterMesh, base: current.base ? base : null, exag, meta }),
+  exportSTL: (mm = 150) => exportSTL({ terrain, walls, buildings, waterMesh, exag, bottomY: wallBottom, half, clipRing, meta, targetSizeMm: mm }),
+  exportGLB: () => exportGLB({ terrain, walls, buildings, waterMesh, waterWall, seaAlpha: seaOpacity.value, base: current.base ? base : null, exag, meta }),
   setExag: (v) => { exag = Math.min(3, Math.max(1, +v || 1)); $('exag').value = exag; layout(); rebakeAO(); return exag; },
   setView: (v = 'hero') => (setView(v), 'ok'),
   setStudio: configureStudio, standView, landmarkView,
@@ -3137,7 +3252,7 @@ if (momentId) {
     lab: lab && (opts=>lab.startLab({...opts,bldGeo,navigating:()=>motionFrames>=3})), blds, landuse, water, roads, elevation:(x,y)=>grid.bicubic(x,y),
     model, surf, terrainGeo, trees, tower: tower101.rect, base: tops[blds.indexOf(tower101)] - T101.spire,
     rise: dy => { camera.position.y += dy; controls.target.y += dy; },
-    view: window.__diorama.setCamera, redraw: () => { if (lab) { crowdChanged=true; wakeCrowd(); } else dirty=true; },
+    view: window.__diorama.setCamera, redraw: () => { if (lab) { crowdChanged=true; wakeFrame(); } else dirty=true; },
   });
   if (lab) {
     crowdCache = lab.createCrowdCache(renderer,camera,scene,window.__crowd.layer.group,trafficOverlay.group,window.__crowd.spark);

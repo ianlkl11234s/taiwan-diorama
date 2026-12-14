@@ -1,6 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
 import { stationFootprint, isStationPOI } from './underground.js';
@@ -74,7 +75,8 @@ export async function build(params, progress = () => {}, env = {}) {
   const o = { ...DEFAULTS, ...params };
   const { lon, lat } = o;
   const size = o.size_m;
-  if (!(size >= 800 && size <= 3000)) throw new BuildError('size', '邊長要在 0.8–3 km 之間');
+  const maxKm = nearGuishan(lon, lat) ? guishan.size : 3;
+  if (!(size >= 800 && size <= maxKm * 1000)) throw new BuildError('size', `邊長要在 0.8–${maxKm} km 之間`);
   const half = size / 2;
   const P = tmerc(lon, lat);
   // 任意形狀裁切輪廓（圓形／多邊形／手繪曲線）：優化後以局部公尺逆時針環儲存於 meta.clip
@@ -200,7 +202,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const suggest = round(Math.min(maxExag, Math.max(1.2, 320 / relief)), 1);
   const bsrc = buildingSources(blds, env.rules);
   const estimates = [bsrc.estimate, '樹冠大小為示意'];
-  if (sea) estimates.push('海底深度（GEBCO＋離岸斜坡，推估）');
+  if (sea) estimates.push('海底：有效負高程保留；缺值與近岸水面以下補坡為推估（見 sea.method）');
   if (water.length) estimates.push('湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）');
   if (elevated.length) estimates.push(`高架高度（每層車道 ${o.elev_road_m} m／人行 ${o.elev_foot_m} m；跨水橋車道 4 m／人行 2.5 m，推估）`);
   if (Object.keys(nameWidths).some((k) => !k.startsWith('_'))) estimates.push('主幹道路幅（路名覆寫表，估計值）');
@@ -210,6 +212,7 @@ export async function build(params, progress = () => {}, env = {}) {
   if (!trails) missing.push('步道圖磚載入失敗，未生成步道');
   // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
   const coarse = dem.coarse;
+  if (dem.island) estimates.push('龜山島近岸缺深度處以離岸緩坡補足，海床僅供視覺參考');
   if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
   if (!coveredAll) {
     if (blds.length) missing.push('這裡不在本島樹冠資料範圍內（沒有樹冠；建物由 Overture 開放圖資／官方門牌坐標整合生成）');
@@ -228,7 +231,7 @@ export async function build(params, progress = () => {}, env = {}) {
       min_m: round(mn[0], 2), max_m: round(mx[0], 2),
       peak: { x: round(-half + mx[2] * res), y: round(half - mx[1] * res), z: round(mx[0], 2) },
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
-      source: coarse ? 'terrarium z13（此處只有 GEBCO）' : 'terrarium z13（內政部 20 m DTM＋GEBCO）',
+      source: dem.island ? '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : coarse ? '只有 GEBCO' : '內政部 20 m DTM＋GEBCO',
     },
     buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, part_splits: partSplits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
@@ -239,13 +242,19 @@ export async function build(params, progress = () => {}, env = {}) {
     poi: { count: pois.length, matched_buildings: poiStats.matched, by_cat: poiStats.by_cat },
     osm: { roads_file: os.roads.length ? 'roads.json' : null, landuse_file: os.roads.length ? 'landuse.json' : null, roads: os.roads.length, pbf_date: '2026-06-22', ...os.stats },
     base_m, suggest_exag: suggest, relief_m: round(relief, 1),
-    sea: sea ? { level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m } : null,
+    sea: sea ? {
+      level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m,
+      negative_elevation_cells: sea.negative_elevation_cells,
+      nearshore_slope_cells: sea.nearshore_slope_cells,
+      missing_slope_cells: sea.missing_slope_cells,
+      method: sea.method,
+    } : null,
     region_defaults: region?.name || null,
     estimates, missing,
     water: { file: water.length ? 'water.json' : null, count: water.length, names: [...new Set(water.map((w) => w.name).filter(Boolean))].sort() },
     checks: [],
     sources: {
-      dem: { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025（terrarium 圖磚 z13）', license: '政府資料開放授權條款第 1 版／GEBCO' },
+      dem: dem.island ? { label: '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025', license: 'USGS SRTM／© OpenStreetMap contributors（ODbL）／GEBCO' } : { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025', license: '政府資料開放授權條款第 1 版／GEBCO' },
       buildings: bsrc.hasGba ? { label: 'GlobalBuildingAtlas（TUM）建物高度與補底', license: 'CC BY-NC 4.0（GBA，非商用）' } : null,
       ...(bsrc.hasOverture ? { buildings_overture: { label: 'Overture Maps Buildings 2026-11（OSM＋Shi et al. 精細輪廓）', license: 'ODbL（© OpenStreetMap contributors）／CC BY 4.0（Shi et al. 2023）' } } : {}),
       ...(bsrc.hasPermit ? { buildings_permit: { label: '臺北市建築執照套繪圖（樓層校準）', license: '政府資料開放授權條款第 1 版' } } : {}),
@@ -273,35 +282,69 @@ export async function build(params, progress = () => {}, env = {}) {
 
 // ---------- 海 ----------
 function buildSea(o, dem, n, pad, res) {
+  // 只用可觀測的低高程確認海域。不能讓缺值把內陸低窪地和框外海連起來。
   const low = new Uint8Array(n * n);
-  for (let i = 0; i < n * n; i++) low[i] = Number.isNaN(dem[i]) || dem[i] <= o.sea_level_m ? 1 : 0;
-  // 4 連通標記（同 scipy.ndimage.label 預設）
+  for (let i = 0; i < n * n; i++) low[i] = Number.isFinite(dem[i]) && dem[i] <= o.sea_level_m ? 1 : 0;
+  // 外圈資料缺失常是海圖磚邊界；只把它當作「相鄰有效負高程」的海域佐證。
+  const edgeNodata = new Uint8Array(n * n); const edgeQ = new Int32Array(n * n); let eh = 0, et = 0;
+  for (let i = 0; i < n * n; i++) {
+    const r = (i / n) | 0, c = i % n;
+    if ((r === 0 || c === 0 || r === n - 1 || c === n - 1) && Number.isNaN(dem[i])) { edgeNodata[i] = 1; edgeQ[et++] = i; }
+  }
+  while (eh < et) {
+    const i = edgeQ[eh++], r = (i / n) | 0, c = i % n;
+    for (const j of [c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1, r > 0 ? i - n : -1, r < n - 1 ? i + n : -1])
+      if (j >= 0 && !edgeNodata[j] && Number.isNaN(dem[j])) { edgeNodata[j] = 1; edgeQ[et++] = j; }
+  }
+  // 4 連通標記（同 scipy.ndimage.label 預設）；僅保留碰到方框邊的觀測低地。
   const lab = new Int32Array(n * n); let L = 0; const keep = new Set(); const q = new Int32Array(n * n);
   for (let s = 0; s < n * n; s++) {
     if (!low[s] || lab[s]) continue;
-    L++; let h = 0, t = 0; q[t++] = s; lab[s] = L; let k = false;
+    L++; let h = 0, t = 0; q[t++] = s; lab[s] = L; let edge = false, edgeMissing = false, negative = false;
     while (h < t) {
       const i = q[h++], r = (i / n) | 0, c = i % n;
-      if (r === 0 || c === 0 || r === n - 1 || c === n - 1 || Number.isNaN(dem[i])) k = true;
-      for (const j of [c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1, r > 0 ? i - n : -1, r < n - 1 ? i + n : -1])
+      if (r === 0 || c === 0 || r === n - 1 || c === n - 1) edge = true;
+      if (dem[i] < 0) negative = true;
+      for (const j of [c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1, r > 0 ? i - n : -1, r < n - 1 ? i + n : -1]) {
+        if (j >= 0 && edgeNodata[j]) edgeMissing = true;
         if (j >= 0 && low[j] && !lab[j]) { lab[j] = L; q[t++] = j; }
+      }
     }
-    if (k) keep.add(L);
+    if (edge || (negative && edgeMissing)) keep.add(L);
   }
-  const sea = new Uint8Array(n * n); let innerCnt = 0;
-  for (let i = 0; i < n * n; i++) if (lab[i] && keep.has(lab[i])) {
-    sea[i] = 1; const r = (i / n) | 0, c = i % n;
-    if (r >= pad && r < n - pad && c >= pad && c < n - pad) innerCnt++;
+  const sea = new Uint8Array(n * n);
+  for (let i = 0; i < n * n; i++) if (lab[i] && keep.has(lab[i])) sea[i] = 1;
+  // 只有已確認的海可以帶入相鄰缺值；缺值本身不是海的證據。
+  let h = 0, t = 0;
+  for (let i = 0; i < n * n; i++) if (sea[i]) q[t++] = i;
+  while (h < t) {
+    const i = q[h++], r = (i / n) | 0, c = i % n;
+    for (const j of [c > 0 ? i - 1 : -1, c < n - 1 ? i + 1 : -1, r > 0 ? i - n : -1, r < n - 1 ? i + n : -1])
+      if (j >= 0 && !sea[j] && Number.isNaN(dem[j])) { sea[j] = 1; q[t++] = j; }
   }
+  // 上述補入的缺值也需計入選框內面積。
+  let innerCnt = 0;
+  for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) innerCnt += sea[r * n + c];
   if (innerCnt < 50) return null;
   const dist = edt(sea, n);
-  let maxD = 0;
+  let maxD = 0, observed = 0, nearshore = 0, missing = 0;
   for (let i = 0; i < n * n; i++) if (sea[i]) {
-    const g = Number.isNaN(dem[i]) ? -5 : dem[i];
-    const depth = Math.min(Math.max(-g, 1.5), 1.5 + dist[i] * res * 0.04);
-    dem[i] = -depth; maxD = Math.max(maxD, depth);
+    const g = dem[i];
+    // 有效負高程包含插值與來源推估，保留原值，不再以斜坡限深。
+    const observedDepth = Number.isFinite(g) && g < 0;
+    // 有值的 0 m 附近只能補成淺灘，不能隨離岸距離無限加深。
+    const depth = observedDepth ? -g : Number.isNaN(g) ? 1.5 + dist[i] * res * 0.04 : 1.5;
+    const r = (i / n) | 0, c = i % n, inner = r >= pad && r < n - pad && c >= pad && c < n - pad;
+    if (inner && observedDepth) observed++;
+    else if (inner && Number.isNaN(g)) missing++;
+    else if (inner) nearshore++;
+    dem[i] = -depth; if (inner) maxD = Math.max(maxD, depth);
   }
-  return { mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1) };
+  return {
+    mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
+    negative_elevation_cells: observed, nearshore_slope_cells: nearshore, missing_slope_cells: missing,
+    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。`,
+  };
 }
 // 歐氏距離轉換（到最近的 0 格，單位＝格；Felzenszwalb）
 function edt(mask, n) {
