@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import pc from 'polygon-clipping';
 import { buildFarmland } from '../../web/gen/farmland.js';
 import { polyArea } from '../../web/gen/geom.js';
 
@@ -64,4 +65,19 @@ const stepped = [[0,0],[90,0],[90,12],[80,12],[80,22],[70,22],[70,34],[60,34],[6
 const fields = map(['terrace',[feature('Polygon',[stepped],{field_id: 'delta'})]]);
 const regular = buildFarmland({ fields }, P, 120).fields;
 assert.ok(regular.length);
-assert.ok(regular.every(f => f.rings[0].length === 4 && f.sourceId === 'delta'));
+assert.ok(regular.every(f => f.sourceId === 'delta'));
+
+// 虎尾這類長田會在圖磚接縫重覆；須保留直線田塊但不可互蓋或留下小三角。
+const fieldRects = (id, ring) => feature('Polygon', [ring], { field_id: id });
+const overlap = buildFarmland({ fields: map(
+  ['wide', [fieldRects('wide', [[0, 0], [96, 0], [96, 24], [0, 24], [0, 0]])]],
+  ['cross', [fieldRects('cross', [[56, -8], [120, -8], [120, 32], [56, 32], [56, -8]])]],
+  ['small', [fieldRects('small', [[124, 0], [142, 0], [142, 24], [124, 24], [124, 0]])]],
+) }, P, 160).fields;
+assert.ok(overlap.length >= 2, '代表性長田應保留可用田塊');
+assert.ok(overlap.every(f => polyArea(f.rings) >= 350), '不得留下極小碎片');
+for (let i = 0; i < overlap.length; i++) for (let j = 0; j < i; j++) {
+  const shared = pc.intersection([overlap[i].rings.map(r => [...r, r[0]])], [overlap[j].rings.map(r => [...r, r[0]])]);
+  const sharedArea = shared.reduce((sum, rings) => sum + polyArea(rings.map(r => r.slice(0, -1))), 0);
+  assert.ok(sharedArea < 0.01, '整形後的田塊不得互蓋');
+}

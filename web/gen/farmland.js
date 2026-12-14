@@ -1,12 +1,14 @@
-// 農田、魚塭與田間線形的純本地整理。輸入仍是圖磚原始資料；此處不推斷缺少的田界或池面。
+// 農田、魚塭與田間線形的純本地整理。輸入仍是圖磚原始資料；田行整形只供示意。
 import pc from 'polygon-clipping';
-import { bbox, clipLine, lineLength, minRect, polyArea, simplifyLine, simplifyPoly } from './geom.js';
+import { bbox, clipLine, Grid, lineLength, minRect, polyArea, simplifyLine, simplifyPoly } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
 
 const MIN_FIELD_M2 = 350;
 const MIN_POND_M2 = 50;
 const MIN_HOLE_M2 = 12;
 const CLOSE_M = 0.15;
+// 只補約一個分類像素；較寬的空帶可能是農路、埤圳或非農地。
+const MAX_FIELD_SEAM_M = 11;
 
 const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < CLOSE_M;
 const copy = (p) => [p[0], p[1]];
@@ -142,18 +144,48 @@ function fieldStrips(rings, angle) {
       if (coverage === 4 && delta > 0) start = u;
       if (coverage === 3 && delta < 0) {
         const last = spans.at(-1);
-        if (last && start - last[1] <= 19) last[1] = u;
+        if (last && start - last[1] <= MAX_FIELD_SEAM_M) last[1] = u;
         else spans.push([start, u]);
       }
     }
     for (const [u0,u1] of spans) {
       if ((u1-u0) * width < MIN_FIELD_M2 || u1-u0 < 12) continue;
       const box = [[world(u0,v0),world(u1,v0),world(u1,v1),world(u0,v1)]];
+      // 保留投票出的直邊，裁回原輪廓會把像素凹槽重新帶進每一條田。
       if (!holes.length) result.push(box);
       else result.push(...fromMP(safely(() => pc.difference(box, ...holes.map(h => [h])), [])));
     }
   }
   return result;
+}
+
+// FTW 面在圖磚接縫或分類邊界偶有互蓋。保留先前面積較大的既有覆蓋，後者只取
+// 未覆蓋部分；不做 buffer 或聯集，故不會跨越道路／大孔推斷新的田地。
+function removeFieldOverlaps(fields) {
+  const accepted = [];
+  const index = new Grid(120);
+  const ranked = fields.slice().sort((a, b) => {
+    const area = polyArea(b.rings) - polyArea(a.rings);
+    return area || String(a.id).localeCompare(String(b.id));
+  });
+  for (const field of ranked) {
+    const bounds = bbox(field.rings);
+    const blockers = [...index.query(bounds)].filter(other => {
+      const b = bbox(other.rings);
+      return b[0] < bounds[2] && b[2] > bounds[0] && b[1] < bounds[3] && b[3] > bounds[1];
+    });
+    const pieces = blockers.length
+      ? fromMP(safely(() => pc.difference(toMP([field.rings]), ...blockers.map(other => toMP([other.rings]))), []))
+      : [field.rings];
+    // 裁完不可再次簡化或四捨五入，共用邊界才會吻合。
+    const kept = pieces.filter(rings => polyArea(rings) >= MIN_FIELD_M2 && minRect(rings).W >= 6);
+    kept.forEach((rings, n) => {
+      const part = { ...field, rings, id: kept.length === 1 ? field.id : `${field.id}:clean-${n + 1}` };
+      accepted.push(part);
+      index.insert(bbox(rings), part);
+    });
+  }
+  return accepted;
 }
 
 /**
@@ -230,7 +262,7 @@ export function buildFarmland(raw, P, half, clipRing = null) {
   }
 
   return {
-    fields,
+    fields: removeFieldOverlaps(fields),
     ponds,
     canals: farmLines(raw?.canals, P, half, clipRing),
     farmRoads: farmLines(raw?.farm_roads, P, half, clipRing),
