@@ -139,7 +139,7 @@ function addTrig(group, x, y, z, grade) {
 function addRoad(group, pts, surf, half) {
   const verts = [], indices = [], sampled = [], width = 1.6;
   for (let i = 1; i < pts.length; i++) {
-    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], length = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(length / 8));
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], length = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(length / 4));
     for (let j = i === 1 ? 0 : 1; j <= steps; j++) {
       const p = [ax + (bx - ax) * j / steps, ay + (by - ay) * j / steps];
       const last = sampled.at(-1);

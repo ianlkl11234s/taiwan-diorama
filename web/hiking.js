@@ -11,11 +11,11 @@ export function createHikingOverlay(trails, surf) {
   for (const trail of trails) {
     const name = trail.name?.trim() || '未命名步道';
     const pts = trail.pts;
-    // 每段獨立，不跨越裁切缺口。只微抬避開 z-fighting，沿地形每 6 m 取樣。
+    // 每段獨立，不跨越裁切缺口。只微抬避開 z-fighting，沿地形每 3 m 取樣。
     const positions = [];
     for (let i = 1; i < pts.length; i++) {
       const [x, y] = pts[i - 1], vx = pts[i][0] - x, vy = pts[i][1] - y;
-      const n = Math.ceil(Math.hypot(vx, vy) / 6);
+      const n = Math.ceil(Math.hypot(vx, vy) / 3);
       if (!n) continue;
       for (let j = 0; j <= n; j++) {
         const a = x + vx * j / n, b = y + vy * j / n;

@@ -973,7 +973,7 @@ const COMMON_GLSL = /* glsl */`
     sky = mix(sky, vec3(0.89,0.48,0.21), 0.68*(1.0-smoothstep(0.,0.5,sun.y)));
     float gleam = max(0.,dot(reflect(-eye,vec3(0.,1.,0.)),sun));
     vec3 waterColor = mix(deep,sky,0.11 + 0.66*low + (ripple-0.5)*0.075);
-    waterColor += vec3(0.7,0.64,0.41)*pow(gleam,60.)*ripple*(1.0-cloud);
+    waterColor += vec3(0.22,0.21,0.15)*pow(gleam,92.)*ripple*(1.0-cloud);
     vec3 bank = mix(vec3(0.14,0.216,0.052), vec3(0.45,0.34,0.16), haze*ripple);
     float wet = smoothstep(0.18,0.32,depth);
     return mix(bank,waterColor,wet) * (0.78 + 0.22*smoothstep(0.26,0.62,depth));
@@ -1078,6 +1078,8 @@ function terrainMaterial(st) {
             crop = mix(crop * (0.91 + 0.12*m + 0.12*cropNoise), vec3(0.96,0.89,0.49), glint);
             rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
           }
+          // 保留狹長田埂的陰影，遠看仍能辨認連片稻田的分界。
+          crop *= 0.82 + 0.18*smoothstep(0.20,0.49,farm.r);
           tc = mix(tc, mix(uGreenC, crop, 0.96) * (0.96 + 0.05 * rows + 0.1 * gr), field);
           if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uPondTime), pond);
           tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
@@ -1615,9 +1617,11 @@ function waterMaterial(st) {
         }`}
         float shRim = smoothstep(0.55, 0.98, vShore) * (1.0 - vMarine);
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
+        float farmWater = 0.0;
         if (uFarmEnabled && vMarine < 0.5) {
           float pool = texture2D(uFarm, vec2(vWPos.x, -vWPos.z) / uSeaSpan + 0.5).b;
-          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime), smoothstep(0.005,0.105,pool));
+          farmWater = smoothstep(0.005,0.105,pool);
+          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime), farmWater);
         }
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
@@ -1645,12 +1649,14 @@ function waterMaterial(st) {
         }
         diffuseColor.rgb = wc;
         #include <color_fragment>`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.38, farmWater);`)
       .replace('#include <normal_fragment_maps>', SEA === null ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
         if (vMarine > 0.5) normal = normalize(mat3(viewMatrix) * vec3(seaSlope.x, 1., seaSlope.y));`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         {
           // 岸線暖光微反射＋夜間城市水岸碎金倒影波光
-          float nearBank = smoothstep(0.68, 0.98, vShore);
+          float nearBank = smoothstep(0.68, 0.98, vShore) * (1.0-farmWater);
           if (uSheenI > 0.01) {
             totalEmissiveRadiance += uSheenC * nearBank * (0.45 + 0.55 * uNight) * uSheenI * 0.35;
           }
@@ -2770,6 +2776,7 @@ function setStyle(id) {
   const next = STYLES.find(s => s.id === themeId(id)) || STYLES[0];
   if (next !== current) setGlass(next.id === 'fog', true);
   current = next;
+  $('streetNote').hidden = current.id !== 'city';
   syncLandmarkColor();
   const M = materialsFor(current);
   terrain.material = M.terrain;
@@ -3517,7 +3524,6 @@ function frame(now) {
     const near = Math.min(0.02, dist * 0.038);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     facades.visible = tower101 ? dist < 2.9 * exag : current.id === 'city' && exprMode === 'style' && streetDist < 1.8;
-    if (tower101 && !crowdMode && streetDist < 0.16) prepareShops();
     const active = exprMode === 'style' && detailLayers.get(detailStyle());
     if (dirty) {
       $('shopView').hidden = $('blockView').hidden = !active || !sites.blocks.length;

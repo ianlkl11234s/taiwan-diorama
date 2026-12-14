@@ -66,7 +66,7 @@
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
   #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
-  #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
+  #streetNote, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
@@ -354,6 +354,7 @@
         <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
       </div>
       <label class="chk"><input type="checkbox" id="walkChk"><span>街區人流（示意）</span></label>
+      <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
       <span id="walkStatus" role="status" hidden></span>
       <div id="railLegend"></div>
       <label class="chk"><input type="checkbox" id="coastChk"><span>燈塔、風機與箱網</span></label>

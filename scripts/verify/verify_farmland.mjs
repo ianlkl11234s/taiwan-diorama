@@ -136,6 +136,17 @@ assert.equal(roadBlockedPixels[pixel(9, 4, 4)], 0, '道路遮罩不得被補田�
 const openPixels = fillPixels(9, [[2,4]]);
 assert.equal(openPixels[pixel(9, 4, 4)], 0, '單側田區不得朝開放空地擴張');
 
+// OSM 的農地可補至已知範圍，但沒有來源田塊或被建物隔斷時不可憑空長田。
+const cropPixels = new Uint8ClampedArray(48*48*4), cropMask = new Uint8ClampedArray(cropPixels.length);
+cropPixels[pixel(48,2,20)] = 175;
+for (let x=3; x<45; x++) cropMask[pixel(48,x,20)+1] = 255;
+cropMask[pixel(48,22,20)+3] = 255;
+bridgeFields(cropPixels, cropMask, 48, 1);
+assert.equal(cropPixels[pixel(48,21,20)],175);
+assert.equal(cropPixels[pixel(48,22,20)],0);
+assert.equal(cropPixels[pixel(48,23,20)],0);
+assert.equal(cropPixels[pixel(48,10,21)],0);
+
 // 田區佔 2/3 的街廓，允許補至道路內緣。開一個出口後，不應向空地擴張。
 for (const closed of [true, false]) {
   const pixels = new Uint8ClampedArray(48*48*4), walls = new Uint8ClampedArray(pixels.length);

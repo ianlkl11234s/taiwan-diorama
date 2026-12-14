@@ -104,5 +104,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://127.0.0.1:4384', '/web/backend.json': 'http://127.0.0.1:4384' },
   },
-  preview: { port: 4386, strictPort: true },
+  preview: { port: 4386, strictPort: true, proxy: {} },
 });

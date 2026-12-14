@@ -32,6 +32,7 @@ export function bridgeFields(rgba, blocked, size, k) {
   for (let i = 0; i < count; i++) {
     if (blocked[i*4+3] || rgba[i*4+2]) flags[i] = STOP;
     else if (rgba[i*4] >= 74) flags[i] = CROP;
+    else if (blocked[i*4+1] === 255) flags[i] = BLOCK; // OSM 已標示為耕地，仍需鄰近田區做種子。
   }
   const steps = [-1, 1, -size, size];
   for (let i = 0; i < count; i++) {
@@ -57,7 +58,7 @@ export function bridgeFields(rgba, blocked, size, k) {
       for (let j = 0; j < end; j++) flags[queue[j]] |= BLOCK;
     }
   }
-  // 開放區只橋接兩側都有稻田的短縫。不可跨過障礙、接續用補出的像素當證據。
+  // 未標記的開放區只橋接兩側都有稻田的短縫。不可跨過障礙、接續用補出的像素當證據。
   for (const step of [1, size]) for (let line = 0; line < size; line++) {
     let prev = -1;
     for (let j = 0, n = step === 1 ? line*size : line; j < size; j++, n += step) {

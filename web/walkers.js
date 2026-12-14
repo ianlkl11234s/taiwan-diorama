@@ -58,14 +58,20 @@ export function streetWalkers(roads, surf, picker, water, clipRing, lowPower) {
   const rand = mulberry32(1863), people = [], group = new THREE.Group();
   group.name = 'streetWalkers';
   for (const route of routes) {
-    const length = route.at(-1).d, count = Math.min(6, Math.ceil(length/22));
+    const length = route.at(-1).d, count = Math.min(7, Math.ceil(length/18));
     const start = rand(), speed = 0.85+rand()*0.6;
-    for (let i=0; i<count; i++) people.push({route,length,speed,phase:(start+i/count)*2*length});
+    // 同行者保持間距、一起折返，組與組之間保留較長空檔。
+    for (let i=0; i<count; i++) {
+      const phase = (start + (i + rand()*0.32)/count)*2*length;
+      const pace = speed*(0.92+rand()*0.16);
+      people.push({route,length,speed:pace,phase});
+      if (rand()<0.42) people.push({route,length,speed:pace,phase:phase+1.1+rand()*0.65});
+    }
   }
   if (!people.length) return group;
-  const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(.265,.19,1.33,6),
+  const body = new THREE.InstancedMesh(new THREE.CylinderGeometry(.32,.21,1.33,6),
     new THREE.MeshLambertMaterial(),people.length);
-  const head = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.218),
+  const head = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.245),
     new THREE.MeshLambertMaterial({color:0x493c36}),people.length);
   const palette = [0x455469,0xf1e5ce,0xb36a43,0x526a60,0xc99644,0x374052];
   people.forEach((p,i) => body.setColorAt(i,new THREE.Color(palette[Math.floor(rand()*palette.length)])));
