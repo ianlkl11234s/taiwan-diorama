@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { riceClumps } from '../../web/rice.js';
 import { farmDetails } from '../../web/farm-details.js';
 import pc from 'polygon-clipping';
-import { buildFarmland, pondSurfaces } from '../../web/gen/farmland.js';
+import { bridgeFields, buildFarmland, pondSurfaces } from '../../web/gen/farmland.js';
 import { polyArea } from '../../web/gen/geom.js';
 
 const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', properties, geometry: { type, coordinates } });
@@ -117,6 +117,50 @@ for (const field of natural.fields) for (const mask of forbidden) {
   const hit = pc.intersection([field.rings.map(r => [...r, r[0]])], mask.map(r => r.map(p => [...p, p[0]])));
   const area = hit.reduce((sum, rings) => sum + polyArea(rings.map(r => r.slice(0, -1))), 0);
   assert.ok(area < 0.01, '自然模式田區不得覆蓋已知道路、水圳、建築或水面');
+}
+
+// 補田只接受相對兩側的田區證據；道路遮罩必須中斷傳播，不能把兩側田連起來。
+const pixel = (size, x, y) => (y * size + x) * 4;
+const fillPixels = (size, fields, blocked = []) => {
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  const mask = new Uint8ClampedArray(rgba.length);
+  for (const [x, y] of fields) { const i = pixel(size, x, y); rgba[i] = 160; rgba[i + 1] = 100; }
+  for (const [x, y] of blocked) mask[pixel(size, x, y) + 3] = 255;
+  bridgeFields(rgba, mask, size, 1);
+  return rgba;
+};
+const enclosedPixels = fillPixels(9, [[2,4], [6,4]]);
+assert.ok(enclosedPixels[pixel(9, 4, 4)], '兩側既有田區可補短空帶');
+const roadBlockedPixels = fillPixels(9, [[2,4], [6,4]], [[4,4]]);
+assert.equal(roadBlockedPixels[pixel(9, 4, 4)], 0, '道路遮罩不得被補田覆蓋');
+const openPixels = fillPixels(9, [[2,4]]);
+assert.equal(openPixels[pixel(9, 4, 4)], 0, '單側田區不得朝開放空地擴張');
+
+// 田區佔 2/3 的街廓，允許補至道路內緣。開一個出口後，不應向空地擴張。
+for (const closed of [true, false]) {
+  const pixels = new Uint8ClampedArray(48*48*4), walls = new Uint8ClampedArray(pixels.length);
+  for (let y=2; y<=45; y++) for (let x=2; x<=45; x++) {
+    const i = pixel(48,x,y);
+    if (x===2 || x===45 || y===2 || y===45) {
+      if (closed || x!==45 || y!==24) walls[i] = walls[i+3] = 255;
+    } else if (x<31) pixels[i] = 160;
+  }
+  walls[pixel(48,36,24)+3] = 255;
+  bridgeFields(pixels, walls, 48, 1);
+  assert.equal(pixels[pixel(48,44,24)], closed ? 160 : 0);
+  assert.equal(pixels[pixel(48,36,24)], 0);
+  assert.equal(pixels[pixel(48,46,24)], 0);
+}
+
+// 魚塭本體和已建模池岸皆需避開道路與建築，不能以完整 basin 回填禁區。
+const pondRoad = buildFarmland({
+  aquaculture_ponds_osm: map(['pond', [feature('Polygon', [[[0,0],[40,0],[40,30],[0,30],[0,0]]], { osm_id: 'pond' })]]),
+  aquaculture_water_satellite: map(['water', [feature('Polygon', [[[2,2],[38,2],[38,28],[2,28],[2,2]]], { detect_id: 'water' })]]),
+}, P, 80, null, { roads: [[[20,-10],[20,40]]], buildings: [[[2,2],[8,2],[8,8],[2,8]]] });
+assert.ok(pondRoad.ponds.length >= 2, '道路可將已確認魚塭切為可見分片');
+for (const rings of pondSurfaces(pondRoad.ponds, [[[[-1,-1],[41,-1],[41,31],[-1,31]]]], pondRoad.pondBlockers)) {
+  const hit = pc.intersection([rings.map(r => [...r, r[0]])], [[ [17,-10],[23,-10],[23,40],[17,40],[17,-10] ]]);
+  assert.equal(hit.length, 0, '魚塭水面不得穿過道路');
 }
 
 const jagged = [[0,0],[55,0],[55,50],[43,50],[43,42],[35,42],[35,50],[0,50],[0,0]];

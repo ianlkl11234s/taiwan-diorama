@@ -3058,6 +3058,7 @@ farmChk.onchange = () => {
   worker.onerror = () => worker.onmessage({ data: { error: true } });
   const options = natural ? {
     natural, roads: roads.filter(r => !r.b).map(r => r.pts),
+    roadWidths: roads.filter(r => !r.b).map(r => r.w || 4),
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
     water: water.map(w => w.rings).concat(landuse.filter(l =>
       l.c === 'paved' || ['wood','forest','wetland','park'].includes(l.k)).map(l => l.rings)),

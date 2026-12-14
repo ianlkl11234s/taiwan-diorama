@@ -24,6 +24,69 @@ const fromMP = (mp) => (mp || []).map((rings) => rings.map((ring) => {
 }));
 const safely = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
 
+// 自然模式只在農業證據充足的封閉街廓擴張。紅色為道路，其他障礙只阻隔，不算路界。
+// 同一個佇列先做連通分區，再從既有田緣向外同步生長，記憶體與像素數成正比。
+export function bridgeFields(rgba, blocked, size, k) {
+  const count = size * size, flags = new Uint8Array(count), queue = new Int32Array(count);
+  const STOP = 1, CROP = 2, SEEN = 4, BLOCK = 8, ROW = 16, COL = 32, GROWN = 64;
+  for (let i = 0; i < count; i++) {
+    if (blocked[i*4+3] || rgba[i*4+2]) flags[i] = STOP;
+    else if (rgba[i*4] >= 74) flags[i] = CROP;
+  }
+  const steps = [-1, 1, -size, size];
+  for (let i = 0; i < count; i++) {
+    if (flags[i] & (SEEN | STOP)) continue;
+    let end = 1, fields = 0, roads = 0, open = false;
+    queue[0] = i;
+    flags[i] |= SEEN;
+    for (let j = 0; j < end; j++) {
+      const n = queue[j], x = n % size;
+      if (flags[n] & CROP) fields++;
+      if (!x || x === size-1 || n < size || n >= count-size) { open = true; continue; }
+      for (const step of steps) {
+        const m = n + step;
+        if (flags[m] & STOP) { if (blocked[m*4] > 128) roads++; continue; }
+        if (flags[m] & SEEN) continue;
+        flags[m] |= SEEN;
+        queue[end++] = m;
+      }
+    }
+    if (!open && fields >= end * 0.60 && roads >= Math.sqrt(end) * 1.5 &&
+        end >= 350*k*k && end <= 120000*k*k) {
+      for (let j = 0; j < end; j++) flags[queue[j]] |= BLOCK;
+    }
+  }
+  // 開放區只橋接兩側都有稻田的短縫。不可跨過障礙、接續用補出的像素當證據。
+  for (const step of [1, size]) for (let line = 0; line < size; line++) {
+    let prev = -1;
+    for (let j = 0, n = step === 1 ? line*size : line; j < size; j++, n += step) {
+      if (flags[n] & STOP) prev = -1;
+      if (!(flags[n] & CROP)) continue;
+      if (prev >= 0 && j-prev-1 <= 12*k) {
+        for (let d = 1; d < j-prev; d++) flags[n-d*step] |= step === 1 ? ROW : COL;
+      }
+      prev = j;
+    }
+  }
+  let end = 0;
+  for (let i = 0; i < count; i++) if (flags[i] & CROP) queue[end++] = i;
+  for (let start = 0, d = 0; start < end && d < Math.ceil(32*k); d++) {
+    const limit = end;
+    while (start < limit) {
+      const n = queue[start++];
+      for (const step of steps) {
+        const m = n + step;
+        if (!(flags[m] & (BLOCK | ROW | COL)) || flags[m] & (CROP | GROWN)) continue;
+        if (Math.abs(step) === 1 && Math.abs(n%size - m%size) > 1) continue;
+        flags[m] |= GROWN;
+        rgba[m*4] = rgba[n*4];
+        rgba[m*4+1] = rgba[n*4+1];
+        queue[end++] = m;
+      }
+    }
+  }
+}
+
 function localPolys(geometry, P) {
   const project = (rings) => rings.map((ring) => ring.map(([lon, lat]) => P.fwd(lon, lat)));
   if (geometry?.type === 'Polygon') return [project(geometry.coordinates)];
@@ -158,6 +221,25 @@ function cutFields(fields, masks) {
       : [field.rings];
     const kept = pieces.filter((rings) => polyArea(rings) >= MIN_FIELD_M2 && minRect(rings).W >= 6);
     kept.forEach((rings, n) => cut.push({ ...field, rings, id: kept.length === 1 ? field.id : `${field.id}:cut-${n + 1}` }));
+  }
+  return cut;
+}
+
+function cutPonds(ponds, masks) {
+  if (!masks.length) return ponds;
+  const index = new Grid(100);
+  for (const rings of masks) index.insert(bbox(rings), rings);
+  const cut = [];
+  for (const pond of ponds) {
+    const bounds = bbox(pond.rings);
+    const blockers = [...index.query(bounds)].filter((rings) => {
+      const [x0, y0, x1, y1] = bbox(rings);
+      return x0 < bounds[2] && x1 > bounds[0] && y0 < bounds[3] && y1 > bounds[1];
+    });
+    const pieces = blockers.length
+      ? fromMP(safely(() => pc.difference(toMP([pond.rings]), ...blockers.map((rings) => toMP([rings]))), []))
+      : [pond.rings];
+    for (const rings of pieces) if (polyArea(rings) >= MIN_POND_M2) cut.push({ ...pond, rings });
   }
   return cut;
 }
@@ -370,24 +452,31 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
 
   const canals = farmLines(raw?.canals, P, half, clipRing);
   const farmRoads = farmLines(raw?.farm_roads, P, half, clipRing);
+  const pondBlockers = natural ? [
+    ...localOptionPolys(options.buildings),
+    ...lineMasks([...farmRoads, ...(options.roads || [])], ROAD_CUT_M),
+  ] : [];
+  // 魚塭只信 OSM+衛星交集；即使兩者皆有資料，也不允許顯示穿越道路或建築。
+  const visiblePonds = cutPonds(ponds, pondBlockers);
   const obstacles = natural && fields.length ? [
     ...localOptionPolys(options.buildings),
     ...localOptionPolys(options.water),
-    ...ponds.map(({ rings }) => rings),
+    ...visiblePonds.map(({ rings }) => rings),
     ...lineMasks([...farmRoads, ...(options.roads || [])], ROAD_CUT_M),
     ...lineMasks(canals, CANAL_CUT_M),
   ] : [];
 
   return {
     fields: removeFieldOverlaps(cutFields(natural ? fillNearbyFieldSeams(fields) : fields, obstacles)),
-    ponds,
+    ponds: visiblePonds,
+    pondBlockers,
     canals,
     farmRoads,
   };
 }
 
 // 用模型已挖出的池岸統一兩種圖資的邊界。鄰池只調色，不增加養殖統計或推算新水面。
-export function pondSurfaces(ponds, basins) {
+export function pondSurfaces(ponds, basins, blockers = []) {
   if (!ponds.length) return [];
   const radius = 240;
   const index = new Grid(radius);
@@ -412,5 +501,6 @@ export function pondSurfaces(ponds, basins) {
     if (hit || nearby >= 2) surfaces.push(rings);
   }
   for (const pond of ponds) if (!matched.has(pond)) surfaces.push(pond.rings);
-  return surfaces;
+  if (!blockers.length) return surfaces;
+  return cutPonds(surfaces.map(rings => ({ rings })), blockers).map(p => p.rings);
 }

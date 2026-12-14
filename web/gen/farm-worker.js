@@ -1,56 +1,9 @@
 // 只有開啟田園圖層時才載入。一次烘成地表貼圖，避免每塊田各自一個 mesh。
 import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
-import { buildFarmland, pondSurfaces } from './farmland.js';
+import { bridgeFields, buildFarmland, pondSurfaces } from './farmland.js';
 import { readFarmland } from './farm-sources.js';
 
-// 雙向距離轉換讓相鄰田往共用中線延伸。道路、水面與建築不能傳播來源。
-// 每側最多延伸約一個衛星像素，超出範圍的空地保留。
-function bridgeFields(rgba, blocked, size, k) {
-  const limit = Math.round(9 * k * 3);
-  const dist = new Uint16Array(size * size).fill(limit+5);
-  const owner = new Int32Array(dist.length);
-  const visit = (n, m, step) => {
-    if (dist[m]+step < dist[n]) {
-      dist[n] = dist[m]+step;
-      owner[n] = owner[m];
-    }
-  };
-  for (let n=0;n<dist.length;n++) {
-    const i = n*4;
-    if (blocked[i+3] || rgba[i+2]) { owner[n] = -1; continue; }
-    if (rgba[i] >= 74 && rgba[i] === rgba[i-4] && rgba[i] === rgba[i+4]) {
-      dist[n] = 0;
-      owner[n] = n;
-    }
-  }
-  for (const dir of [1,-1]) {
-    for (let y=1;y<size-1;y++) for (let x=1;x<size-1;x++) {
-      const n = dir===1 ? y*size+x : dist.length-1-y*size-x;
-      if (!dist[n] || owner[n] < 0) continue;
-      const prev = n-dir*size;
-      visit(n,n-dir,3);
-      visit(n,prev,3);
-      visit(n,prev-1,4);
-      visit(n,prev+1,4);
-    }
-  }
-  const boundary = (m,j) => dist[m] <= limit && (rgba[owner[m]*4] !== rgba[j] || rgba[owner[m]*4+1] !== rgba[j+1]);
-  for (let n=size;n<dist.length-size;n++) {
-    if (!dist[n] || dist[n]>limit) continue;
-    const i=n*4, j=owner[n]*4;
-    rgba[i] = boundary(n-1,j) || boundary(n-size,j) ? 18 : rgba[j];
-    rgba[i+1] = rgba[j+1];
-  }
-  // 只柔化距離轉換的邊緣，不混合田行角度。沿用已完成的 dist 緩衝區。
-  for (let n=0;n<dist.length;n++) dist[n] = rgba[n*4];
-  for (let n=size+1;n<dist.length-size-1;n++) {
-    if (owner[n] < 0 || !dist[n]) continue;
-    const avg = (dist[n+1]+dist[n-1]+dist[n+size]+dist[n-size])*0.25;
-    if (Math.abs(avg-dist[n]) > 15) rgba[n*4] = 0.67*dist[n] + 0.33*avg;
-  }
-}
-
-self.onmessage = async ({ data: { center, half, clipRing, size, basins, options } }) => {
+const handleMessage = async ({ data: { center, half, clipRing, size, basins, options } }) => {
   try {
     const { lon, lat } = center;
     const P = tmerc(lon, lat);
@@ -58,7 +11,7 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
     const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
     const raw = await readFarmland([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
     const farm = buildFarmland(raw, P, half, clipRing, options);
-    const counts = Object.fromEntries(Object.entries(farm).map(([key, list]) => [key, list.length]));
+    const counts = Object.fromEntries(['fields', 'ponds', 'canals', 'farmRoads'].map((key) => [key, farm[key].length]));
     counts.fields = new Set(farm.fields.map(f => f.sourceId)).size;
     const missing = Object.keys(raw.missing || {});
     if (!Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
@@ -120,7 +73,7 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
     const pixels = ctx.getImageData(0, 0, size, size).data;
     ctx.clearRect(-half, -half, 2 * half, 2 * half);
     if (options.natural && counts.fields) {
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = '#000';
       for (const rings of [...options.buildings, ...options.water, ...farm.ponds.map(p => p.rings)]) {
         ctx.beginPath();
         for (const ring of rings) draw(ring,true);
@@ -128,7 +81,8 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
       }
       lines(options.roads, '#fff', 4);
       lines(farm.farmRoads, '#fff', 3.5);
-      if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#fff', 2/k);
+      lines(farm.canals, '#000', 3);
+      if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#000', 2/k);
       bridgeFields(pixels,ctx.getImageData(0,0,size,size).data,size,k);
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
@@ -136,7 +90,7 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
       // B 由岸向內漸深。全區只模糊一次，避免逐口池加濾鏡或多傳一張 GPU 貼圖。
       ctx.fillStyle = '#000';
       ctx.fillRect(-half, -half, 2 * half, 2 * half);
-      const surfaces = options.natural ? pondSurfaces(farm.ponds, basins) : farm.ponds.map(p => p.rings);
+      const surfaces = options.natural ? pondSurfaces(farm.ponds, basins, farm.pondBlockers) : farm.ponds.map(p => p.rings);
       // 所有外埂先畫成同一層，再逐口覆上水面。相鄰窄岸共用植被與土色。
       if (options.natural) lines(surfaces.flatMap(rings => rings.map(r => [...r,r[0]])), '#000029', 8);
       for (const rings of surfaces) {
@@ -152,6 +106,29 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
         pixels[i] = Math.max(pixels[i], pools[i]);
       }
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
+    }
+    // 圓角及水色模糊後再扣一次建築及實際路幅，避免邊緣回滲。
+    if (options.natural) {
+      ctx.fillStyle = ctx.strokeStyle = '#000';
+      ctx.lineWidth = 1.6;
+      for (const rings of options.buildings) {
+        ctx.beginPath();
+        for (const ring of rings) draw(ring,true);
+        ctx.fill('evenodd');
+        ctx.stroke();
+      }
+      const widths = new Map();
+      options.roads.forEach((pts,i) => {
+        const width = Math.ceil(options.roadWidths?.[i] || 4);
+        if (!widths.has(width)) widths.set(width, []);
+        widths.get(width).push(pts);
+      });
+      for (const [width, list] of widths) lines(list, '#000', width + 1);
+      const hard = ctx.getImageData(0,0,size,size).data;
+      for (let i=0; i<pixels.length; i+=4) if (hard[i+3]) {
+        pixels[i] = pixels[i+1] = pixels[i+2] = 0;
+      }
+      ctx.clearRect(-half,-half,2*half,2*half);
     }
     lines(farm.farmRoads, '#fff', 3.5);
     const paths = ctx.getImageData(0, 0, size, size).data;
@@ -172,3 +149,5 @@ self.onmessage = async ({ data: { center, half, clipRing, size, basins, options 
     self.postMessage({ error: e.message });
   }
 };
+
+if (typeof self !== 'undefined') self.onmessage = handleMessage;
