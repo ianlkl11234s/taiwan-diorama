@@ -5,7 +5,7 @@ import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import pc from 'polygon-clipping';
-import { sampleE, S } from './geometry.js';
+import { surfaceHeight, S } from './geometry.js';
 import { ptInRing, clipLineToRing } from './shape-utils.js';
 import { tmerc, clipLine, minRect } from './gen/geom.js';
 
@@ -17,7 +17,7 @@ const toRad = Math.PI / 180;
 const lonToX = (lon, z) => (lon + 180) / 360 * 2 ** z;
 const latToY = (lat, z) => (1 - Math.asinh(Math.tan(lat * toRad)) / Math.PI) / 2 * 2 ** z;
 const inside = (x, y, half, ring) => Math.abs(x) < half && Math.abs(y) < half && (!ring || ptInRing(x, y, ring));
-const ground = (surf, half, x, y) => Math.max(surf.seaLevel ?? -Infinity, sampleE(surf.E, half, surf.N, x, y));
+const ground = (surf, half, x, y) => Math.max(surf.seaLevel ?? -Infinity, surfaceHeight(surf, x, y));
 const centreDistance = ([x, y]) => x * x + y * y;
 
 function localPoints(fc, project, half, ring, onlyOfficial = false) {
@@ -140,13 +140,29 @@ function addRoad(group, pts, surf, half) {
   const verts = [], indices = [], sampled = [], width = 1.6;
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1], [bx, by] = pts[i], length = Math.hypot(bx - ax, by - ay), steps = Math.max(1, Math.ceil(length / 8));
-    for (let j = i === 1 ? 0 : 1; j <= steps; j++) sampled.push([ax + (bx - ax) * j / steps, ay + (by - ay) * j / steps]);
+    for (let j = i === 1 ? 0 : 1; j <= steps; j++) {
+      const p = [ax + (bx - ax) * j / steps, ay + (by - ay) * j / steps];
+      const last = sampled.at(-1);
+      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.02) sampled.push(p);
+    }
   }
   if (sampled.length < 2) return;
   for (let i = 0; i < sampled.length; i++) {
-    const a = sampled[Math.max(0, i - 1)], b = sampled[Math.min(sampled.length - 1, i + 1)], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const nx = -(b[1] - a[1]) / len * width, ny = (b[0] - a[0]) / len * width;
-    for (const side of [-1, 1]) { const x = sampled[i][0] + nx * side, y = sampled[i][1] + ny * side; verts.push(x * S, (ground(surf, half, x, y) + .12) * S, -y * S); }
+    const p = sampled[i], prev = sampled[Math.max(0, i - 1)], next = sampled[Math.min(sampled.length - 1, i + 1)];
+    const inX = p[0] - prev[0], inY = p[1] - prev[1], inLen = Math.hypot(inX, inY) || 1;
+    const outX = next[0] - p[0], outY = next[1] - p[1], outLen = Math.hypot(outX, outY) || 1;
+    const nx = -inY / inLen, ny = inX / inLen, outNx = -outY / outLen, outNy = outX / outLen;
+    let mx, my, scale = width;
+    if (i === 0) [mx, my] = [outNx, outNy];
+    else if (i === sampled.length - 1) [mx, my] = [nx, ny];
+    else {
+      const mx0 = nx + outNx, my0 = ny + outNy, mLen = Math.hypot(mx0, my0);
+      // 完全折返時保留入彎方向，不能讓兩側頂點塌到中心線。
+      [mx, my] = mLen > 1e-4 ? [mx0 / mLen, my0 / mLen] : [nx, ny];
+      // 斜接維持林道路幅；髮夾彎限制外側長刺，避免突兀的三角延伸。
+      scale = Math.min(width * 1.5, width / Math.max(0.45, Math.abs(mx * nx + my * ny)));
+    }
+    for (const side of [-1, 1]) { const x = p[0] + mx * scale * side, y = p[1] + my * scale * side; verts.push(x * S, (ground(surf, half, x, y) + .12) * S, -y * S); }
     if (i) indices.push(2*i-2, 2*i, 2*i-1, 2*i-1, 2*i, 2*i+1);
   }
   const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); geometry.setIndex(indices); geometry.computeVertexNormals();

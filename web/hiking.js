@@ -3,15 +3,15 @@ import { Group } from 'three';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { sampleE, S } from './geometry.js';
+import { surfaceHeight, S } from './geometry.js';
 
 export function createHikingOverlay(trails, surf) {
-  const { half, E, N } = surf;
+  const { half } = surf;
   const byName = new Map(), surface = [];
   for (const trail of trails) {
     const name = trail.name?.trim() || '未命名步道';
     const pts = trail.pts;
-    // 每段獨立，不跨越裁切缺口。抬高標線以免被樹冠遮住，沿地形每 6 m 取樣。
+    // 每段獨立，不跨越裁切缺口。只微抬避開 z-fighting，沿地形每 6 m 取樣。
     const positions = [];
     for (let i = 1; i < pts.length; i++) {
       const [x, y] = pts[i - 1], vx = pts[i][0] - x, vy = pts[i][1] - y;
@@ -19,9 +19,9 @@ export function createHikingOverlay(trails, surf) {
       if (!n) continue;
       for (let j = 0; j <= n; j++) {
         const a = x + vx * j / n, b = y + vy * j / n;
-        const h = Math.max(surf.seaLevel ?? -Infinity, sampleE(E, half, N, a, b));
-        positions.push(a * S, (h + 2) * S, -b * S);
-        if (j && j < n) positions.push(a * S, (h + 2) * S, -b * S);
+        const h = Math.max(surf.seaLevel ?? -Infinity, surfaceHeight(surf, a, b));
+        positions.push(a * S, (h + 0.24) * S, -b * S);
+        if (j && j < n) positions.push(a * S, (h + 0.24) * S, -b * S);
       }
     }
     if (!positions.length) continue;

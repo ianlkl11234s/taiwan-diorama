@@ -1,9 +1,9 @@
 // 近景稻叢：低面數彎曲葉片／稻穗，根部固定並延續遠景的風帶。
 import * as THREE from 'three';
-import { sampleE, S } from './geometry.js';
+import { surfaceHeight, S } from './geometry.js';
 
 export function riceClumps(surf, farm, ground, uniforms, lowPower) {
-  const { E, N, half } = surf;
+  const { half } = surf;
   const count = lowPower ? 64 : 96, leaves = lowPower ? 3 : 5, segments = 2;
   const positions = [], leaf = [], t = [], side = [], ear = [], indices = [];
   // 每葉兩段帶狀面；最後一葉是結穗時才展開的細長穗軸。
@@ -98,14 +98,15 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
     const pixel = (w, u, v) => (Math.floor(v*w)*w + Math.floor(u*w))*4;
     for (let i = -count/2; i < count/2; i++) for (let j = -count/2; j < count/2; j++) {
       if (i*i + j*j >= count*count/4) continue;
-      const x = cx + i, y = cy + j, u = 0.5 + x/(2*half), v = 0.5 + y/(2*half);
+      const seed = (Math.imul(cx+i,73856093) ^ Math.imul(cy+j,19349663)) >>> 0;
+      const x = cx + i + (seed & 255)/512, y = cy + j - ((seed>>8)&255)/512;
+      const u = 0.5 + x/(2*half), v = 0.5 + y/(2*half);
       if (u <= 0 || v <= 0 || u >= 1 || v >= 1) continue;
       const k = pixel(farm.width,u,v), r = pixel(ground.width,u,1-v);
       if (farm.data[k] < 50 || farm.data[k+2] || farm.data[k+3] || ground.data[r] || ground.data[r+3]) continue;
-      const h = sampleE(E,half,N,x,y);
+      const h = surfaceHeight(surf,x,y);
       if (Number.isFinite(surf.seaLevel) && h <= surf.seaLevel) continue;
-      const seed = (Math.imul(x,73856093) ^ Math.imul(y,19349663)) >>> 0;
-      roots.setXYZW(n, x + (seed & 255)/512, h - 0.15, -y + ((seed>>8)&255)/512, ((seed>>16)&255)/255);
+      roots.setXYZW(n, x, h - 0.04, -y, ((seed>>16)&255)/255);
       rowAngle.setX(n, Math.PI * farm.data[k+1] / 255);
       edgeFade.setX(n++, 1 - THREE.MathUtils.smoothstep(Math.hypot(i, j), count*0.22, count*0.50));
     }

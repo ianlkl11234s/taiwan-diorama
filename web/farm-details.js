@@ -1,6 +1,6 @@
 // 魚塭近景的小尺度示意物；座標輸入為 local 公尺，輸出沿用 Three 世界公里。
 import * as THREE from 'three';
-import { S, sampleE } from './geometry.js';
+import { S, surfaceHeight } from './geometry.js';
 import { inPoly as inPond, distRings } from './gen/geom.js';
 
 const MAX_PONDS = 24;
@@ -68,7 +68,8 @@ export function farmDetails(surf, ponds, farm, ground, lowPower, time, night, pi
     for (let n = 0; n < 18 && !waterSite; n++) {
       const x = b.x0 + (b.x1 - b.x0) * hash(i * 71 + n * 17 + 1);
       const z = b.y0 + (b.y1 - b.y0) * hash(i * 71 + n * 17 + 2);
-      if (inPond(x, z, p.rings) && distRings(x,z,p.rings) > 3 && imageClear(ground, surf.half, x, z, farm)) waterSite = { x, z };
+      if (inPond(x, z, p.rings) && distRings(x,z,p.rings) > 3 && [[0,0],[2,0],[-2,0],[0,2],[0,-2]].every(([u,v]) =>
+          picker.pick(x+u,z+v,0) < 0 && imageClear(ground, surf.half, x+u, z+v, farm))) waterSite = { x, z };
     }
     if (!waterSite) continue;
     const yaw = seed * Math.PI * 2;
@@ -87,11 +88,11 @@ export function farmDetails(surf, ponds, farm, ground, lowPower, time, night, pi
       if (inPond(mx+dx/d, mz+dz/d, p.rings)) { dx = -dx; dz = -dz; }
       const x = mx + dx / d * 2.6, z = mz + dz / d * 2.6;
       if (inPond(x, z, p.rings) || picker.pick(x,z,0) >= 0 || !imageClear(ground, surf.half, x, z, farm,true)) continue;
-      plants.push({ x, y: sampleE(surf.E,surf.half,surf.N,x,z) + 0.29, z, ry: Math.atan2(dx, dz), sx: 0.55, sy: 0.72 + hash(i * 23 + k) * 0.35, sz: 0.55 });
+      plants.push({ x, y: surfaceHeight(surf,x,z) + 0.29, z, ry: Math.atan2(dx, dz), sx: 0.55, sy: 0.72 + hash(i * 23 + k) * 0.35, sz: 0.55 });
       const shedX = x + dx / d * 2.4, shedZ = z + dz / d * 2.4;
       if (k === 0 && i % 3 === 0 && !inPond(shedX, shedZ, p.rings) && [[0,0],[1.6,1.6],[1.6,-1.6],[-1.6,1.6],[-1.6,-1.6]].every(([u,v]) =>
         picker.pick(shedX+u,shedZ+v,0) < 0 && imageClear(ground,surf.half,shedX+u,shedZ+v,farm,true))) {
-        sheds.push({ x: shedX, y: sampleE(surf.E,surf.half,surf.N,shedX,shedZ) + 0.70, z: shedZ, ry: Math.atan2(dx, dz), sx: 2.8, sy: 1.5, sz: 1.9 });
+        sheds.push({ x: shedX, y: surfaceHeight(surf,shedX,shedZ) + 0.70, z: shedZ, ry: Math.atan2(dx, dz), sx: 2.8, sy: 1.5, sz: 1.9 });
       }
     }
   }

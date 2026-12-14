@@ -193,7 +193,7 @@ function sampleVec3(arr, half, N, x, y) {
 }
 
 // ---------- 自適應三角網（RTIN，Martini 演算法；支援任意裁切邊界強制全解析無 T-junction） ----------
-export function rtinIndex(E, M, maxErr, forceVerts = null, keepTri = null) {
+export function rtinIndex(E, M, maxErr, forceVerts = null, keepTri = null, splits = null) {
   const T = M - 1;
   if ((T & (T - 1)) !== 0) throw new Error(`RTIN 需要 2^k+1 個頂點，現在是 ${M}`);
   const numTri = T * T * 2 - 2, numParent = numTri - T * T;
@@ -222,6 +222,7 @@ export function rtinIndex(E, M, maxErr, forceVerts = null, keepTri = null) {
   const tri = (ax, ay, bx, by, cx, cy) => {
     const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
     if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && err[my * M + mx] > maxErr) {
+      if (splits) splits[my * M + mx] = 1;
       tri(cx, cy, ax, ay, mx, my);
       tri(bx, by, cx, cy, mx, my);
     } else {
@@ -233,6 +234,27 @@ export function rtinIndex(E, M, maxErr, forceVerts = null, keepTri = null) {
   tri(0, 0, T, T, T, 0);
   tri(T, T, 0, 0, 0, T);
   return new Uint32Array(out);
+}
+
+// 沿建模時保留的分割點找出實際畫出的三角面，避免簡化後的地形與原高程相差數十公分。
+export function surfaceHeight(surf, x, y) {
+  const { half, N, E, splits } = surf;
+  if (!splits) return sampleE(E, half, N, x, y);
+  const u = (x + half) * N / (2 * half), v = (half - y) * N / (2 * half), m = N + 1;
+  let ax = 0, ay = 0, bx = N, by = N, cx = N, cy = 0;
+  if (u < v) { ax = ay = N; bx = by = cx = 0; cy = N; }
+  for (;;) {
+    const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
+    const a = (u - cx) * (ax - cx) + (v - cy) * (ay - cy);
+    const b = (u - cx) * (bx - cx) + (v - cy) * (by - cy);
+    const d = (ax - cx) ** 2 + (ay - cy) ** 2;
+    if (d === 1 || !splits[my * m + mx]) {
+      return (a * E[ay*m+ax] + b * E[by*m+bx] + (d-a-b) * E[cy*m+cx]) / d;
+    }
+    if (a >= b) { bx = ax; by = ay; ax = cx; ay = cy; }
+    else { ax = bx; ay = by; bx = cx; by = cy; }
+    cx = mx; cy = my;
+  }
 }
 
 export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
@@ -262,8 +284,9 @@ export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeVertexNormals();
 
+  surf.splits = maxErr > 0 || clipRing?.length >= 3 ? new Uint8Array(M * M) : null;
   if (!clipRing || clipRing.length < 3) {
-    if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr), 1));
+    if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr, null, null, surf.splits), 1));
     const ao = new THREE.DataTexture(new Uint8Array(M * M).fill(255), M, M, THREE.RedFormat, THREE.UnsignedByteType);
     ao.magFilter = ao.minFilter = THREE.LinearFilter;
     ao.needsUpdate = true;
@@ -313,7 +336,7 @@ export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
     }
     const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3;
     return inV[Math.round(my) * M + Math.round(mx)] === 1;
-  });
+  }, surf.splits);
 
   // 邊界格（僅 ~1,000–1,600 格）做精確四邊形-多邊形交集並三角化
   const exPos = [], exNor = [], exElev = [], exSlope = [], exIdx = [];
