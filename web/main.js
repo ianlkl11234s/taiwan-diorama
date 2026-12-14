@@ -952,7 +952,7 @@ function terrainMaterial(st) {
   const g = st.ground;
   const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
   const u = {
-    uContour: contourStep, uSea: { value: SEA ?? -1e6 }, uRange: { value: seaRange },
+    uSeaOpacity: seaOpacity, uContour: contourStep, uSea: { value: SEA ?? -1e6 }, uRange: { value: seaRange },
     uBed: { value: new THREE.Color(st.water.deep || st.water.color).lerp(new THREE.Color('#023356'), 0.9) },
     uLow: { value: new THREE.Color(t.low) }, uHigh: { value: new THREE.Color(t.high) }, uSlopeC: { value: new THREE.Color(t.slope) },
     uMin: { value: Math.max(meta.height.min_m - BASE, SEA ?? -1e9) }, uMax: { value: meta.height.max_m - BASE },
@@ -970,7 +970,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uRiceStage, uRiceWind, uRiceTime; uniform float uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1043,6 +1043,9 @@ function terrainMaterial(st) {
         if (depthM > 0.0 && pond < 0.1) {
           float t = clamp(depthM / uRange, 0.0, 1.0);
           vec3 bed = mix(mix(uLow, vec3(0.065,0.40,0.34), 0.72), uBed, pow(t, 0.42));
+          // 水面淡去時同步減弱海床的深藍染色，讓淺灘與深槽仍有明暗差。
+          vec3 bare = mix(vec3(0.61,0.55,0.38), vec3(0.105,0.19,0.21), sqrt(t));
+          bed = mix(bed, bare, 1.0 - smoothstep(0.0,0.26,uSeaOpacity));
           tc = mix(tc, bed * (1.0 - 0.25 * min(vSlope, 1.0)), smoothstep(0.0, 2.0, depthM));
           if (uContour > 0.0) {
             float band = depthM / uContour;
@@ -2908,12 +2911,22 @@ if (SEA !== null) {
   $('contourLabel').textContent = `海床等深線 · 每 ${seaStep} m`;
   const clarity = $('seaClear');
   const scale = $('seaScale');
+  const presets = $('seaPresets').querySelectorAll('button');
   const labelClear = () => {
+    for (const button of presets) {
+      const selected = button.dataset.clarity === clarity.value;
+      button.classList.toggle('on', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    }
     $('seaClearLabel').value = clarity.value === '100' ? '隱藏海水' : clarity.value + '%';
     seaOpacity.value = 1 - +clarity.value / 100;
   };
   labelClear();
-  clarity.oninput = () => { labelClear(); dirty = true; };
+  clarity.oninput = () => { labelClear(); dirty = true; wakeFrame(); };
+  for (const button of presets) button.onclick = () => {
+    clarity.value = button.dataset.clarity;
+    clarity.oninput();
+  };
   $('seaContours').onchange = e => { contourStep.value = e.target.checked ? seaStep : 0; dirty = true; };
   scale.oninput = () => { $('seaScaleLabel').value = (+scale.value).toFixed(1) + '×'; };
   // 放開滑桿才更新網格與側壁。保留原始 aElev，反覆調整不會累積高程誤差。
