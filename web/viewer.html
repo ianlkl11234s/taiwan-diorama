@@ -448,7 +448,9 @@
 </script>
 <script src="./gate.js"></script>
 <script type="module">
-  dioramaGate(() => import('./main.js').catch((e) => {
+  // 暫停攀登場景，舊書籤也不啟動 WebGL 或下載模型。
+  if (new URLSearchParams(location.search).get('scene') === 'ascent') location.replace('./#moments');
+  else dioramaGate(() => import('./main.js').catch((e) => {
     console.warn(e);
     window.__diorama = { failed: /WebGL|context/i.test(String(e)) ? '這個瀏覽器的 WebGL 不可用，模型無法顯示。' : '模型沒有建起來：' + (e.message || e) };
   }));

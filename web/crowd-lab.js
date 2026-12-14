@@ -201,6 +201,7 @@ export function startLab({root,tower,base,bldGeo,ground,trees,blds,landuse,water
     <h1>台北 101 跨年夜</h1>
     <div><select aria-label="視角"><option value="skyline">人海與煙火</option><option value="tower">塔身近景</option><option value="plaza">市民廣場</option><option value="district">信義街區</option><option value="street">松壽路口</option><option value="east">信義路東側</option><option value="overview">模型全景</option></select>
     <button id="flowToggle">暫停</button></div>
+    <label id="miniatureRow"><input type="checkbox" id="momentMiniature">微縮模式 <small>移軸柔焦</small></label>
     <div id="sparkRow"><label><input id="sparkOn" type="checkbox" checked>煙火</label><span id="sparkTitle"></span></div>
     <div id="sparkChapters" aria-label="煙火章節">${chapters.map((name,i)=>`<button title="${name}" aria-label="${name}" data-part="${i}">0${i+1}</button>`).join('')}</div>
     <div id="warmSettings"><label>暖光 <input id="warmRate" type="range" min="0" max="12" value="4"><span>4%</span></label></div>

@@ -162,7 +162,7 @@ const canvas = $('c');
 // 跨年人群以 4× MSAA 的 HDR 場景合成，送到螢幕的是全畫面矩形，無需第二次 MSAA。
 const tower101 = blds.find(b => b.lm === '101' && b.rect);
 const momentId = !GEN && PACK_NAME === 'xiangshan-xinyi' && tower101 &&
-  ['nye', 'ascent'].includes(qParams.get('scene')) ? qParams.get('scene') : null;
+  qParams.get('scene') === 'nye' ? 'nye' : null;
 const crowdMode = momentId === 'nye';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !crowdMode, preserveDrawingBuffer: false });
 // 以畫布總像素限制 HDR、MSAA 與景深緩衝，避免大螢幕按 DPR² 放大。
@@ -812,6 +812,7 @@ function ensurePostTargets() {
   const keepDepth = photo || !!crowdCache;
   if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === keepDepth) return;
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
+  rtDofA = null;
   rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: lowPower ? 0 : 4 });
   if (keepDepth) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
@@ -837,7 +838,7 @@ function renderMain(poster = false, ambient = false) {
   const savedAlpha = renderer.getClearAlpha();
   scene.background = null;
   renderer.setClearColor(0x000000, 0);
-  const reuse = crowdCache && motionFrames<3 && !poster && focusMode==='off' && !hikingChk.checked && !railOn && !floatOn && weather.mode()==='clear';
+  const reuse = crowdCache && motionFrames<3 && !poster && !photo && !hikingChk.checked && !railOn && !floatOn && weather.mode()==='clear';
   // 移動中不取用底圖，省去多重取樣深度的解析。鏡頭景深仍需深度紋理。
   rtScene.resolveDepthBuffer = !!reuse || photo;
   if (reuse) {
@@ -903,15 +904,17 @@ function renderMain(poster = false, ambient = false) {
     return;
   }
 
-  // 線性 HDR 移軸景深雙 pass（直接讀 rtScene，省一次全螢幕複製，零暗邊零色偏）
+  // 人潮合成已占用 B 時，水平柔焦另寫入 A，保留城市底圖及煙火。
   const w = rtScene.width, h = rtScene.height;
-  dofHMat.uniforms.tSrc.value = rtScene.texture;
+  if (reuse && !rtDofA) rtDofA = new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false});
+  const horizontal = reuse ? rtDofA : rtDofB;
+  dofHMat.uniforms.tSrc.value = hdr.texture;
   dofHMat.uniforms.uDir.value.set(1.2 / w, 0);
   quad.material = dofHMat;
-  renderer.setRenderTarget(rtDofB);
+  renderer.setRenderTarget(horizontal);
   renderer.render(quadScene, quadCam);
 
-  dofFinalMat.uniforms.tSrc.value = rtDofB.texture;
+  dofFinalMat.uniforms.tSrc.value = horizontal.texture;
   dofFinalMat.uniforms.tBloom.value = rtBloomA.texture;
   dofFinalMat.uniforms.uBloomI.value = bloomI;
   dofFinalMat.uniforms.uDir.value.set(0, 1.2 / h);
@@ -3619,6 +3622,13 @@ if (momentId) {
     view: window.__diorama.setCamera, redraw: () => { if (lab) { crowdChanged=true; wakeFrame(); } else dirty=true; },
   });
   if (lab) {
+    const miniature = $('momentMiniature');
+    miniature.checked = focusMode === 'tilt';
+    miniature.onchange = () => {
+      setFocus(miniature.checked ? 'tilt' : 'off');
+      if (!miniature.checked) { rtDofA?.dispose(); rtDofA = null; }
+      wakeFrame();
+    };
     crowdCache = lab.createCrowdCache(renderer,camera,scene,window.__crowd.layer.group,trafficOverlay.group,window.__crowd.spark);
     window.__crowd.cacheStats = crowdCache.stats;
     window.__crowd.cars = trafficOverlay.count;

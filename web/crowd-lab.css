@@ -30,7 +30,9 @@
 #crowdLab nav a { color:#f4cea0; text-decoration:none; }
 #crowdLab nav a:hover { text-decoration:underline; }
 #crowdLab #sparkRow { margin:16px 0 8px; }
-#crowdLab #sparkOn { width:auto; margin:0 4px 0 0; accent-color:#f4cea0; }
+#crowdLab #miniatureRow { justify-content:flex-start; margin-top:12px; cursor:pointer; }
+#crowdLab #miniatureRow small { margin-left:auto; }
+#crowdLab #momentMiniature, #crowdLab #sparkOn { width:auto; margin:0 4px 0 0; accent-color:#f4cea0; }
 #crowdLab #sparkTitle { color:#f4cea0; font-size:12px; }
 #crowdLab #sparkChapters[hidden] { display:none; }
 #crowdLab #sparkChapters button { padding:6px; font-variant-numeric:tabular-nums; }
