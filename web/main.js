@@ -19,7 +19,7 @@ import { readVectorOptional } from './gen/sources.js';
 import { createWeather } from './weather.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
 import { districtDetails, streetLayout, cityParts } from './xinyi.js';
-import { createTrafficOverlay } from './traffic.js';
+import { createTrafficOverlay, outsideFestival } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
 
 const qParams = new URLSearchParams(location.search);
@@ -139,7 +139,12 @@ for (const ck of meta.checks || []) {
 
 // ---------- 場景（Phase 5：拿掉常駐 preserveDrawingBuffer 省 Retina ~138 MB 顯存） ----------
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: false });
+// 跨年人群以 4× MSAA 的 HDR 場景合成，送到螢幕的是全畫面矩形，無需第二次 MSAA。
+const tower101 = blds.find(b => b.lm === '101' && b.rect);
+const momentId = !GEN && PACK_NAME === 'xiangshan-xinyi' && tower101 &&
+  ['nye', 'ascent'].includes(qParams.get('scene')) ? qParams.get('scene') : null;
+const crowdMode = momentId === 'nye';
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !crowdMode, preserveDrawingBuffer: false });
 const MAX_DPR = Math.min(window.devicePixelRatio || 1, 2);
 let currentDpr = MAX_DPR;
 renderer.setPixelRatio(currentDpr);
@@ -231,7 +236,6 @@ buildings.castShadow = true; buildings.receiveShadow = true;
 model.add(buildings);
 
 const picker2D = new BuildingPicker(blds, 40);
-const tower101 = blds.find(b => b.lm === '101' && b.rect);
 let facades, sites;
 const detailLayers = new Map();
 if (tower101) {
@@ -369,7 +373,10 @@ async function initRailOverlay() {
 }
 
 // ---------- GPU 主幹道微縮車流光軌（1 draw call，可選開關） ----------
-const trafficOverlay = createTrafficOverlay(roads, surf);
+let updateMoment, crowdCache, crowdChanged=false;
+// 跨年只保留核心區外的環境車流，避免光軌穿過觀眾。
+const trafficRoads = momentId === 'nye' ? outsideFestival(roads) : roads;
+const trafficOverlay = createTrafficOverlay(trafficRoads, surf, crowdMode);
 model.add(trafficOverlay.group);
 let trafficOn = false, trafficPreference = null;
 function syncTraffic() {
@@ -704,22 +711,23 @@ const dofFinalMat = new THREE.ShaderMaterial({
 function ensurePostTargets() {
   const w = canvas.width, h = canvas.height;
   const photo = focusMode === 'lens';
-  if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === photo) return;
+  const keepDepth = photo || !!crowdCache;
+  if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === keepDepth) return;
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
   rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
-  if (photo) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+  if (keepDepth) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
   const bOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
   rtBloomA = new THREE.WebGLRenderTarget(bw, bh, bOpt);
   rtBloomB = new THREE.WebGLRenderTarget(bw, bh, bOpt);
-  const dOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+  const dOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: !!crowdCache };
   rtDofB = new THREE.WebGLRenderTarget(w, h, dOpt);
 }
 
-function renderMain(poster = false) {
+function renderMain(poster = false, ambient = false) {
   const useBloom = bloomStrength > 0.015;
   const photo = focusMode === 'lens';
-  if (focusMode === 'off' && !useBloom) {
+  if (focusMode === 'off' && !useBloom && !crowdMode) {
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
@@ -731,15 +739,26 @@ function renderMain(poster = false) {
   const savedAlpha = renderer.getClearAlpha();
   scene.background = null;
   renderer.setClearColor(0x000000, 0);
-  renderer.setRenderTarget(rtScene);
-  renderer.clear(true, true, false);
-  renderer.render(scene, camera);
+  const reuse = crowdCache && motionFrames<3 && !poster && focusMode==='off' && !railOn && !floatOn && weather.mode()==='clear';
+  // 移動中不取用底圖，省去多重取樣深度的解析。鏡頭景深仍需深度紋理。
+  if (crowdCache) rtScene.resolveDepthBuffer = reuse || photo;
+  if (reuse) {
+    crowdCache.render(rtScene,rtDofB,quad,quadScene,quadCam,camera.position.distanceTo(controls.target));
+  } else {
+    crowdCache?.invalidate();
+    renderer.setRenderTarget(rtScene);
+    renderer.clear(true, true, false);
+    renderer.render(scene, camera);
+  }
+  const hdr = reuse ? rtDofB : rtScene;
   scene.background = savedBg;
   renderer.setClearColor(savedClear, savedAlpha);
 
-  if (useBloom) {
+  // 鏡頭固定時只重用一幀柔光。人車、暖光本體與遮擋仍逐幀更新。
+  const keepBloom = reuse && useBloom && crowdCache.keepBloom(ambient);
+  if (useBloom && !keepBloom) {
     const bw = rtBloomA.width, bh = rtBloomA.height;
-    bloomExtractMat.uniforms.tSrc.value = rtScene.texture;
+    bloomExtractMat.uniforms.tSrc.value = hdr.texture;
     quad.material = bloomExtractMat;
     renderer.setRenderTarget(rtBloomA);
     renderer.render(quadScene, quadCam);
@@ -776,7 +795,7 @@ function renderMain(poster = false) {
     renderer.render(quadScene, quadCam);
   }
   if (focusMode !== 'tilt') {
-    compositeMat.uniforms.tScene.value = photo ? rtDofB.texture : rtScene.texture;
+    compositeMat.uniforms.tScene.value = photo ? rtDofB.texture : hdr.texture;
     compositeMat.uniforms.tBloom.value = rtBloomA.texture;
     compositeMat.uniforms.uBloomI.value = bloomI;
     compositeMat.uniforms.uBg.value.copy(savedBg);
@@ -2743,13 +2762,60 @@ function updateCamZoomText() {
     el.textContent = `縮放 ${pct}%`;
   }
 }
-controls.addEventListener('change', () => { dirty = true; updateCamZoomText(); });
+let viewChanged=false, motionFrames=0, slowFrames=0, lastMotion=-Infinity;
+let lastCrowdFrame=-Infinity, lastCrowdDraw=-Infinity;
+let crowdTimer;
+function wakeCrowd() {
+  if (crowdTimer===undefined) return;
+  clearTimeout(crowdTimer);
+  crowdTimer=undefined;
+  requestAnimationFrame(frame);
+}
+controls.addEventListener('change', () => {
+  viewChanged=true;
+  dirty=true;
+  if (crowdMode) wakeCrowd();
+  else updateCamZoomText();
+});
+
+// 連續移動期間才觀察幀距，避免每次操作都重建 Retina 畫布與離屏紋理。
+// 慢幀累積達門檻才降一級，待鏡位穩定再恢復，避免來回切換。
+function updateCrowdResolution(now) {
+  const gap=now-lastMotion;
+  // 縮放折返處可能好幾幀才觸發一次 change。用實際 RAF 間隔判斷掉幀。
+  const frameTime=now-lastCrowdFrame;
+  lastCrowdFrame=now;
+  if (viewChanged) {
+    if (gap>350) motionFrames=slowFrames=0;
+    if (motionFrames>0 && slowFrames<6) {
+      slowFrames=Math.max(0,slowFrames+(frameTime>22 ? 1 : -1));
+    }
+    motionFrames++;
+    lastMotion=now;
+  } else if (gap>220) motionFrames=slowFrames=0;
+  const ratio=MAX_DPR>1.4 && slowFrames>=6 ? MAX_DPR*.84 : MAX_DPR;
+  if (currentDpr===ratio) return;
+  currentDpr=ratio;
+  renderer.setPixelRatio(ratio);
+  dirty=true;
+}
 
 // ---------- 主迴圈：靜止時零重繪；動態 DPR 保護流暢度 ----------
 let dirty = true;
 let frames = 0;
 let perfRec = null;
 function frame(now) {
+  // 固定鏡位時配合人車時鐘休眠，預留一個螢幕更新週期。拖曳或編輯立即喚醒。
+  const resting = crowdCache && !dirty && !viewChanged && !crowdChanged && !perfRec &&
+    now-lastMotion>350 && !controls.autoRotate && !floatOn && !railOn && !rippleAnim &&
+    weather.mode()==='clear' && tTime===tTimeTarget && shellK===shellTarget;
+  if (resting) {
+    const wait=Math.min(100,updateMoment.nextDraw()-now-17);
+    if (wait>5) {
+      crowdTimer=setTimeout(wakeCrowd,wait);
+      return;
+    }
+  }
   requestAnimationFrame(frame);
   if (perfRec) { perfRec.t.push(now); perfRec.step?.(now); dirty = true; }
   if (Math.abs(tTime - tTimeTarget) > 1e-4) {
@@ -2783,15 +2849,15 @@ function frame(now) {
     applyLook(false, true);
   }
   const tSec = now * 0.001;
-  let overlayAnim = false;
+  let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
   if (railOn && railOverlay?.group?.visible) {
     railOverlay.uniforms.uNight.value = nightK;
     railOverlay.uniforms.uTime.value = tSec;
     overlayAnim = true;
   }
-  if (trafficOn && trafficOverlay.group.visible) {
+  if (trafficOn && trafficOverlay.group.visible && (!momentId || overlayAnim)) {
     trafficOverlay.uniforms.uNight.value = nightK;
-    trafficOverlay.uniforms.uTime.value = tSec;
+    trafficOverlay.uniforms.uTime.value = crowdMode ? updateMoment.clock : tSec;
     overlayAnim = true;
   }
   // 統一全風格浮動效果：任何風格開啟「浮動」皆會柔和懸浮上下律動
@@ -2806,8 +2872,10 @@ function frame(now) {
       model.position.y = solid.position.y = 0.045 + wave;
     }
   }
-  const moved = controls.update();
-  if (facades) {
+  const moved = !resting && controls.update();
+  if (crowdMode && !perfRec) updateCrowdResolution(now);
+  viewChanged=false;
+  if (facades && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
     const near = Math.min(0.02, dist * 0.038);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -2825,10 +2893,17 @@ function frame(now) {
   }
   const treeGeo = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? treeInst.userData.lod.far : treeInst.userData.lod.near;
   if (treeInst.geometry !== treeGeo) treeInst.geometry = treeGeo;
-  if (!dirty && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
+  if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
+  if (crowdMode && !perfRec) {
+    // 120 Hz 下合併緊鄰的相機更新。保留 dirty，最後一次操作仍會畫出。
+    if (motionFrames>=3 && now-lastCrowdDraw<10) { dirty=true; return; }
+    lastCrowdDraw=now;
+  }
+  if (dirty || moved || weatherAnim || (crowdChanged && crowdCache?.stats.far)) crowdCache?.invalidate();
+  crowdChanged=false;
   dirty = false;
   const c0 = performance.now();
-  renderMain();
+  renderMain(false, resting && overlayAnim && !weatherAnim);
   if (perfRec) perfRec.cpu.push(performance.now() - c0);
   frames++;
 }
@@ -2979,7 +3054,7 @@ if (new URLSearchParams(location.search).has('perf')) {
 
 // ---------- 啟動 ----------
 initAOWorker();
-const initStyle = qParams.get('style') || 'white';
+const initStyle = qParams.get('style') || (momentId ? 'city' : 'white');
 const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40), true);
 setStyle(initStyle);
@@ -3004,5 +3079,23 @@ $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 updateDockSummary();
 enrichCuratedPois();
 initRailOverlay();
+if (momentId) {
+  const { createMoment } = await import('./moments.js');
+  setTime(momentId === 'nye' ? 0.98 : 0.36, true);
+  $('dock').hidden = true;
+  document.body.classList.add('moment');
+  const lab = crowdMode ? await import('./crowd-lab.js') : null;
+  updateMoment = createMoment(momentId, {
+    lab: lab && (opts=>lab.startLab({...opts,bldGeo,navigating:()=>motionFrames>=3})), blds, landuse, water, roads, elevation:(x,y)=>grid.bicubic(x,y),
+    model, surf, terrainGeo, trees, tower: tower101.rect, base: tops[blds.indexOf(tower101)] - T101.spire,
+    rise: dy => { camera.position.y += dy; controls.target.y += dy; },
+    view: window.__diorama.setCamera, redraw: () => { if (lab) { crowdChanged=true; wakeCrowd(); } else dirty=true; },
+  });
+  if (lab) {
+    crowdCache = lab.createCrowdCache(renderer,camera,scene,window.__crowd.layer.group,trafficOverlay.group,window.__crowd.spark);
+    window.__crowd.cacheStats = crowdCache.stats;
+    window.__crowd.cars = trafficOverlay.count;
+  }
+}
 $('loading').remove();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });

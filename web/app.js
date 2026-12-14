@@ -1598,6 +1598,29 @@ $('panelMoreBtn').onclick = () => setPanelStage(3);
   const legacyFold = localStorage.getItem('diorama.panelFolded') === '1';
   setPanelStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyFold ? 1 : 2), false);
 }
+// 選點與城市時刻共用同一張地圖：僅切換側欄內容，不重設目前地點、裁切或底圖。
+function setExploreTab(tab) {
+  const moments = tab === 'moments';
+  history.replaceState(null,'',location.pathname+location.search+(moments?'#moments':''));
+  if (moments && $('panel').dataset.stage === '1') setPanelStage(2);
+  $('mapPicker').hidden = moments;
+  $('cityMoments').hidden = !moments;
+  document.querySelectorAll('#exploreTabs [data-explore-tab]').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.exploreTab === (moments ? 'moments' : 'map')));
+  });
+}
+document.querySelectorAll('#exploreTabs [data-explore-tab]').forEach((b) => {
+  b.onclick = () => setExploreTab(b.dataset.exploreTab);
+  b.onkeydown = e => {
+    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    const next = b === $('mapPickerTab') ? $('cityMomentsTab') : $('mapPickerTab');
+    next.click();
+    next.focus();
+  };
+});
+$('backToPicker').onclick = () => setExploreTab('map');
+if(location.hash==='#moments') setExploreTab('moments');
 $('toSwitch').onclick = () => {
   // 側邊版面時模型頁右側有控制面板：收藏面板改開在它左邊，不疊在一起
   $('switcher').classList.toggle('side', viewerUI()?.layout() === 'b');

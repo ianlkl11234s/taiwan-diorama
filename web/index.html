@@ -30,9 +30,30 @@
   #panel[data-stage="1"] h1 { margin: 0; font-size: 15px; line-height: 1.25; letter-spacing: .12em; display: inline; }
   #panelMiniMeta { display: none; font-size: 10.5px; color: var(--ink-soft); margin-left: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #panel[data-stage="1"] #panelMiniMeta { display: inline; }
-  #panel[data-stage="1"] > :not(#panelHead) { display: none !important; }
+  #panel[data-stage="1"] > :not(#panelHead):not(#exploreTabs) { display: none !important; }
   #panel[data-stage="2"] .stage-full { display: none !important; }
   #panel[data-stage="3"] #panelMoreBtn { display: none !important; }
+
+  /* 與選點並列的城市時刻分類：切換時不重建地圖，因此保留目前中心、裁切與底圖設定。 */
+  #exploreTabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border: 1px solid var(--line); }
+  #exploreTabs button { flex: 1; border: 0; padding: 7px 10px; background: transparent; color: var(--ink-soft); font: 500 11px var(--sans); letter-spacing: .07em; cursor: pointer; transition: background .16s, color .16s; }
+  #exploreTabs button:hover { color: var(--ink); }
+  #exploreTabs button[aria-selected="true"] { background: var(--chip-on); color: var(--chip-on-ink); }
+  #mapPicker:not([hidden]) { display: contents; }
+  #mapPicker > * { flex-shrink: 0; }
+  #panel:has(#cityMoments:not([hidden])) .lead { display:none; }
+  #cityMoments { display: grid; gap: 9px; }
+  #cityMoments[hidden] { display: none; }
+  .moments-intro { margin: -1px 0 2px; color: var(--ink-soft); font-size: 11px; line-height: 1.6; }
+  .moment-list { display: grid; gap: 7px; }
+  .moment-card { position: relative; display: grid; gap: 3px; padding: 12px 38px 12px 13px; border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.5); color: var(--ink); text-decoration: none; transition: border-color .18s, background .18s, transform .18s; }
+  .moment-card:hover { border-color: rgba(36,36,34,.62); background: rgba(255,255,255,.88); transform: translateY(-1px); }
+  .moment-card .moment-place { font-size: 9.5px; color: var(--ink-soft); letter-spacing: .16em; }
+  .moment-card strong { font: 500 14px var(--display); letter-spacing: .08em; }
+  .moment-card small { font-size: 10px; color: var(--ink-soft); }
+  .moment-card .moment-arrow { position: absolute; right: 13px; top: 50%; color: var(--ink-soft); font-size: 16px; transform: translateY(-50%); }
+  #backToPicker { justify-self: start; border: 0; border-bottom: 1px solid var(--line); padding: 5px 0 3px; background: transparent; color: var(--ink-soft); font: 500 10.5px var(--sans); letter-spacing: .1em; cursor: pointer; }
+  #backToPicker:hover { color: var(--ink); border-bottom-color: var(--ink); }
 
   /* 頂部三段式收合控制列（收｜簡｜全） */
   .stage-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); overflow: hidden; }
@@ -223,6 +244,11 @@
       <button type="button" data-pstage="3" title="第 3 段：完整展開（含邊長、完整度與收藏）">全</button>
     </div>
   </div>
+  <nav id="exploreTabs" aria-label="探索模式" role="tablist">
+    <button type="button" role="tab" id="mapPickerTab" aria-controls="mapPicker" aria-selected="true" data-explore-tab="map">地圖選點</button>
+    <button type="button" role="tab" id="cityMomentsTab" aria-controls="cityMoments" aria-selected="false" data-explore-tab="moments">城市時刻</button>
+  </nav>
+  <div id="mapPicker" role="tabpanel" aria-labelledby="mapPickerTab">
   <div id="search">
     <div class="sec-t">找地方或輸入經緯度</div>
     <input id="q" placeholder="地名或經緯度，如 象山、25.0337, 121.5648" autocomplete="off">
@@ -270,6 +296,25 @@
     <div id="shelf"></div>
   </div>
   <div class="fine stage-full"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物已涵蓋臺灣本島與澎湖、金門、馬祖、小琉球、綠島、蘭嶼（樹冠目前涵蓋本島）；臺中市用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方整合 Overture Maps、各縣市門牌坐標與 GBA 建物（CC BY-NC 4.0），整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
+  </div>
+  <section id="cityMoments" role="tabpanel" aria-labelledby="cityMomentsTab" hidden>
+    <p class="moments-intro">選一個時刻，從不同角度看信義區。</p>
+    <div class="moment-list">
+      <a class="moment-card" href="./viewer.html?scene=nye&amp;crowd=1">
+        <span class="moment-place">TAIPEI 101 · 2025.12.31</span>
+        <strong>跨年人海與煙火</strong>
+        <small>市民廣場人潮、街區車流與五幕煙火</small>
+        <span class="moment-arrow" aria-hidden="true">↗</span>
+      </a>
+      <a class="moment-card" href="./viewer.html?scene=ascent">
+        <span class="moment-place">TAIPEI 101 · 2026.01.25</span>
+        <strong>101 徒手攀登</strong>
+        <small>從信義路口到塔頂的高度變化</small>
+        <span class="moment-arrow" aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <button id="backToPicker" type="button">← 返回地圖選點</button>
+  </section>
 </aside>
 
 <div id="mapTools" class="ui">

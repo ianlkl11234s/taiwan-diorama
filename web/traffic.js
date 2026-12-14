@@ -42,7 +42,32 @@ function makeLane(points, laneOff, surf) {
   return len >= 18 ? { points: lane, u, len } : null;
 }
 
-export function createTrafficOverlay(roads, surf) {
+// 跨年示意區採保守邊界。逐段裁切，保留伸出管制區的道路；另留車道偏移空間。
+export function outsideFestival(roads) {
+  const result=[];
+  for(const road of roads) {
+    if(!MAJOR.has(road.c) && road.c!=='tertiary') continue;
+    let pts=[];
+    const flush=()=>{ if(pts.length>1) result.push({...road,pts}); pts=[]; };
+    for(let i=1;i<road.pts.length;i++) {
+      const [x,y]=road.pts[i-1], [u,v]=road.pts[i];
+      const cuts=[0,1];
+      for(const t of [(-155-x)/(u-x),(85-y)/(v-y)]) if(t>0 && t<1) cuts.push(t);
+      cuts.sort((a,b)=>a-b);
+      const at=t=>[x+(u-x)*t,y+(v-y)*t];
+      for(let j=1;j<cuts.length;j++) {
+        const [mx,my]=at((cuts[j-1]+cuts[j])/2);
+        if(mx < -155 && my>85) { flush(); continue; }
+        if(!pts.length) pts.push(at(cuts[j-1]));
+        pts.push(at(cuts[j]));
+      }
+    }
+    flush();
+  }
+  return result;
+}
+
+export function createTrafficOverlay(roads, surf, local=false) {
   const group = new THREE.Group();
   const uniforms = { uTime: { value: 0 }, uNight: { value: 0 }, uOpacity: { value: 0 } };
   if (!roads || !roads.length) return { group, uniforms, count: 0 };
@@ -50,9 +75,9 @@ export function createTrafficOverlay(roads, surf) {
   // 每條 road 保持完整折線；正反向各取其行車方向右側的車道。
   const routes = [];
   for (const r of roads) {
-    if (!MAJOR.has(r.c) || !r.pts || r.pts.length < 2) continue;
+    if ((!MAJOR.has(r.c) && !(local && r.c==='tertiary')) || !r.pts || r.pts.length < 2) continue;
     const laneOff = Math.min(4.2, Math.max(1.8, (r.w || 12) * 0.22));
-    const speedBase = r.c === 'motorway' ? 28 : r.c === 'trunk' ? 22 : r.c === 'primary' ? 17 : 13;
+    const speedBase = r.c === 'motorway' ? 28 : r.c === 'trunk' ? 22 : r.c === 'primary' ? 17 : r.c === 'tertiary' ? 9 : 13;
     const forward = makeLane(r.pts, laneOff, surf);
     const reverse = makeLane([...r.pts].reverse(), laneOff, surf);
     if (forward) routes.push({ ...forward, speedBase });

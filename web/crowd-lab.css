@@ -1,0 +1,36 @@
+#crowdLab {
+  position:fixed; left:20px; top:20px; z-index:8; width:234px; background:#131925ef;
+  padding:18px; color:#f9f3e6; font:13px var(--sans); border:1px solid #ffffff24;
+  box-shadow:0 16px 40px #06091448; max-height:calc(100vh - 80px); overflow:auto;
+}
+#crowdLab small { display:block; color:#bbbfcd; line-height:1.7; letter-spacing:.04em; }
+#crowdLab h1 { font-size:22px; font-weight:500; letter-spacing:.11em; margin:4px 0 14px; }
+#crowdLab div, #crowdLab label { display:flex; gap:4px; align-items:center; justify-content:space-between; }
+#crowdLab button, #crowdLab select { cursor:pointer; background:#303746; color:inherit; border:none; padding:9px 5px; flex:1; font:12px var(--sans); }
+#crowdLab button[aria-pressed=true], #crowdLab button:hover { color:#1e2330; background:#f4cea0; }
+#crowdLab nav { margin:-6px -6px 16px; }
+#crowdLab nav > * { padding:7px 4px; }
+#crowdLab select { flex:3; }
+#crowdLab #flowToggle[hidden] { display:none; }
+#crowdLab #warmSettings label { width:100%; }
+#crowdLab output { float:right; font-variant-numeric:tabular-nums; }
+#crowdLab details { margin:16px 0 12px; border-block:1px solid #ffffff26; padding:10px 0; }
+#crowdLab summary { cursor:pointer; }
+#crowdLab details > :not(summary) { margin-top:10px; }
+#crowdLab .finishes { display:grid; grid-template-columns:repeat(3,1fr); }
+#crowdLab .finishes button { font-size:11px; white-space:nowrap; }
+#crowdLab label input { width:120px; }
+#crowdLab [data-mode="ember"] { grid-column:1/-1; font-size:12px; }
+#crowdLab #warmSettings { margin-top:9px; gap:12px; }
+#crowdLab #warmSettings[hidden] { display:none; }
+#crowdLab #warmRate { width:148px; accent-color:#f4cea0; }
+#crowdLab #warmSettings span { width:29px; text-align:right; }
+#crowdLab button[data-n] { padding-inline:2px; white-space:nowrap; font-size:11px; }
+#crowdLab nav { display:flex; align-items:center; justify-content:space-between; margin:0 0 15px; }
+#crowdLab nav a { color:#f4cea0; text-decoration:none; }
+#crowdLab nav a:hover { text-decoration:underline; }
+#crowdLab #sparkRow { margin:16px 0 8px; }
+#crowdLab #sparkOn { width:auto; margin:0 4px 0 0; accent-color:#f4cea0; }
+#crowdLab #sparkTitle { color:#f4cea0; font-size:12px; }
+#crowdLab #sparkChapters[hidden] { display:none; }
+#crowdLab #sparkChapters button { padding:6px; font-variant-numeric:tabular-nums; }
