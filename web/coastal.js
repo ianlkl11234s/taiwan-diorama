@@ -74,6 +74,7 @@ function windFarm(group, sites) {
 
 export function createCoastal({ half, P, clipRing, surf }) {
   const group = new THREE.Group(), rotors = [], lights = [], floats = [];
+  let updateFloats = null;
   const counts = { towers: 0, turbines: 0, cages: 0 };
   const inside = (x, y) => Math.abs(x) < half && Math.abs(y) < half && (!clipRing || ptInRing(x, y, clipRing));
   const bed = (x, y) => sampleE(surf.E, half, surf.N, x, y);
@@ -109,13 +110,30 @@ export function createCoastal({ half, P, clipRing, surf }) {
       new THREE.MeshStandardMaterial({ color: 0xd28b4c, roughness: 0.6 }), floats.length);
     const mat = new THREE.Matrix4().makeRotationX(Math.PI/2);
     floats.forEach(([x,y],i) => hoops.setMatrixAt(i,mat.setPosition(x*S,(surf.seaLevel+0.45)*S,-y*S)));
+    hoops.userData.coastalFloats = true;
     group.add(hoops);
+    let lastFloatTick = -Infinity;
+    // 海面本身是 shader 動畫；浮環以稀疏更新跟上小幅浪湧，避免沿岸看起來漂浮在水面外。
+    updateFloats = seconds => {
+      const tick = Math.floor(seconds * 12);
+      if (tick === lastFloatTick) return;
+      lastFloatTick = tick;
+      const wave = tick / 12;
+      floats.forEach(([x,y],i) => {
+        const phase = i * 1.618;
+        const sway = Math.sin(wave * 0.47 + phase) * 0.18;
+        const rise = Math.sin(wave * 0.83 + phase) * 0.11;
+        hoops.setMatrixAt(i, mat.setPosition((x + sway)*S, (surf.seaLevel + 0.45 + rise)*S, (-y + sway*0.35)*S));
+      });
+      hoops.instanceMatrix.needsUpdate = true;
+    };
   }
   const spin = rotors.length ? windFarm(group, rotors) : null;
   return {
     group, counts,
     update(seconds, night) {
       spin?.(seconds);
+      updateFloats?.(seconds);
       for (const { pivot, beam, lantern } of lights) {
         pivot.visible = night > 0.02;
         pivot.rotation.y = seconds * 0.45;

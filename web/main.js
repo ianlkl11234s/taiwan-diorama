@@ -2913,7 +2913,7 @@ coastChk.onchange = async () => {
   }
   if (coastal) {
     coastal.group.visible = coastChk.checked;
-    $('coastMotionLabel').hidden = !coastChk.checked || !(coastal.counts.towers || coastal.counts.turbines);
+    $('coastMotionLabel').hidden = !coastChk.checked || !(coastal.counts.towers || coastal.counts.turbines || coastal.counts.cages);
     dirty = true;
     wakeFrame();
   }
@@ -3374,8 +3374,9 @@ function frame(now) {
     }
   }
   if (coastal?.group.visible) {
-    const moving = $('coastMotion').checked && (coastal.counts.turbines || (coastal.counts.towers && nightK > 0.02));
-    if (moving && tSec - coastTime >= 1 / 24) {
+    const { turbines, towers, cages } = coastal.counts;
+    const rate = turbines || (towers && nightK > 0.02) ? 24 : cages ? 12 : 0;
+    if ($('coastMotion').checked && rate && tSec - coastTime >= 1 / rate) {
       coastTime = tSec;
       overlayAnim = true;
     }
