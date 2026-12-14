@@ -774,14 +774,15 @@ export class Solids {
     e(0, false); e(n - 1, true);
   }
   geometry() {
+    // 建造時容量倍增，完成後只保留有效頂點和索引，避免 subarray 長期引用整份預留空間。
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.P.subarray(0, this.vLen * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.N.subarray(0, this.vLen * 3), 3));
-    g.setAttribute('aColor', new THREE.BufferAttribute(this.C.subarray(0, this.vLen * 3), 3));
-    g.setAttribute('aBid', new THREE.BufferAttribute(this.B.subarray(0, this.vLen), 1));
-    g.setAttribute('aH', new THREE.BufferAttribute(this.H.subarray(0, this.vLen), 1));
-    g.setAttribute('aBase', new THREE.BufferAttribute(this.G.subarray(0, this.vLen), 1));
-    g.setIndex(new THREE.BufferAttribute(this.I.subarray(0, this.iLen), 1));
+    g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, this.vLen * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.N.slice(0, this.vLen * 3), 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.C.slice(0, this.vLen * 3), 3));
+    g.setAttribute('aBid', new THREE.BufferAttribute(this.B.slice(0, this.vLen), 1));
+    g.setAttribute('aH', new THREE.BufferAttribute(this.H.slice(0, this.vLen), 1));
+    g.setAttribute('aBase', new THREE.BufferAttribute(this.G.slice(0, this.vLen), 1));
+    g.setIndex(new THREE.BufferAttribute(this.I.slice(0, this.iLen), 1));
     return g;
   }
 }

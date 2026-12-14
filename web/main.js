@@ -159,7 +159,10 @@ const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xffffff, 0);
 scene.background = new THREE.Color();
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const room = new RoomEnvironment();
+scene.environment = pmrem.fromScene(room, 0.04).texture;
+room.dispose();
+pmrem.dispose();
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 80);
 const controls = new OrbitControls(camera, canvas);
@@ -290,10 +293,7 @@ waterMesh.receiveShadow = true;
 model.add(waterMesh);
 
 const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.94 });
-const treeInst = treeMesh(trees, surf, treeMat);
-treeInst.castShadow = true; treeInst.receiveShadow = true;
-model.add(treeInst);
-let grove = null;
+let treeInst = null, grove = null;
 
 // 「我家」3D 同心圓距離環（250 m / 500 m / 自訂半徑）
 const homeRingsGroup = new THREE.Group();
@@ -406,10 +406,11 @@ ground.add(floor, shadowFloor, contact);
 
 // ---------- 白色漂浮的地面投影（烘焙高斯模糊貼圖） ----------
 const BAKE_N = 1024, BAKE_EXT = 8;
-const rtOpt = { type: THREE.HalfFloatType, depthBuffer: false };
-const rtRaw = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, { type: THREE.HalfFloatType });
+// 投影全是同一平面上的白色遮罩，無須深度。模糊只讀紅色，最終 alphaMap 讀綠色。
+const rtOpt = { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false };
 const rtA = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt), rtB = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt);
-const rtSmall = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt), rtOut = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt);
+const rtSmall = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt);
+const rtOut = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, { ...rtOpt, format: THREE.RGFormat });
 const flatMat = new THREE.ShaderMaterial({
   uniforms: { uL: { value: new THREE.Vector3(0, 1, 0) }, uFloor: { value: 0 }, uMax: { value: 3.2 } },
   vertexShader: /* glsl */`
@@ -471,6 +472,7 @@ function blurPass(src, dst, dx, dy) {
   renderer.setRenderTarget(dst);
   renderer.render(quadScene, quadCam);
 }
+let floorShadowBuilt = false;
 function bakeFloorShadow(fast = false) {
   if (frameType !== 'off' || !current.floor.baked) return;
   const L = key.position.clone().normalize();
@@ -485,11 +487,12 @@ function bakeFloorShadow(fast = false) {
   const sAuto = renderer.shadowMap.enabled;
   scene.background = null; scene.overrideMaterial = flatMat; renderer.shadowMap.enabled = false;
   renderer.setClearColor(0x000000, 1);
-  renderer.setRenderTarget(rtRaw); renderer.clear(); renderer.render(scene, bakeCam);
+  // 小半徑模糊完成後才需要第二張暫存，先借 rtB 存原始遮罩。
+  renderer.setRenderTarget(rtB); renderer.render(scene, bakeCam);
   scene.overrideMaterial = null; scene.background = bg; renderer.shadowMap.enabled = sAuto;
   hide.forEach((o, i) => (o.visible = vis[i]));
   const s = current.floor.blur || [4.5, 22];
-  blurPass(rtRaw, rtA, s[0] / 7, 0); blurPass(rtA, rtSmall, 0, s[0] / 7);
+  blurPass(rtB, rtA, s[0] / 7, 0); blurPass(rtA, rtSmall, 0, s[0] / 7);
   if (fast) {
     // 拉動滑桿中：只做單次大半徑模糊省 3 個全螢幕 pass，放開後自動補滿畫質
     blurPass(rtSmall, rtA, s[1] / 6, 0); blurPass(rtA, rtB, 0, s[1] / 6);
@@ -499,6 +502,7 @@ function bakeFloorShadow(fast = false) {
   }
   mixMat.uniforms.tB.value = rtB.texture; quad.material = mixMat;
   renderer.setRenderTarget(rtOut); renderer.render(quadScene, quadCam);
+  floorShadowBuilt = true;
   renderer.setRenderTarget(null);
   renderer.setClearColor(cc, ca);
 }
@@ -741,13 +745,12 @@ function renderMain(poster = false, ambient = false) {
   renderer.setClearColor(0x000000, 0);
   const reuse = crowdCache && motionFrames<3 && !poster && focusMode==='off' && !railOn && !floatOn && weather.mode()==='clear';
   // 移動中不取用底圖，省去多重取樣深度的解析。鏡頭景深仍需深度紋理。
-  if (crowdCache) rtScene.resolveDepthBuffer = reuse || photo;
+  rtScene.resolveDepthBuffer = !!reuse || photo;
   if (reuse) {
     crowdCache.render(rtScene,rtDofB,quad,quadScene,quadCam,camera.position.distanceTo(controls.target));
   } else {
     crowdCache?.invalidate();
     renderer.setRenderTarget(rtScene);
-    renderer.clear(true, true, false);
     renderer.render(scene, camera);
   }
   const hdr = reuse ? rtDofB : rtScene;
@@ -919,9 +922,11 @@ function terrainMaterial(st) {
         float grain = hsh(vec3(floor(vXZ * 2500.0), 5.0));
         rc *= 1.0 - uGrain + 2.0 * uGrain * grain;
         // 下雨時柏油路面濕潤變深＋有機積水反光層次
-        float isCarRoad = smoothstep(0.7, 0.95, gm.r);
-        float puddleN = smoothstep(0.38, 0.78, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
-        rc *= 1.0 - (0.30 + 0.16 * puddleN) * uRain * isCarRoad;
+        if (uRain > 0.0) {
+          float isCarRoad = smoothstep(0.7, 0.95, gm.r);
+          float puddleN = smoothstep(0.38, 0.78, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
+          rc *= 1.0 - (0.30 + 0.16 * puddleN) * uRain * isCarRoad;
+        }
         float roadMix = min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail) * mix(1.0, 0.28, uEtch);
         tc = mix(tc, rc, roadMix);
         tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92));
@@ -942,8 +947,7 @@ function terrainMaterial(st) {
         #include <color_fragment>`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
         if (uRain > 0.01) {
-          vec2 guvR = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
-          float roadR = smoothstep(0.68, 0.95, texture2D(uGround, guvR).r);
+          float roadR = smoothstep(0.68, 0.95, gm.r);
           float pud = smoothstep(0.35, 0.76, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
           // 積水路面光滑鏡面反射＋周邊潮濕地面微降粗糙度
           roughnessFactor = mix(roughnessFactor, mix(0.24, 0.09, pud), roadR * uRain);
@@ -951,31 +955,31 @@ function terrainMaterial(st) {
         }`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         {
-          vec2 guv = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
-          vec3 ltex = texture2D(uLights, guv).rgb;
-          float roadM = smoothstep(0.65, 0.95, texture2D(uGround, guv).r);
-          // 寫實城市夜間路燈：細緻針點燈芯＋克制琥珀柔光暈＋區域暖冷色溫微變（不再變成亮黃大條帶）
-          float lampTone = vnoise2(vXZ * 4.5);
-          vec3 amberC = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.87, 0.68), smoothstep(0.35, 0.72, lampTone));
-          float lampCore = pow(ltex.r, 1.9);
-          float lampHalo = pow(ltex.r, 0.80) * 0.48;
-          float lampGain = (0.82 + 0.42 * min(1.0, uLampI)) * (1.0 + 0.36 * uRain);
-          totalEmissiveRadiance += mix(amberC, vec3(1.0, 0.95, 0.84), lampCore * 0.62) * (lampCore * 1.18 + lampHalo) * uNight * lampGain;
+          float roadM = smoothstep(0.65, 0.95, gm.r);
+          if (uNight > 0.0) {
+            // 寫實城市夜間路燈：細緻針點燈芯＋克制琥珀柔光暈＋區域暖冷色溫微變（不再變成亮黃大條帶）
+            float lampTone = vnoise2(vXZ * 4.5);
+            vec3 amberC = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.87, 0.68), smoothstep(0.35, 0.72, lampTone));
+            float lampCore = pow(ltex.r, 1.9);
+            float lampHalo = pow(ltex.r, 0.80) * 0.48;
+            float lampGain = (0.82 + 0.42 * min(1.0, uLampI)) * (1.0 + 0.36 * uRain);
+            totalEmissiveRadiance += mix(amberC, vec3(1.0, 0.95, 0.84), lampCore * 0.62) * (lampCore * 1.18 + lampHalo) * uNight * lampGain;
 
+            // 濕路上的反光受視角和積水影響，沿視線朝路燈拉長。
+            if (uRain > 0.01 && roadM > 0.01) {
+              vec2 viewXZ = cameraPosition.xz - vXZ;
+              vec2 dir = viewXZ * vec2(1.0, -1.0) / max(0.001, length(viewXZ));
+              float broken = vnoise2(vXZ * 370.0 + uWeatherTime * 0.43);
+              vec2 delta = dir * (2.0 + broken) / (2.0 * uHalf);
+              float glint = 0.0;
+              for (int i = 1; i <= 4; i++) {
+                glint += texture2D(uLights, guv - delta * float(i)).r * (1.0 - 0.18 * float(i));
+              }
+              totalEmissiveRadiance += amberC * glint * (0.3 + broken) * uNight * uRain * roadM;
+            }
+          }
           // 低調街道環境漫射底光（勾勒城市路網脈絡，絕不過曝成螢光黃）
           float dayWarm = uWarmBase * 0.44 * (1.0 - 0.76 * uNight);
-          // 濕路上的反光受視角和積水影響，沿視線朝路燈拉長。
-          if (uRain > 0.01 && roadM > 0.01) {
-            vec2 viewXZ = cameraPosition.xz - vXZ;
-            vec2 dir = viewXZ * vec2(1.0, -1.0) / max(0.001, length(viewXZ));
-            float broken = vnoise2(vXZ * 370.0 + uWeatherTime * 0.43);
-            vec2 delta = dir * (2.0 + broken) / (2.0 * uHalf);
-            float glint = 0.0;
-            for (int i = 1; i <= 4; i++) {
-              glint += texture2D(uLights, guv - delta * float(i)).r * (1.0 - 0.18 * float(i));
-            }
-            totalEmissiveRadiance += amberC * glint * (0.3 + broken) * uNight * uRain * roadM;
-          }
           float nightWash = uNight * (0.79 + 0.21 * uRain * roadM);
           totalEmissiveRadiance += vec3(1.0, 0.38, 0.085) * ltex.b * (dayWarm + nightWash);
         }`);
@@ -1012,9 +1016,10 @@ function wallMaterial(st) {
 function buildingMaterial(st) {
   const b = st.building;
   const m = new THREE.MeshStandardMaterial({ color: b.color, roughness: b.rough, metalness: 0, emissive: 0x000000 });
+  // 各主題已有獨立的材質快取，讓編譯器移除其他主題才用到的著色分支。
+  m.defines.CITY_STYLE = st.id === 'city' ? 1 : 0;
+  m.defines.CARD_STYLE = st.id === 'card' ? 1 : 0;
   const u = {
-    uCity: { value: st.id === 'city' ? 1 : 0 },
-    uCard: { value: st.id === 'card' ? 1 : 0 },
     uLights: groundUniforms.uLights,
     uHalf: groundUniforms.uHalf,
     uFacade: { value: b.facade ?? 0.65 },
@@ -1032,7 +1037,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uCity, uCard, uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; varying float vBid; varying float vH; varying float vBase;`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
@@ -1042,12 +1047,12 @@ function buildingMaterial(st) {
 
         // 沿外牆法線向外取樣道路照明，讓街面反光與騎樓跟著路網走。
         float street = 0.0;
-        if ((uCity > 0.5 || uNight > 0.01) && vH > 4.0 && isRoof < 0.5) {
+        if ((CITY_STYLE == 1 || uNight > 0.01) && vH > 4.0 && isRoof < 0.5) {
           vec2 curb = (vLP.xz + vON.xz * 7.0) * vec2(1.0, -1.0);
           vec3 lightMap = texture2D(uLights, 0.5 + curb / (2.0 * uHalf), 1.6).rgb;
           street = smoothstep(0.008, 0.12, lightMap.b + 0.16 * lightMap.r);
         }
-        if (uCity > 0.5 && uMode < 0.5 && isBld > 0.5 && vH > 0.0) {
+        if (CITY_STYLE == 1 && uMode < 0.5 && isBld > 0.5 && vH > 0.0) {
           float finish = hsh(vec3(vBid, 12.6, 9.1));
           vec3 tile = mix(vec3(0.65, 0.44, 0.33), vec3(0.94, 0.89, 0.78), smoothstep(0.0, 0.55, finish));
           vec3 glass = mix(vec3(0.23, 0.41, 0.46), vec3(0.62, 0.72, 0.74), finish);
@@ -1126,7 +1131,7 @@ function buildingMaterial(st) {
             float groove = isSky * gSky + isMid * gMid + isLow * gLow;
             diffuseColor.rgb *= 1.0 - uFacade * groove;
 
-            if (uCity > 0.5 && uMode < 0.5) {
+            if (CITY_STYLE == 1 && uMode < 0.5) {
               // 帷幕樓板與垂直窗框的間距依樓高變化，避免中距離只剩平面色塊。
               float storey = mix(3.25, 3.8, isSky);
               float slab = smoothstep(0.23, 0.46, abs(fract(above / storey) - 0.5));
@@ -1158,7 +1163,7 @@ function buildingMaterial(st) {
             diffuseColor.rgb *= 1.0 + uParapet * 0.06 * parapet;
           }
         }
-        if (uCard > 0.5) {
+        if (CARD_STYLE == 1) {
           // 纖維固定在模型表面，遠處淡出，切面露出較深的紙芯。
           vec2 sheet = mix(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)), above), vLP.xz, isRoof);
           float fibre = vnoise2(sheet * vec2(0.8, 3.6)) - 0.5;
@@ -2530,12 +2535,18 @@ function setStyle(id) {
   waterMesh.material = M.water;
   waterWall.material = M.waterWall;
   treeMat.color.copy(M.tree);
+  // 彩色與一般樹冠各自在首次使用時建立。
+  if (id !== 'city' && !treeInst) {
+    treeInst = treeMesh(trees, surf, treeMat);
+    treeInst.castShadow = true; treeInst.receiveShadow = true;
+    model.add(treeInst);
+  }
   if (id === 'city' && !grove) {
     grove = groveMesh(trees, surf, treeMat);
     model.add(grove);
   }
-  treeInst.visible = id !== 'city';
-  if (grove) grove.visible = !treeInst.visible;
+  if (treeInst) treeInst.visible = id !== 'city';
+  if (grove) grove.visible = id === 'city';
   if (M.base) base.material = M.base;
   floor.material = M.floor;
 
@@ -2875,6 +2886,7 @@ function frame(now) {
   const moved = !resting && controls.update();
   if (crowdMode && !perfRec) updateCrowdResolution(now);
   viewChanged=false;
+  if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
   if (facades && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
     const near = Math.min(0.02, dist * 0.038);
@@ -2891,9 +2903,10 @@ function frame(now) {
       if (layer.visible) layer.userData.update(dist / exag, controls.target);
     }
   }
-  const treeGeo = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? treeInst.userData.lod.far : treeInst.userData.lod.near;
-  if (treeInst.geometry !== treeGeo) treeInst.geometry = treeGeo;
-  if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
+  if (treeInst?.visible) {
+    const lod = treeInst.userData.lod;
+    treeInst.geometry = camera.position.distanceTo(controls.target) > TREE_LOD_DIST * KS ? lod.far : lod.near;
+  }
   if (crowdMode && !perfRec) {
     // 120 Hz 下合併緊鄰的相機更新。保留 dirty，最後一次操作仍會畫出。
     if (motionFrames>=3 && now-lastCrowdDraw<10) { dirty=true; return; }
@@ -2989,7 +3002,7 @@ function gpuMemoryMB() {
     for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture && !seenT.has(v)) { seenT.add(v);
       const im = v.image; if (im?.width) tex += im.width * im.height * 4 * (v.generateMipmaps !== false ? 1.33 : 1); }
   });
-  const rt = 5 * BAKE_N * BAKE_N * 8 + BAKE_N * BAKE_N * 4;
+  const rt = floorShadowBuilt ? BAKE_N * BAKE_N * (3 * 2 + 4) : 0;
   const sm = key.shadow.mapSize.x * key.shadow.mapSize.y * 4;
   const px = renderer.domElement.width * renderer.domElement.height;
   // preserveDrawingBuffer=false：不保留額外複本緩衝
@@ -3056,7 +3069,9 @@ if (new URLSearchParams(location.search).has('perf')) {
 initAOWorker();
 const initStyle = qParams.get('style') || (momentId ? 'city' : 'white');
 const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
-setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40), true);
+// setStyle 會套用光照。先同步時鐘，避免在主題就緒前多烘焙一次白模地面投影。
+setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));
+tTime = tTimeTarget;
 setStyle(initStyle);
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
