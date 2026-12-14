@@ -4,7 +4,7 @@ import { sampleE, S } from './geometry.js';
 
 export function riceClumps(surf, farm, ground, uniforms, lowPower) {
   const { E, N, half } = surf;
-  const count = lowPower ? 64 : 128, leaves = lowPower ? 3 : 5, segments = 2;
+  const count = lowPower ? 64 : 96, leaves = lowPower ? 3 : 5, segments = 2;
   const positions = [], leaf = [], t = [], side = [], ear = [], indices = [];
   // 每葉兩段帶狀面；最後一葉是結穗時才展開的細長穗軸。
   for (let blade = 0; blade <= leaves; blade++) {
@@ -97,6 +97,7 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
     let n = 0;
     const pixel = (w, u, v) => (Math.floor(v*w)*w + Math.floor(u*w))*4;
     for (let i = -count/2; i < count/2; i++) for (let j = -count/2; j < count/2; j++) {
+      if (i*i + j*j >= count*count/4) continue;
       const x = cx + i, y = cy + j, u = 0.5 + x/(2*half), v = 0.5 + y/(2*half);
       if (u <= 0 || v <= 0 || u >= 1 || v >= 1) continue;
       const k = pixel(farm.width,u,v), r = pixel(ground.width,u,1-v);

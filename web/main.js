@@ -999,7 +999,7 @@ function terrainMaterial(st) {
           vec4 farm = texture2D(uFarm, guv);
           float mask = (1.0 - smoothstep(0.0, 0.25, gm.r + gm.a)) * (1.0 - farm.a);
           pond = mask * smoothstep(0.02, 0.15, farm.b);
-          float field = mask * (1.0 - pond) * smoothstep(0.015, 0.30, farm.r);
+          float field = mask * (1.0 - pond) * smoothstep(0.015, 0.30, farm.r) * (1.0-smoothstep(0.23,0.46,vSlope));
           float maturity = smoothstep(0.27, 0.90, farm.r);
           float angle = 3.141593 * farm.g;
           float phase = dot(vXZ * 1000.0, vec2(sin(angle),cos(angle))) * 1.45;
@@ -2878,6 +2878,8 @@ coastChk.onchange = async () => {
 };
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
 let farmWorker, pondDetails;
+// 同一模型至多兩種輪廓，僅保留成功的像素緩衝區。GPU 同時只掛一張。
+const farmModes = new Map();
 let detailPools = [];
 $('pondMotion').onchange = () => { dirty = true; wakeFrame(); };
 const growing = () => [1, 2, 3, 6].includes(rice.uRiceStage.value);
@@ -2907,7 +2909,7 @@ function riceControls() {
   $('riceTools').hidden = !farmEnabled.value || !hasFields;
   rice.uRiceStage.value = +$('riceStage').value;
   $('riceWind').disabled = !growing();
-  rice.uRiceWind.value = $('riceWind').checked && growing() ? 1 : 0;
+  rice.uRiceWind.value = hasFields && $('riceWind').checked && growing() ? 1 : 0;
   dirty = true;
   wakeFrame();
 }
@@ -2919,13 +2921,18 @@ farmChk.onchange = () => {
   farmEnabled.value = farmChk.checked && !!farmMap.value;
   dirty = true;
   riceControls();
-  if (!farmChk.checked || farmMap.value) return;
+  if (!farmChk.checked) return;
+  if (farmMap.value) {
+    if (farmModes.has($('farmMode').value === 'natural')) return;
+    // 部分圖磚缺失時，重勾可實際重試。
+    $('farmMode').onchange();
+    return;
+  }
   farmStatus.textContent = '讀取田區與水路…';
-  const worker = farmWorker = new Worker(new URL('./gen/farm-worker.js', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (farmWorker !== worker) return;
-    worker.terminate();
-    farmWorker = null;
+  const poolModels = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name);
+  const basins = poolModels.map(w => w.rings);
+  const natural = $('farmMode').value === 'natural';
+  const showFarm = data => {
     if (!data.pixels) {
       farmStatus.textContent = data.error || data.missing?.length ? '圖資未完整載入，可重新勾選。' : '此範圍沒有可用的田區或水路圖資。';
       $('farmModeRow').hidden = true;
@@ -2933,6 +2940,7 @@ farmChk.onchange = () => {
       return;
     }
     const { size, pixels, counts, missing } = data;
+    if (!missing.length) farmModes.set(natural,data);
     const tex = new THREE.DataTexture(new Uint8Array(pixels), size, size);
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -2944,16 +2952,21 @@ farmChk.onchange = () => {
     hasFields = counts.fields > 0;
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
-      (counts.fields && rice.uRiceStage.value ? ' · 稻作季節為示意' : '') +
+      (counts.fields ? ' · 稻作季節為示意' : '') +
       (counts.ponds && natural ? ' · 鄰池水色與養殖設施為示意' : '') +
       (missing.length ? '（部分圖資未載入）' : '');
     dirty = true;
     wakeFrame();
   };
+  if (farmModes.has(natural)) return showFarm(farmModes.get(natural));
+  const worker = farmWorker = new Worker(new URL('./gen/farm-worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }) => {
+    if (farmWorker !== worker) return;
+    worker.terminate();
+    farmWorker = null;
+    showFarm(data);
+  };
   worker.onerror = () => worker.onmessage({ data: { error: true } });
-  const poolModels = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name);
-  const basins = poolModels.map(w => w.rings);
-  const natural = $('farmMode').value === 'natural';
   const options = natural ? {
     natural, roads: roads.filter(r => !r.b).map(r => r.pts),
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
@@ -3243,7 +3256,7 @@ function frame(now) {
     pondTime.value = tSec;
     overlayAnim = true;
   }
-  if (farmEnabled.value && rice.uRiceWind.value && tSec - rice.uRiceTime.value >= 1 / 24) {
+  if (farmEnabled.value && rice.uRiceWind.value && tSec - rice.uRiceTime.value >= 1 / (lowPower ? 12 : 24)) {
     rice.uRiceTime.value = tSec;
     overlayAnim = true;
   }

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { riceClumps } from '../../web/rice.js';
+import { farmDetails } from '../../web/farm-details.js';
 import pc from 'polygon-clipping';
 import { buildFarmland, pondSurfaces } from '../../web/gen/farmland.js';
 import { polyArea } from '../../web/gen/geom.js';
@@ -53,10 +55,6 @@ assert.equal(clipped.canals.length, 1, '任意裁切環需保留框內渠道片�
 for (const line of [...clipped.canals, ...clipped.farmRoads]) for (const [x, y] of line) {
   assert.ok(x >= -20.001 && y >= -20.001 && x + y <= 10.001, '線端點應在裁切環內');
 }
-
-console.log('verify_farmland: ok', JSON.stringify({
-  fields: square.fields.length, ponds: square.ponds.length, canals: square.canals.length, farmRoads: square.farmRoads.length,
-}));
 
 // 大養殖區在圖磚邊緣會被切成很小的碎片，仍不應整片上色。
 const large = structuredClone(raw);
@@ -136,3 +134,26 @@ const seamArea = seam.reduce((sum, field) => {
   return sum + hit.reduce((area, rings) => area + polyArea(rings.map(r => r.slice(0, -1))), 0);
 }, 0);
 assert.ok(seamArea > 100, '不同來源田區間的小縫應依共同田向補齊');
+
+// 在 Node 也實際執行近景擺放，避免只檢查建置成功而漏掉鏡頭拉近才出現的錯誤。
+const surf = { half: 100, N: 2, E: new Float32Array(9).fill(4) };
+const ground = { width: 1, data: new Uint8Array(4) };
+const farm = { width: 1, data: new Uint8Array([180, 120, 0, 0]) };
+const rice = riceClumps(surf, farm, ground, {}, true);
+rice.userData.place({ x: 0, z: 0 });
+assert.ok(rice.geometry.instanceCount > 3000 && rice.geometry.instanceCount < 3220, '略過已完全淡出的稻叢');
+assert.ok(rice.geometry.attributes.root.array.every(Number.isFinite));
+farm.data[2] = 220;
+rice.userData.place({ x: 0.02, z: 0 });
+assert.equal(rice.geometry.instanceCount, 0, '水面不可長出稻叢');
+const t = { value: 1 };
+const detail = farmDetails(surf, Array(30).fill({ rings: basin(0), level: 4 }),
+  farm, ground, true, t, { value: 0 }, { pick: () => -1 });
+assert.equal(detail.children.length, 4);
+assert.equal(detail.userData.counts.aerators, 12);
+assert.equal(detail.userData.counts.sheds, 0, '不在水面上放置棚屋');
+detail.userData.update();
+assert.ok(detail.children.every(batch => batch.scale.x === 1), '水花動畫不能移動整批設備');
+console.log('verify_farmland: ok', JSON.stringify({
+  fields: square.fields.length, ponds: square.ponds.length, canals: square.canals.length, farmRoads: square.farmRoads.length,
+}));

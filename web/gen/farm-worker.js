@@ -34,12 +34,19 @@ function bridgeFields(rgba, blocked, size, k) {
       visit(n,prev+1,4);
     }
   }
+  const boundary = (m,j) => dist[m] <= limit && (rgba[owner[m]*4] !== rgba[j] || rgba[owner[m]*4+1] !== rgba[j+1]);
   for (let n=size;n<dist.length-size;n++) {
     if (!dist[n] || dist[n]>limit) continue;
     const i=n*4, j=owner[n]*4;
-    const boundary = m => dist[m] <= limit && (rgba[owner[m]*4] !== rgba[j] || rgba[owner[m]*4+1] !== rgba[j+1]);
-    rgba[i] = boundary(n-1) || boundary(n-size) ? 18 : rgba[j];
+    rgba[i] = boundary(n-1,j) || boundary(n-size,j) ? 18 : rgba[j];
     rgba[i+1] = rgba[j+1];
+  }
+  // 只柔化距離轉換的邊緣，不混合田行角度。沿用已完成的 dist 緩衝區。
+  for (let n=0;n<dist.length;n++) dist[n] = rgba[n*4];
+  for (let n=size+1;n<dist.length-size-1;n++) {
+    if (owner[n] < 0 || !dist[n]) continue;
+    const avg = (dist[n+1]+dist[n-1]+dist[n+size]+dist[n-size])*0.25;
+    if (Math.abs(avg-dist[n]) > 15) rgba[n*4] = 0.67*dist[n] + 0.33*avg;
   }
 }
 
