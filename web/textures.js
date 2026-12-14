@@ -214,3 +214,53 @@ export function streetLightTexture(roads, half, W = 1536) {
   tex.colorSpace = THREE.NoColorSpace;
   return tex;
 }
+
+// 海面斜率貼圖。整數頻率能無縫平鋪，波向略為交錯，縮遠時由 mipmap 濾掉細紋。
+export function swellTexture() {
+  const n = 128, data = new Uint8Array(n * n * 2);
+  const waves = [[2,5],[1,8],[-3,9],[5,11],[1,14],[-6,17],[9,23],[-2,27],[4,31],[-13,35]];
+  const table = Float32Array.from({ length: n }, (_, i) => Math.sin(i * Math.PI * 2 / n));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let dx = 0, dz = 0;
+    for (let i = 0; i < waves.length; i++) {
+      const [u, v] = waves[i];
+      const q = table[(x * u + y * v + i * i * 17) & (n - 1)];
+      dx += q * u / v;
+      dz += q;
+    }
+    const j = (y * n + x) * 2;
+    data[j] = 128 + 26 * dx;
+    data[j + 1] = 128 + 12 * dz;
+  }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.generateMipmaps = true;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// 海岸距離只需數十公尺。以格網向前、向後各掃一次，自訂切塊邊緣不會起浪。
+export function coastTexture({ E, M, step, seaLevel }) {
+  const distance = Uint8Array.from(E, h => h > seaLevel ? 0 : 255);
+  for (const sign of [1, -1]) {
+    for (let i = sign > 0 ? 0 : M - 1; i >= 0 && i < M; i += sign) {
+      for (let j = sign > 0 ? 0 : M - 1; j >= 0 && j < M; j += sign) {
+        const k = i * M + j;
+        if (!distance[k]) continue;
+        const previous = k - M * sign;
+        const edge = j - sign < 0 || j - sign >= M;
+        distance[k] = Math.min(distance[k], edge ? 255 : distance[k - sign] + 8,
+          (distance[previous] ?? 255) + 8,
+          j ? (distance[previous - 1] ?? 255) + 11 : 255,
+          j < M - 1 ? (distance[previous + 1] ?? 255) + 11 : 255);
+      }
+    }
+  }
+  for (let i = 0; i < distance.length; i++) distance[i] = Math.min(255, distance[i] * step);
+  const tex = new THREE.DataTexture(distance, M, M, THREE.RedFormat);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}

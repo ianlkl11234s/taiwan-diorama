@@ -12,7 +12,7 @@ import {
 import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
 import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
-import { strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture } from './textures.js';
+import { coastTexture, swellTexture, strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture } from './textures.js';
 import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
@@ -134,6 +134,9 @@ const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
 // 水下倍率只影響展示幾何，等深線與吸色保留原始公尺值。
 const seaRange = Math.max(10, meta.sea?.max_depth_m || 0);
 const seaStep = [2, 5, 10, 20, 50, 100, 200, 500].find(v => v >= seaRange / 14) || 1000;
+const swell = SEA === null ? null : swellTexture();
+const coast = SEA === null ? null : coastTexture(surf);
+const seaClock = { value: 0 };
 const seaOpacity = { value: 1 - +$('seaClear').value / 100 };
 const contourStep = { value: 0 };
 let section = surf;
@@ -936,7 +939,7 @@ function terrainMaterial(st) {
   const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
   const u = {
     uContour: contourStep, uSea: { value: SEA ?? -1e6 }, uRange: { value: seaRange },
-    uBed: { value: new THREE.Color(st.water.deep || st.water.color).lerp(new THREE.Color('#075584'), 0.48) },
+    uBed: { value: new THREE.Color(st.water.deep || st.water.color).lerp(new THREE.Color('#023356'), 0.9) },
     uLow: { value: new THREE.Color(t.low) }, uHigh: { value: new THREE.Color(t.high) }, uSlopeC: { value: new THREE.Color(t.slope) },
     uMin: { value: Math.max(meta.height.min_m - BASE, SEA ?? -1e9) }, uMax: { value: meta.height.max_m - BASE },
     uRoadC: { value: new THREE.Color(g.road) }, uTrailC: { value: new THREE.Color(g.trail || g.road) },
@@ -991,7 +994,7 @@ function terrainMaterial(st) {
         float depthM = uSea - vElev;
         if (depthM > 0.0) {
           float t = clamp(depthM / uRange, 0.0, 1.0);
-          vec3 bed = mix(mix(uLow, vec3(0.13,0.52,0.49), 0.50), uBed, pow(t, 0.42));
+          vec3 bed = mix(mix(uLow, vec3(0.065,0.40,0.34), 0.72), uBed, pow(t, 0.42));
           tc = mix(tc, bed * (1.0 - 0.25 * min(vSlope, 1.0)), smoothstep(0.0, 2.0, depthM));
           if (uContour > 0.0) {
             float band = depthM / uContour;
@@ -1442,7 +1445,7 @@ function waterMaterial(st) {
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
-    uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
+    uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
@@ -1456,20 +1459,36 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform sampler2D uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
         ${SEA === null ? '' : `
+        vec2 seaSlope = vec2(0.0);
         if (vMarine > 0.5) {
-          float d = clamp(vDepth / uSeaRange, 0.0, 1.0);
-          float grazing = 1.0 - abs(normalize(cameraPosition - vWPos).y);
-          wc = mix(mix(uShallow, vec3(0.055, 0.57, 0.52), 0.54),
-                   mix(uDeep, vec3(0.003, 0.031, 0.14), 0.92), pow(d, 0.38));
-          wc *= 1.0 - 0.38 * d;
-          diffuseColor.a = uSeaOpacity * mix(0.54 + 0.46 * sqrt(d), 1.0, grazing * grazing);
+          vec2 p = vWPos.xz;
+          float d = max(0.0, vDepth);
+          float windBand = vnoise2(p * 4.2);
+          vec2 drift = vec2(0.003, 0.012) * uSeaTime;
+          vec2 a = texture2D(uSwell, p * 1.74 + windBand * 0.08 - drift).rg - 0.5;
+          mat2 spin = mat2(0.81, 0.586, -0.586, 0.81);
+          vec2 b = texture2D(uSwell, spin * p * 4.9 + drift.yx + a * 0.06).rg - 0.5;
+          seaSlope = (a + 0.68 * (b * spin)) * (0.38 + windBand * 0.34);
+          vec3 eye = normalize(cameraPosition - vWPos);
+          float grazing = 1.0 - clamp(dot(eye, normalize(vec3(seaSlope.x, 1., seaSlope.y))), 0., 1.);
+          float fresnel = pow(grazing, 4.0);
+          float deep = 1.0 - exp(-d / clamp(uSeaRange * 0.24, 15., 54.));
+          vec3 shoal = mix(vec3(0.022,0.37,0.32), uShallow, 0.15);
+          wc = mix(shoal, mix(vec3(0.002,0.033,0.092), uDeep, 0.045), deep);
+          wc *= 0.86 + 0.22 * windBand + 0.85 * seaSlope.y;
+          wc = mix(wc, vec3(0.44,0.64,0.77), 0.64 * fresnel);
+          float shoreM = texture2D(uCoast, p / uSeaSpan + 0.5).r * 31.875;
+          float wash = 1.0 - smoothstep(3.0, 18.0, shoreM + 9.0 * b.x);
+          float foam = wash * smoothstep(-0.1, 0.22, a.y + b.x + 0.12);
+          wc = mix(wc, vec3(0.73,0.92,0.90), foam * 0.78);
+          diffuseColor.a = uSeaOpacity * mix(0.62 + deep * 0.38, 1.0, max(fresnel, wash));
         }`}
-        float shRim = smoothstep(0.55, 0.98, vShore);
+        float shRim = smoothstep(0.55, 0.98, vShore) * (1.0 - vMarine);
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
@@ -1497,6 +1516,8 @@ function waterMaterial(st) {
         }
         diffuseColor.rgb = wc;
         #include <color_fragment>`)
+      .replace('#include <normal_fragment_maps>', SEA === null ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
+        if (vMarine > 0.5) normal = normalize(mat3(viewMatrix) * vec3(seaSlope.x, 1., seaSlope.y));`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         {
           // 岸線暖光微反射＋夜間城市水岸碎金倒影波光
@@ -1514,7 +1535,7 @@ function waterMaterial(st) {
           }
         }`);
   };
-  m.customProgramCacheKey = () => 'water-v3-' + st.id;
+  m.customProgramCacheKey = () => 'water-v4-' + st.id;
   return m;
 }
 
@@ -3008,6 +3029,10 @@ function frame(now) {
   }
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
+  if (swell && $('seaMotion').checked && seaOpacity.value > 0 && tSec - seaClock.value >= 1 / 24) {
+    seaClock.value = tSec;
+    overlayAnim = true;
+  }
   if (railOn && railOverlay?.group?.visible) {
     railOverlay.uniforms.uNight.value = nightK;
     railOverlay.uniforms.uTime.value = tSec;
