@@ -1,6 +1,7 @@
 // 魚塭近景的小尺度示意物；座標輸入為 local 公尺，輸出沿用 Three 世界公里。
 import * as THREE from 'three';
-import { S } from './geometry.js';
+import { S, sampleE } from './geometry.js';
+import { inPoly as inPond, distRings } from './gen/geom.js';
 
 const MAX_PONDS = 24;
 
@@ -10,26 +11,13 @@ function hash(n) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
-function inRing(x, y, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j];
-    if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
-}
-
-function inPond(x, y, rings) {
-  return !!rings?.[0] && inRing(x, y, rings[0]) && !rings.slice(1).some(r => inRing(x, y, r));
-}
-
 function bounds(ring) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   return { x0, y0, x1, y1 };
 }
 
-function imageClear(image, half, x, y, farm) {
+function imageClear(image, half, x, y, farm, onBank = false) {
   if (!image?.data || !image.width) return true;
   const u = 0.5 + x / (2 * half), v = 0.5 - y / (2 * half);
   if (u <= 0 || v <= 0 || u >= 1 || v >= 1) return false;
@@ -39,8 +27,8 @@ function imageClear(image, half, x, y, farm) {
   if (!farm?.data || !farm.width) return true;
   const fv = 0.5 + y / (2 * half);
   const f = (Math.floor(fv * farm.width) * farm.width + Math.floor(u * farm.width)) * 4;
-  // Farm A 是水路／農路遮罩，避免把堤岸物件壓在其上。
-  return farm.data[f + 3] < 32;
+  // Farm A 是農路遮罩，B 是水面與渠道，避免把堤岸物件壓在其上。
+  return farm.data[f + 3] < 32 && (onBank ? farm.data[f+2] < 70 : farm.data[f+2] > 125);
 }
 
 function makeBatch(geometry, material, items) {
@@ -58,7 +46,7 @@ function makeBatch(geometry, material, items) {
 }
 
 // ponds 為 [{ rings, level }]，level 必須是已扣 BASE 的 local 公尺水位。
-export function farmDetails(surf, ponds, farm, ground, lowPower, time, night) {
+export function farmDetails(surf, ponds, farm, ground, lowPower, time, night, picker) {
   const group = new THREE.Group();
   group.name = 'farm-details';
   group.visible = false; // 由主程式依相機距離與農業圖層狀態開關。
@@ -69,7 +57,8 @@ export function farmDetails(surf, ponds, farm, ground, lowPower, time, night) {
   const ordered = ponds
     .filter(p => p?.rings?.[0]?.length >= 3 && Number.isFinite(p.level))
     .map((p, i) => ({ p, i, b: bounds(p.rings[0]) }))
-    .sort((a, b) => ((a.b.x1 - a.b.x0) * (a.b.y1 - a.b.y0)) - ((b.b.x1 - b.b.x0) * (b.b.y1 - b.b.y0)))
+    .filter(({ b }) => Math.min(b.x1-b.x0,b.y1-b.y0) >= 14)
+    .sort((a,b) => hash(a.i) - hash(b.i))
     .slice(0, limit);
 
   for (const { p, i, b } of ordered) {
@@ -79,7 +68,7 @@ export function farmDetails(surf, ponds, farm, ground, lowPower, time, night) {
     for (let n = 0; n < 18 && !waterSite; n++) {
       const x = b.x0 + (b.x1 - b.x0) * hash(i * 71 + n * 17 + 1);
       const z = b.y0 + (b.y1 - b.y0) * hash(i * 71 + n * 17 + 2);
-      if (inPond(x, z, p.rings) && imageClear(ground, surf.half, x, z, farm)) waterSite = { x, z };
+      if (inPond(x, z, p.rings) && distRings(x,z,p.rings) > 3 && imageClear(ground, surf.half, x, z, farm)) waterSite = { x, z };
     }
     if (!waterSite) continue;
     const yaw = seed * Math.PI * 2;
@@ -91,13 +80,18 @@ export function farmDetails(surf, ponds, farm, ground, lowPower, time, night) {
     for (let k = 0; k < Math.min(4, ring.length); k++) {
       const a = ring[(Math.floor(seed * ring.length) + k * Math.max(1, Math.floor(ring.length / 4))) % ring.length];
       const c = ring[(Math.floor(seed * ring.length) + k * Math.max(1, Math.floor(ring.length / 4)) + 1) % ring.length];
-      const dx = c[1] - a[1], dz = -(c[0] - a[0]), d = Math.hypot(dx, dz) || 1;
-      const x = a[0] + dx / d * 1.8, z = a[1] + dz / d * 1.8;
-      if (inPond(x, z, p.rings) || !imageClear(ground, surf.half, x, z, farm)) continue;
-      plants.push({ x, y: p.level + 0.04, z, ry: Math.atan2(dx, dz), sx: 0.55, sy: 0.72 + hash(i * 23 + k) * 0.35, sz: 0.55 });
+      let dx = c[1] - a[1], dz = -(c[0] - a[0]);
+      const d = Math.hypot(dx,dz);
+      if (d < 5) continue;
+      const mx = (a[0]+c[0])/2, mz = (a[1]+c[1])/2;
+      if (inPond(mx+dx/d, mz+dz/d, p.rings)) { dx = -dx; dz = -dz; }
+      const x = mx + dx / d * 2.6, z = mz + dz / d * 2.6;
+      if (inPond(x, z, p.rings) || picker.pick(x,z,0) >= 0 || !imageClear(ground, surf.half, x, z, farm,true)) continue;
+      plants.push({ x, y: sampleE(surf.E,surf.half,surf.N,x,z) + 0.29, z, ry: Math.atan2(dx, dz), sx: 0.55, sy: 0.72 + hash(i * 23 + k) * 0.35, sz: 0.55 });
       const shedX = x + dx / d * 2.4, shedZ = z + dz / d * 2.4;
-      if (k === 0 && i % 3 === 0 && !inPond(shedX, shedZ, p.rings) && imageClear(ground, surf.half, shedX, shedZ, farm)) {
-        sheds.push({ x: shedX, y: p.level + 0.75, z: shedZ, ry: Math.atan2(dx, dz), sx: 2.8, sy: 1.5, sz: 1.9 });
+      if (k === 0 && i % 3 === 0 && !inPond(shedX, shedZ, p.rings) && [[0,0],[1.6,1.6],[1.6,-1.6],[-1.6,1.6],[-1.6,-1.6]].every(([u,v]) =>
+        picker.pick(shedX+u,shedZ+v,0) < 0 && imageClear(ground,surf.half,shedX+u,shedZ+v,farm,true))) {
+        sheds.push({ x: shedX, y: sampleE(surf.E,surf.half,surf.N,shedX,shedZ) + 0.70, z: shedZ, ry: Math.atan2(dx, dz), sx: 2.8, sy: 1.5, sz: 1.9 });
       }
     }
   }
@@ -114,8 +108,8 @@ export function farmDetails(surf, ponds, farm, ground, lowPower, time, night) {
   group.userData.update = () => {
     if (!time?.value) return false;
     const pulse = 0.86 + Math.sin(time.value * 7.2) * 0.14;
-    splash.scale.setScalar(pulse);
-    splash.material.opacity = 0.62 + (1 - (night?.value || 0)) * 0.26;
+
+    splash.material.opacity = 0.46 + (1 - (night?.value || 0)) * 0.36 * pulse;
     return true;
   };
   group.userData.counts = { aerators: aerators.length, splashes: splashes.length, sheds: sheds.length, plants: plants.length };

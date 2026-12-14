@@ -16,6 +16,7 @@ import { coastTexture, swellTexture, strataTexture, contactShadowTexture, ground
 import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
+import { farmDetails } from './farm-details.js';
 import { riceClumps } from './rice.js';
 import { createWeather } from './weather.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
@@ -940,10 +941,11 @@ const COMMON_GLSL = /* glsl */`
 const wallUniforms = { uExag: { value: exag } };
 let riceMesh, hasFields = false;
 const rice = { uRiceStage: { value: 0 }, uRiceWind: { value: 0 }, uRiceTime: { value: 0 } };
+const pondTime = { value: 0 };
 const farmMap = { value: null };
 const farmEnabled = { value: false };
 const groundUniforms = {
-  ...rice, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled,
+  ...rice, uPondTime: pondTime, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled,
   uGround: { value: groundTex },
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
@@ -978,7 +980,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1031,7 +1033,7 @@ function terrainMaterial(st) {
             rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
           }
           tc = mix(tc, mix(uGreenC, crop, 0.96) * (0.96 + 0.05 * rows + 0.1 * gr), field);
-          if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uRiceTime), pond);
+          if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uPondTime), pond);
           tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
         }
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
@@ -1514,7 +1516,7 @@ function waterMaterial(st) {
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
-    uFarmSun: exprUniforms.uSunDir, uRiceTime: rice.uRiceTime, uFarm: farmMap, uFarmEnabled: farmEnabled, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
+    uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uFarm: farmMap, uFarmEnabled: farmEnabled, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
@@ -1528,7 +1530,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform vec3 uFarmSun; uniform float uCloud, uRiceTime; uniform bool uFarmEnabled; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uPondTime; uniform vec3 uFarmSun; uniform float uCloud; uniform bool uFarmEnabled; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
@@ -1562,7 +1564,7 @@ function waterMaterial(st) {
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
         if (uFarmEnabled && vMarine < 0.5) {
           float pool = texture2D(uFarm, vec2(vWPos.x, -vWPos.z) / uSeaSpan + 0.5).b;
-          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uRiceTime), smoothstep(0.005,0.105,pool));
+          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime), smoothstep(0.005,0.105,pool));
         }
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
@@ -2874,9 +2876,21 @@ coastChk.onchange = async () => {
   }
 };
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
-let farmWorker;
+let farmWorker, pondDetails;
+let detailPools = [];
+$('pondMotion').onchange = () => { dirty = true; wakeFrame(); };
 const growing = () => [1, 2, 3, 6].includes(rice.uRiceStage.value);
 $('farmMode').onchange = () => {
+  detailPools = [];
+  if (pondDetails) {
+    pondDetails.removeFromParent();
+    for (const batch of pondDetails.children) {
+      batch.dispose();
+      batch.geometry.dispose();
+      batch.material.dispose();
+    }
+    pondDetails = null;
+  }
   farmMap.value?.dispose();
   farmMap.value = null;
   if (riceMesh) {
@@ -2888,6 +2902,7 @@ $('farmMode').onchange = () => {
   farmChk.onchange();
 };
 function riceControls() {
+  $('pondMotionRow').hidden = !farmEnabled.value || !detailPools.length;
   $('riceTools').hidden = !farmEnabled.value || !hasFields;
   rice.uRiceStage.value = +$('riceStage').value;
   $('riceWind').disabled = !growing();
@@ -2924,16 +2939,18 @@ farmChk.onchange = () => {
     tex.needsUpdate = true;
     farmMap.value = tex;
     farmEnabled.value = true;
+    detailPools = data.confirmed.map(i => poolModels[i]);
     hasFields = counts.fields > 0;
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
-      (counts.ponds ? ' · 鄰池水色為示意' : '') +
+      (counts.ponds && natural ? ' · 鄰池水色與養殖設施為示意' : '') +
       (missing.length ? '（部分圖資未載入）' : '');
     dirty = true;
     wakeFrame();
   };
   worker.onerror = () => worker.onmessage({ data: { error: true } });
-  const basins = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name).map(w => w.rings);
+  const poolModels = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name);
+  const basins = poolModels.map(w => w.rings);
   const natural = $('farmMode').value === 'natural';
   const options = natural ? {
     natural, roads: roads.filter(r => !r.b).map(r => r.pts),
@@ -3220,6 +3237,10 @@ function frame(now) {
     }
     if (dirty || overlayAnim) coastal.update(coastTime, nightK);
   }
+  if (farmEnabled.value && detailPools.length && $('pondMotion').checked && tSec - pondTime.value >= 1 / (lowPower ? 12 : 24)) {
+    pondTime.value = tSec;
+    overlayAnim = true;
+  }
   if (farmEnabled.value && rice.uRiceWind.value && tSec - rice.uRiceTime.value >= 1 / 24) {
     rice.uRiceTime.value = tSec;
     overlayAnim = true;
@@ -3254,6 +3275,15 @@ function frame(now) {
   if (crowdMode && !perfRec) updateCrowdResolution(now);
   viewChanged=false;
   if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
+  const closePonds = farmEnabled.value && detailPools.length > 0 && camera.position.distanceTo(controls.target) < 2.4;
+  if (closePonds && !pondDetails) {
+    pondDetails = farmDetails(surf, detailPools, farmMap.value.image, groundTex.userData.image, lowPower, pondTime, windowUniforms.uNight, picker2D);
+    model.add(pondDetails);
+  }
+  if (pondDetails) {
+    pondDetails.visible = closePonds;
+    if (closePonds) pondDetails.userData.update?.();
+  }
   const closeRice = farmEnabled.value && hasFields && growing() && camera.position.distanceTo(controls.target) < 0.46;
   if (closeRice && !riceMesh) {
     riceMesh = riceClumps(surf, farmMap.value.image, groundTex.userData.image, { ...rice, uNight: windowUniforms.uNight }, lowPower);

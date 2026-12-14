@@ -3,9 +3,10 @@ import * as THREE from 'three';
 import { sampleE, S } from './geometry.js';
 
 export function riceClumps(surf, farm, ground, uniforms, lowPower) {
+  const { E, N, half } = surf;
   const count = lowPower ? 64 : 128, leaves = lowPower ? 3 : 5, segments = 2;
   const positions = [], leaf = [], t = [], side = [], ear = [], indices = [];
-  // 每葉三段帶狀面；最後一葉是結穗時才展開的細長穗軸。
+  // 每葉兩段帶狀面；最後一葉是結穗時才展開的細長穗軸。
   for (let blade = 0; blade <= leaves; blade++) {
     const base = positions.length / 3;
     for (let s = 0; s <= segments; s++) for (const lr of [-1, 1]) {
@@ -50,7 +51,7 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
         float gust = vnoise2(vec2((along - 14.0*uRiceTime)*0.016, across*0.008));
         float wave = sin(along * 0.084 - uRiceTime * 1.32 + 4.8 * gust);
         float bend = uRiceWind * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65 * gust);
-        float heading = step(5.5, uRiceStage) * (1.0 - step(6.5, uRiceStage));
+        float heading = step(2.5, uRiceStage);
         float bladeSeed = fract(root.w * 17.0 + aLeaf * 0.618);
         vec2 row = vec2(cos(rowAngle), -sin(rowAngle)), lateral = vec2(-row.y, row.x);
         float isEar = aEar * heading;
@@ -58,15 +59,15 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
         height *= mix(0.72, 1.0, step(1.5, uRiceStage)) * mix(1.0, 1.14, heading);
         float curve = aT*aT*(0.11 + 0.16*bladeSeed) + bend*aT*aT*0.34;
         float fan = (bladeSeed - 0.5) * (0.30 + 0.12*sin(aLeaf*4.1));
-        vec2 baseDir = normalize(mix(lateral * sign(fan + 0.001), row, 0.22));
-        vec2 offset = baseDir*fan*aT + windDir*curve;
+        vec2 baseDir = mix(lateral, row, mod(aLeaf, 2.0));
+        vec2 offset = baseDir*fan*2.2*aT + windDir*curve;
         float earT = aT * isEar;
         if (aEar > 0.5) offset = windDir*(0.17 + bend*0.22)*earT + row*0.07*sin(earT*5.0);
-        float width = mix(0.014, 0.0025, aT) * mix(0.78, 1.12, bladeSeed) * mix(1.0, 0.60, aEar);
-        vec2 horizontal = offset + lateral*aSide*width;
+        float width = mix(0.067, 0.009, aT) * mix(0.78, 1.12, bladeSeed) * mix(1.0, 0.60, aEar);
+        vec2 horizontal = offset + baseDir*aSide*width;
         vec3 world = root.xyz + vec3(horizontal.x, height*(aEar > 0.5 ? earT : aT), horizontal.y);
         vec3 scenePos = world * 0.001;
-        vFade = edgeFade;
+        vFade = edgeFade * (1.0 - smoothstep(0.33,0.46,distance(cameraPosition,scenePos)));
         vEar = aEar * heading;
         light = 0.52 + root.w*0.24 + aT*(0.32 + bend*0.25);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(scenePos, 1.0);
