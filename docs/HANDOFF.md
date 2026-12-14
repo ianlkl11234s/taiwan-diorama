@@ -2,9 +2,21 @@
 
 新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
 
-## 已發布｜城市渲染效能（2026-12-14）
+## 本輪收尾｜微縮山景圖標與城市效能（2026-12-14）
 
-[正式站](https://somewhere.itsmigu.com/web/) 已部署 [20d8bfc](https://github.com/ianlkl11234s/taiwan-diorama/commit/20d8bfc)，Cloudflare 版本 `8360c292-7de8-4d43-9ddb-556359c45779`。發布前版本為 `2b65226a-cd45-43d9-a4c8-89b8bfff7c35`。這次只更新靜態網站，未改 R2，未包含另行開發的步道功能。
+本輪最後發布的程式版本為 [eda104e](https://github.com/ianlkl11234s/taiwan-diorama/commit/eda104e)，Cloudflare 版本 `88a312b8-c67c-475f-aacc-fa43e48aec35`，[GitHub Pages 部署成功](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/49237490599)。兩站的首頁、選點頁、模型頁及兩個圖標檔都已回讀，與本機建置逐檔一致。
+
+| 提交 | 範圍 |
+|---|---|
+| `20d8bfc` | `web/geometry.js`、`web/main.js` 的城市渲染優化 |
+| `ed3fd39` | `docs/PERF.md`、`docs/HANDOFF.md` 的效能測試與發布紀錄 |
+| `eda104e` | `public/somewhere.svg`、64 × 64 PNG 相容版，以及三個 HTML 入口的圖標連結。定案為山峰與模型底座 |
+
+**下輪建議先量跨年近景。** 參閱 [下一輪效能實驗](PERF.md#next-render-tests)。收尾時工作區另有未提交的步道功能與資料，包含共用的 `web/main.js` 和 `web/viewer.html`。先查 `git status -sb` 和 `git log -5 --oneline`。若需重現本輪對照，從 `eda104e` 獨立建置，避免步道留白改變樹木數量。
+
+## 前次發布｜城市渲染效能（2026-12-14）
+
+[正式站](https://somewhere.itsmigu.com/web/) 的效能更新來自 [20d8bfc](https://github.com/ianlkl11234s/taiwan-diorama/commit/20d8bfc)，當次 Cloudflare 版本為 `8360c292-7de8-4d43-9ddb-556359c45779`。發布前版本為 `2b65226a-cd45-43d9-a4c8-89b8bfff7c35`。這次只更新靜態網站，未改 R2，未包含另行開發的步道功能。
 
 - `web/geometry.js` 僅保留建築與立面的有效陣列。`web/main.js` 延後建立未用樹冠、精簡地面投影緩衝，調整地形與建築著色、深度解析和靜止更新。
 - [效能紀錄與回歸驗收](PERF.md) 包含 Mac M3 實測、分區實驗及限制。一般近景固定工作量約省 5–9%，跨年近景約慢 3%。仍須追蹤跨年 CPU、整機 GPU 及長時間觀看幀距。
