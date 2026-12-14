@@ -3058,10 +3058,11 @@ farmChk.onchange = () => {
   worker.onerror = () => worker.onmessage({ data: { error: true } });
   const options = natural ? {
     natural, roads: roads.filter(r => !r.b).map(r => r.pts),
+    cropland: landuse.filter(l => l.k === 'farmland').map(l => l.rings),
     roadWidths: roads.filter(r => !r.b).map(r => r.w || 4),
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
     water: water.map(w => w.rings).concat(landuse.filter(l =>
-      l.c === 'paved' || ['wood','forest','wetland','park'].includes(l.k)).map(l => l.rings)),
+      l.c === 'paved' || ['wood','forest','wetland','park','orchard','cemetery','pitch'].includes(l.k)).map(l => l.rings)),
   } : { natural };
   worker.postMessage({ center: meta.center, half, clipRing, basins, options, size: lowPower ? 1024 : 1536 });
 };

@@ -36,12 +36,13 @@ export function bridgeFields(rgba, blocked, size, k) {
   const steps = [-1, 1, -size, size];
   for (let i = 0; i < count; i++) {
     if (flags[i] & (SEEN | STOP)) continue;
-    let end = 1, fields = 0, roads = 0, open = false;
+    let end = 1, fields = 0, mapped = 0, roads = 0, open = false;
     queue[0] = i;
     flags[i] |= SEEN;
     for (let j = 0; j < end; j++) {
       const n = queue[j], x = n % size;
       if (flags[n] & CROP) fields++;
+      if (blocked[n*4+1]) mapped++;
       if (!x || x === size-1 || n < size || n >= count-size) { open = true; continue; }
       for (const step of steps) {
         const m = n + step;
@@ -51,7 +52,7 @@ export function bridgeFields(rgba, blocked, size, k) {
         queue[end++] = m;
       }
     }
-    if (!open && fields >= end * 0.60 && roads >= Math.sqrt(end) * 1.5 &&
+    if (!open && (fields >= end * 0.60 || (mapped >= end * 0.70 && fields >= end * 0.30)) && roads >= Math.sqrt(end) * 1.5 &&
         end >= 350*k*k && end <= 120000*k*k) {
       for (let j = 0; j < end; j++) flags[queue[j]] |= BLOCK;
     }

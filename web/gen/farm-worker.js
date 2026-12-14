@@ -21,8 +21,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     const k = size / (2 * half);
     ctx.setTransform(k, 0, 0, k, size / 2, size / 2);
     ctx.lineJoin = ctx.lineCap = 'round';
-    ctx.fillStyle = '#000';
-    ctx.fillRect(-half, -half, 2 * half, 2 * half);
+    // 透明底保留抗鋸齒邊緣的原始田色和田向，避免將半透明邊緣拉成長條。
     const draw = (points, closed) => {
       ctx.moveTo(...points[0]);
       for (let i = 1; i < points.length; i++) ctx.lineTo(...points[i]);
@@ -47,7 +46,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       }
       ctx.fillStyle = color;
       ctx.fill('evenodd');
-      if (!width) return;
+      if (!width || options.natural) return;
       ctx.strokeStyle = '#000';
       ctx.lineWidth = width;
       ctx.stroke();
@@ -69,8 +68,12 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       ctx.strokeStyle = color;
       ctx.stroke();
     }
+
     lines(farm.canals, '#0000fc', 3);
     const pixels = ctx.getImageData(0, 0, size, size).data;
+    for (let i=0; i<pixels.length; i+=4) {
+      if (pixels[i+3] < 128) pixels[i] = pixels[i+1] = pixels[i+2] = 0;
+    }
     ctx.clearRect(-half, -half, 2 * half, 2 * half);
     if (options.natural && counts.fields) {
       ctx.fillStyle = '#000';
@@ -79,11 +82,28 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         for (const ring of rings) draw(ring,true);
         ctx.fill('evenodd');
       }
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#00ff00';
+      for (const rings of options.cropland || []) {
+        ctx.beginPath();
+        for (const ring of rings) draw(ring,true);
+        ctx.fill('evenodd');
+      }
+      ctx.globalCompositeOperation = 'source-over';
       lines(options.roads, '#fff', 4);
       lines(farm.farmRoads, '#fff', 3.5);
       lines(farm.canals, '#000', 3);
       if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#000', 2/k);
-      bridgeFields(pixels,ctx.getImageData(0,0,size,size).data,size,k);
+      const barriers = ctx.getImageData(0,0,size,size).data;
+      for (let i=0; i<barriers.length; i+=4) {
+        if (!barriers[i] && barriers[i+1] === 255) barriers[i+3] = 0;
+      }
+      bridgeFields(pixels,barriers,size,k);
+      ctx.clearRect(-half,-half,2*half,2*half);
+      // 補完後一次畫回原始田界。只壓低邊界亮度，不污染田向。
+      lines(farm.fields.flatMap(f => f.rings.map(r => [...r,r[0]])), '#000', 0.85);
+      const edges = ctx.getImageData(0,0,size,size).data;
+      for (let i=0; i<pixels.length; i+=4) pixels[i] *= 1 - 0.38 * edges[i+3]/255;
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
     if (farm.ponds.length) {
