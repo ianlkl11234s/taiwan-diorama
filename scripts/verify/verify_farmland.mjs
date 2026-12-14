@@ -33,11 +33,12 @@ const raw = {
   farm_roads: map(['road', [feature('LineString', [[10, -80], [10, 80]])]]),
 };
 
-const square = buildFarmland(raw, P, 75);
+// natural:false 是衛星田界的忠實模式：不作田向補全或道路推斷，但仍去除互蓋。
+const square = buildFarmland(raw, P, 75, null, { natural: false });
 assert.equal(square.fields.length, 1);
 assert.equal(square.fields[0].id, 'field-a');
 assert.ok(Number.isFinite(square.fields[0].angle), '田區須有長軸角度');
-assert.equal(square.fields[0].rings.length, 2, '微洞移除但真洞保留');
+assert.equal(square.fields[0].rings.length, 3, 'natural:false 應保留衛星田界的微洞與真洞');
 assert.ok(polyArea(square.fields[0].rings) > 500);
 assert.equal(square.ponds.length, 1, '只保留 OSM 與衛星皆支持的池面');
 assert.equal(square.ponds[0].rings[0].length, 4, '採 OSM 池岸而非衛星裁切邊界');
@@ -46,7 +47,7 @@ assert.deepEqual(square.canals[0][0], [-75, 10]);
 assert.equal(square.farmRoads.length, 1);
 
 const triangle = [[-20, -20], [30, -20], [-20, 30]];
-const clipped = buildFarmland(raw, P, 75, triangle);
+const clipped = buildFarmland(raw, P, 75, triangle, { natural: false });
 assert.equal(clipped.ponds.length, 0, '任意裁切環外的池面不得殘留');
 assert.equal(clipped.canals.length, 1, '任意裁切環需保留框內渠道片段');
 for (const line of [...clipped.canals, ...clipped.farmRoads]) for (const [x, y] of line) {
@@ -90,3 +91,48 @@ assert.deepEqual(pondSurfaces(confirmed, [basin(0),basin(55),basin(120),basin(31
 assert.equal(confirmed.length, 2);
 assert.deepEqual(pondSurfaces([], [basin(0)]), []);
 assert.deepEqual(pondSurfaces(confirmed, []), confirmed.map(p => p.rings));
+
+// natural 模式應只在田區內做保守補全，並以道路、水圳、建築和水面切出空帶。
+const naturalField = [[0,0],[140,0],[140,80],[104,80],[104,76],[70,76],[70,80],[0,80],[0,0]];
+const naturalRaw = {
+  fields: map(['natural', [fieldRects('natural', naturalField)]]),
+  canals: map(['canal', [feature('LineString', [[-10, 40], [150, 40]])]]),
+  farm_roads: map(['farm-road', [feature('LineString', [[70, -10], [70, 90]])]]),
+  aquaculture_ponds_osm: map(['pond', [feature('Polygon', [[[10, 52], [26, 52], [26, 70], [10, 70], [10, 52]]], { osm_id: 'pond' })]]),
+  aquaculture_water_satellite: map(['pond-water', [feature('Polygon', [[[11, 53], [25, 53], [25, 69], [11, 69], [11, 53]]], { detect_id: 'pond-water' })]]),
+};
+const natural = buildFarmland(naturalRaw, P, 160, null, {
+  roads: [[[35, -10], [35, 90]]],
+  buildings: [[[92, 12], [108, 12], [108, 28], [92, 28]]],
+  water: [[[112, 52], [132, 52], [132, 70], [112, 70]]],
+});
+assert.ok(natural.fields.length >= 2, '道路與水圳應將足夠大的田區切開');
+const forbidden = [
+  [[[32, -10], [38, -10], [38, 90], [32, 90]]],
+  [[[68, -10], [72, -10], [72, 90], [68, 90]]],
+  [[[0, 38], [140, 38], [140, 42], [0, 42]]],
+  [[[92, 12], [108, 12], [108, 28], [92, 28]]],
+  [[[112, 52], [132, 52], [132, 70], [112, 70]]],
+  [[[10, 52], [26, 52], [26, 70], [10, 70]]],
+];
+for (const field of natural.fields) for (const mask of forbidden) {
+  const hit = pc.intersection([field.rings.map(r => [...r, r[0]])], mask.map(r => r.map(p => [...p, p[0]])));
+  const area = hit.reduce((sum, rings) => sum + polyArea(rings.map(r => r.slice(0, -1))), 0);
+  assert.ok(area < 0.01, '自然模式田區不得覆蓋已知道路、水圳、建築或水面');
+}
+
+const jagged = [[0,0],[55,0],[55,50],[43,50],[43,42],[35,42],[35,50],[0,50],[0,0]];
+const faithful = buildFarmland({ fields: map(['jagged', [fieldRects('jagged', jagged)]]) }, P, 80, null, { natural: false });
+assert.ok(faithful.fields[0].rings[0].some(([x, y]) => x === 43 && y === 42), 'natural:false 應保留原始衛星田界的凹角');
+
+// 相同田向、不同來源間不足閾值的狹縫可補齊；不需把兩筆來源田合成同一筆。
+const seam = buildFarmland({ fields: map(
+  ['west', [fieldRects('west', [[0,0],[30,0],[30,120],[0,120],[0,0]])]],
+  ['east', [fieldRects('east', [[35,0],[65,0],[65,120],[35,120],[35,0]])]],
+) }, P, 100).fields;
+const seamProbe = [[[31, 35], [34, 35], [34, 85], [31, 85]]];
+const seamArea = seam.reduce((sum, field) => {
+  const hit = pc.intersection([field.rings.map(r => [...r, r[0]])], seamProbe.map(r => r.map(p => [...p, p[0]])));
+  return sum + hit.reduce((area, rings) => area + polyArea(rings.map(r => r.slice(0, -1))), 0);
+}, 0);
+assert.ok(seamArea > 100, '不同來源田區間的小縫應依共同田向補齊');
