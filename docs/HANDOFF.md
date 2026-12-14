@@ -2,7 +2,51 @@
 
 新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
 
-## 最新交接｜16 個主題與象山站修正
+## 下一輪任務｜降低整座城市的渲染成本（2026-12-14）
+
+**請直接做完量測、實作、Mac 實機對照與回歸驗收。** 優先查建築與樹木在旋轉、縮放時的 CPU 與 GPU 成本。保持原有微縮模型質感、街道暖光、近景細節與操作流暢度。建築和樹木是待測假設，尚未證實是目前最大的瓶頸。這輪先在本機完成，正式發布另依使用者指示。
+
+### 從哪裡接手
+
+- Repo 為 `GIS/taiwan-diorama`。交接時 `main` 與 `origin/main` 都在 [049735b](https://github.com/ianlkl11234s/taiwan-diorama/commit/049735b0537283a130b2b94e8952edd57d622232)，已含城市時刻、跨年人海、煙火、樓面反光與殘煙。Cloudflare 版本 `2b65226a-cd45-43d9-a4c8-89b8bfff7c35`，[Pages 已成功](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/49221570118)。後文的「本機候選」與未追蹤檔案描述均為發布前紀錄。
+- 先跑 `git status --short --branch`、`git log -1 --oneline`。保留其他人的變更。若 HEAD 已前進，以實際修改前版本建立對照並記下 SHA。以下在 repo 根目錄執行，兩份建置不要互相覆蓋。
+
+```sh
+BASE=$(mktemp -d /private/tmp/diorama-base.XXXXXX)
+echo "$BASE"
+npm run build -- --outDir "$BASE"
+npm run dev
+```
+
+另開終端時請沿用上一步印出的實際目錄。開發站使用 Vite 輸出的網址。先測一般模型，再測城市時刻。
+
+| 測試對象 | 本機路徑 | 要分辨的成本 |
+|---|---|---|
+| 象山・信義白模 | `/web/viewer.html?pack=xiangshan-xinyi&style=white` | 一般樹冠遠近切換、地形、陰影 |
+| 同一包彩色微縮城市 | `/web/viewer.html?pack=xiangshan-xinyi&style=city&time=0.98` | 彩色樹叢、窗燈、立面與後製 |
+| 淡水河口 | `/web/viewer.html?pack=tamsui-estuary&style=city` | 確認跨地區有效，避免只對 101 調參 |
+| [101 跨年](https://somewhere.itsmigu.com/web/viewer?scene=nye&crowd=1) | `/web/viewer.html?scene=nye&crowd=1` | 移動時全景重繪、靜止時底圖重用、煙火與人車 |
+| [地圖選點](https://somewhere.itsmigu.com/web/) | `/web/` → 台北 101 → 2 km → 生成模型 | 動態生成、第一幀與記憶體，分開記下載與繪圖 |
+
+### 第一個實驗最值得做什麼
+
+1. **先拆成本。** 固定鏡位與解析度，分別測原版、暫時隱藏樹幹、所有樹、一般建築、信義立面、地形，以及保留網格但換簡單材質。一次只改一項，暖機後再量，完成即還原。先在一般模型做，跨年場景切換後須讓快取失效。區分陰影重建和單純相機移動。[舊 P0 實驗](PERF.md) 當時最貴的是地形，後來已改過，數字不宜直接沿用。
+2. **若樹木占比高，先試分區與遠景樹幹。** `web/geometry.js` 的 `treeMesh()` 已有 instancing 和近／遠 LOD，但 `web/main.js` 的 `setStyle()` 在 `city` 會隱藏 `treeInst`、另建 `groveMesh()`。跨年預設也是 `city`。用 `__diorama._dbg().model.traverse(...)` 找 `grove-trunks` 和 `grove-crown-0/1/2`，只切 `treeInst.visible` 量不到跨年樹叢。先試按空間分批、離屏整批剔除，再試依投影大小簡化遠處樹幹。保留原樹序、色差、高度與近景輪廓，加入切換緩衝以免閃跳。同步量新增 draw calls 和 CPU，別只追求少畫三角形。
+3. **若建築占比高，先分清頂點與像素成本。** `web/geometry.js` 的 `buildingGeometry()` 已把建築合成一份索引網格。先比較整批與分區剔除，避免逐棟建立 Mesh。若材質較貴，改測 `web/main.js` 的 `buildingMaterial()` 遠景窗格、立面細節與 `detailLayers`。留意 `aBid/aH/aBase/aColor`、`userData.tops`、地標、點選與樓高著色。`web/spark-light.js`、`web/exporter.js` 仍需完整建築幾何。鏡頭外物體可能投影到畫面內，別用主相機可見性直接刪除投影物。
+4. **若主要是填色或後製，照證據轉向。** 看 `web/main.js` 的 `frame()`、`renderMain()`、`ensurePostTargets()` 與 `web/crowd-cache.js`。已有靜態底圖、深度、柔光重用及動態 DPR。固定鏡位快取命中時通常不重畫建築與樹，別把常駐成本全算到幾何。過去強制每次拖曳都降 DPR、把人車延後合成均未穩定變快。不要靠降低解析度、FPS、人口或關閉暖光取得表面改善。
+
+**本次盤點**：用原始 `trees.f32` 與現有 Three.js 幾何計數，象山信義 13,052 棵，彩色樹冠 297,272 個三角形、樹幹 313,248 個，合計 610,520 個。一般主題近／遠樹冠為 1,044,160／261,040 個。這是整批幾何量，未計視野剔除、遮擋與額外渲染遍數，不能直接推算幀耗時。
+
+### 如何量與交付
+
+- 一般模型載入後，在主控台執行 `JSON.parse(await __diorama.perf({orbitMs:10000,sliderMs:4000,dpr:2}))`。這會改鏡位及時間，畫面對照另開乾淨頁面。工具的 `gpu_ms_per_frame` 包含 CPU 提交和讀回等待。檢查 `renderer.info` 時應以一次完整畫面為單位累計各 pass，勿只讀最後一張全螢幕矩形。
+- Mac 用有視窗 Chrome，確認 ANGLE Metal，固定 1100 × 760、DPR 2、同一資料包與相機軌跡。改完跑 `npm run build`，以修改前建置與 `dist` 依原、新、新、原交錯測。兩版分別量 90° 旋轉、往返縮放、固定觀看、暫停、至少一次五分鐘常駐。記錄實際 DPR、FPS、P95 幀距、每幀耗時、draw calls、三角形、CPU、整機 GPU、JS heap、首幀及快取重建。若幀率封頂，優先看相同畫面成本。量測有波動就列出範圍。
+- 跨年已有 `python3 scripts/experiments/bench-crowd-mac.py dist /private/tmp/city-new --gpu`，把 `dist` 換成基準目錄並使用不同輸出路徑即可測舊版。省略 `--gpu` 預設五分鐘。腳本會關煙火且略過外部圖磚，另做煙火開啟的完整 30 秒循環及真實選點生成。參考 [Mac 測試紀錄](crowd-research.md)。
+- 歷史參照：M3 跨年旋轉 59.01 FPS、縮放 60.10 FPS，固定觀看刻意限制在約 15 FPS。正式站單次 101 周邊 2 km 生成 5,885 棟、4.82 秒，跨年就緒 6.41 秒。內附象山包為 2.4 km，兩者不可直接比較。舊截圖在 `~/Desktop/Pulse圖片/2026-12-14_城市時刻正式站驗收/`。
+- **驗收**：同鏡位比較白模、彩色、夜景、街角、全景及跨年。往返跨越分區邊界，檢查樹木突然消失、立面閃爍、陰影斷裂、塔樓與煙火受光。確認一般模型靜止不重繪、跨年仍有 65,000 人、4% 暖光、人車與五幕煙火，切換主題、玻璃、景深、地圖選點及匯出正常。若改了共用幾何，驗證 GLB／STL 完整度。
+- **交付**：保留有實測收益且畫質可接受的改法，撤掉自己無效的試驗。將前後數據、失敗方案與限制寫回 `docs/PERF.md`，同鏡位截圖與原始測量存到桌面當日的 Pulse圖片 資料夾。向使用者說明 CPU 與 GPU 是否各自改善、還有哪些未驗證項目。
+
+## 前次交接｜16 個主題與象山站修正
 
 本次發布範圍包含主題色票、獨立景深、霧玻璃箱預設與象山站地下輪廓修正。操作入口見 [README](../README.md)，驗證條件見 [實驗紀錄第十二節](EXPERIMENTS.md)。資料修正在瀏覽器套用，未重建 R2。正式版辨識方式為三個分類共 16 張色票，內附象山包載入後為 4,808 筆建物。實際發布結果以 Cloudflare 版本與 GitHub Pages 執行紀錄為準。
 
