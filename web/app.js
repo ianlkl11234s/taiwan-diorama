@@ -1,3 +1,4 @@
+import { farmPresets } from './farm-presets.js';
 // 微縮地景・外層頁面：選地點（MapLibre 淡色地圖＋可拖曳方框）→ 生成（進度）→ iframe 載入 viewer.html 看模型。
 // 沒有後端時（GitHub Pages，backend.json 是 {api:false}）＝「靜態模式」：在瀏覽器的 Web Worker 裡生成（web/gen/，
 // 只讀 R2 上的預烤圖磚），生成過的地點（參數＋縮圖）存在這台瀏覽器的 localStorage，模型每次重算。
@@ -24,8 +25,7 @@ const PRESETS = [
   { name: 'guandu-bridge', title: '關渡大橋', lon: 121.4572, lat: 25.1255, size: 2.4 },
   { name: 'tamsui-estuary', title: '淡水河口', lon: 121.428, lat: 25.166, size: 3.0 },
   guishan,
-  { name: 'huwei', title: '虎尾田園', lon: 120.393, lat: 23.712, size: 1.6 },
-  { name: 'annan', title: '安南魚塭', lon: 120.12068, lat: 23.0231, size: 1.6 },
+  ...farmPresets,
   { name: 'gaomei', title: '高美海岸', lon: 120.5403, lat: 24.3105, size: 2.8 },
   { name: 'taichung-station', title: '臺中車站', lon: 120.6847, lat: 24.1372, size: 1.8 },
   { name: 'kaohsiung-85', title: '高雄亞灣', lon: 120.296, lat: 22.614, size: 2.4 },
