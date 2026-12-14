@@ -1,9 +1,9 @@
 // 只有開啟田園圖層時才載入。一次烘成地表貼圖，避免每塊田各自一個 mesh。
 import { tmerc, fnv1a } from './geom.js';
-import { buildFarmland } from './farmland.js';
+import { buildFarmland, pondSurfaces } from './farmland.js';
 import { readFarmland } from './farm-sources.js';
 
-self.onmessage = async ({ data: { center, half, clipRing, size } }) => {
+self.onmessage = async ({ data: { center, half, clipRing, size, basins } }) => {
   try {
     const { lon, lat } = center;
     const P = tmerc(lon, lat);
@@ -32,7 +32,7 @@ self.onmessage = async ({ data: { center, half, clipRing, size } }) => {
       ctx.beginPath();
       // 只對貼圖做短圓角。原始幾何和裁切環都不改，長直線仍是直線。
       for (const ring of rings) {
-        const radius = ring.length <= 5 ? 1.25 : width > 2 ? 2 : 6;
+        const radius = width === 0 ? 7 : ring.length <= 5 ? 1.25 : 4;
         for (let j = 0; j < ring.length; j++) {
           const [x, y] = ring[j];
           const toward = ([a, b]) => {
@@ -47,6 +47,7 @@ self.onmessage = async ({ data: { center, half, clipRing, size } }) => {
       }
       ctx.fillStyle = color;
       ctx.fill('evenodd');
+      if (!width) return;
       ctx.strokeStyle = '#000';
       ctx.lineWidth = width;
       ctx.stroke();
@@ -54,9 +55,6 @@ self.onmessage = async ({ data: { center, half, clipRing, size } }) => {
     for (const { rings, id, angle } of farm.fields) {
       const orientation = Math.round(((angle / Math.PI + 1) % 1) * 255);
       area(rings, `rgb(${55 + fnv1a(id) % 200},${orientation},0)`, 1.25);
-    }
-    for (const { rings } of farm.ponds) {
-      area(rings, `rgb(0,0,${165 + fnv1a(rings[0][0].join(',')) % 90})`, 3);
     }
     function lines(list, color, width) {
       ctx.beginPath();
@@ -68,6 +66,24 @@ self.onmessage = async ({ data: { center, half, clipRing, size } }) => {
     lines(farm.canals, '#0000fc', 3);
     const pixels = ctx.getImageData(0, 0, size, size).data;
     ctx.clearRect(-half, -half, 2 * half, 2 * half);
+    if (farm.ponds.length) {
+      // B 由岸向內漸深。全區只模糊一次，避免逐口池加濾鏡或多傳一張 GPU 貼圖。
+      ctx.fillStyle = '#000';
+      ctx.fillRect(-half, -half, 2 * half, 2 * half);
+      for (const rings of pondSurfaces(farm.ponds, basins)) {
+        area(rings, `rgb(0,0,${204 + fnv1a(rings[0][0].join(',')) % 51})`, 0);
+      }
+      ctx.save();
+      ctx.resetTransform();
+      ctx.filter = `blur(${Math.min(5, 2.4 * k)}px)`;
+      ctx.drawImage(ctx.canvas, 0, 0);
+      ctx.restore();
+      const pools = ctx.getImageData(0, 0, size, size).data;
+      for (let i = 2; i < pixels.length; i += 4) {
+        pixels[i] = Math.max(pixels[i], pools[i]);
+      }
+      ctx.clearRect(-half, -half, 2 * half, 2 * half);
+    }
     lines(farm.farmRoads, '#fff', 3.5);
     const paths = ctx.getImageData(0, 0, size, size).data;
     for (let i = 3; i < pixels.length; i += 4) pixels[i] = paths[i];

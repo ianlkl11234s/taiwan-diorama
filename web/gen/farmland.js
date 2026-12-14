@@ -268,3 +268,32 @@ export function buildFarmland(raw, P, half, clipRing = null) {
     farmRoads: farmLines(raw?.farm_roads, P, half, clipRing),
   };
 }
+
+// 用模型已挖出的池岸統一兩種圖資的邊界。鄰池只調色，不增加養殖統計或推算新水面。
+export function pondSurfaces(ponds, basins) {
+  if (!ponds.length) return [];
+  const radius = 240;
+  const index = new Grid(radius);
+  const matched = new Set(), surfaces = [];
+  for (const pond of ponds) {
+    const { cx, cy } = minRect(pond.rings);
+    index.insert(bbox(pond.rings), { pond, cx, cy });
+  }
+  for (const rings of basins) {
+    const { cx, cy, L } = minRect(rings);
+    if (L > 260) continue;
+    const [x0,y0,x1,y1] = bbox(rings);
+    let nearby = 0, hit = false;
+    for (const { pond, cx: x, cy: y } of index.query([cx-radius,cy-radius,cx+radius,cy+radius])) {
+      if (Math.hypot(cx-x,cy-y) <= radius) nearby++;
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      if (pondConfirmed(pond.rings, rings)) {
+        matched.add(pond);
+        hit = true;
+      }
+    }
+    if (hit || nearby >= 2) surfaces.push(rings);
+  }
+  for (const pond of ponds) if (!matched.has(pond)) surfaces.push(pond.rings);
+  return surfaces;
+}

@@ -110,12 +110,17 @@ export function buildSurface(grid, half, N, water, seaLevel = null) {
     for (const r of w.rings) r.forEach(([x, y], k) => { const px = (x + half) / step, py = (half - y) / step; k ? cg.lineTo(px, py) : cg.moveTo(px, py); });
     cg.fillStyle = cg.strokeStyle = '#fff';
     cg.fill('evenodd');
-    cg.lineWidth = 1.5; cg.stroke();
+    // 小池以像素覆蓋率過渡到池底，避免整格下挖在池埂外圍產生階梯。
+    const smallPond = w.kind === 'pond' && w.area <= 20000;
+    cg.lineWidth = smallPond ? 0.65 : 1.5;
+    cg.stroke();
     const img = cg.getImageData(j0, i0, bw, bh).data;
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
-      if (img[((i - i0) * bw + (j - j0)) * 4 + 3] < 128) continue;
+      const alpha = img[((i - i0) * bw + (j - j0)) * 4 + 3];
+      if (alpha < (smallPond ? 1 : 128)) continue;
       const k = i * M + j;
-      E[k] = Math.min(E[k], bot);
+      E[k] += Math.min(0, bot - E[k]) * (smallPond ? alpha / 255 : 1);
+      if (alpha < 128) continue;
       WL[k] = Math.max(isNaN(WL[k]) ? -Infinity : WL[k], lvl);
     }
   }

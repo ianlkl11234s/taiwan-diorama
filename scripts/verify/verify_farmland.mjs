@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import pc from 'polygon-clipping';
-import { buildFarmland } from '../../web/gen/farmland.js';
+import { buildFarmland, pondSurfaces } from '../../web/gen/farmland.js';
 import { polyArea } from '../../web/gen/geom.js';
 
 const feature = (type, coordinates, properties = {}) => ({ type: 'Feature', properties, geometry: { type, coordinates } });
@@ -81,3 +81,12 @@ for (let i = 0; i < overlap.length; i++) for (let j = 0; j < i; j++) {
   const sharedArea = shared.reduce((sum, rings) => sum + polyArea(rings.map(r => r.slice(0, -1))), 0);
   assert.ok(sharedArea < 0.01, '整形後的田塊不得互蓋');
 }
+
+// 同一口池採用已建模的輪廓，附近既有池面可調色，但不擴散到下一圈或修改統計。
+const basin = x => [[[x,0],[x+35,0],[x+35,40],[x,40]]];
+const confirmed = [{ rings: basin(1) }, { rings: basin(55) }];
+assert.deepEqual(pondSurfaces(confirmed, [basin(0),basin(55),basin(120),basin(310)]),
+  [basin(0),basin(55),basin(120)]);
+assert.equal(confirmed.length, 2);
+assert.deepEqual(pondSurfaces([], [basin(0)]), []);
+assert.deepEqual(pondSurfaces(confirmed, []), confirmed.map(p => p.rings));

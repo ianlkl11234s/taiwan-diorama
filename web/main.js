@@ -915,6 +915,14 @@ const COMMON_GLSL = /* glsl */`
     float c = hsh(vec3(i + vec2(0.0, 1.0), 0.0)), d = hsh(vec3(i + vec2(1.0, 1.0), 0.0));
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
+  vec3 pondColor(vec2 p, float depth) {
+    float ripple = vnoise2(p * vec2(105., 460.));
+    float haze = vnoise2(p * 13.);
+    float tint = 0.50 * smoothstep(0.77, 1., depth) + 0.5 * haze;
+    vec3 deep = mix(vec3(0.041,0.158,0.161), vec3(0.132,0.326,0.226), tint);
+    vec3 bank = mix(vec3(0.245,0.309,0.146), vec3(0.164,0.286,0.217), haze);
+    return mix(bank, deep, smoothstep(0.16,0.78,depth + 0.13*(ripple-0.5))) * (0.95 + 0.10*ripple);
+  }
   float cloudMask(vec2 xz, float t){
     vec2 p = xz * 1.15 - vec2(t * 0.032, t * 0.012);
     float n = 0.62 * vnoise2(p) + 0.38 * vnoise2(p * 2.15 + 3.7);
@@ -979,8 +987,8 @@ function terrainMaterial(st) {
         if (uFarmEnabled) {
           vec4 farm = texture2D(uFarm, guv);
           float mask = (1.0 - smoothstep(0.0, 0.25, gm.r + gm.a)) * (1.0 - farm.a);
-          pond = mask * smoothstep(0.12, 0.58, farm.b);
-          float field = mask * smoothstep(0.04, 0.19, farm.r);
+          pond = mask * smoothstep(0.015, 0.35, farm.b);
+          float field = mask * (1.0 - pond) * smoothstep(0.04, 0.19, farm.r);
           float angle = 3.141593 * farm.g;
           float phase = dot(vXZ * 1000.0, vec2(sin(angle),cos(angle))) * 1.45;
           float rows = cos(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
@@ -1006,8 +1014,7 @@ function terrainMaterial(st) {
             rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
           }
           tc = mix(tc, mix(uGreenC, crop, 0.82) * (0.94 + 0.08 * rows + 0.1 * gr), field);
-          vec3 pool = mix(vec3(0.018,0.081,0.099), vec3(0.09,0.27,0.20), smoothstep(0.63,1.0,farm.b));
-          tc = mix(tc, pool * (0.74 + 0.12 * vnoise2(vXZ * vec2(85.,360.)) + 0.23 * vnoise2(vXZ * 6.0)), pond);
+          if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b), pond);
           tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
         }
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
@@ -1509,7 +1516,7 @@ function waterMaterial(st) {
         vec2 seaSlope = vec2(0.0);
         if (vMarine > 0.5) {
           vec2 p = vWPos.xz;
-          if (uFarmEnabled && texture2D(uFarm, vec2(p.x, -p.y) / uSeaSpan + 0.5).b > 0.12) discard;
+          if (uFarmEnabled && texture2D(uFarm, vec2(p.x, -p.y) / uSeaSpan + 0.5).b > 0.025) discard;
           float d = max(0.0, vDepth);
           float windBand = vnoise2(p * 4.2);
           vec2 drift = vec2(0.003, 0.012) * uSeaTime;
@@ -1535,7 +1542,7 @@ function waterMaterial(st) {
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));
         if (uFarmEnabled && vMarine < 0.5) {
           float pool = texture2D(uFarm, vec2(vWPos.x, -vWPos.z) / uSeaSpan + 0.5).b;
-          wc = mix(wc, mix(vec3(0.016,0.092,0.122), vec3(0.08,0.26,0.19), smoothstep(0.63,1.0,pool)), smoothstep(0.09,0.45,pool));
+          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool), smoothstep(0.005,0.105,pool));
         }
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
@@ -2887,12 +2894,14 @@ farmChk.onchange = () => {
     hasFields = counts.fields > 0;
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
+      (counts.ponds ? ' · 鄰池水色為示意' : '') +
       (missing.length ? '（部分圖資未載入）' : '');
     dirty = true;
     wakeFrame();
   };
   worker.onerror = () => worker.onmessage({ data: { error: true } });
-  worker.postMessage({ center: meta.center, half, clipRing, size: lowPower ? 1024 : 1536 });
+  const basins = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name).map(w => w.rings);
+  worker.postMessage({ center: meta.center, half, clipRing, basins, size: lowPower ? 1024 : 1536 });
 };
 if (SEA !== null) {
   $('seaPanel').hidden = false;
