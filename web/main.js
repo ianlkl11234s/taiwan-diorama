@@ -16,6 +16,7 @@ import { coastTexture, swellTexture, strataTexture, contactShadowTexture, ground
 import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVectorOptional } from './gen/sources.js';
+import { riceClumps } from './rice.js';
 import { createWeather } from './weather.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
 import { createHikingOverlay } from './hiking.js';
@@ -921,10 +922,12 @@ const COMMON_GLSL = /* glsl */`
   }
 `;
 const wallUniforms = { uExag: { value: exag } };
+let riceMesh, hasFields = false;
+const rice = { uRiceStage: { value: 0 }, uRiceWind: { value: 0 }, uRiceTime: { value: 0 } };
 const farmMap = { value: null };
 const farmEnabled = { value: false };
 const groundUniforms = {
-  uFarm: farmMap, uFarmEnabled: farmEnabled,
+  ...rice, uFarm: farmMap, uFarmEnabled: farmEnabled,
   uGround: { value: groundTex },
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
@@ -959,7 +962,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uRiceStage, uRiceWind, uRiceTime; uniform float uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -982,6 +985,26 @@ function terrainMaterial(st) {
           float phase = dot(vXZ * 1000.0, vec2(sin(angle),cos(angle))) * 1.45;
           float rows = cos(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
           vec3 crop = mix(vec3(0.12,0.23,0.064), vec3(0.68,0.56,0.19), farm.r * farm.r);
+          if (uRiceStage > 0.5 && field > 0.0) {
+            // 以模型公尺為基準，風帶跨越田界，細部的反光沿田行偏轉。
+            vec2 metres = vXZ * 1000.0;
+            vec2 wind = vec2(0.83, 0.557);
+            vec2 grainDir = vec2(cos(angle), -sin(angle));
+            float along = dot(metres, wind);
+            float across = dot(metres, vec2(-wind.y,wind.x));
+            float gust = vnoise2(vec2((along - 14.0*uRiceTime)*0.016, across*0.008));
+            float wave = sin(along * 0.084 - uRiceTime * 1.32 + 4.8 * gust);
+            float bend = uRiceWind * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65*gust);
+            float tips = sin(dot(metres,grainDir) * 2.1 + phase * 0.3 + 3.5*bend);
+            float glint = 0.30 * bend + 0.09 * uRiceWind * (gust - 0.5);
+            vec3 young = vec3(0.29,0.48,0.14);
+            vec3 green = vec3(0.14,0.34,0.055);
+            vec3 gold = vec3(0.76,0.47,0.078);
+            crop = uRiceStage < 1.5 ? young : (uRiceStage < 2.5 ? green : gold);
+            crop *= 0.68 + 0.54 * farm.r;
+            crop = mix(crop, vec3(0.92,0.86,0.49), glint);
+            rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
+          }
           tc = mix(tc, mix(uGreenC, crop, 0.82) * (0.94 + 0.08 * rows + 0.1 * gr), field);
           vec3 pool = mix(vec3(0.018,0.081,0.099), vec3(0.09,0.27,0.20), smoothstep(0.63,1.0,farm.b));
           tc = mix(tc, pool * (0.74 + 0.12 * vnoise2(vXZ * vec2(85.,360.)) + 0.23 * vnoise2(vXZ * 6.0)), pond);
@@ -2797,12 +2820,22 @@ $('exag').value = exag;
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
 const farmChk = $('farmChk'), farmStatus = $('farmStatus');
 let farmWorker;
+function riceControls() {
+  $('riceTools').hidden = !farmEnabled.value || !hasFields;
+  rice.uRiceStage.value = +$('riceStage').value;
+  $('riceWind').disabled = !rice.uRiceStage.value;
+  rice.uRiceWind.value = $('riceWind').checked && rice.uRiceStage.value ? 1 : 0;
+  dirty = true;
+  wakeFrame();
+}
+$('riceStage').onchange = $('riceWind').onchange = riceControls;
 farmChk.onchange = () => {
   farmWorker?.terminate();
   farmWorker = null;
   farmStatus.hidden = !farmChk.checked;
   farmEnabled.value = farmChk.checked && !!farmMap.value;
   dirty = true;
+  riceControls();
   if (!farmChk.checked || farmMap.value) return;
   farmStatus.textContent = '讀取田區與水路…';
   const worker = farmWorker = new Worker(new URL('./gen/farm-worker.js', import.meta.url), { type: 'module' });
@@ -2823,6 +2856,8 @@ farmChk.onchange = () => {
     tex.needsUpdate = true;
     farmMap.value = tex;
     farmEnabled.value = true;
+    hasFields = counts.fields > 0;
+    riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
       (missing.length ? '（部分圖資未載入）' : '');
     dirty = true;
@@ -3090,6 +3125,10 @@ function frame(now) {
   }
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
+  if (farmEnabled.value && rice.uRiceWind.value && tSec - rice.uRiceTime.value >= 1 / 24) {
+    rice.uRiceTime.value = tSec;
+    overlayAnim = true;
+  }
   if (swell && $('seaMotion').checked && seaOpacity.value > 0 && tSec - seaClock.value >= 1 / 24) {
     seaClock.value = tSec;
     overlayAnim = true;
@@ -3120,6 +3159,15 @@ function frame(now) {
   if (crowdMode && !perfRec) updateCrowdResolution(now);
   viewChanged=false;
   if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
+  const closeRice = farmEnabled.value && hasFields && rice.uRiceStage.value > 0 && camera.position.distanceTo(controls.target) < 0.46;
+  if (closeRice && !riceMesh) {
+    riceMesh = riceClumps(surf, farmMap.value.image, groundTex.userData.image, { ...rice, uNight: windowUniforms.uNight }, lowPower);
+    model.add(riceMesh);
+  }
+  if (riceMesh) {
+    riceMesh.visible = closeRice;
+    if (closeRice) riceMesh.userData.place(controls.target);
+  }
   if (facades && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
     const near = Math.min(0.02, dist * 0.038);
