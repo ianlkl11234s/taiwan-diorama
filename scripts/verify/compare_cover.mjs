@@ -2,6 +2,7 @@
 // node scripts/verify/compare_cover.mjs <preview URL> <run name> [site ...]
 // node scripts/verify/compare_cover.mjs --score <run name> [site ...]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { largestGaps } from './cover-gaps.mjs';
 import { SITES } from './verify_taiwan_samples.mjs';
 
 const [url,run,...ids]=process.argv.slice(2);
@@ -53,6 +54,10 @@ async function capture(site){
  page.on('response',res=>{
    if(/worldcover.*pmtiles/.test(res.url()))requests.push({status:res.status(),bytes:Number(res.headers()['content-length'])||0});
  });
+ page.on('console',msg=>{
+   if(msg.type()==='error' && /Shader Error|VALIDATE_STATUS|GL_INVALID_OPERATION/.test(msg.text()))
+     errors.push(msg.text().slice(0,500));
+ });
  page.on('pageerror',e=>errors.push(e.message));
  try{
    await page.goto(new URL('/web/?lon='+lon+'&lat='+lat+'&size=1.6',url).href,{waitUntil:'domcontentloaded'});
@@ -65,7 +70,7 @@ async function capture(site){
     if(!gl || gl.isContextLost() || !w.__diorama.frames())throw Error('WebGL unavailable');
     if(p.meta.missing.some(m=>m.includes('地景')))throw Error('Landscape unavailable');
     return {mask:w.__diorama.surfaceMask(),base:w.__diorama.surfaceMask(160,true),ref:Array.from(p.cover.cells),n:p.cover.n,
-      audit:p.meta.satellite,shoreCells:p.meta.sea?.satellite_shore_cells||0,status,trees:p.trees.byteLength/12,modelMs:p.meta.timing_ms.total};
+      center:p.meta.center,agriculture:w.__diorama.landscape().agriculture,audit:p.meta.satellite,shoreCells:p.meta.sea?.satellite_shore_cells||0,status,trees:p.trees.byteLength/12,modelMs:p.meta.timing_ms.total};
    });
    if(errors.length||/未完整|未載入/.test(data.status))throw Error(id+' '+errors.join(' ')+' '+data.status);
    data.requests=requests;
@@ -77,12 +82,17 @@ try{
  for(const site of sites){
    const [id]=site;
    const {mask,base,ref,n,...details}=browser?await capture(site):JSON.parse(await readFile(dir+'/'+id+'.json'));
+   if(details.center && (details.center.lon!==site[3] || details.center.lat!==site[4]))throw Error('Model center mismatch: '+id);
    if(mask.length!==25600||ref.length!==n*n)throw Error('Invalid mask');
    const classes=mask.map((v,i)=>ref[Math.floor((Math.floor(i/160)+.5)*n/160)*n+Math.floor((i%160+.5)*n/160)]);
    const row={id,...details,water:score(mask,classes,80),fields:mask.includes(40)?score(mask,classes,40):null};
    let previous,independent,dates;
    if(baseline){
-     try{previous=JSON.parse(await readFile(root+'/'+baseline+'/'+id+'.json')).mask}
+     try{
+       const prior=JSON.parse(await readFile(root+'/'+baseline+'/'+id+'.json'));
+       if(prior.center && (prior.center.lon!==site[3] || prior.center.lat!==site[4]))throw Error('Baseline center mismatch: '+id);
+       previous=prior.mask;
+     }
      catch(e){if(e.code!=='ENOENT')throw e}
    }
    if(base && base.length!==mask.length)throw Error('Base mask size mismatch');
@@ -94,8 +104,12 @@ try{
      dates=primary.dates;
      independent=primary.mask;
      row.sentinel=score(mask,independent,80,base);
+     row.gaps=largestGaps(mask,independent);
+     row.observations={dates,coverage:row.sentinel.valid/mask.length};
      if(!row.sentinel.valid || !primary.method.ndwi)throw Error('Missing primary NDWI observations');
    }
+   if(!primary && process.env.REQUIRE_SENTINEL==='1' && ['fulong','anping','annan','budai','qigu','kaohsiung_harbor','tamsui','magong'].includes(id))
+     throw Error('Missing Sentinel observations: '+id);
    if(companion){
      if(!primary || !companion.method.mndwi || primary.ids.join()!==companion.ids.join())
        throw Error('MNDWI requires matching acquisition IDs');

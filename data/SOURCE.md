@@ -88,3 +88,16 @@ COVER_BASELINE=checked node scripts/verify/compare_cover.mjs http://127.0.0.1:44
 - 自然地景模式在農漁圖層齊全時，僅在 0102 非光電候選區和 WorldCover 水體交集內，按周邊道路與池群主軸配置分池。4 m 格網扣除水路、房屋、既有水面、農地和道路等障礙，留出 4 m 池埂。85 m 中心距內相連至少三口或鄰接既有小池才保留。每次上限 180 面，僅作貼圖，無養殖設備或量測用途。
 - 200 m 內只有 4–7 棟鄰居時，弱來源高度須達 45 m、至少四倍鄰棟中位數，且農池占比超過 60% 才標記。保留原值。城市風格依周邊 7 × 7 格分類與鄰池位置調整低樓材質，不代表調查過的屋頂或用途。
 - `python3 scripts/p1/build_landscape_tints.py` 讀取 [ESA WorldCover S2 RGBNIR 2021](https://esa-worldcover.org/en/data-access) 的 12 份合成影像縮圖，取 RGB 反射率區域平均，轉換為 0.05 度格網。© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。網址與授權保存在 `data/landscape-tints.json`。地景面板有可用圖資且選自然地景時，城市風格取中心周圍四格做雙線性內插。依有效覆蓋率、日夜減弱，單色通道乘數限定 0.9–1.1。近海可能混入海色，無法反映即時作物或水質。
+
+### P60 多期水面巡檢
+
+沿用 P54 的 Sentinel-2 L2A 與 WorldCover 參考資料。以下指令補齊四個新增區域。原參考區為安南、布袋、福隆與安平。重建歷史批次時保留各區 JSON 指定的來源清單，重新搜尋可能取得不同日期。前後版須共用同一份參考網格。
+
+```sh
+python3 scripts/verify/verify_sentinel_water.py --dates 5 --site tamsui 121.416449 25.16688 --site kaohsiung_harbor 120.285 22.614 --site magong 119.567 23.566 --site qigu 120.099 23.117
+node scripts/verify/verify_cover_gaps.mjs
+REQUIRE_SENTINEL=1 COVER_BASELINE=review57 node scripts/verify/compare_cover.mjs http://127.0.0.1:4417 patrol60
+REQUIRE_SENTINEL=1 COVER_BASELINE=review57 node scripts/verify/compare_cover.mjs --score patrol60
+```
+
+最後一行僅從已存的模型遮罩重算。沒有舊版時省略 `COVER_BASELINE`。開啟 `REQUIRE_SENTINEL=1` 會檢查所選固定衛星樣區是否缺少參考網格。報告位置為 `work/landscape/satellite/patrol60/index.html`。各區分別找出僅衛星判水與僅模型判水的最大四向連通區塊，每格 100 平方公尺。缺值不參與連通，框線為北起算像素外框，面積不含框內其他格。有效範圍低於一半時列於最後。差異用於挑選人工複查位置，不會回寫模型或作為實測魚塭範圍。
