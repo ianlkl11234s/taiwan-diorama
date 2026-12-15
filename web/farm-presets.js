@@ -9,7 +9,7 @@ export const farmPresets = [
 ];
 
 // 只看已建好的模型，不為決定是否預載而額外抓圖磚。
-export function farmLandscape(water, landuse, size, clipRing) {
+export function farmLandscape(water, landuse, size, clipRing, cover) {
   const extent = clipRing ? polyArea([clipRing]) : size*size;
   let ponds = 0, pondArea = 0, cropArea = 0;
   for (const w of water) {
@@ -18,5 +18,11 @@ export function farmLandscape(water, landuse, size, clipRing) {
     pondArea += w.area;
   }
   for (const l of landuse) if (l.k === 'farmland') cropArea += polyArea(l.rings);
+  // Water-rich lowlands without individual OSM pond boundaries. This only
+  // requests the optional evidence layer, it never changes the flood fill.
+  if (cover?.valid && cover.valid*cover.step**2 > extent*.8) {
+    const mapped = water.reduce((a,w)=>a+polyArea(w.rings),0);
+    if (mapped < extent*.4 && cover.samples.reduce((a,v)=>a+(v===80),0) > cover.valid*.65) return true;
+  }
   return (ponds >= 10 && pondArea >= extent*0.08) || cropArea >= extent*0.20;
 }

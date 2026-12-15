@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { clusteredBasins, eligibleWater, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
+import { clusteredBasins, eligibleWater, mixedWater, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
 import { protectLowlands } from '../../web/gen/landscapes.js';
 
 const detection={nlsc_code:'0102',solar_symbiotic:false};
 assert.ok(eligibleWater(detection));
+const mixed = {solar_symbiotic:true, in_osm:true, area_ha:50};
+assert.ok(mixedWater(mixed));
+for (const override of [{area_ha:1},{in_osm:false},{solar_symbiotic:null},{overlaps_solar:true},{solar_suspect:true},{overlaps_lake:true}])
+  assert.ok(!mixedWater({...mixed,...override}));
 for(const override of [{nlsc_code:'0101'},{solar_symbiotic:true},{solar_symbiotic:null},{overlaps_lake:true},{mountain_fp:true}]){
   assert.ok(!eligibleWater({...detection,...override}));
 }

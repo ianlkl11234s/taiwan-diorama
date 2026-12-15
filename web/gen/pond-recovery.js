@@ -7,6 +7,14 @@ export function eligibleWater(p) {
     !p.solar_suspect && !p.overlaps_solar && !p.overlaps_lake && !p.mountain_fp;
 }
 
+// Mixed detection polygons span entire districts. Require independent local
+// support below, never use this flag as a panel footprint or a single pond.
+export function mixedWater(p) {
+  return (p?.solar_symbiotic === true || p?.solar_symbiotic === 1) &&
+    (p.in_osm === true || p.in_osm === 1) && p.area_ha >= 5 &&
+    !p.solar_suspect && !p.overlaps_solar && !p.overlaps_lake && !p.mountain_fp;
+}
+
 function districtAngle(roads, basins) {
   let dx=0,dy=0;
   function vote(angle,w){ dx+=w*Math.cos(4*angle); dy+=w*Math.sin(4*angle); }
@@ -71,7 +79,7 @@ export function clusteredBasins(proposals, basins) {
 
 export function recoverBasins(farm,basins,opts,half,clipRing) {
   const {cover,terrain,roads,roadWidths}=opts;
-  if(!farm.candidates.length || !cover || !terrain || !cover.cells.includes(80))return [];
+  if((!farm.candidates.length && !farm.mixed?.length) || !cover || !terrain || !cover.cells.includes(80))return [];
   const angle=districtAngle(roads,basins), c=Math.cos(angle), s=Math.sin(angle);
   const n=Math.ceil(half*Math.SQRT2/2), mid=n/2;
   const ctx=new OffscreenCanvas(n,n).getContext('2d',{willReadFrequently:true});
@@ -87,6 +95,8 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
   }
   path([clipRing || [[-half,-half],[half,-half],[half,half],[-half,half]]]);
   ctx.clip('evenodd');
+  ctx.fillStyle='#ff0000';
+  for(const rings of farm.mixed || []){path(rings);ctx.fill('evenodd')}
   ctx.fillStyle='#fff';
   for(const rings of farm.candidates){path(rings);ctx.fill('evenodd')}
   ctx.fillStyle=ctx.strokeStyle='#000';
@@ -106,9 +116,9 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
     const [x,y]=xy(i%n+.5,Math.floor(i/n)+.5);
     if(Math.max(Math.abs(x),Math.abs(y))>=half)continue;
     const idx=Math.floor((half-y)/cover.step)*cover.n+Math.floor((x+half)/cover.step);
-    if(cover.cells[idx]!==80)continue;
+    if(cover.cells[idx]!==80 || (!pixels[i*4+1] && cover.samples?.[idx]!==80))continue;
     const h=terrain.data[Math.round((terrain.ext-y)/terrain.res)*terrain.n+Math.round((terrain.ext+x)/terrain.res)];
-    if(h>0 && h<100)cells[i]=1;
+    if(h>0 && h<(pixels[i*4+1] ? 100 : 10))cells[i]=1;
   }
   const proposals=fitBasins(cells,n).map(([x,y,w,h])=>[
     [xy(x+.5,y+.5),xy(x+w-.5,y+.5),xy(x+w-.5,y+h-.5),xy(x+.5,y+h-.5)]
