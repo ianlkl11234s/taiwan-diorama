@@ -1,3 +1,4 @@
+import { inlandWater } from './inland-water.js';
 import { sceneProfile } from './scene-profile.js';
 import { farmLandscape, farmPresets } from './farm-presets.js';
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
@@ -1692,6 +1693,7 @@ function waterMaterial(st) {
             totalEmissiveRadiance += vec3(1.0, 0.74, 0.40) * cityRef * uNight * 0.36;
           }
         }`);
+    inlandWater(sh);
   };
   m.customProgramCacheKey = () => 'water-v4-' + st.id;
   return m;

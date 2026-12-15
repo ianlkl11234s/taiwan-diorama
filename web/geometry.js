@@ -1043,13 +1043,9 @@ export function waterGeometry(water, surf, clipRing = null) {
   const { E, N, half } = surf;
   const P = [], D = [], SH = [];
   const ring = clipRing && clipRing.length >= 3 ? ensureCCW(clipRing) : null;
-  const pushV = (x, lvl, y, shore) => {
-    const bed = sampleE(E, half, N, x, y);
-    P.push(x * S, lvl * S, -y * S);
-    D.push(Math.max(0, lvl - bed));
-    SH.push(shore);
-  };
-
+  // 與海岸的淺灘相同，內陸水也以實際水深淡出岸緣效果；不能把整片三角網
+  // 固定當成岸邊，否則寬河與湖心會顯得不自然地發白。
+  const shoreFactor = (depth) => Math.max(0, 1 - depth / 2.6);
   if (surf.seaLevel !== null) {
     // 海平面用 64×64 細分網格，並依任意輪廓精確裁切邊界格
     const G = 64, h = half - 0.5, step = (2 * h) / G, lvl = surf.seaLevel;
@@ -1058,7 +1054,7 @@ export function waterGeometry(water, surf, clipRing = null) {
       const x = -h + j * step, y = h - i * step;
       gridZ[i * (G + 1) + j] = Math.max(0, lvl - sampleE(E, half, N, x, y));
     }
-    const sh = (d) => Math.max(0, 1 - d / 2.6);
+    const sh = shoreFactor;
     for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
       const x0 = -h + j * step, x1 = x0 + step, y0 = h - i * step, y1 = y0 - step;
       const d00 = gridZ[i * (G + 1) + j], d10 = gridZ[i * (G + 1) + j + 1];
@@ -1104,13 +1100,23 @@ export function waterGeometry(water, surf, clipRing = null) {
     const contour = w.rings[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = w.rings.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
+    const vertex = q => {
+      const edge = ring ? distToRing(q.x, q.y, ring) < 3 : Math.abs(q.x) > half - 2 || Math.abs(q.y) > half - 2;
+      const depth = Math.max(0, lvl - sampleE(E, half, N, q.x, q.y));
+      P.push(q.x * S, lvl * S, -q.y * S);
+      D.push(depth);
+      SH.push(edge ? 0 : shoreFactor(depth));
+    };
+    // 耳切法的頂點都在岸邊。大水面額外採樣共用邊的中點，讓湖心也能讀到深度。
+    const refine = w.kind !== 'pond' && w.area > 10000 && all.length < 3000;
     for (let [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       const A = all[a], B = all[b], C = all[c];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) [b, c] = [c, b];
-      for (const q of [all[a], all[b], all[c]]) {
-        const onEdge = ring ? distToRing(q.x, q.y, ring) < 3.0 : (Math.abs(q.x) > half - 2 || Math.abs(q.y) > half - 2);
-        pushV(q.x, lvl, q.y, onEdge ? 0 : 0.85);
-      }
+      const u = all[b], v = all[c];
+      if (refine) {
+        const ab = A.clone().lerp(u, 0.5), bc = u.clone().lerp(v, 0.5), ca = v.clone().lerp(A, 0.5);
+        [A,ab,ca, ab,u,bc, ca,bc,v, ab,bc,ca].forEach(vertex);
+      } else [A,u,v].forEach(vertex);
     }
   });
 
