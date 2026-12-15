@@ -34,6 +34,14 @@ export const SITES = [
   ['magong', '澎湖馬公', 'island', 119.567, 23.566],
   ['jincheng', '金門金城', 'island', 118.319, 24.433],
   ['nangan', '馬祖南竿', 'island', 119.949, 26.151],
+  ['fulong','福隆海水浴場','coast',121.944556,25.022306],
+  ['dongshi','東勢果園','rural',120.813,24.263],
+  ['yujing','玉井果園','rural',120.4538,23.1193],
+  ['pinglin','坪林茶園','mountain',121.70466,24.9055],
+  ['solar','光電園區','rural',120.352317,22.89338],
+  ['tamsui','淡水紅樹林','coast',121.416449,25.16688],
+  ['anping','安平碼頭','coast',120.16342,22.96822],
+  ['songshan','松山機場','city',121.551,25.069],
   ['green_island', '綠島', 'island', 121.492, 22.667],
 ];
 
@@ -202,15 +210,30 @@ async function inspectModels(plan, url) {
           const pack = Object.values(window.__dioramaPacks)[0];
           if (!pack) throw Error('Expected a generated model');
           const {buildings,trees,height,water,meta} = pack;
+          const features=pack.landscape || [];
+          const landscape=win.__diorama.landscape();
+          const kinds=[...new Set(features.map(f=>f.kind))];
+          const invalidLandscape=features.some(f=>(f.rings?.flat() || f.pts || [f.point]).some(
+            p=>!p || !p.every(v=>Number.isFinite(v) && Math.abs(v)<=800.001)));
           const bad = a => !new Float32Array(a).every(Number.isFinite);
           const invalid = buildings.filter(b => !Number.isFinite(b.h) || b.h<=0 ||
             !b.rings[0]?.length || b.rings.some(r => r.length<3 || r.some(p => !p.every(Number.isFinite)))).length;
           const gl = doc.getElementById('c').getContext('webgl2');
-          return {preview:window.previewTimes,scene:doc.getElementById('sceneLabel').textContent, farm, missing:meta.missing,
+          return {landscape,kinds,invalidLandscape,shoreCells:meta.sea?.coastline_estimated_cells,
+            preview:window.previewTimes,scene:doc.getElementById('sceneLabel').textContent, farm, missing:meta.missing,
             buildings:buildings.length, trees:trees.byteLength/12, water:water.length,
             invalid, invalidGrid:bad(height)||bad(trees), contextLost:!gl || gl.isContextLost(),
             frames:win.__diorama.frames(), model_ms:meta.timing_ms.total};
         }));
+        const {agriculture,shore,details}=sample.landscape;
+        if (sample.invalidLandscape || sample.missing.some(x=>x.includes('地景'))) errors.push('地景資料缺漏或越界');
+        const checks={
+          fulong:sample.shoreCells>0 && shore?.umbrellas>0 && sample.kinds.includes('station'),
+          dongshi:agriculture?.trees>0, yujing:agriculture?.trees>0, pinglin:agriculture?.tea>0,
+          solar:details?.panels>0,tamsui:details?.mangroves>0,anping:shore?.structureSurfaces>0,
+          songshan:sample.kinds.includes('runway')
+        };
+        if (site.id in checks && !checks[site.id]) errors.push('缺少樣區代表地景');
         if (!sample.preview.land || !(sample.preview.detail>=sample.preview.land)) errors.push('生成預覽階段未出現');
         if (sample.invalid || sample.invalidGrid || sample.contextLost || !sample.frames) errors.push('模型幾何或渲染異常');
         if (/未完整|未載入/.test(sample.farm)) errors.push('田園圖資不完整');
