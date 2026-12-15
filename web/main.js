@@ -1,3 +1,4 @@
+import { sceneProfile } from './scene-profile.js';
 import { farmLandscape, farmPresets } from './farm-presets.js';
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
 // 3 種表現法（單色／我家紅塊往外擴散／迷你台灣 POI 分色與插針）＋Worker 非同步 AO 與節流烘焙。
@@ -3755,7 +3756,10 @@ if (new URLSearchParams(location.search).has('perf')) {
 
 // ---------- 啟動 ----------
 initAOWorker();
-const initStyle = qParams.get('style') || (momentId ? 'city' : 'white');
+const profile = sceneProfile({ meta, blds, landuse, water, trees, surf, clipRing });
+const automatic = !!GEN && !momentId;
+$('sceneLabel').textContent = profile.label;
+const initStyle = qParams.get('style') || (momentId ? 'city' : automatic ? profile.style : 'white');
 const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 // setStyle 會套用光照。先同步時鐘，避免在主題就緒前多烘焙一次白模地面投影。
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));
@@ -3812,11 +3816,10 @@ $('loading').remove();
 const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
   Math.hypot(meta.center.lon-p.lon,meta.center.lat-p.lat) < 0.00001);
 if (farmPreset) $('riceStage').value = String(farmPreset.stage);
-if (farmPreset || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing))) farmChk.click();
-if (meta.size_m === 1600 && ((meta.center.lon === 120.9549 && meta.center.lat === 23.4671) ||
-    (meta.center.lon === 120.81 && meta.center.lat === 23.515))) {
-  $('forestChk').click();
+if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing))) farmChk.click();
+if (automatic && profile.kind === 'forest') {
+  if (trees.length) $('forestChk').click();
   $('mountainChk').click();
 }
-if (meta.size_m === 2800 && meta.center.lon === 120.5403 && meta.center.lat === 24.3105) coastChk.click();
+if (automatic && ['coast', 'island'].includes(profile.kind)) coastChk.click();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });
