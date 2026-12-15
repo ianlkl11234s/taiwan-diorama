@@ -90,7 +90,11 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const h=shrub ? Math.min(height,3.8) : use==='orchard' ? Math.min(height,5.5) : height;
     // 林地只用既有樹點，略放寬相鄰冠層的重疊與色調關聯；遠看不會碎成一粒粒孤樹。
     // 這不是補點，故不會把資料沒有覆蓋的地方誤畫成森林。
-    const canopyPatch = 0.5 + 0.5*Math.sin(x/91 + Math.sin(y/73)*1.7);
+    const canopyPatch = 0.5 + 0.30*Math.sin(x/91 + Math.sin(y/73)*1.7)
+      + 0.20*Math.cos(y/39 + x/55 + g/21);
+    // Mature stands share broader lower branches. Retain source heights,
+    // stem spacing, trail openings and the same instance budget.
+    const mature = forest && !field && !shrub ? Math.min(1, Math.max(0,(h-5)/9)) : 0;
     const radius=Math.min(7.8,(1.15+h*0.34)*(0.88+v*0.26)) *
       (slender ? 0.64 : use==='park' ? 1.18 : forest ? 1.22+0.06*canopyPatch : field ? 1 : 0.86);
     const clearance=radius*(forest ? 0.40 : 0.64);
@@ -101,8 +105,9 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const trunk=h*(shrub ? 0.06 : pine ? 0.17 : forest ? 0.21+0.12*u : 0.33+0.12*u);
     const tone=0.89+0.24*v+0.12*Math.sin(x/69+Math.sin(y/45))+(field ? 0.10 : 0);
     // 同一林班以低頻色帶收斂；仍保留每棵樹的測高與類型差異。
-    const canopyTone = forest ? tone * (0.94 + 0.12*canopyPatch) : tone;
-    sites.push({x,y,g,h,radius,trunk,kind:pine?1:0,angle:u*6.28,aspect:0.76+0.27*random(seed+5),
+    const canopyTone = forest ? tone * (0.88 + 0.20*canopyPatch) : tone;
+    const spread=1 + mature*(pine ? .44 : .12)*(.35+.65*canopyPatch);
+    sites.push({x,y,g,h,radius:radius*spread,trunk,kind:pine?1:0,angle:u*6.28,aspect:0.76+0.27*random(seed+5),
       color:new THREE.Color(canopyTone*(pine?0.64:0.81+0.39*u),canopyTone*(pine?0.80:1),canopyTone*(coast?1.05:0.67+v*0.35))});
   }
   return sites;
