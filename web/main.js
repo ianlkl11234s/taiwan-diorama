@@ -2434,7 +2434,7 @@ function refreshHeightTexture() {
 }
 
 const MODE_NAMES = { style: '原色', mono: '單色', home: '我家', poi: 'POI', height: '高度' };
-const WEATHER_NAMES = { clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨' };
+const WEATHER_NAMES = { satellite:'衛星雲影', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨' };
 function updateDockSummary() {
   const el = $('dockSummaryText');
   if (!el) return;
@@ -3054,30 +3054,37 @@ function closeSatellite() {
   satPreview.replaceChildren();
   satPreview.hidden = satStatus.hidden = true;
 }
+function syncCloudLight() {
+  for (const button of $('weatherPicker').children) markSelected(button, false);
+  updateDockSummary();
+  applyLook(false);
+}
 satCheck.onchange = async () => {
   if (!satCheck.checked) {
     closeSatellite();
     setWeather(manualWeather);
     return;
   }
-  manualWeather = weather.mode();
+  if (weather.mode() !== 'satellite') manualWeather = weather.mode();
   const request = satelliteRequest = new AbortController();
   const timeout = setTimeout(() => request.abort(), 12000);
   satStatus.hidden = false;
   satStatus.textContent = '讀取日本氣象廳紅外線雲圖…';
   try {
     const { satelliteView } = await import('./satellite.js');
-    const { canvas, mode, time } = await satelliteView({...meta.center,signal:request.signal});
+    const { canvas, observation, time } = await satelliteView({...meta.center,signal:request.signal});
     if (request !== satelliteRequest) return;
     request.signal.throwIfAborted();
+    if (!weather.applySatelliteObservation(observation,true)) throw Error('Invalid cloud signal');
     satPreview.replaceChildren(canvas);
     satPreview.hidden = false;
-    satStatus.textContent = `日本氣象廳 Himawari B13 · ${time}。紅點為選區中心，依周邊紅外線亮度模擬晴陰，無法判斷降雨。`;
-    setWeather(mode);
+    satStatus.textContent = `日本氣象廳 Himawari B13 · ${time}。紅點為選區中心。${observation.summary}，僅模擬雲影與光照，不判定降雨。`;
+    syncCloudLight();
     wakeFrame();
   } catch (error) {
     if (request !== satelliteRequest) return;
     satCheck.checked = false;
+    setWeather(manualWeather,true);
     satStatus.textContent = error.code === 'SATELLITE_STALE' ? '雲圖時間過舊，保留手動天氣。' : '雲圖暫時無法讀取，保留手動天氣。';
   } finally {
     clearTimeout(timeout);
@@ -3810,9 +3817,18 @@ function snapshot() {
     layers:shareLayers.filter(id => $(id).checked).join(','),
   });
   for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
+  if (weather.mode()==='satellite') params.set('cloud',weather.uniforms.uCloud.value.toFixed(3));
   return params.toString();
 }
 function restoreShot() {
+  const strength = Number(shot.get('cloud'));
+  if (strength >= .08 && strength <= .8) {
+    manualWeather = weather.mode();
+    weather.applySatelliteObservation({sceneCloudStrength:strength},true);
+    satStatus.hidden = false;
+    satStatus.textContent = '沿用分享畫面的雲影強度。勾選衛星雲圖可更新。';
+    syncCloudLight();
+  }
   for (const id of ['riceStage','farmMode']) {
     if ([...$(id).options].some(o => o.value === shot.get(id))) $(id).value = shot.get(id);
   }

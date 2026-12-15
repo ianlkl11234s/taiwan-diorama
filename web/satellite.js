@@ -40,10 +40,29 @@ export function taipeiTime(validtime) {
   return { utcMs, text: `${value('year')}/${value('month')}/${value('day')} ${value('hour')}:${value('minute')}（台灣時間）` };
 }
 
-export function irBrightnessMode(luma) {
-  // This is a display-brightness cue from JMA's rendered TBB JPEG, not a
-  // calibrated cloud product or precipitation estimate.
-  return luma >= 120 ? 'cloudy' : 'clear';
+function clamp01(value) {
+  return Math.max(0, Math.min(1, value));
+}
+
+// B13/TBB JPEG is a rendered infrared image, not calibrated radiance data.
+// Keep the measurement as an image-tone signal: it may drive an atmospheric
+// *visualisation*, but must not be presented as cloud cover or rainfall.
+export function infraredToneObservation(meanLuma, brightFraction) {
+  if (!Number.isFinite(meanLuma) || !Number.isFinite(brightFraction)) {
+    throw new SatelliteUnavailableError('SATELLITE_PIXELS', 'Satellite image pixels could not be analysed.');
+  }
+  const meanSignal = clamp01((meanLuma - 70) / 110);
+  const brightSignal = clamp01(brightFraction);
+  const toneSignal = clamp01(meanSignal * 0.72 + brightSignal * 0.28);
+  const tone = toneSignal < 0.34 ? '偏暗' : (toneSignal > 0.66 ? '偏亮' : '中等');
+  return {
+    meanLuma,
+    brightFraction: brightSignal,
+    toneSignal,
+    // Bounded deliberately so satellite mode retains terrain readability.
+    sceneCloudStrength: 0.10 + toneSignal * 0.70,
+    summary: `選區周邊紅外線影像亮度訊號${tone}`,
+  };
 }
 
 function assertFresh(frame) {
@@ -62,14 +81,18 @@ function markerPosition(tile) {
   return { x: tile.px.x - tile.x * 256, y: tile.px.y - tile.y * 256 };
 }
 
-function meanLuma(context, marker) {
-  const r = 6;
+function infraredToneAtMarker(context, marker) {
+  const r = 9;
   const x = Math.max(0, Math.min(256 - r * 2, Math.round(marker.x) - r));
   const y = Math.max(0, Math.min(256 - r * 2, Math.round(marker.y) - r));
   const pixels = context.getImageData(x, y, r * 2, r * 2).data;
-  let total = 0;
-  for (let i = 0; i < pixels.length; i += 4) total += pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722;
-  return total / (pixels.length / 4);
+  let total = 0, bright = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const luma = pixels[i] * 0.2126 + pixels[i + 1] * 0.7152 + pixels[i + 2] * 0.0722;
+    total += luma;
+    if (luma >= 135) bright++;
+  }
+  return infraredToneObservation(total / (pixels.length / 4), bright / (pixels.length / 4));
 }
 
 function drawFrame(image, marker, time) {
@@ -78,7 +101,7 @@ function drawFrame(image, marker, time) {
   analysisCanvas.height = 256;
   const analysisContext = analysisCanvas.getContext('2d', { willReadFrequently: true });
   analysisContext.drawImage(image, 0, 0, 256, 256);
-  const luma = meanLuma(analysisContext, marker);
+  const observation = infraredToneAtMarker(analysisContext, marker);
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -93,7 +116,7 @@ function drawFrame(image, marker, time) {
   context.lineWidth = 3;
   context.beginPath(); context.arc(x, y, 9, 0, Math.PI * 2); context.stroke();
   context.beginPath(); context.arc(x, y, 2.5, 0, Math.PI * 2); context.fill();
-  return { canvas, mode: irBrightnessMode(luma) };
+  return { canvas, observation };
 }
 
 export async function satelliteView({ lon, lat, signal } = {}) {
@@ -113,7 +136,13 @@ export async function satelliteView({ lon, lat, signal } = {}) {
   const bitmap = await createImageBitmap(await tileResponse.blob());
   try {
     const result = drawFrame(bitmap, marker, taipeiTime(frame.validtime).text);
-    return { ...result, time: taipeiTime(frame.validtime).text };
+    return {
+      ...result,
+      time: taipeiTime(frame.validtime).text,
+      // This source contains no precipitation measurement.  Consumers must
+      // keep rain at zero unless they have a separate observation source.
+      precipitationObserved: false,
+    };
   } finally {
     bitmap.close?.();
   }

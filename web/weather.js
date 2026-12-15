@@ -600,6 +600,23 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     }
   }
 
+  // Use the uncalibrated Himawari image-tone signal only for scene lighting
+  // and cloud shadow.  It deliberately never enables precipitation effects.
+  function applySatelliteObservation(observation, instant = false) {
+    const strength = observation?.sceneCloudStrength;
+    if (!Number.isFinite(strength)) return false;
+    mode = 'satellite';
+    cloudTarget = Math.max(0.08, Math.min(0.80, strength));
+    rainTarget = 0;
+    if (instant) {
+      cloudK = cloudTarget;
+      rainK = 0;
+      uniforms.uCloud.value = cloudK;
+      uniforms.uRain.value = rainK;
+    }
+    return true;
+  }
+
   function update(nowMs, exag, nightK = 0, sunDir = null) {
     const tSec = nowMs * 0.001;
     const dt = lastUpdateMs === null ? (1 / 60) : Math.min(0.1, Math.max(0, (nowMs - lastUpdateMs) * 0.001));
@@ -701,5 +718,5 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     return animating;
   }
 
-  return { group, uniforms, setMode, update, mode: () => mode, active: () => cloudTarget > 0 || rainTarget > 0 };
+  return { group, uniforms, setMode, applySatelliteObservation, update, mode: () => mode, active: () => cloudTarget > 0 || rainTarget > 0 };
 }
