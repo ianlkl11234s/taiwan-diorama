@@ -158,7 +158,7 @@ const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
 const seaRange = Math.max(10, meta.sea?.max_depth_m || 0);
 const seaStep = [2, 5, 10, 20, 50, 100, 200, 500].find(v => v >= seaRange / 14) || 1000;
 const swell = SEA === null ? null : swellTexture();
-const coast = SEA === null ? null : coastTexture(surf);
+const coast = SEA === null ? null : coastTexture(surf, water);
 const seaClock = { value: 0 };
 const seaOpacity = { value: 1 - +$('seaClear').value / 100 };
 const contourStep = { value: 0 };
@@ -1717,7 +1717,12 @@ function waterMaterial(st) {
           wc = mix(shoal, mix(vec3(0.002,0.033,0.092), uDeep, 0.045), deep);
           wc *= 0.86 + 0.22 * windBand + 0.85 * seaSlope.y;
           wc = mix(wc, vec3(0.44,0.64,0.77), 0.64 * fresnel);
-          float shoreM = texture2D(uCoast, p / uSeaSpan + 0.5).r * 31.875;
+          vec2 shore = texture2D(uCoast, p / uSeaSpan + 0.5).rg;
+          float shoreM = shore.r * 31.875;
+          wc = mix(wc,vec3(0.135,0.255,0.198),shore.g*(0.54+0.1*windBand));
+          // 沿岸淺灘透出砂色，沿用現有岸距與波場，深水港池維持深色。
+          float sand = (1.0-smoothstep(4.0,20.0,shoreM)) * (1.0-smoothstep(1.5,6.0,d));
+          wc = mix(wc,vec3(0.36,0.53,0.39),sand*(0.22+0.14*b.y));
           float wash = 1.0 - smoothstep(3.0, 18.0, shoreM + 9.0 * b.x);
           float foam = wash * smoothstep(-0.1, 0.22, a.y + b.x + 0.12);
           wc = mix(wc, vec3(0.73,0.92,0.90), foam * 0.78);

@@ -242,7 +242,7 @@ export function swellTexture() {
 }
 
 // 海岸距離只需數十公尺。以格網向前、向後各掃一次，自訂切塊邊緣不會起浪。
-export function coastTexture({ E, M, step, seaLevel }) {
+export function coastTexture({ E, M, step, seaLevel, half }, water = []) {
   const distance = Uint8Array.from(E, h => h > seaLevel ? 0 : 255);
   for (const sign of [1, -1]) {
     for (let i = sign > 0 ? 0 : M - 1; i >= 0 && i < M; i += sign) {
@@ -259,7 +259,36 @@ export function coastTexture({ E, M, step, seaLevel }) {
     }
   }
   for (let i = 0; i < distance.length; i++) distance[i] = Math.min(255, distance[i] * step);
-  const tex = new THREE.DataTexture(distance, M, M, THREE.RedFormat);
+  // 同一張貼圖的 G 通道只在有河流面時建立。沿實際河面柔化交界，不增加每幀取樣。
+  const rivers = water.filter(w => ['river','riverbank','tidal'].includes(w.kind) && Math.abs(w.level-seaLevel) < 1);
+  let tex;
+  if (rivers.length) {
+    const c = document.createElement('canvas');
+    c.width = c.height = M;
+    const g = c.getContext('2d');
+    const scale = M/(2*half);
+    g.setTransform(scale,0,0,-scale,M/2,M/2);
+    for (const w of rivers) {
+      g.beginPath();
+      for (const ring of w.rings) {
+        g.moveTo(...ring[0]);
+        for (let i=1; i<ring.length; i++) g.lineTo(...ring[i]);
+        g.closePath();
+      }
+      g.fill('evenodd');
+    }
+    g.resetTransform();
+    g.filter = 'blur(' + Math.min(32, 32*scale) + 'px)';
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(c,0,0);
+    const mask = g.getImageData(0,0,M,M).data;
+    const rg = new Uint8Array(distance.length * 2);
+    for (let i=0; i<distance.length; i++) {
+      rg[i*2] = distance[i];
+      rg[i*2+1] = mask[i*4+3];
+    }
+    tex = new THREE.DataTexture(rg,M,M,THREE.RGFormat);
+  } else tex = new THREE.DataTexture(distance, M, M, THREE.RedFormat);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;

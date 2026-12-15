@@ -100,16 +100,26 @@ export function createCoastal({ half, P, clipRing, surf }) {
     for (let y = y0 + gap/2; y < y1; y += gap) for (let x = x0 + gap/2; x < x1; x += gap) {
       if (!inside(x,y) || !ptInRing(x,y,ring) || bed(x,y) >= surf.seaLevel) continue;
       if ([-7,7].every(dx => [-7,7].every(dy => inside(x+dx,y+dy) && ptInRing(x+dx,y+dy,ring) && bed(x+dx,y+dy) < surf.seaLevel))) {
-        floats.push([x,y]);
+        // 同一養殖區由西南角起算，平移選框仍保留相同浪相。
+        floats.push([x,y,(x-x0)*0.19+(y-y0)*0.13]);
       }
     }
     if (floats.length > before) counts.cages++;
   }
   if (floats.length) {
+    // 箱網位置來自範圍資料，不假定各網具的顏色；同一批浮環只加極小色差，
+    // 讓重複的低面數示意不會形成單一橘色棋盤。
+    const floatMat = new THREE.MeshStandardMaterial({ color: 0xd28b4c, roughness: 0.6 });
     const hoops = new THREE.InstancedMesh(new THREE.TorusGeometry(5*S,0.64*S,5,16),
-      new THREE.MeshStandardMaterial({ color: 0xd28b4c, roughness: 0.6 }), floats.length);
+      floatMat, floats.length);
     const mat = new THREE.Matrix4().makeRotationX(Math.PI/2);
-    floats.forEach(([x,y],i) => hoops.setMatrixAt(i,mat.setPosition(x*S,(surf.seaLevel+0.45)*S,-y*S)));
+    const tint = new THREE.Color();
+    floats.forEach(([x,y,phase],i) => {
+      hoops.setMatrixAt(i,mat.setPosition(x*S,(surf.seaLevel+0.45)*S,-y*S));
+      const tone = 0.88 + 0.10 * Math.sin(phase);
+      hoops.setColorAt(i,tint.setRGB(tone, tone*(0.95 + 0.04*Math.cos(phase)), tone*0.90));
+    });
+    hoops.instanceColor.needsUpdate = true;
     hoops.userData.coastalFloats = true;
     group.add(hoops);
     let lastFloatTick = -Infinity;
@@ -119,8 +129,7 @@ export function createCoastal({ half, P, clipRing, surf }) {
       if (tick === lastFloatTick) return;
       lastFloatTick = tick;
       const wave = tick / 12;
-      floats.forEach(([x,y],i) => {
-        const phase = i * 1.618;
+      floats.forEach(([x,y,phase],i) => {
         const sway = Math.sin(wave * 0.47 + phase) * 0.18;
         const rise = Math.sin(wave * 0.83 + phase) * 0.11;
         hoops.setMatrixAt(i, mat.setPosition((x + sway)*S, (surf.seaLevel + 0.45 + rise)*S, (-y + sway*0.35)*S));
