@@ -2124,6 +2124,33 @@ function updateHomeInfo() {
   el.textContent = `我家：${nm}（高 ${Math.round(b.h)} m）｜${homeRadiusM} m 內 ${inBld} 棟${poiStr ? '（' + poiStr + '）' : ''}`;
 }
 
+function heightBasis(b) {
+  if (b.lm) return '地標模型・示意';
+  if (b.split) return '建築分段・推估';
+  switch (b.src?.replace(/^exp_/, 'v4_')) {
+    case 'tc114': return '臺中官方樓層換算・較高可信度';
+    case 'tc114_est': return '臺中建物輪廓・樓層推估';
+    case 'v4_permit': return '臺北建照樓層換算・較高可信度';
+    case 'v4_addr_h': return '門牌最高樓層校準・間接推估';
+    case 'v4_addr': return '門牌生成量體・推估';
+    case 'v4_voro': return 'GBA 依門牌分棟・推估';
+    case 'ov_osm': return 'OSM 標註高度或樓層・未核實';
+    case 'ov_shi': return 'Overture 高度或樓層・未核實';
+    case 'ov_est': return '輪廓型態推估・低可信度';
+    case 'ov_shi_gba': case 'ov_osm_gba': return 'Overture 輪廓・GBA 高度推估';
+    case 'ours2': case 'gba': return 'GBA 衛星推估・低可信度';
+    case 'roof_add': return '屋頂加蓋・示意';
+    default: return '高度依據未詳';
+  }
+}
+function heightInfo(b) {
+  if (b.rawH != null) {
+    const adjusted = b.h !== b.rawH;
+    return `顯示 ${b.h} m（${adjusted ? '模擬' : '原始'}） · ${adjusted ? '原始 ' + b.rawH : '模擬 ' + b.review.height} m · ${heightBasis(b)}`;
+  }
+  return `高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''} · ${heightBasis(b)}`;
+}
+
 function showInspect(bid) {
   const card = $('inspectCard');
   if (bid < 0 || bid >= blds.length) { card.classList.remove('on'); return; }
@@ -2138,7 +2165,11 @@ function showInspect(bid) {
   $('icTitle').textContent = title;
   const parts = [];
   if (cat) parts.push(cat.name);
-  parts.push(`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`);
+  parts.push(heightInfo(b));
+  if (b.rawH != null) {
+    const { neighbors, median, cover } = b.review;
+    parts.push(`200 公尺內 ${neighbors} 棟的中位數 ${median} m，農地與池塘占 ${Math.round(cover * 100)}%`);
+  }
   if (homeXY && bid !== homeBid) {
     const d = Math.hypot(picker2D.centers[bid * 2] - homeXY[0], picker2D.centers[bid * 2 + 1] - homeXY[1]);
     parts.push(`距我家 ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(2) + ' km'}`);
@@ -2419,7 +2450,7 @@ canvas.addEventListener('pointermove', (e) => {
     const cat = POI_META[pin.cat];
     const b = pin.bid >= 0 ? blds[pin.bid] : null;
     const parts = pin.name === '捷運象山站' && pin.bid < 0 ? ['地下車站'] : [];
-    if (b) parts.push(`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`);
+    if (b) parts.push(heightInfo(b));
     if (homeXY) {
       const d = Math.hypot(pin.x - homeXY[0], pin.y - homeXY[1]);
       parts.push(`距我家 ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(2) + ' km'}`);
@@ -2440,8 +2471,8 @@ canvas.addEventListener('pointermove', (e) => {
   const cat = b.poi ? POI_META[b.poi] : null;
   const hasPoiInfo = !!(b.lm_name || b.pn || b.t || (cat && (exprMode !== 'poi' || poiActive[b.poi])));
   const isHome = exprMode === 'home' && bid === homeBid;
-  if (!hasPoiInfo && !isHome && exprMode !== 'home') { hideTooltip(); return; }
-  const parts = [`高 ${Math.round(b.h)} m${b.f ? `（約 ${b.f} 層）` : ''}`];
+  if (!hasPoiInfo && !isHome && exprMode !== 'home' && exprMode !== 'height' && b.rawH == null) { hideTooltip(); return; }
+  const parts = [heightInfo(b)];
   if (homeXY && bid !== homeBid) {
     const d = Math.hypot(picker2D.centers[bid * 2] - homeXY[0], picker2D.centers[bid * 2 + 1] - homeXY[1]);
     parts.push(`距我家 ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(2) + ' km'}`);
@@ -2461,7 +2492,7 @@ canvas.addEventListener('pointerup', (e) => {
   const bid = pickBuildingAtClient(e.clientX, e.clientY);
   if (exprMode === 'home' && bid >= 0) {
     setHomeBuilding(bid, true);
-  } else if (bid >= 0 && (exprMode === 'poi' || blds[bid].lm_name || blds[bid].pn || blds[bid].t || blds[bid].poi)) {
+  } else if (bid >= 0) {
     showInspect(bid);
   } else if (exprMode !== 'home') {
     $('inspectCard').classList.remove('on');
@@ -2874,6 +2905,7 @@ function updateCredits() {
     '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
     `垂直比例 ${exag.toFixed(1)}×${SEA !== null ? `，海床另乘 ${$('seaScale').value}×` : ''}${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
+    reviewed.length ? `農田與魚塭周邊 ${reviewed.length} 棟推估值可切換。下載模型採用目前顯示的樓高。` : null,
     ...(meta.missing || []).map((m) => `未涵蓋：${m}。`),
     meta.generator === 'browser' ? `在這台瀏覽器生成（${meta.built}，${meta.build_seconds} 秒）`
       : meta.build_seconds ? `資料包 ${meta.built}，建包 ${meta.build_seconds} 秒` : null,
