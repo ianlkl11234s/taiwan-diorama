@@ -5,6 +5,7 @@ import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
 import { stationFootprint, isStationPOI } from './underground.js';
+import { isHeightReviewCandidate, reviewHeights } from './height-review.js';
 import {
   tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
@@ -98,9 +99,12 @@ export async function build(params, progress = () => {}, env = {}) {
   const lm = env.landmarks || { landmarks: [], regions: [] };
   const region = lm.regions.find((r) => r.bbox[0] <= lon && lon <= r.bbox[2] && r.bbox[1] <= lat && lat <= r.bbox[3]);
   const nameWidths = o.road_name_widths || region?.road_name_widths || {};
-  // 經緯度外包（多留 10%）
-  const dlat = (half * 1.1) / 110574, dlon = (half * 1.1) / (111320 * Math.cos((lat * Math.PI) / 180));
-  const bb = [lon - dlon, lat - dlat, lon + dlon, lat + dlat];
+  // 只擴大鄰棟與土地使用的圖磚範圍，避免牽動高程、樹冠與涵蓋率判斷。
+  const bounds = r => {
+    const dlat = r / 110574, dlon = r / (111320 * Math.cos((lat * Math.PI) / 180));
+    return [lon - dlon, lat - dlat, lon + dlon, lat + dlat];
+  };
+  const bb = bounds(half * 1.1), contextBB = bounds(Math.max(half * 1.1, half + 205));
   // 涵蓋：建物與樹冠只有 P1 的 z12 區塊（臺灣本島）
   const cov = new Set(env.coverage?.blocks || []);
   const z12 = [];
@@ -116,8 +120,8 @@ export async function build(params, progress = () => {}, env = {}) {
   const tDl = performance.now();
   const [dem, osm, bv, can, poiRaw, rawTrails] = await Promise.all([
     readDEM(bb),
-    readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], bb),
-    readVector('buildings', ['buildings'], bb),
+    readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], contextBB),
+    readVector('buildings', ['buildings'], contextBB),
     covered ? readCanopy(bb) : Promise.resolve(null),
     readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
     readHiking({ lon, lat }, half, P, clipRing),
@@ -180,6 +184,10 @@ export async function build(params, progress = () => {}, env = {}) {
   const elevated = buildElevated(o, filteredBridges, os.groundNodes, blds);
   const { adds, tanks } = buildRoofs(o, blds);
   const { pois, stats: poiStats } = applyPOIs(P, half, blds, poiRaw, clipRing, clipPoly);
+  // 無候選或無農／池證據時不做鄰棟採樣；其餘只用已下載圖磚，不重跑全區建物建置。
+  const reviewCandidates = blds.filter(isHeightReviewCandidate);
+  const reviewCover = reviewCandidates.length ? heightReviewCover(osm, P) : [];
+  if (reviewCover.length) reviewHeights(blds, heightReviewNeighbors(bv.buildings, P, reviewCandidates), reviewCover);
   mark('bld');
 
   // 6) 樹
@@ -376,6 +384,44 @@ function fillNearest(a, n) {
 }
 
 // ---------- 水 ----------
+function heightReviewNeighbors(bmap, P, candidates) {
+  if (!candidates.length) return [];
+  const windows = new Grid(200);
+  for (const b of candidates) {
+    const [x, y] = centroid(b._g);
+    windows.insert([x - 200, y - 200, x + 200, y + 200], true);
+  }
+  const out = [];
+  for (const f of byId(bmap, 'line')) {
+    const h = Number(f.properties?.h);
+    if (!(h > 0)) continue;
+    for (const g of geoPolys(f.geometry, P)) {
+      const c = centroid(g);
+      if (windows.query([c[0], c[1], c[0], c[1]]).size)
+        out.push({ id: f.id, h, _reviewCenter: c });
+    }
+  }
+  return out;
+}
+
+// 高度核閱只採明確池塘／農業用地；保留原始圖磚幾何，避免選框邊緣把 200m 覆蓋率截斷。
+function heightReviewCover(osm, P) {
+  const out = [];
+  const pond = new Set(['pond', 'fishpond', 'aquaculture']);
+  const farm = new Set(['farmland', 'farm', 'orchard', 'vineyard', 'plant_nursery', 'greenhouse_horticulture', 'allotments', 'aquaculture']);
+  for (const f of byId(osm.water, 'poly')) {
+    const p = f.properties || {};
+    if (!pond.has(p.water) && !pond.has(p.landuse)) continue;
+    out.push(...(f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P)));
+  }
+  for (const f of byId(osm.landuse, 'poly')) {
+    const p = f.properties || {};
+    if (!farm.has(p.landuse)) continue;
+    out.push(...(f.merge || [f.geometry]).flatMap((g) => geoPolys(g, P)));
+  }
+  return out;
+}
+
 function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil, clipPoly = null) {
   const clip = clipPoly || boxPoly(half)[0];
   const srcs = [];

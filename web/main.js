@@ -262,7 +262,13 @@ const terrain = new THREE.Mesh(terrainGeo);
 terrain.receiveShadow = true; terrain.castShadow = true;
 model.add(terrain);
 
-const bldGeo = buildingGeometry(blds, surf, feats);
+// 僅調整檢視器自己的副本，分享與重新生成仍使用原始資料。
+const reviewed = blds.filter(b => b.review && !b.lm && !b.poi && !b.t && !b.split);
+for (const b of reviewed) {
+  b.rawH = b.h;
+  b.h = b.review.height;
+}
+let bldGeo = buildingGeometry(blds, surf, feats);
 const buildings = new THREE.Mesh(bldGeo);
 buildings.castShadow = true; buildings.receiveShadow = true;
 model.add(buildings);
@@ -388,7 +394,7 @@ waterWall.renderOrder = 2;
 solid.add(waterWall);
 
 const tops = bldGeo.userData.tops;
-const maxTopM = Math.max(...tops, meta.height.max_m - BASE);
+let maxTopM = Math.max(...tops, meta.height.max_m - BASE);
 
 // 地標近景跟隨建包後的主軸和實際地面，避免以絕對海拔移動相機。
 const portrait = tower101 || blds.find(b => b.rect && ['85sky','opera'].includes(b.lm));
@@ -2269,7 +2275,8 @@ function renderModeBar() {
 // ---------- 高度天際線表現法（樓高色帶漸層＋高度門檻篩選，共用 1 draw call 查詢貼圖） ----------
 let heightRampId = HEIGHT_RAMPS[0].id;
 let heightMinM = 0;
-const maxBldHAll = Math.max(30, blds.reduce((m, b) => Math.max(m, b.on === undefined ? (b.h || 0) : 0), 0));
+const tallestBuilding = () => Math.max(30, blds.reduce((m, b) => Math.max(m, b.on === undefined ? (b.h || 0) : 0), 0));
+let maxBldHAll = tallestBuilding();
 function sampleRamp(stops, t, out) {
   const n = stops.length - 1;
   const f = Math.max(0, Math.min(1, t)) * n;
@@ -2956,6 +2963,34 @@ document.querySelectorAll('#weatherPicker button').forEach(b => b.onclick = () =
 });
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
+if (reviewed.length) {
+  $('reviewRow').hidden = false;
+  $('reviewCount').textContent = reviewed.length + ' 棟推估樓高';
+  $('heightSource').onchange = () => {
+    for (const b of reviewed) b.h = $('heightSource').value === 'raw' ? b.rawH : b.review.height;
+    const next = buildingGeometry(blds, surf, feats);
+    markFrontages(next, pois, picker2D, blds);
+    bldGeo.dispose();
+    buildings.geometry = bldGeo = next;
+    tops.set(next.userData.tops);
+    maxTopM = Math.max(...tops, meta.height.max_m - BASE);
+    maxBldHAll = tallestBuilding();
+    if (facades && !tower101) {
+      model.remove(facades);
+      facades.geometry.dispose();
+      facades = null;
+    }
+    if (exprMode === 'height') {
+      heightMinM = 0;
+      setMode('height');
+    }
+    showInspect(-1);
+    aoWorker?.terminate();
+    aoReady = false;
+    initAOWorker();
+    layout();
+  };
+}
 $('exag').oninput = (e) => { exag = +e.target.value; layout(); rebakeAO(); };
 let coastal, coastTime = 0;
 const coastChk = $('coastChk'), coastStatus = $('coastStatus');
