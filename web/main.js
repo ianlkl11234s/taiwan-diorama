@@ -167,7 +167,6 @@ const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
 const seaRange = Math.max(10, meta.sea?.max_depth_m || 0);
 const seaStep = [2, 5, 10, 20, 50, 100, 200, 500].find(v => v >= seaRange / 14) || 1000;
 const swell = SEA === null ? null : swellTexture();
-const coast = SEA === null ? null : coastTexture(surf, water);
 const seaClock = { value: 0 };
 const seaOpacity = { value: 1 - +$('seaClear').value / 100 };
 const contourStep = { value: 0 };
@@ -390,6 +389,7 @@ treeMat.onBeforeCompile = shader => {
     }`);
 };
 const landscapeFeatures = await landscapeData;
+const coast = SEA === null ? null : coastTexture(surf, water, landscapeFeatures || []);
 let landscapeLayer, drawPlaceLabels;
 $('landscapeLabels').checked = shared && shot.has('labels') ? shot.get('labels') === '1' :
   !!landscapeFeatures?.some(f => f.kind === 'beach_resort');
@@ -1774,6 +1774,7 @@ function waterMaterial(st) {
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
     uRegionTint: st.id === 'city' ? regionTint : neutralTint, uMode: exprUniforms.uMode,
+    uCoastDetails: st.id==='city' ? landscapeEnabled : {value:false},
     uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
@@ -1788,39 +1789,52 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
         ${SEA === null ? '' : `
         vec2 seaSlope = vec2(0.0);
+        if (vMarine < 0.5 && uCoastDetails && uMode < 0.5) {
+          vec4 inlet = texture2D(uCoast,vWPos.xz/uSeaSpan+0.5);
+          wc = mix(wc,mix(vec3(0.074,0.235,0.236),vec3(0.025,0.13,0.16),dt),1.0-inlet.a);
+          wc = mix(wc,vec3(0.126,0.219,0.153),inlet.b*(1.0-dt));
+        }
         if (vMarine > 0.5) {
           vec2 p = vWPos.xz;
           if (uFarmEnabled && texture2D(uFarm, vec2(p.x, -p.y) / uSeaSpan + 0.5).b > 0.025) discard;
           float d = max(0.0, vDepth);
+          vec4 shore = texture2D(uCoast, p / uSeaSpan + 0.5);
+          float localWater = uCoastDetails && uMode < 0.5 ? 1.0 : 0.0;
+          float port = (1.0-shore.a)*localWater;
+          float marsh = shore.b*localWater*(1.0-port)*(1.0-smoothstep(2.0,7.0,d));
+          float shelter = 0.72*port + 0.88*marsh;
           float windBand = vnoise2(p * 4.2);
           vec2 drift = vec2(0.003, 0.012) * uSeaTime;
           vec2 a = texture2D(uSwell, p * 1.74 + windBand * 0.08 - drift).rg - 0.5;
           mat2 spin = mat2(0.81, 0.586, -0.586, 0.81);
           vec2 b = texture2D(uSwell, spin * p * 4.9 + drift.yx + a * 0.06).rg - 0.5;
           seaSlope = (a + 0.68 * (b * spin)) * (0.38 + windBand * 0.34);
+          seaSlope *= 1.0-shelter;
           vec3 eye = normalize(cameraPosition - vWPos);
           float grazing = 1.0 - clamp(dot(eye, normalize(vec3(seaSlope.x, 1., seaSlope.y))), 0., 1.);
           float fresnel = pow(grazing, 4.0);
           float deep = 1.0 - exp(-d / clamp(uSeaRange * 0.24, 15., 54.));
           vec3 shoal = mix(vec3(0.022,0.37,0.32), uShallow, 0.15);
           wc = mix(shoal, mix(vec3(0.002,0.033,0.092), uDeep, 0.045), deep);
+          wc = mix(wc,mix(vec3(0.042,0.194,0.201),vec3(0.012,0.058,0.088),deep),port);
+          vec3 mud = mix(vec3(0.18,0.23,0.108),vec3(0.055,0.166,0.137),smoothstep(0.0,2.8,d));
+          wc = mix(wc,mud,marsh);
           wc *= 0.86 + 0.22 * windBand + 0.85 * seaSlope.y;
           wc = mix(wc, vec3(0.44,0.64,0.77), 0.64 * fresnel);
-          vec2 shore = texture2D(uCoast, p / uSeaSpan + 0.5).rg;
           float shoreM = shore.r * 31.875;
           wc = mix(wc,vec3(0.135,0.255,0.198),shore.g*(0.54+0.1*windBand));
           // 沿岸淺灘透出砂色，沿用現有岸距與波場，深水港池維持深色。
           float sand = (1.0-smoothstep(4.0,20.0,shoreM)) * (1.0-smoothstep(1.5,6.0,d));
-          wc = mix(wc,vec3(0.36,0.53,0.39),sand*(0.22+0.14*b.y));
+          wc = mix(wc,vec3(0.36,0.53,0.39),sand*(0.22+0.14*b.y)*(1.0-shelter));
           float wash = 1.0 - smoothstep(3.0, 18.0, shoreM + 9.0 * b.x);
           float foam = wash * smoothstep(-0.1, 0.22, a.y + b.x + 0.12);
-          wc = mix(wc, vec3(0.73,0.92,0.90), foam * 0.78);
+          wc = mix(wc, vec3(0.73,0.92,0.90), foam * 0.78*(1.0-shelter));
           diffuseColor.a = uSeaOpacity * mix(0.62 + deep * 0.38, 1.0, max(fresnel, wash));
         }`}
         float shRim = smoothstep(0.55, 0.98, vShore) * (1.0 - vMarine);
@@ -1883,7 +1897,7 @@ function waterMaterial(st) {
         }`);
     inlandWater(sh);
   };
-  m.customProgramCacheKey = () => 'water-v4-' + st.id;
+  m.customProgramCacheKey = () => 'water-v5-' + st.id;
   return m;
 }
 
