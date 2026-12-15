@@ -2,6 +2,8 @@
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
+import coverURL from '../../data/worldcover.pmtiles?url';
+import { COVER_Z, localCover } from './worldcover.js';
 import landscapeURL from '../../data/landscape.pmtiles?url';
 import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
@@ -11,6 +13,7 @@ import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   /
 const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
 export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
+  worldcover: new URL(coverURL,self.location.href).href,
   landscape: new URL(landscapeURL, self.location.href).href,
   hiking: new URL(hikingURL, self.location.href).href,
   buildings: dataURL('buildings'),
@@ -21,8 +24,8 @@ export const DATA = {
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
-// Cloudflare 靜態資產有時忽略 Range。僅隨站打包、檔名帶 hash 的步道與地景檔
-// 允許保留完整回應（各約 3 MB）再切片，其他大型圖磚仍嚴格要求 Range。
+// Cloudflare 靜態資產有時忽略 Range。僅隨站打包、檔名帶 hash 的步道、地景與衛星分類檔
+// 允許保留完整回應（單檔小於 6 MB）再切片，其他大型圖磚仍嚴格要求 Range。
 function bundledSource(url) {
   let file;
   return {
@@ -40,7 +43,7 @@ function bundledSource(url) {
 }
 
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','landscape'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','landscape','worldcover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -73,7 +76,7 @@ function limitTileRequest(source, work) {
 
 // 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
 // 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
-const immutableTileKeys = new Set(['hiking','landscape', ...Object.keys(SRC_FILES)]);
+const immutableTileKeys = new Set(['hiking','landscape','worldcover', ...Object.keys(SRC_FILES)]);
 const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
 const completedTiles = new Map();
@@ -144,6 +147,15 @@ async function timed(p) {
 }
 
 // 向量圖層：回傳 { layer: Map(id → [GeoJSON feature,…]) }（同一 id 可能在多張圖磚出現）
+export async function readCover(bb,P,half,clipRing) {
+  const tiles = new Map();
+  await Promise.all(tilesFor(bb,COVER_Z).map(async ([x,y]) => {
+    const tile = await getZxy('worldcover',COVER_Z,x,y);
+    if(tile?.data) tiles.set(x+'/'+y,new Uint8Array(tile.data));
+  }));
+  return localCover(tiles,P,half,clipRing);
+}
+
 export async function readVector(key, layers, bb, z = 14) {
   const out = Object.fromEntries(layers.map((l) => [l, new Map()]));
   // 先各自解碼，再依圖磚固定順序合併：輸出順序和圖磚抵達先後無關（同一地點每次結果一樣）

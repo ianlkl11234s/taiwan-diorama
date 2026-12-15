@@ -1,6 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import { auditSites } from './worldcover.js';
 import { localLandscapes, extendBeachSea } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
@@ -11,7 +12,7 @@ import {
   tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
 } from './geom.js';
-import { readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
+import { readCover, readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
 import {
   makeCircleRing, optimizeContour, clipLineToRing, distToRing, ensureCCW,
 } from '../shape-utils.js';
@@ -119,7 +120,7 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can, poiRaw, rawTrails, extra] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw, rawTrails, cover, extra] = await Promise.all([
     readDEM(bb).then(data => {
       // 在其他圖層仍下載時，僅取 64² 點，避免複製整份高程。
       if (env.preview) {
@@ -137,6 +138,7 @@ export async function build(params, progress = () => {}, env = {}) {
     covered ? readCanopy(bb) : Promise.resolve(null),
     readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
     readHiking({ lon, lat }, half, P, clipRing),
+    readCover(bb,P,half,clipRing).catch(() => null),
     readVector('landscape', ['landscape'], bb, 13).catch(() => null),
   ]);
   const dlMs = performance.now() - tDl;
@@ -245,6 +247,7 @@ export async function build(params, progress = () => {}, env = {}) {
   }
   const bld = blds.map(({ _g, ...b }) => b);
   const meta = {
+    satellite: cover ? auditSites(cover,blds,landscape) : null,
     name: o.name || `p${lat.toFixed(4)}n${lon.toFixed(4)}e${Math.round(size)}`,
     title: o.title || `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E`,
     center: { lon, lat }, size_m: size,
@@ -286,6 +289,7 @@ export async function build(params, progress = () => {}, env = {}) {
       ...(bsrc.hasAddr ? { buildings_addr: { label: '各縣市政府門牌位置坐標開放資料（樓層校準、糊塊切分與空白聚落補齊）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
       canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
+      ...(cover ? { worldcover: {label:'ESA WorldCover 2021 v200 · 約 23 m 分類輔助，非即時影像',license:'CC BY 4.0 · Contains modified Copernicus Sentinel data (2021)'} } : {}),
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
       poi: poiStats.matched ? { label: '迷你台灣開放資料（校地、醫療、軌道站點、運動場館）＋OpenStreetMap POI', license: '政府資料開放授權條款第 1 版／ODbL' } : null,
     },
@@ -298,7 +302,7 @@ export async function build(params, progress = () => {}, env = {}) {
   meta.build_seconds = round(meta.timing_ms.total / 1000, 1);
   progress('完成', 1);
   return {
-    meta, trails, landscape, height: demA.buffer, buildings: bld, trees: trees.buffer,
+    meta, trails, landscape, cover, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
     features: { elevated, tanks, bridges: landmarkBridges },
     pois,
