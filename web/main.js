@@ -1835,7 +1835,7 @@ function waterMaterial(st) {
           float deep = 1.0 - exp(-d / clamp(uSeaRange * 0.24, 15., 54.));
           vec3 shoal = mix(vec3(0.022,0.37,0.32), uShallow, 0.15);
           wc = mix(shoal, mix(vec3(0.002,0.033,0.092), uDeep, 0.045), deep);
-          wc = mix(wc,mix(vec3(0.042,0.194,0.201),vec3(0.012,0.058,0.088),deep),port);
+          wc = mix(wc,mix(vec3(0.046,0.235,0.225),vec3(0.016,0.089,0.108),deep),port);
           vec3 mud = mix(vec3(0.18,0.23,0.108),vec3(0.055,0.166,0.137),smoothstep(0.0,2.8,d));
           wc = mix(wc,mud,marsh);
           wc *= 0.86 + 0.22 * windBand + 0.85 * seaSlope.y;
@@ -1848,7 +1848,7 @@ function waterMaterial(st) {
           float wash = 1.0 - smoothstep(3.0, 18.0, shoreM + 9.0 * b.x);
           float foam = wash * smoothstep(-0.1, 0.22, a.y + b.x + 0.12);
           wc = mix(wc, vec3(0.73,0.92,0.90), foam * 0.78*(1.0-shelter));
-          diffuseColor.a = uSeaOpacity * mix(0.62 + deep * 0.38, 1.0, max(fresnel, wash));
+          diffuseColor.a = uSeaOpacity * mix(0.62 + deep * 0.38, 1.0, max(max(fresnel, wash),0.60*port));
         }`}
         float shRim = smoothstep(0.55, 0.98, vShore) * (1.0 - vMarine);
         wc = mix(wc, uShoreC, shRim * uShoreI * (1.0 - 0.6 * uNight));

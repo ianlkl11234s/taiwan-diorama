@@ -1054,6 +1054,22 @@ export function waterGeometry(water, surf, clipRing = null) {
       const x = -h + j * step, y = h - i * step;
       gridZ[i * (G + 1) + j] = Math.max(0, lvl - sampleE(E, half, N, x, y));
     }
+    // Filter only the depth used for surface colour. Keep all dry samples
+    // zero and never blend across land, so coverage and seabed are unchanged.
+    const raw = gridZ.slice(), pitch = G+1;
+    for (let i=1;i<G;i++) for (let j=1;j<G;j++) {
+      const k=i*pitch+j, d=raw[k];
+      if (!d || d>45) continue;
+      let sum=0, weight=0;
+      for (const stride of [-1,1,-pitch,pitch]) {
+        if (!(raw[k+stride]>0)) continue;
+        sum+=2*raw[k+stride]; weight+=2;
+        if (raw[k+2*stride]>0 && (Math.abs(stride)!==1 || (j>1 && j<G-1))) {
+          sum+=raw[k+2*stride]; weight++;
+        }
+      }
+      if (weight) gridZ[k]=(4*d+sum)/(4+weight);
+    }
     const sh = shoreFactor;
     for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
       const x0 = -h + j * step, x1 = x0 + step, y0 = h - i * step, y1 = y0 - step;
