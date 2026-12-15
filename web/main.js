@@ -1,4 +1,6 @@
 import lmCfg from './landmarks.json';
+import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
+import { localLandscapes } from './gen/landscapes.js';
 import { inlandWater } from './inland-water.js';
 import { sceneProfile } from './scene-profile.js';
 import { farmLandscape, farmPresets } from './farm-presets.js';
@@ -19,7 +21,7 @@ import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMP
 import { coastTexture, swellTexture, strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture } from './textures.js';
 import { tmerc, inRing } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
-import { readVectorOptional } from './gen/sources.js';
+import { readVector, readVectorOptional } from './gen/sources.js';
 import { vegetation, ridgeMist } from './vegetation.js';
 import { farmDetails } from './farm-details.js';
 import { riceClumps } from './rice.js';
@@ -85,6 +87,9 @@ for (const b of blds) {
 const P_PROJ = tmerc(meta.center.lon, meta.center.lat);
 const half = meta.size_m / 2;
 const clipRing = meta.clip?.ring && meta.clip.ring.length >= 3 ? meta.clip.ring : null;
+const landscapeData = genPack?.landscape ?? (qParams.get('scene') ? [] :
+  readVector('landscape',['landscape'],[...P_PROJ.inv(-half,-half),...P_PROJ.inv(half,half)],13)
+    .then(raw => localLandscapes(raw.landscape,P_PROJ,half,clipRing)).catch(() => null));
 const hasPackedTrails = genPack && 'trails' in genPack;
 const hikingData = hasPackedTrails ? genPack.trails : readHiking(meta.center, half, P_PROJ, clipRing);
 
@@ -379,6 +384,47 @@ treeMat.onBeforeCompile = shader => {
       transformed.xz += strength*vec2(dot(wind,normalize(instanceMatrix[0].xz)),dot(wind,normalize(instanceMatrix[2].xz)));
     }`);
 };
+const landscapeFeatures = await landscapeData;
+let landscapeLayer;
+const landscapeMode = $('landscapeMode');
+const landscapeMap = {value:null};
+const landscapeEnabled = {value:false};
+function setLandscape() {
+  releaseLandscape(landscapeLayer);
+  landscapeLayer = null;
+  landscapeMap.value = null;
+  landscapeEnabled.value = false;
+  const panel = $('landscapePanel');
+  panel.hidden = !!momentId || landscapeFeatures?.length === 0 && !meta.missing?.some(x => x.includes('地景補充'));
+  if (panel.hidden) return;
+  if (!landscapeFeatures?.length) {
+    landscapeMode.disabled = true;
+    $('landscapeStatus').textContent = '地景圖資未載入，保留原有地形。';
+    return;
+  }
+  const natural = landscapeMode.value === 'natural';
+  const features = landscapeFeatures.map(f => natural && f.estimate ? {...f,crop:f.estimate} : f);
+  const count = new Set(features.map(f => f.id)).size;
+  $('landscapeCount').textContent = count + ' 筆';
+  const estimated = new Set(features.filter(f=>f.estimate).map(f=>f.id)).size;
+  $('landscapeStatus').textContent = (natural && estimated ? '其中 ' + estimated + ' 筆果園採用鄉鎮推估。' : '未標記種類的果園使用通用植栽。');
+  if (landscapeMode.value === 'off') {
+    $('landscapeStatus').textContent = '已隱藏補充地景。';
+    return;
+  }
+  landscapeLayer = buildLandscape({features,surf,clipRing,blds,ground:groundTex.userData.image,lowPower});
+  model.add(landscapeLayer.group);
+  landscapeMap.value = landscapeLayer.texture;
+  landscapeEnabled.value = !!landscapeMap.value;
+}
+if (shared && ['off','natural','mapped'].includes(shot.get('land'))) landscapeMode.value = shot.get('land');
+setLandscape();
+landscapeMode.onchange = () => {
+  setLandscape();
+  refreshTrees();
+  dirty=true;
+  wakeFrame();
+};
 let treeInst, forestClasses, mountainFeatures;
 let unshadedAO;
 function treeShade(rebaked) {
@@ -393,7 +439,7 @@ function refreshTrees() {
     treeInst.removeFromParent();
     treeInst.userData.dispose();
   }
-  treeInst = vegetation({ trees, surf, ground:groundTex.userData.image, landuse, base:BASE,
+  treeInst = vegetation({ trees, surf, ground:groundTex.userData.image, landuse, base:BASE, cleared:landscapeLayer?.cleared,
     types:$('forestChk').checked ? forestClasses : null,
     clearings:$('mountainChk').checked ? mountainFeatures?.clearings : [], farm:farmEnabled.value ? farmMap.value.image : null },
     treeMat,barkMat,lowPower);
@@ -1099,7 +1145,7 @@ const farmReveal = { value: 1 };
 let farmStart = 0;
 const groundUniforms = {
   ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
-  uGround: { value: groundTex },
+  uGround: { value: groundTex }, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
 };
@@ -1133,7 +1179,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1192,6 +1238,10 @@ function terrainMaterial(st) {
           if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uPondTime,uPondDistrict), pond);
           tc = mix(underlay,mix(tc, vec3(0.56,0.47,0.30), farm.a),uFarmReveal);
           pond *= uFarmReveal;
+        }
+        if (uLandscapeEnabled) {
+          vec4 district = texture2D(uLandscape, guv);
+          tc = mix(tc,district.rgb*(0.94+0.12*gr),district.a*0.85);
         }
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
         vec3 rc = mix(uRoadC, uTrailC, isTrail);
@@ -3316,6 +3366,7 @@ farmChk.onchange = () => {
   worker.onerror = () => worker.onmessage({ data: { error: true } });
   const excluded = natural ? landuse.filter(l =>
     l.c === 'paved' || ['wood','forest','wetland','park','orchard','cemetery','pitch'].includes(l.k)).map(l => l.rings) : [];
+  if (natural && landscapeFeatures) excluded.push(...farmExclusions(landscapeFeatures));
   const groundRoads = natural ? roads.filter(r => !r.b) : [];
   const options = natural ? {
     protectedLand: water.filter(w => w.kind !== 'pond' || w.name || w.area > 20000).map(w => w.rings).concat(excluded),
@@ -3540,6 +3591,7 @@ function updateQuality() {
   if (next === lowPower) return;
   slowFrames = 0;
   lowPower = next;
+  setLandscape();
   crowdCache?.invalidate();
   disposePostTargets();
   key.shadow.map?.dispose();
@@ -3830,7 +3882,7 @@ function frame(now) {
 function snapshot() {
   const cameraValues = [...camera.position.toArray(), ...controls.target.toArray()].map(n => +n.toFixed(6));
   const params = new URLSearchParams({
-    v:'1', cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : weather.mode(),
+    v:'1', land:landscapeMode.value, cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : weather.mode(),
     dof:focusMode, glass:+$('glass').checked, studio:frameType, lens:focal, light:lightMode,
     layers:shareLayers.filter(id => $(id).checked).join(','),
   });
@@ -3874,6 +3926,7 @@ function restoreShot() {
 }
 window.__diorama = {
   snapshot,
+  landscape: () => landscapeLayer?.counts || {},
   ready: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,

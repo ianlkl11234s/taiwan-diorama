@@ -52,7 +52,7 @@ function clearIndex(paths) {
   return grid;
 }
 
-export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[],farm}) {
+export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[],farm,cleared}) {
   const {half,N,E,WL,seaLevel} = surf;
   const land = new Grid(80), paths = clearIndex(clearings), occupied = new Grid(10);
   for (const polygon of landuse) if (polygon.k) land.insert(bbox(polygon.rings),polygon);
@@ -69,6 +69,7 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const f=farm && pixel(farm,x,y);
     if (farm && (farm.data[f+2]>65 || farm.data[f+3]>64)) continue;
     const box=[x,y,x,y];
+    if (cleared) for (const rings of cleared.query(box)) if (inPoly(x,y,rings)) continue outer;
     if (clearings.length) for (const {a,b,r} of paths.query(box)) {
       if (distSeg(x,y,...a,...b)<r) continue outer;
     }

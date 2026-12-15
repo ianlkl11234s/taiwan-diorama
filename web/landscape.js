@@ -1,0 +1,142 @@
+// 地景共用地表貼圖與避讓判定。地表先鋪大範圍底色，再補小區塊與標線。
+import * as THREE from 'three';
+import { Grid, bbox, inPoly, distRings, polyArea } from './gen/geom.js';
+import { ptInRing, distToRing } from './shape-utils.js';
+import { createOrchards, orchardFrame } from './orchards.js';
+
+const crops = new Set(['orchard', 'vineyard', 'plant_nursery', 'greenhouse_horticulture', 'greenhouse']);
+const clearings = new Set([
+  ...crops,
+  'runway',
+  'taxiway',
+  'apron',
+  'solar',
+  'pitch',
+  'track',
+  'beach',
+  'sand',
+  'container_terminal',
+]);
+const protectedKinds = new Set([
+  ...clearings,
+  'park',
+  'industrial',
+  'school',
+  'university',
+  'wetland',
+  'mangrove',
+  'salt_pond',
+  'quarry',
+]);
+export const farmExclusions = (features) =>
+  features.filter((f) => f.rings && protectedKinds.has(f.kind)).map((f) => f.rings);
+
+function obstacles({ surf, clipRing, blds, ground }) {
+  let grid;
+  function indexBuildings() {
+    grid = new Grid(48);
+    for (const b of blds) if (b.on === undefined && b.rings?.length) grid.insert(bbox(b.rings), b.rings);
+  }
+  const { half, N, WL, E, seaLevel } = surf;
+  const occupied = (x, y, allowWater) => {
+    const u = 0.5 + x / (2 * half),
+      v = 0.5 - y / (2 * half);
+    const i = (Math.floor(v * ground.height) * ground.width + Math.floor(u * ground.width)) * 4;
+    const k = Math.round(v * N) * (N + 1) + Math.round(u * N);
+    return (
+      ground.data[i] > 35 ||
+      ground.data[i + 3] > 40 ||
+      (!allowWater && (Number.isFinite(WL[k]) || (seaLevel !== null && E[k] <= seaLevel)))
+    );
+  };
+  return (x, y, r = 0, allowWater = false) => {
+    if (
+      Math.max(Math.abs(x), Math.abs(y)) + r >= half ||
+      (clipRing && (!ptInRing(x, y, clipRing) || distToRing(x, y, clipRing) < r))
+    )
+      return true;
+    if (
+      occupied(x, y, allowWater) ||
+      occupied(x + r, y, allowWater) ||
+      occupied(x - r, y, allowWater) ||
+      occupied(x, y + r, allowWater) ||
+      occupied(x, y - r, allowWater)
+    )
+      return true;
+    if (!grid) indexBuildings();
+    for (const rings of grid.query([x - r, y - r, x + r, y + r])) {
+      if (inPoly(x, y, rings) || distRings(x, y, rings) < r) return true;
+    }
+    return false;
+  };
+}
+
+function outline(ctx, rings) {
+  ctx.beginPath();
+  for (const ring of rings) {
+    ctx.moveTo(...ring[0]);
+    for (let i = 1; i < ring.length; i++) ctx.lineTo(...ring[i]);
+    ctx.closePath();
+  }
+}
+
+function cropGround(ctx, f, surf) {
+  if (!f.rings || !crops.has(f.kind)) return;
+  const glass = f.kind.startsWith('greenhouse');
+  ctx.save();
+  outline(ctx, f.rings);
+  ctx.fillStyle = glass ? '#b6c9c0' : f.crop === 'pineapple' ? '#a1a654' : f.crop === 'tea' ? '#708e44' : '#8ca263';
+  ctx.fill('evenodd');
+  ctx.clip('evenodd');
+  const { cx, cy, ang, L, W } = orchardFrame(f, surf);
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  const step = glass ? 9 : f.crop === 'tea' ? 4 : f.crop === 'pineapple' ? 3 : 8;
+  ctx.strokeStyle = glass ? '#eef8ef' : 'rgba(44,82,28,.42)';
+  ctx.lineWidth = glass ? 5 : step * 0.39;
+  ctx.beginPath();
+  for (let y = -Math.floor(W / 2 / step) * step; y < W / 2; y += step) {
+    ctx.moveTo(-L / 2, y);
+    ctx.lineTo(L / 2, y);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function buildLandscape(options) {
+  const { surf, lowPower, features } = options;
+  const group = new THREE.Group();
+  const empty = { group, texture: null, cleared: null, counts: {} };
+  if (!features.length) return empty;
+  const canvas = document.createElement('canvas');
+  const size = (canvas.width = canvas.height = lowPower ? 768 : 1536);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return empty;
+  const scale = size / (surf.half * 2);
+  ctx.setTransform(scale, 0, 0, -scale, size / 2, size / 2);
+  const sorted = [...features].sort((a, b) => (b.rings ? polyArea(b.rings) : 0) - (a.rings ? polyArea(a.rings) : 0));
+  const cleared = new Grid(64);
+  for (const f of sorted) {
+    if (f.rings && clearings.has(f.kind)) cleared.insert(bbox(f.rings), f.rings);
+    cropGround(ctx, f, surf);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const input = { ...options, blocked: obstacles(options) };
+  const orchards = createOrchards(input);
+  group.add(orchards);
+  return { group, texture, cleared, counts: { agriculture: orchards.userData.counts } };
+}
+
+export function releaseLandscape(layer) {
+  if (!layer) return;
+  layer.group.removeFromParent();
+  const materials = new Set();
+  layer.group.traverse((o) => {
+    if (o.isInstancedMesh) o.dispose();
+    o.geometry?.dispose();
+    if (o.material) materials.add(o.material);
+  });
+  for (const material of materials) material.dispose();
+  layer.texture?.dispose();
+}

@@ -80,7 +80,7 @@
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
   #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
-  #streetNote, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
+  #landscapeStatus, #landscapeSource, #streetNote, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
@@ -395,6 +395,15 @@
         <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
         <span id="walkStatus" role="status" hidden></span>
         <div id="railLegend"></div>
+      </div>
+    </details>
+    <details class="drawer" id="landscapePanel" hidden><summary>地方景觀 <strong id="landscapeCount"></strong></summary>
+      <div class="grp layer-settings">
+        <div class="row"><label for="landscapeMode" class="lbl">地景細節</label>
+          <select id="landscapeMode"><option value="natural">自然地景（含推估）</option><option value="mapped">只用圖資分類</option><option value="off">關閉</option></select>
+        </div>
+        <span id="landscapeStatus" role="status"></span>
+        <span id="landscapeSource">© OpenStreetMap contributors · 地物造型與排列為示意。未標示作物的果園可能依 114 年農業部鄉鎮農情調查推估。</span>
       </div>
     </details>
     <details class="drawer bar-full" id="forestPanel"><summary>森林與山林景物</summary>
