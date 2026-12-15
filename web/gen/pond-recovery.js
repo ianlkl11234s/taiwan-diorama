@@ -15,7 +15,7 @@ export function mixedWater(p) {
     !p.solar_suspect && !p.overlaps_solar && !p.overlaps_lake && !p.mountain_fp;
 }
 
-function districtAngle(roads, basins) {
+function districtAngle(roads, basins, local=false) {
   let dx=0,dy=0;
   function vote(angle,w){ dx+=w*Math.cos(4*angle); dy+=w*Math.sin(4*angle); }
   for(const r of basins){
@@ -24,30 +24,35 @@ function districtAngle(roads, basins) {
   }
   for(const pts of roads)for(let i=1;i<pts.length;i++){
     const x=pts[i][0]-pts[i-1][0], y=pts[i][1]-pts[i-1][1], l=Math.hypot(x,y);
-    if(l>10)vote(Math.atan2(y,x),Math.min(l,100));
+    if(l>10)vote(Math.atan2(y,x),local ? l*l/100 : Math.min(l,100));
   }
   return Math.atan2(dy,dx)/4;
 }
 
 // 4 m cells, 4 m shared dikes. Test whole rectangles including their interiors.
 // The limited search prevents a single detection becoming an oversized lake.
-export function fitBasins(cells,n,cap=180){
+export function fitBasins(cells,n,cap=180,interior=false){
   const boxes=[];
-  for(let y=0;y<=n-7 && boxes.length<cap;y++) for(let x=0;x<=n-7 && boxes.length<cap;x++){
-    if(!cells[y*n+x])continue;
-    let w=Math.min(26,n-x),best=0,width=0,height=0;
-    for(let h=1;h<=Math.min(20,n-y) && w>=7;h++){
-      let j=0;
-      while(j<w && cells[(y+h-1)*n+x+j])j++;
-      w=j;
-      if(h>=7 && w>=7 && w*h>=84 && w*h>best){
-        best=w*h;width=w;height=h;
+  // Reserve the broad interiors first. Otherwise the first diagonal edge
+  // consumes the budget as a staircase of narrow ponds on one side only.
+  for(const minArea of interior ? [270,84] : [84]) {
+    for(let y=0;y<=n-7 && boxes.length<cap;y++) for(let x=0;x<=n-7 && boxes.length<cap;x++){
+      if(!cells[y*n+x])continue;
+      const depth=interior ? 14+Math.floor(y/35)%4 : 20;
+      let w=Math.min(interior ? 22 : 26,n-x),best=0,width=0,height=0;
+      for(let h=1;h<=Math.min(depth,n-y) && w>=7;h++){
+        let j=0;
+        while(j<w && cells[(y+h-1)*n+x+j])j++;
+        w=j;
+        if(h>=7 && w>=7 && w*h>=minArea && w*h>best){
+          best=w*h;width=w;height=h;
+        }
       }
+      if(!best)continue;
+      boxes.push([x,y,width,height]);
+      for(let i=y;i<y+height;i++)cells.fill(0,i*n+x,i*n+x+width);
+      x+=width-1;
     }
-    if(!best)continue;
-    boxes.push([x,y,width,height]);
-    for(let i=y;i<y+height;i++)cells.fill(0,i*n+x,i*n+x+width);
-    x+=width-1;
   }
   return boxes;
 }
@@ -80,7 +85,11 @@ export function clusteredBasins(proposals, basins) {
 export function recoverBasins(farm,basins,opts,half,clipRing) {
   const {cover,terrain,roads,roadWidths}=opts;
   if((!farm.candidates.length && !farm.mixed?.length) || !cover || !terrain || !cover.cells.includes(80))return [];
-  const angle=districtAngle(roads,basins), c=Math.cos(angle), s=Math.sin(angle);
+  const mixed=!!farm.mixed?.length;
+  // Prefer long local access roads over regional highways and village streets.
+  const axes=mixed ? roads.filter((pts,i)=>roadWidths[i]<=6 &&
+    Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])>half*.6) : [];
+  const angle=districtAngle(axes.length ? axes : roads,basins,axes.length>0), c=Math.cos(angle), s=Math.sin(angle);
   const n=Math.ceil(half*Math.SQRT2/2), mid=n/2;
   const ctx=new OffscreenCanvas(n,n).getContext('2d',{willReadFrequently:true});
   if(!ctx)return [];
@@ -120,7 +129,7 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
     const h=terrain.data[Math.round((terrain.ext-y)/terrain.res)*terrain.n+Math.round((terrain.ext+x)/terrain.res)];
     if(h>0 && h<(pixels[i*4+1] ? 100 : 10))cells[i]=1;
   }
-  const proposals=fitBasins(cells,n).map(([x,y,w,h])=>[
+  const proposals=fitBasins(cells,n,mixed ? 360 : 180,mixed).map(([x,y,w,h])=>[
     [xy(x+.5,y+.5),xy(x+w-.5,y+.5),xy(x+w-.5,y+h-.5),xy(x+.5,y+h-.5)]
   ]);
   return clusteredBasins(proposals,basins);

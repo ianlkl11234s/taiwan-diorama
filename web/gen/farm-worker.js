@@ -170,12 +170,18 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     }
     // 補池不參與鄰池傳播、岸線外推或設備定位。
     if(recovered.length){
+      // The same dry bank channel as mapped ponds, beneath the water pass.
+      lines(recovered.map(([ring])=>[...ring,ring[0]]),'#00bc00',8);
       for(const rings of recovered){
         const [x,y]=rings[0][0];
-        area(rings,'rgb(0,0,'+(180+fnv1a(x+','+y)%72)+')',0);
+        const [lon,lat]=P.inv(x,y);
+        const local=12*Math.sin(lon*650)+10*Math.cos(lat*880);
+        const tone=Math.round(196+local+fnv1a(x+','+y)%36);
+        area(rings,'rgb(0,0,'+tone+')',0);
       }
       const extra=ctx.getImageData(0,0,size,size).data;
       for(let i=0;i<extra.length;i+=4)if(extra[i+3] && !pixels[i] && !pixels[i+2]){
+        pixels[i+1]=Math.max(pixels[i+1],Math.round(extra[i+1]*extra[i+3]/255));
         pixels[i+2]=Math.round(extra[i+2]*extra[i+3]/255);
       }
       ctx.clearRect(-half,-half,2*half,2*half);
