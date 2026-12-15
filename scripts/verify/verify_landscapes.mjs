@@ -44,4 +44,12 @@ const triangle=[[-4,-4],[4,-4],[0,4]];
 const raw=new Map([[1,[{properties:{kind:'station'},geometry:{type:'Point',coordinates:[3,3]}}]]]);
 assert.ok(!inRing(3,3,triangle));
 assert.equal(localLandscapes(raw,{fwd:(x,y)=>[x,y]},4,triangle).length,0);
+
+const {placeDescription}=await import('../../web/landscape-labels.js');
+assert.match(placeDescription(beach.find(f=>f.kind==='station')).note,/2024-07-09/);
+assert.match(placeDescription(east.find(f=>f.conflict)).label,/衝突/);
+const guess=(await sample(120.4538,23.1193)).find(f=>f.estimate==='mango');
+assert.equal(placeDescription(guess).label,'果園');
+assert.match(placeDescription({...guess,crop:guess.estimate}).label,/芒果園 · 推估/);
+assert.equal(placeDescription({...guess,crop:guess.estimate}).url,'https://data.gov.tw/dataset/7302');
 console.log('verify_landscapes: ok');

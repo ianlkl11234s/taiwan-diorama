@@ -80,6 +80,10 @@
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
   #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
+  #landscapePins { position:fixed; inset:0; pointer-events:none; z-index:4 }
+  #landscapePins button { position:absolute; top:0; left:0; pointer-events:auto; cursor:pointer; padding:5px 9px; font-size:11px; letter-spacing:.04em; max-width:142px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border:1px solid var(--line); border-radius:4px; background:var(--chip-on); color:var(--chip-on-ink); opacity:.9 }
+  #placeTools { display:grid; gap:5px }
+  #placeTools a { color:inherit }
   #landscapeStatus, #landscapeSource, #streetNote, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
@@ -220,6 +224,7 @@
 <div id="loading">模型載入中</div>
 
 <!-- 左側三段式可收納控制側欄（標題＋摘要＋精簡／完整控制面板） -->
+<div class="ui" id="landscapePins"></div>
 <aside id="dock" class="ui" data-stage="2">
   <div id="label" class="glass">
     <div class="lh-top">
@@ -403,7 +408,11 @@
           <select id="landscapeMode"><option value="natural">自然地景（含推估）</option><option value="mapped">只用圖資分類</option><option value="off">關閉</option></select>
         </div>
         <span id="landscapeStatus" role="status"></span>
-        <span id="landscapeSource">© OpenStreetMap contributors · 地物造型與排列為示意。未標示作物的果園可能依 114 年農業部鄉鎮農情調查推估。</span>
+        <div id="placeTools" hidden>
+          <label class="chk"><input type="checkbox" id="landscapeLabels"><span>顯示地景名稱</span></label>
+          <select id="landscapePlaces" aria-label="選擇代表地景"></select>
+          <span id="landscapeSource"></span>
+        </div>
       </div>
     </details>
     <details class="drawer bar-full" id="forestPanel"><summary>森林與山林景物</summary>

@@ -1,3 +1,4 @@
+import { landscapeLabels } from './landscape-labels.js';
 import lmCfg from './landmarks.json';
 import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
 import { localLandscapes } from './gen/landscapes.js';
@@ -385,7 +386,9 @@ treeMat.onBeforeCompile = shader => {
     }`);
 };
 const landscapeFeatures = await landscapeData;
-let landscapeLayer;
+let landscapeLayer, drawPlaceLabels;
+$('landscapeLabels').checked = shared && shot.has('labels') ? shot.get('labels') === '1' :
+  !!landscapeFeatures?.some(f => f.kind === 'beach_resort');
 const landscapeMode = $('landscapeMode');
 const landscapeMap = {value:null};
 const landscapeEnabled = {value:false};
@@ -407,7 +410,10 @@ function setLandscape() {
   const count = new Set(features.map(f => f.id)).size;
   $('landscapeCount').textContent = count + ' 筆';
   const estimated = new Set(features.filter(f=>f.estimate).map(f=>f.id)).size;
-  $('landscapeStatus').textContent = (natural && estimated ? '其中 ' + estimated + ' 筆果園採用鄉鎮推估。' : '未標記種類的果園使用通用植栽。');
+  $('landscapeStatus').textContent = new Set(features.map(f => f.kind)).size + ' 類地景 · 造型示意' +
+    (natural && estimated ? ' · ' + estimated + ' 筆果園採用鄉鎮推估' : '') +
+    (landscapeFeatures.skipped ? ' · 部分輪廓無法裁切' : '');
+  drawPlaceLabels = landscapeLabels(landscapeMode.value === 'off' ? [] : features, surf, () => { dirty=true; wakeFrame(); });
   if (landscapeMode.value === 'off') {
     $('landscapeStatus').textContent = '已隱藏補充地景。';
     return;
@@ -3873,6 +3879,7 @@ function frame(now) {
   dirty = false;
   const c0 = performance.now();
   renderMain(false, resting && overlayAnim && !weatherAnim);
+  drawPlaceLabels?.(camera, model);
   lastDraw = now;
   if (perfRec) perfRec.cpu.push(performance.now() - c0);
   frames++;
@@ -3882,7 +3889,7 @@ function frame(now) {
 function snapshot() {
   const cameraValues = [...camera.position.toArray(), ...controls.target.toArray()].map(n => +n.toFixed(6));
   const params = new URLSearchParams({
-    v:'1', land:landscapeMode.value, cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : weather.mode(),
+    v:'1', land:landscapeMode.value, labels:+$('landscapeLabels').checked, cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : weather.mode(),
     dof:focusMode, glass:+$('glass').checked, studio:frameType, lens:focal, light:lightMode,
     layers:shareLayers.filter(id => $(id).checked).join(','),
   });
