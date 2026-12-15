@@ -46,6 +46,14 @@
 
 **城市時刻**　[台北 101 跨年](https://somewhere.itsmigu.com/web/viewer.html?scene=nye&crowd=1&dof=tilt)可切換微縮景深。徒手攀登暫停開放。
 
+## 地方景觀（本機新版）
+
+展開「地方景觀」，可切換「自然地景（含推估）」、「只用圖資分類」或「關閉」。勾選「顯示地景名稱」或從清單挑選代表地景，點名稱可查看來源。分享連結會保留圖層和名稱開關。
+
+- 在坪林看順坡排列的茶園，在東勢找柑橘園與葡萄棚。玉井部分芒果園依鄉鎮優勢作物推估。切到「只用圖資分類」後，未標示作物的果園會改用通用樹形。
+- 福隆的浴場與水質測站分開標示。測站顯示資料內的採樣日期，不能據此判斷目前水質或是否開放。港船、遊客與陽傘都是示意。
+- 光電場、貨櫃場、校園、運動場、跑道、濕地與岩岸會隨當地圖資呈現。小物件數量會依顯示品質調整。地景名稱只出現在互動畫面。
+
 ## 建築高度與效能
 
 點建築可查看高度來源。建物輪廓與樓高可能來自不同資料，只有部分建物使用門牌分棟或校準。建照與官方樓層也要換算為公尺。
@@ -139,6 +147,7 @@ python3 scripts/serve.py --port 4384
 | 道路／水體／軌道／POI | © OpenStreetMap contributors ＋ 政府開放資料 | ODbL ／ 政府資料開放授權條款第 1 版 |
 | 田區與養殖水體 | [Fields of The World](https://fieldsofthe.world/) 2025 田界經整形、© OpenStreetMap contributors 魚塭與衛星偵測交叉比對 | CC BY 4.0 ／ ODbL，contains modified Copernicus Sentinel data |
 | 水路與農路 | 宜蘭農田水利管理處、© OpenStreetMap contributors、農業部農村發展及水土保持署 | 宜蘭來源為公開分享，另行散布前須確認條款 ／ ODbL ／ 政府資料開放授權條款第 1 版 |
+| 地方景觀 | © OpenStreetMap contributors、[農業部農情調查](https://data.gov.tw/dataset/7302)、[海保署海灘水質](https://data.gov.tw/dataset/161499) · [資料處理與限制](data/SOURCE.md) | ODbL ／ 政府資料開放授權條款第 1 版 |
 | 海岸景物 | 航港局燈塔（6091）、漁業署海上箱網範圍（127504）、© OpenStreetMap contributors 風機 | 政府資料開放授權條款第 1 版 ／ ODbL |
 | 地圖底圖 | OpenFreeMap、OpenStreetMap、內政部國土測繪中心（NLSC）、Esri | 依各底圖條款署名 |
 

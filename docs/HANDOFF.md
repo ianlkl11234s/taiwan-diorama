@@ -1,5 +1,12 @@
 # 接手入口｜某處 SOMEWHERE
 
+## 2026-12-15 地方景觀 P33–P43（本機，尚未發布）
+
+- 內附 `data/landscape.pmtiles`。圖資、重建與海岸修正限制見 [來源紀錄](../data/SOURCE.md)。新增圖層隨 Vite 打包，正式站仍沿用下方版本。
+- Chrome 有視窗巡檢 24 個 1.6 km 選區全部通過，含原 16 處與東勢、玉井、坪林、福隆、光電場、淡水、安平、松山機場。單次依序生成的就緒時間中位數約 2.91 秒，最長 3.77 秒。未做多人壓測。福隆另測點選標籤、採樣日期及 390 × 844 視窗，玉井測圖資模式、節能與關閉。
+- 例行驗收預設無視窗。執行 `node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417`，網址換成當前預覽站。報告記錄 Chrome 版本、headless 與每個樣區的 WebGL renderer。福隆、玉井無視窗抽測均通過，回報 Apple M3 Metal。不要把不同模式或不同渲染器的時間直接當成效能升降。
+- 需要前景操作或能耗量測時才安排有視窗測試。Playwright 驗收可指定 `DIORAMA_HEADED=1`。專用 `scripts/perf_bench.sh` 與 `scripts/experiments/bench-crowd-mac.py` 保留有視窗實測方式，會打開 Chrome。
+
 ## 2026-12-15 正式版與收尾
 
 `taiwan-diorama` 的 `main` 已發布 [d6cee31](https://github.com/ianlkl11234s/taiwan-diorama/commit/d6cee311a5f6d5630c8549a6a6fd9fce5a3fd69d)。本次發布後只整理文件與本機驗收檔，不變更線上程式或 R2 圖資。操作見 [README](../README.md)，測試方法見 [實驗紀錄](EXPERIMENTS.md)，地景規劃見 [計畫](PLAN-landscapes.md)。以下舊日期段落為歷史紀錄。

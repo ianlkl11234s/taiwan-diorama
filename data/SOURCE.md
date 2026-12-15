@@ -34,3 +34,14 @@
 | `v2/poi_z14.pmtiles`（4.66 MB） | 9 大類 POI（校園、醫療、寺廟、交通、公園、商業、超商、公部、警消；整合開放資料與 OSM） | 政府資料開放授權條款第 1 版 ／ ODbL |
 | `v2/rail_z14.pmtiles`（0.21 MB） | 全臺 38 條軌道光帶（高鐵、臺鐵、北捷、桃捷、中捷、高捷、淡海／安坑／高雄輕軌等） | ODbL ／ 政府開放資料 |
 | `v1/placenames.json`（2.6 MB） | 內政部地名資訊＋OSM 補齊（供搜尋定位） | 政府資料開放授權條款第 1 版 ／ ODbL |
+
+## 地方景觀 P33–P43（2026-12-15 本機）
+
+`data/landscape.pmtiles` 採 z13，隨網站提供。共 47,232 筆來源圖徵（36 類），另有一筆內部海側遮罩。這是製磚前的筆數，跨磚與裁切會改變幾何片段數量。
+
+- [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL。2026-06-22 臺灣 PBF 的土地利用、自然地貌、作物、設施、海岸線。工業用地名稱以「貨櫃中心／碼頭／場／集散站」結尾時也歸入貨櫃場。分類和物件配置可能與現場不同。
+- [農業部農情調查](https://data.gov.tw/dataset/7302)，政府資料開放授權條款第 1 版。114 年快照 44,032 筆，僅取全年且列入程式對照表的作物面積。未命名且缺作物標記的果園以內點對照鄉鎮，限唯一命中、同類至少 15 公頃且占所選作物過半。369 筆有可辨識作物分類，1,112 筆可推估，7 筆標記衝突保留通用外觀。玉井芒果為區域推估。樹形、株距、茶行與設施皆為示意，茶行依地塊中心坡向近似等高線。
+- [海保署海灘水質](https://data.gov.tw/dataset/161499)，政府資料開放授權條款第 1 版。透過 [Mini Taiwan Pulse 測站彙整](https://data.itsmigu.com/site/marine/beach_water_quality.geojson) 取 20 處測站位置、名稱及資料中的最後採樣日。另有 OSM 沙灘 336 面、浴場類 4 面。僅兩種面重疊的陸地可放置陽傘與遊客。
+- 海側遮罩限本島閉合海岸、浴場範圍與沙灘相交且測站相距不超過 0.002 度。以浴場周圍 0.006 度扣除陸地、沙灘和 0.00009 度緩衝。此版僅福隆符合。新生成模型從已確認海面四方向擴張，遮罩內 0 至 16 公尺相連格點視為 −1.5 公尺淺灘。此為視覺推估，會改變生成模型地形，原始 DEM 不變。1.6 公里福隆樣區修正 886 格，數量記於 `meta.sea.coastline_estimated_cells`。關閉裝飾圖層仍保留地形修正。
+
+重建需 Python 3、Shapely 2、ogr2ogr、tippecanoe，以及同層 taipei-gis-analytics 下的 `data/raw/osm/taiwan-latest.osm.pbf` 與 `data/shared/boundaries/statistics_township_reference.geojson`。在專案根目錄執行 `python3 scripts/p1/build_landscapes.py --fetch --extract`，中間檔位於 `work/landscape/`。年度或筆數變動會停止，應重新核對資料、對照表與介面年份。已有中間檔可略去旗標。以 `pmtiles verify data/landscape.pmtiles` 和 `node scripts/verify/verify_landscapes.mjs` 檢查。
