@@ -2,6 +2,7 @@
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
+import transitURL from '../../data/transit.pmtiles?url';
 import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
 import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   // 具名匯入：說明文字不進打包
@@ -10,6 +11,7 @@ import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   /
 const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
 export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
+  transit: new URL(transitURL, self.location.href).href,
   hiking: new URL(hikingURL, self.location.href).href,
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),
@@ -19,9 +21,9 @@ export const DATA = {
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
-// Cloudflare 靜態資產有時忽略 Range。僅這份隨站打包、檔名帶 hash 的步道檔
+// Cloudflare 靜態資產有時忽略 Range。僅隨站打包、檔名帶 hash 的步道及交通圖磚
 // 允許保留完整回應（約 2.6 MB）再切片，其他大型圖磚仍嚴格要求 Range。
-function hikingSource(url) {
+function bundledSource(url) {
   let file;
   return {
     getKey: () => url,
@@ -29,7 +31,7 @@ function hikingSource(url) {
       if (!file) {
         const res = await fetch(url, { signal, headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
         if (res.status === 206) return { data: await res.arrayBuffer() };
-        if (res.status !== 200) throw new Error(`步道圖磚 HTTP ${res.status}`);
+        if (res.status !== 200) throw new Error(`內附圖磚 HTTP ${res.status}`);
         file = await res.arrayBuffer();
       }
       return { data: file.slice(offset, offset + length) };
@@ -38,7 +40,7 @@ function hikingSource(url) {
 }
 
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(k === 'hiking' ? hikingSource(DATA[k]) : DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','transit'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -71,7 +73,7 @@ function limitTileRequest(source, work) {
 
 // 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
 // 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
-const immutableTileKeys = new Set(['hiking', ...Object.keys(SRC_FILES)]);
+const immutableTileKeys = new Set(['transit','hiking', ...Object.keys(SRC_FILES)]);
 const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
 const completedTiles = new Map();

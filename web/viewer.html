@@ -80,7 +80,7 @@
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
   #bar .row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
   #bar input[type=range] { width: 100%; height: 14px; margin: 0; }
-  #streetNote, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
+  #streetNote, #transitStatus, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 10px; letter-spacing: .02em; }
@@ -145,7 +145,7 @@
   }
   body.light #bar select { color-scheme:light }
   #bar select:hover { border-color:var(--ink-soft) }
-  #hikingSelect { width:100%; margin:4px 0 }
+  #hikingSelect, #facilityView { width:100%; margin:4px 0 }
   #bar .layer-settings > .chk { min-height:24px; font-size:11px }
   #bar .layer-settings [role=status] { line-height:1.6; overflow-wrap:anywhere }
   #bar .layer-settings .row { display:grid; grid-template-columns: 5.5em minmax(0,1fr); gap:8px }
@@ -391,6 +391,10 @@
           <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>軌道光帶</span></label>
           <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
         </div>
+        <label class="chk"><input type="checkbox" id="tracksChk" checked><span>實體軌道、列車與車站</span></label>
+        <label class="chk"><input type="checkbox" id="detailsChk" checked><span>YouBike、公車站與店面</span></label>
+        <span id="transitStatus" role="status"></span>
+        <select id="facilityView" aria-label="近看交通設施與店面" hidden></select>
         <label class="chk"><input type="checkbox" id="walkChk"><span>街區人流（示意）</span></label>
         <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
         <span id="walkStatus" role="status" hidden></span>

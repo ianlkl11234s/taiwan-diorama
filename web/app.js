@@ -1,3 +1,4 @@
+import { initAnalytics, measure } from './analytics.js';
 import landmarks from './landmarks.json';
 import { farmPresets } from './farm-presets.js';
 // 微縮地景・外層頁面：選地點（MapLibre 淡色地圖＋可拖曳方框）→ 生成（進度）→ iframe 載入 viewer.html 看模型。
@@ -18,6 +19,7 @@ import { guishan, nearGuishan } from './gen/guishan.js';
 import { tmerc } from './gen/geom.js';
 
 const $ = (id) => document.getElementById(id);
+initAnalytics();
 const API = '../api/';
 let STATIC = false;
 const asset = (u) => (!u || /^(\/|https?:|data:)/.test(u) ? u : '../' + u);   // 資料包裡的路徑以 repo 根目錄為基準
@@ -1192,7 +1194,7 @@ $('saveView').onclick = () => {
   const link = url.search + url.hash;
   const label = (p.title || p.name) + ' · ' + new Date().toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const list = savedViews().filter(v => v.link !== link);
-  if (updateViews([{link,label}, ...list])) hint('已存到這台裝置，可在「換地點」找到我的畫面。');
+  if (updateViews([{link,label}, ...list])) { measure('save_scene'); hint('已存到這台裝置，可在「換地點」找到我的畫面。'); }
 };
 renderViews();
 function shelfItem(p) {
@@ -1337,6 +1339,7 @@ function parseCoordInput(raw) {
 }
 
 function locateCoord(lon, lat) {
+  measure('search_place');
   const dLon = lon - state.lon, dLat = lat - state.lat;
   Object.assign(state, { lon, lat, title: null });
   shiftCustomShape(dLon, dLat);
@@ -1393,6 +1396,7 @@ $('q').oninput = () => {
       d.firstChild.textContent = r.name;
       d.lastChild.textContent = `${r.where ? r.where + '・' : ''}${TYPE_LABEL[r.type] || ''}`;
       d.onclick = () => {
+        measure('search_place');
         const dLon = r.lon - state.lon, dLat = r.lat - state.lat;
         Object.assign(state, { lon: r.lon, lat: r.lat, title: r.name });
         shiftCustomShape(dLon, dLat);
@@ -1581,6 +1585,8 @@ async function generate(p) {
   $('progress').classList.add('exhibit');
   const preset = PRESETS.find(place => Math.hypot(place.lon-state.lon,place.lat-state.lat)<.00001);
   if (!p.title && preset) $('pTitle').textContent = preset.title;
+  const started = performance.now();
+  measure('generate_start');
   const id = ++genSeq;
   // 圖磚下載時先載入檢視器模組。地圖釋放 WebGL 後才允許模型初始化。
   let release;
@@ -1611,8 +1617,9 @@ async function generate(p) {
     $('elapsed').textContent = '正在準備立體模型';
     rememberPlace({ ...p, thumb: localPlaces().find((q) => q.name === p.name)?.thumb });
     renderShelves();
-    showPack(p, release);
+    showPack(p, release, started);
   } catch (e) {
+    measure('generate_error');
     $('viewer').src = 'about:blank';
     delete window.__viewerPending;
     release();
@@ -1644,7 +1651,7 @@ $('share').onclick = async () => {
   const viewer = $('viewer').contentWindow.__diorama;
   if (!viewer?.ready) return hint('模型就緒後即可分享畫面。');
   const url = shareURL(p, viewer.style(), viewer.snapshot());
-  try { await navigator.clipboard.writeText(url); hint('已複製分享連結：已包含構圖、光影與地景設定。'); }
+  try { await navigator.clipboard.writeText(url); measure('share_scene'); hint('已複製分享連結：已包含構圖、光影與地景設定。'); }
   catch { prompt('複製這個連結：', url); }
 };
 // 分享連結進站：?lon=&lat=&size=(km)&style=
@@ -1687,7 +1694,7 @@ function openPack(p) {
   if (p.local) return generate(p);
   showPack(p);
 }
-function showPack(p, release) {
+function showPack(p, release, started) {
   state.current = p;
   if (STATIC) history.replaceState(null, '', shareURL(p, state.style));   // 網址列就是分享連結
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });
@@ -1711,10 +1718,11 @@ function showPack(p, release) {
   clearInterval(openPack.wait);
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;
-    if (w?.__diorama?.failed) { clearInterval(openPack.wait); backToMap(); hint(w.__diorama.failed, 6000); return; }
+    if (w?.__diorama?.failed) { if (release) measure('generate_error'); clearInterval(openPack.wait); backToMap(); hint(w.__diorama.failed, 6000); return; }
     // 確認已經是新的模型頁（換地點時舊頁的 ready 還在）
     if (!w?.__diorama?.ready || !w.location.search.includes(`${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}`)) return;
     clearInterval(wait);
+    if (release) { measure('generate_success'); measure('generation_time', performance.now() - started); }
     $('bar').firstElementChild.style.width = '100%';
     // 預覽往檢視器留給作品的位置移動，側欄在同一段淡出中浮現。
     const dock = w.document.getElementById('dock');
