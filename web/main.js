@@ -1095,8 +1095,10 @@ const rice = { uRiceStage: { value: 0 }, uRiceWind: { value: 0 }, uRiceTime: { v
 const pondTime = { value: 0 }, pondDistrict = { value: false };
 const farmMap = { value: null };
 const farmEnabled = { value: false };
+const farmReveal = { value: 1 };
+let farmStart = 0;
 const groundUniforms = {
-  ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled,
+  ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
   uGround: { value: groundTex },
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
@@ -1131,7 +1133,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1146,6 +1148,7 @@ function terrainMaterial(st) {
         tc = mix(tc, uPavedC, gm.b * 0.88);
         float pond = 0.0;
         if (uFarmEnabled) {
+          vec3 underlay = tc;
           vec4 farm = texture2D(uFarm, guv);
           float mask = (1.0 - smoothstep(0.0, 0.25, gm.r + gm.a)) * (1.0 - farm.a);
           pond = mask * smoothstep(0.02, 0.15, farm.b);
@@ -1187,7 +1190,8 @@ function terrainMaterial(st) {
           crop *= 0.82 + 0.18*smoothstep(0.20,0.49,farm.r);
           tc = mix(tc, mix(uGreenC, crop, 0.96) * (0.96 + 0.05 * rows + 0.1 * gr), field);
           if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uPondTime,uPondDistrict), pond);
-          tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
+          tc = mix(underlay,mix(tc, vec3(0.56,0.47,0.30), farm.a),uFarmReveal);
+          pond *= uFarmReveal;
         }
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
         vec3 rc = mix(uRoadC, uTrailC, isTrail);
@@ -1679,7 +1683,7 @@ function waterMaterial(st) {
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
-    uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarm: farmMap, uFarmEnabled: farmEnabled, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
+    uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
@@ -1693,7 +1697,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uPondTime; uniform vec3 uFarmSun; uniform float uCloud; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uPondTime; uniform vec3 uFarmSun; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
@@ -1733,7 +1737,7 @@ function waterMaterial(st) {
         float farmWater = 0.0;
         if (uFarmEnabled && vMarine < 0.5) {
           float pool = texture2D(uFarm, vec2(vWPos.x, -vWPos.z) / uSeaSpan + 0.5).b;
-          farmWater = smoothstep(0.005,0.105,pool);
+          farmWater = uFarmReveal * smoothstep(0.005,0.105,pool);
           if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime,uPondDistrict), farmWater);
         }
         // 夜間水體沉靜加深，讓倒影更迷人
@@ -3287,6 +3291,8 @@ farmChk.onchange = () => {
     farmMap.value = tex;
     pondDistrict.value = natural && !!(counts.ponds || counts.inferred);
     farmEnabled.value = true;
+    farmStart = performance.now();
+    farmReveal.value = reduceMotion ? 1 : 0;
     detailPools = data.confirmed.map(i => poolModels[i]);
     hasFields = counts.fields > 0;
     refreshTrees();
@@ -3478,7 +3484,9 @@ function savePoster() {
           resized = true;
           renderer.setDrawingBufferSize(size.x, size.y, displayDpr());
         }
-        renderMain(true);
+        const reveal = farmReveal.value;
+        farmReveal.value = 1;
+        try { renderMain(true); } finally { farmReveal.value = reveal; }
       },
     });
   } finally {
@@ -3717,6 +3725,11 @@ function frame(now) {
   if (mist?.visible && !reduceMotion && camera.position.distanceTo(controls.target)>0.16 && tSec-mistClock.value >= 1/10) {
     mistClock.value=tSec;
     overlayAnim=true;
+  }
+  if (farmEnabled.value && farmReveal.value < 1) {
+    const k = THREE.MathUtils.clamp((now - farmStart) / 1050, 0, 1);
+    farmReveal.value = k*k*(3 - 2*k);
+    overlayAnim = true;
   }
   const riceWindOn = farmEnabled.value && rice.uRiceWind.value;
   const breeze = ($('treeBreeze').checked && treeInst.userData.count > 0) || riceWindOn;

@@ -770,6 +770,7 @@ function updateMapHud() {
 }
 
 function makeMap() {
+  document.body.classList.remove('direct-entry');
   try { buildMap(); } catch (e) {
     // 地圖建不起來（WebGL 不可用）時，面板仍可用：預設地點與收藏照樣能開模型
     console.warn('地圖沒建成', e); map = null;
@@ -1450,8 +1451,10 @@ $('go').onclick = async () => {
   } finally { $('go').disabled = false; }
 };
 function showProgress(title, stages = STAGES, labels = STAGE_LABEL) {
-  $('steps').before(relief);
-  relief.hidden = true;
+  $('progress').classList.remove('exhibit','slow');
+  $('progress').style.removeProperty('--pan');
+  proof.className = '';
+  proof.style.removeProperty('--turn');
   $('pTitle').textContent = title;
   $('pMeta').textContent = `${state.lat.toFixed(4)}°N ${state.lon.toFixed(4)}°E・${state.size.toFixed(1)} km 見方`;
   $('steps').innerHTML = stages.map((s) => `<li data-s="${s}">${labels[s]}</li>`).join('');
@@ -1499,19 +1502,18 @@ function viewerURL(p) {
   return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${p.shot ? '#' + p.shot : ''}`;
 }
 // 直接沿用建包資料，在 WebGL 初始化前顯示可轉動的地形草圖。
-const relief = $('relief');
-relief.onpointerdown = e => {
-  relief.setPointerCapture(e.pointerId);
-  const start = e.clientX, angle = parseFloat(relief.style.getPropertyValue('--turn')) || 0;
-  relief.onpointermove = move => {
-    if (relief.hasPointerCapture(move.pointerId)) relief.style.setProperty('--turn', (angle + move.clientX - start) + 'deg');
+const relief = $('relief'), proof = $('proof');
+proof.onpointerdown = e => {
+  proof.setPointerCapture(e.pointerId);
+  const start = e.clientX, angle = parseFloat(proof.style.getPropertyValue('--turn') || '40');
+  proof.onpointermove = move => {
+    if (proof.hasPointerCapture(move.pointerId)) proof.style.setProperty('--turn', (angle + move.clientX - start) + 'deg');
   };
 };
 function previewTerrain({ heights, clipRing, size }) {
   const g = relief.getContext('2d');
   if (!g) return;
-  relief.style.setProperty('--turn', '-28deg');
-  relief.hidden = false;
+  proof.classList.add('land');
   g.resetTransform();
   g.clearRect(0, 0, 320, 320);
   g.save();
@@ -1531,10 +1533,17 @@ function previewTerrain({ heights, clipRing, size }) {
   g.restore();
 }
 function previewFeatures(pack) {
-  if (relief.hidden) return;
-  const g = relief.getContext('2d'), scale = 320 / pack.meta.size_m;
-  g.setTransform(scale, 0, 0, -scale, 160, 160);
+  if (!proof.classList.contains('land')) return;
+  const scale = 320 / pack.meta.size_m;
+  const paths = $('rivers').getContext('2d'), roofs = $('roofs').getContext('2d');
+  if (!paths || !roofs) return;
+  for (const g of [paths,roofs]) {
+    g.resetTransform();
+    g.clearRect(0,0,320,320);
+    g.setTransform(scale, 0, 0, -scale, 160, 160);
+  }
   for (const [items, color] of [[pack.water, '#679ca5'], [pack.roads, '#ede7d8'], [pack.buildings, '#fffaf1']]) {
+    const g = items === pack.buildings ? roofs : paths;
     g.strokeStyle = g.fillStyle = color;
     for (const item of items.slice(0, 1800)) {
       g.beginPath();
@@ -1546,23 +1555,41 @@ function previewFeatures(pack) {
       if (item.pts) { g.lineWidth = item.w; g.stroke(); } else g.fill('evenodd');
     }
   }
+  proof.classList.add('detail');
 }
 async function generate(p) {
   if (window.__viewerPending) return;
-  if (window.__dioramaPacks[p.name]) return showPack(p);
-  $('go').disabled = true;
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000 });
+  const cached = window.__dioramaPacks[p.name];
+  if (cached) {
+    const {n,pad_cells:pad} = cached.meta.height;
+    const grid = new Float32Array(cached.height);
+    const at = j => pad + Math.floor((j+.5)*(n-2*pad)/64);
+    const heights = Float32Array.from({length:4096},(_,i) => grid[at(i>>6)*n + at(i%64)]);
+    showProgress(p.title || '臺灣微縮地景', GEN_STAGES, GEN_LABEL);
+    $('progress').classList.add('exhibit');
+    previewTerrain({heights, size:p.size_m, clipRing:cached.meta.clip?.ring});
+    previewFeatures(cached);
+    $('bar').firstElementChild.style.width = '88%';
+    return showPack(p);
+  }
+  $('go').disabled = true;
   if (!p.title && nearGuishan(p.center.lon, p.center.lat)) p.title = guishan.title;
   const title = p.title || nearestName(p.center.lon, p.center.lat);
   const label = p.title || `${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E`;
-  showProgress(label, GEN_STAGES, GEN_LABEL);
-  const t0 = performance.now();
+  showProgress(p.title || '臺灣微縮地景', GEN_STAGES, GEN_LABEL);
+  $('progress').classList.add('exhibit');
+  const preset = PRESETS.find(place => Math.hypot(place.lon-state.lon,place.lat-state.lat)<.00001);
+  if (!p.title && preset) $('pTitle').textContent = preset.title;
   const id = ++genSeq;
   // 圖磚下載時先載入檢視器模組。地圖釋放 WebGL 後才允許模型初始化。
   let release;
   window.__viewerPending = { name: p.name, ready: new Promise(resolve => { release = resolve; }) };
   $('viewer').src = viewerURL(p);
-  const tick = setInterval(() => ($('elapsed').textContent = `已經 ${((performance.now() - t0) / 1000).toFixed(0)} 秒・通常 2–15 秒`), 500);
+  const tick = setTimeout(() => {
+    $('elapsed').textContent = '仍在準備這片地景，請稍候';
+    $('progress').classList.add('slow');
+  }, 12000);
   try {
     const m = await new Promise((resolve) => {
       genWait.set(id, (m) => {
@@ -1570,7 +1597,7 @@ async function generate(p) {
         if (m.preview) previewTerrain(m.preview);
         const idx = GEN_STAGES.indexOf(m.stage);
         document.querySelectorAll('#steps li').forEach((li, i) => (li.className = i < idx || m.stage === '完成' ? 'done' : i === idx ? 'cur' : ''));
-        $('bar').firstElementChild.style.width = `${Math.max(4, m.frac * 100)}%`;
+        $('bar').firstElementChild.style.width = `${Math.max(4, m.frac * 88)}%`;
       });
       getWorker().postMessage({ id, params: { lon: p.center.lon, lat: p.center.lat, size_m: p.size_m, name: p.name, title: label, shape: p.shape || null } });
     });
@@ -1581,10 +1608,9 @@ async function generate(p) {
     const keep = Object.keys(window.__dioramaPacks).slice(-1);
     window.__dioramaPacks = Object.fromEntries(keep.map((k) => [k, window.__dioramaPacks[k]]));
     window.__dioramaPacks[p.name] = m.pack;
-    $('elapsed').textContent = `完成，用了 ${(m.pack.meta.timing_ms.total / 1000).toFixed(1)} 秒`;
+    $('elapsed').textContent = '正在準備立體模型';
     rememberPlace({ ...p, thumb: localPlaces().find((q) => q.name === p.name)?.thumb });
     renderShelves();
-    $('progress').classList.remove('on');
     showPack(p, release);
   } catch (e) {
     $('viewer').src = 'about:blank';
@@ -1598,7 +1624,7 @@ async function generate(p) {
     else if (e.code === 'network') hint('連不上資料來源（網路或資料伺服器問題），稍後再試一次。', 4200);
     else if (e.code === 'worker') hint('生成程式沒有載入成功，請重新整理頁面再試一次。', 5200);
     else { showProgress(label, GEN_STAGES, GEN_LABEL); $('err').style.display = 'block'; $('err').textContent = `生成失敗：${e.message || e}`; console.warn(e.stack || e); setTimeout(() => $('progress').classList.remove('on'), 6000); }
-  } finally { clearInterval(tick); $('go').disabled = false; }
+  } finally { clearTimeout(tick); $('go').disabled = false; }
 }
 function shareURL(p, style, shot = p.shot) {
   const u = new URL(location.href.split('?')[0].split('#')[0]);
@@ -1667,8 +1693,7 @@ function showPack(p, release) {
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });
   $('switcher').classList.remove('on');
   $('cTitle').textContent = p.title || p.name;
-  if (release && !relief.hidden) $('curtain').prepend(relief);
-  else relief.hidden = true;
+  if (!p.local) $('progress').classList.remove('on');
   document.body.classList.add('viewing');
   document.body.classList.remove('loaded');
   // 地圖整個拿掉之後才載入模型：兩個 WebGL 同時建立，軟體繪圖環境下模型那個會建不起來
@@ -1682,7 +1707,7 @@ function showPack(p, release) {
       release();
     } else f.src = viewerURL(p);
     state.style = null;
-  }, map ? 120 : 0);
+  }, map ? 120 : release ? 32 : 0);
   clearInterval(openPack.wait);
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;
@@ -1690,7 +1715,13 @@ function showPack(p, release) {
     // 確認已經是新的模型頁（換地點時舊頁的 ready 還在）
     if (!w?.__diorama?.ready || !w.location.search.includes(`${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}`)) return;
     clearInterval(wait);
+    $('bar').firstElementChild.style.width = '100%';
+    // 預覽往檢視器留給作品的位置移動，側欄在同一段淡出中浮現。
+    const dock = w.document.getElementById('dock');
+    const offset = innerWidth > 700 && dock?.dataset.stage !== '1' ? (dock?.offsetWidth || 0)/2 : 0;
+    $('progress').style.setProperty('--pan',offset+'px');
     document.body.classList.add('loaded');
+    $('progress').classList.remove('on');
     syncTheme(w.document.body);
     themeObs?.disconnect();
     themeObs = new MutationObserver(() => syncTheme(w.document.body));
@@ -1734,6 +1765,7 @@ async function saveThumb(p, w, tries = 0) {
   }
 }
 function backToMap() {
+  $('progress').classList.remove('on');
   clearTimeout(openPack.start);
   delete window.__viewerPending;
   themeObs?.disconnect();
