@@ -20,7 +20,7 @@ FILTERS = {
     'multipolygons': """landuse IN ('orchard','vineyard','greenhouse_horticulture','plant_nursery','industrial','salt_pond','quarry')
         OR (landuse='farmland' AND other_tags LIKE '%"crop"%')
         OR natural IN ('beach','sand','wetland','bare_rock','scree','shingle','mud','grassland')
-        OR leisure IN ('beach_resort','marina','park','pitch','track') OR building='greenhouse'
+        OR tourism='camp_site' OR leisure IN ('beach_resort','marina','park','pitch','track') OR building='greenhouse'
         OR (building IS NULL AND amenity IN ('school','university','college'))
         OR man_made IN ('pier','breakwater','groyne') OR aeroway IN ('runway','taxiway','apron')
         OR other_tags LIKE '%"plant:source"=>"solar"%' OR other_tags LIKE '%"waterway"=>"dam"%'
@@ -33,8 +33,11 @@ FILTERS = {
 def extract():
     for layer, where in FILTERS.items():
         target = WORK / (layer + '.jsonl')
-        subprocess.run(['ogr2ogr', '-f', 'GeoJSONSeq', '-overwrite', str(target), str(OSM), layer,
+        partial=target.with_suffix('.partial.jsonl')
+        partial.unlink(missing_ok=True)
+        subprocess.run(['ogr2ogr', '-f', 'GeoJSONSeq', str(partial), str(OSM), layer,
                         '-where', where, '-lco', 'COORDINATE_PRECISION=7'], check=True)
+        partial.replace(target)
         print(layer, target.stat().st_size, flush=True)
 
 # Only annual, hectare-based perennial crops compete for the regional hint.
@@ -105,9 +108,10 @@ def classify(p):
         return 'greenhouse'
     if p.get('plant:source') == 'solar' and p.get('power') == 'plant':
         return 'solar'
-    if p.get('industrial') == 'container_terminal':
+    if p.get('industrial') == 'container_terminal' or (
+            p.get('landuse') == 'industrial' and re.search('貨櫃(中心|碼頭|場|集散站)$',p.get('name',''))):
         return 'container_terminal'
-    for field,values in [('man_made','pier breakwater groyne'),('waterway','dam'),
+    for field,values in [('tourism','camp_site'),('man_made','pier breakwater groyne'),('waterway','dam'),
                          ('aeroway','runway taxiway apron'),('leisure','beach_resort marina park pitch track'),
                          ('natural','wetland beach sand shingle scree bare_rock grassland mud'),
                          ('landuse','orchard vineyard plant_nursery greenhouse_horticulture salt_pond quarry industrial'),

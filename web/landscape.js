@@ -4,6 +4,30 @@ import { Grid, bbox, inPoly, distRings, polyArea } from './gen/geom.js';
 import { ptInRing, distToRing } from './shape-utils.js';
 import { createOrchards, orchardFrame } from './orchards.js';
 
+import { sampleE } from './geometry.js';
+import { createShoreLife } from './shore-life.js';
+
+function beachGround(ctx, f, surf) {
+  if (!f.rings || !['beach', 'sand', 'camp_site'].includes(f.kind)) return;
+  ctx.save();
+  outline(ctx, f.rings);
+  ctx.fillStyle = f.kind === 'camp_site' ? '#a0b57a' : '#e9cc96';
+  ctx.fill('evenodd');
+  if (f.kind === 'beach' && Number.isFinite(surf.seaLevel)) {
+    ctx.clip('evenodd');
+    const [left, bottom, right, top] = bbox(f.rings);
+    const d = Math.max(4, (right - left) / 160, (top - bottom) / 160);
+    ctx.fillStyle = '#ac916d';
+    for (let y = bottom; y < top; y += d)
+      for (let x = left; x < right; x += d) {
+        const h = sampleE(surf.E, surf.half, surf.N, x + d / 2, y + d / 2) - surf.seaLevel;
+        if (h >= 2) continue;
+        ctx.globalAlpha = Math.min(0.7, (2 - h) * 0.35);
+        ctx.fillRect(x, y, d, d);
+      }
+  }
+  ctx.restore();
+}
 const crops = new Set(['orchard', 'vineyard', 'plant_nursery', 'greenhouse_horticulture', 'greenhouse']);
 const clearings = new Set([
   ...crops,
@@ -118,14 +142,16 @@ export function buildLandscape(options) {
   const cleared = new Grid(64);
   for (const f of sorted) {
     if (f.rings && clearings.has(f.kind)) cleared.insert(bbox(f.rings), f.rings);
+    beachGround(ctx, f, surf);
     cropGround(ctx, f, surf);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const input = { ...options, blocked: obstacles(options) };
   const orchards = createOrchards(input);
-  group.add(orchards);
-  return { group, texture, cleared, counts: { agriculture: orchards.userData.counts } };
+  const shore = createShoreLife(input);
+  group.add(orchards, shore);
+  return { group, texture, cleared, counts: { shore: shore.userData.counts, agriculture: orchards.userData.counts } };
 }
 
 export function releaseLandscape(layer) {
