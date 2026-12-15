@@ -3759,6 +3759,13 @@ initAOWorker();
 const profile = sceneProfile({ meta, blds, landuse, water, trees, surf, clipRing });
 const automatic = !!GEN && !momentId;
 $('sceneLabel').textContent = profile.label;
+const contextPanel = { pond:'farm', farm:'farm', forest:'forest', island:'terrain', coast:'terrain', urban:'city' }[profile.kind];
+if (contextPanel) {
+  const panel = $(contextPanel + 'Panel');
+  panel.classList.remove('bar-full');
+  $('barMoreBtn').before(panel);
+}
+if (reviewed.length) $('themePanel').after($('reviewRow'));
 const initStyle = qParams.get('style') || (momentId ? 'city' : automatic ? profile.style : 'white');
 const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 // setStyle 會套用光照。先同步時鐘，避免在主題就緒前多烘焙一次白模地面投影。

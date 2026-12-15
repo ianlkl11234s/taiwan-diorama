@@ -61,6 +61,18 @@
   #studioPanel .seg { display:flex; margin:4px 0 7px }
   #studioPanel button, #lensPicker button { flex:1; padding:5px 2px; font-size:10px }
   #studioPanel [hidden] { display:none }
+  #bar .drawer { flex:none; border-top:1px solid var(--line); padding:0; }
+  #bar .drawer summary { display:flex; align-items:center; gap:6px; list-style:none; cursor:pointer; min-height:30px; font:500 11px/1.5 var(--sans); letter-spacing:.06em; padding:0; }
+  #bar .drawer summary::-webkit-details-marker { display:none }
+  #bar .drawer summary::before { content:"＋"; color:var(--ink-soft) }
+  #bar .drawer[open] summary::before { content:"－" }
+  #bar .drawer summary strong { margin-left:auto; color:var(--ink-soft); font-weight:400 }
+  #bar .drawer > .grp { margin:0 0 6px; }
+  #bar .drawer .sep { margin:8px 0 }
+  #bar .drawer + .drawer { margin-top:-6px }
+  #bar select { font:inherit; color:var(--ink); background:transparent; padding:4px; border:1px solid var(--line); border-radius:var(--r); max-width:100% }
+  #reviewRow small { display:block; color:var(--ink-soft); line-height:1.6; font-size:10px; margin-top:4px }
+  #sceneLabel { color:var(--ink); font-weight:500 }
   #bar .grp { display: flex; flex-direction: column; gap: 4px; }
   #bar .lbl { color: var(--ink-soft); letter-spacing: .08em; font-size:11px; font-weight:500 }
   #bar .sep { height: 1px; background: var(--line); flex: none; opacity: .75; }
@@ -212,12 +224,12 @@
       <h1 id="titleText"></h1>
       <div class="stage-seg" id="viewerStagePick" title="切換側欄展開段位（收／簡／全）">
         <button type="button" data-vstage="1" title="第 1 段：收成摘要條">收</button>
-        <button type="button" data-vstage="2" class="on" title="第 2 段：風格、表現法、時間與天氣">簡</button>
-        <button type="button" data-vstage="3" title="第 3 段：完整選項、匯出與視角">全</button>
+        <button type="button" data-vstage="2" class="on" title="精簡控制">簡</button>
+        <button type="button" data-vstage="3" title="所有控制">全</button>
       </div>
     </div>
     <div class="sub"><strong id="sceneLabel" title="依選區圖資自動判斷"></strong> · <span id="subText"></span></div>
-    <details><summary>資料來源與推估</summary><div id="credits" class="glass"></div></details>
+    <details><summary>資料來源與精度</summary><div id="credits" class="glass"></div></details>
   </div>
 
   <button id="dockSummary" class="glass" title="點擊展開控制側欄">
@@ -226,8 +238,10 @@
   </button>
 
   <div id="bar" class="glass">
-    <div class="grp">
-      <div class="row"><span class="lbl">模型主題</span><strong id="themeName" aria-live="polite"></strong></div>
+    <details class="drawer" id="themePanel">
+      <summary>主題與建物顯色 <strong id="themeName" aria-live="polite"></strong></summary>
+      <div class="grp">
+
       <div class="seg" id="themeGroups" role="group" aria-label="主題分類"></div>
       <div id="picker" role="group" aria-label="主題色票"></div>
     </div>
@@ -252,8 +266,7 @@
         <small>依周圍 200 公尺內的農地、魚塭與鄰棟調整。點建築可比較高度。</small>
       </div>
     </div>
-    <div class="sep"></div>
-
+    </details>
     <div class="grp" id="timeRow">
       <div class="row">
         <span class="lbl">時間 <span id="timeLabel"></span></span>
@@ -281,15 +294,6 @@
     </div>
 
     <div class="grp">
-      <span class="lbl">焦段 · 35 mm 等效</span>
-      <div class="seg" id="lensPicker" role="group" aria-label="鏡頭焦段">
-        <button data-val="0" class="on" aria-pressed="true">原始</button>
-        <button data-val="35" aria-pressed="false">35 mm</button>
-        <button data-val="50" aria-pressed="false">50 mm</button>
-        <button data-val="85" aria-pressed="false">85 mm</button>
-      </div>
-    </div>
-    <div class="grp">
       <span class="lbl">景深</span>
       <div class="seg" id="focusPicker" role="group" aria-label="景深">
         <button data-focus="off">全清晰</button><button data-focus="lens">鏡頭對焦</button><button data-focus="tilt">移軸柔焦</button>
@@ -306,8 +310,18 @@
         <select id="hikingSelect" aria-label="依步道名稱顯示" hidden></select>
       </div>
     </div>
-    <details id="studioPanel">
-      <summary>模型攝影棚</summary>
+    <details id="studioPanel" class="drawer">
+      <summary>攝影棚與鏡頭</summary>
+    <div class="grp">
+      <span class="lbl">焦段 · 35 mm 等效</span>
+      <div class="seg" id="lensPicker" role="group" aria-label="鏡頭焦段">
+        <button data-val="0" class="on" aria-pressed="true">原始</button>
+        <button data-val="35" aria-pressed="false">35 mm</button>
+        <button data-val="50" aria-pressed="false">50 mm</button>
+        <button data-val="85" aria-pressed="false">85 mm</button>
+      </div>
+    </div>
+      <span class="lbl">展示框</span>
       <div class="seg" id="framePicker" aria-label="展示框">
         <button data-val="off" class="on">關閉</button><button data-val="oak">白橡木</button><button data-val="walnut">胡桃木</button><button data-val="black">黑木</button>
       </div>
@@ -328,15 +342,14 @@
         <button id="shopView" title="查看模擬騎樓店面與機車" hidden>騎樓</button>
       </div>
     </div>
-    <button id="barMoreBtn" type="button"><span>比例、圖層與匯出</span><span>全 ▾</span></button>
+    <button id="barMoreBtn" type="button"><span>更多地景與設定</span><span>全 ▾</span></button>
 
-    <div class="sep bar-full"></div>
-
-    <div class="grp bar-full">
+    <details class="drawer bar-full" id="terrainPanel"><summary>地形與水域</summary>
+<div class="grp">
       <div class="row"><span class="lbl">垂直比例</span><span id="exagLabel">1.0×</span></div>
       <input type="range" id="exag" min="1" max="3" step="0.1" value="1.0">
     </div>
-    <div class="grp bar-full" id="seaPanel" hidden>
+    <div class="grp" id="seaPanel" hidden>
       <div class="row"><label class="lbl" for="seaClear">海水透明度</label><output id="seaClearLabel" for="seaClear"></output></div>
       <div class="seg" id="seaPresets" role="group" aria-label="海水透明度預設">
         <button type="button" data-clarity="40">自然</button>
@@ -350,10 +363,10 @@
       <label class="chk"><input type="checkbox" id="seaMotion"><span>海面微波</span></label>
       <span id="seaNote">海床為概略地形，透明度調至 100% 可查看裸露海床。</span>
     </div>
-    <div class="sep bar-full"></div>
+    </details>
+    <details class="drawer bar-full" id="cityPanel"><summary>街區與圖層</summary>
+<div class="grp layer-settings">
 
-    <div class="grp bar-full layer-settings">
-      <span class="lbl">地圖圖層與提示</span>
       <div class="toggles">
         <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
         <label class="chk"><input type="checkbox" id="hoverInfo" checked><span>游標提示</span></label>
@@ -368,9 +381,10 @@
       <label class="chk" id="coastMotionLabel" hidden><input type="checkbox" id="coastMotion"><span>風機、夜間掃光與浮筏微動</span></label>
       <span id="coastStatus" role="status" hidden></span>
     </div>
-    <div class="sep bar-full"></div>
-    <div class="grp bar-full layer-settings">
-      <span class="lbl">森林與山林景物</span>
+    </details>
+    <details class="drawer bar-full" id="forestPanel"><summary>森林與山林景物</summary>
+<div class="grp layer-settings">
+
       <label class="chk"><input type="checkbox" id="forestChk"><span>依調查林型調整樹形</span></label>
       <span id="forestStatus" role="status" hidden></span>
       <label class="chk"><input type="checkbox" id="mountainChk"><span>林道、山屋、路標與三角點</span></label>
@@ -379,9 +393,10 @@
       <span id="mistStatus" role="status" hidden></span>
       <label class="chk"><input type="checkbox" id="treeBreeze"><span>樹梢微風</span></label>
     </div>
-    <div class="sep bar-full"></div>
-    <div class="grp bar-full layer-settings">
-      <span class="lbl">田園與魚塭</span>
+    </details>
+    <details class="drawer bar-full" id="farmPanel"><summary>田園與魚塭</summary>
+<div class="grp layer-settings">
+
       <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
       <div class="row" id="farmModeRow" hidden>
         <label class="lbl" for="farmMode">田園範圍</label>
@@ -397,10 +412,10 @@
       </div>
       <span id="farmStatus" role="status" hidden></span>
     </div>
-    <div class="sep bar-full"></div>
+    </details>
+    <details class="drawer" id="exportPanel"><summary>儲存與匯出</summary>
+<div class="grp">
 
-    <div class="grp bar-full">
-      <span class="lbl">匯出模型</span>
       <div class="export-list" id="exportList">
         <button class="exp-item" id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">
           <span class="exp-info"><span class="exp-title">展覽海報</span><span class="exp-sub">高解析白邊截圖</span></span>
@@ -416,8 +431,7 @@
         </button>
       </div>
     </div>
-    <div class="sep bar-full"></div>
-
+    </details>
     <div class="cam-foot bar-full">
       <div class="row"><span>視角操作</span><button class="mini-btn" id="resetViewBtn" title="回到預設視角（快速鍵 R）">重設視角</button></div>
       <span>拖曳旋轉 · Ctrl/右鍵平移 · 滾輪縮放</span>
