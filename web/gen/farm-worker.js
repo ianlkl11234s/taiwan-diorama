@@ -38,13 +38,13 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         const radius = !options.natural ? 0 : width === 0 ? 7 : ring.length <= 5 ? 1.25 : 4;
         for (let j = 0; j < ring.length; j++) {
           const [x, y] = ring[j];
-          const toward = ([a, b]) => {
-            const t = Math.min(0.4, radius / Math.max(0.01, Math.hypot(a-x, b-y)));
-            return [x + t * (a-x), y + t * (b-y)];
-          };
-          const first = toward(ring[(j + ring.length - 1) % ring.length]);
-          if (j) ctx.lineTo(...first); else ctx.moveTo(...first);
-          ctx.quadraticCurveTo(x, y, ...toward(ring[(j + 1) % ring.length]));
+          const prev = ring[(j + ring.length - 1) % ring.length];
+          const next = ring[(j + 1) % ring.length];
+          const prevT = Math.min(0.4, radius / Math.max(0.01, Math.hypot(prev[0] - x, prev[1] - y)));
+          const nextT = Math.min(0.4, radius / Math.max(0.01, Math.hypot(next[0] - x, next[1] - y)));
+          const prevX = x + prevT * (prev[0] - x), prevY = y + prevT * (prev[1] - y);
+          if (j) ctx.lineTo(prevX, prevY); else ctx.moveTo(prevX, prevY);
+          ctx.quadraticCurveTo(x, y, x + nextT * (next[0] - x), y + nextT * (next[1] - y));
         }
         ctx.closePath();
       }

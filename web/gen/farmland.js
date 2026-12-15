@@ -438,8 +438,14 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
   }
 
   const satellite = groupedPolys(raw?.aquaculture_water_satellite, P, 'detect_id');
+  // 衛星水面常遠多於 OSM 魚塭；先依外框建索引，避免每一口池都掃過整個選區。
+  // 實際雙來源確認仍沿用 pondConfirmed，故資料判定與幾何完全相同。
+  const satelliteIndex = new Grid(250);
+  for (const item of satellite) {
+    item.bounds = bbox(item.rings);
+    satelliteIndex.insert(item.bounds, item);
+  }
   const ponds = [];
-  for (const item of satellite) item.bounds = bbox(item.rings);
   for (const item of groupedPolys(raw?.aquaculture_ponds_osm, P, 'osm_id')) {
     // 衛星缺資料與「非水面」不可區分，故沒有相符衛星面時保守略過，而非猜測池面。
     const [x0,y0,x1,y1] = bbox(item.rings);
@@ -447,8 +453,14 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
     const rect = minRect(item.rings);
     const area = polyArea(item.rings);
     if (area > 20000 || rect.L > 260 || area < rect.L * rect.W * 0.55) continue;
-    if (!satellite.some(({ bounds: b, rings }) =>
-      b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0 && pondConfirmed(item.rings, rings))) continue;
+    let confirmed = false;
+    for (const { bounds: b, rings } of satelliteIndex.query([x0, y0, x1, y1])) {
+      if (b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0 && pondConfirmed(item.rings, rings)) {
+        confirmed = true;
+        break;
+      }
+    }
+    if (!confirmed) continue;
     for (const rings of clipAndClean(item, clip, 0.45, MIN_POND_M2)) ponds.push({ rings });
   }
 
