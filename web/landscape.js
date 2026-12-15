@@ -5,6 +5,7 @@ import { ptInRing, distToRing } from './shape-utils.js';
 import { createOrchards, orchardFrame } from './orchards.js';
 
 import { sampleE } from './geometry.js';
+import { createLandscapeDetails, drawLandscape } from './landscape-details.js';
 import { createShoreLife } from './shore-life.js';
 
 function beachGround(ctx, f, surf) {
@@ -142,6 +143,7 @@ export function buildLandscape(options) {
   const cleared = new Grid(64);
   for (const f of sorted) {
     if (f.rings && clearings.has(f.kind)) cleared.insert(bbox(f.rings), f.rings);
+    drawLandscape(ctx, f);
     beachGround(ctx, f, surf);
     cropGround(ctx, f, surf);
   }
@@ -150,8 +152,14 @@ export function buildLandscape(options) {
   const input = { ...options, blocked: obstacles(options) };
   const orchards = createOrchards(input);
   const shore = createShoreLife(input);
-  group.add(orchards, shore);
-  return { group, texture, cleared, counts: { shore: shore.userData.counts, agriculture: orchards.userData.counts } };
+  const details = createLandscapeDetails(input);
+  group.add(orchards, shore, details);
+  return {
+    group,
+    texture,
+    cleared,
+    counts: { details: details.userData.counts, shore: shore.userData.counts, agriculture: orchards.userData.counts },
+  };
 }
 
 export function releaseLandscape(layer) {
