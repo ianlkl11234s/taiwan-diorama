@@ -1,0 +1,91 @@
+// Satellite detections are often whole clusters. Fit small separate illustrative
+// basins only inside the supported gaps. These are never equipment sites.
+import { minRect } from './geom.js';
+
+export function eligibleWater(p) {
+  return p?.nlsc_code === '0102' && (p.solar_symbiotic === false || p.solar_symbiotic === 0) &&
+    !p.solar_suspect && !p.overlaps_solar && !p.overlaps_lake && !p.mountain_fp;
+}
+
+function districtAngle(roads, basins) {
+  let dx=0,dy=0;
+  function vote(angle,w){ dx+=w*Math.cos(4*angle); dy+=w*Math.sin(4*angle); }
+  for(const r of basins){
+    const {L,W,ang}=minRect(r);
+    if(W>=12 && L<=220 && L>W*1.15)vote(ang,L);
+  }
+  for(const pts of roads)for(let i=1;i<pts.length;i++){
+    const x=pts[i][0]-pts[i-1][0], y=pts[i][1]-pts[i-1][1], l=Math.hypot(x,y);
+    if(l>10)vote(Math.atan2(y,x),Math.min(l,100));
+  }
+  return Math.atan2(dy,dx)/4;
+}
+
+// 4 m cells, 4 m shared dikes. Test whole rectangles including their interiors.
+// The limited search prevents a single detection becoming an oversized lake.
+export function fitBasins(cells,n,cap=180){
+  const boxes=[];
+  for(let y=0;y<=n-7 && boxes.length<cap;y++) for(let x=0;x<=n-7 && boxes.length<cap;x++){
+    if(!cells[y*n+x])continue;
+    let w=Math.min(26,n-x),best=0,width=0,height=0;
+    for(let h=1;h<=Math.min(20,n-y) && w>=7;h++){
+      let j=0;
+      while(j<w && cells[(y+h-1)*n+x+j])j++;
+      w=j;
+      if(h>=7 && w>=7 && w*h>=84 && w*h>best){
+        best=w*h;width=w;height=h;
+      }
+    }
+    if(!best)continue;
+    boxes.push([x,y,width,height]);
+    for(let i=y;i<y+height;i++)cells.fill(0,i*n+x,i*n+x+width);
+    x+=width-1;
+  }
+  return boxes;
+}
+
+export function recoverBasins(farm,basins,opts,half,clipRing) {
+  const {cover,terrain,roads,roadWidths}=opts;
+  if(!farm.candidates.length || !cover || !terrain || !cover.cells.includes(80))return [];
+  const angle=districtAngle(roads,basins), c=Math.cos(angle), s=Math.sin(angle);
+  const n=Math.ceil(half*Math.SQRT2/2), mid=n/2;
+  const ctx=new OffscreenCanvas(n,n).getContext('2d',{willReadFrequently:true});
+  if(!ctx)return [];
+  ctx.setTransform(c/4,-s/4,s/4,c/4,mid,mid);
+  function path(rings,closed=true){
+    ctx.beginPath();
+    for(const ring of rings){
+      ctx.moveTo(...ring[0]);
+      for(let i=1;i<ring.length;i++)ctx.lineTo(...ring[i]);
+      if(closed)ctx.closePath();
+    }
+  }
+  path([clipRing || [[-half,-half],[half,-half],[half,half],[-half,half]]]);
+  ctx.clip('evenodd');
+  ctx.fillStyle='#fff';
+  for(const rings of farm.candidates){path(rings);ctx.fill('evenodd')}
+  ctx.fillStyle=ctx.strokeStyle='#000';
+  ctx.lineWidth=7;
+  ctx.lineJoin=ctx.lineCap='round';
+  for(const rings of [...opts.buildings,...opts.water,...opts.cropland,...farm.fields.map(f=>f.rings),...farm.ponds.map(f=>f.rings)]){
+    path(rings);ctx.fill('evenodd');ctx.stroke();
+  }
+  for(const [i,line] of roads.entries()){path([line],false);ctx.lineWidth=(roadWidths[i]||4)+5;ctx.stroke()}
+  ctx.lineWidth=8;
+  path([...farm.canals,...farm.farmRoads],false);ctx.stroke();
+  const pixels=ctx.getImageData(0,0,n,n).data;
+  const cells=new Uint8Array(n*n);
+  const xy=(i,j)=>[4*((i-mid)*c-(j-mid)*s),4*((i-mid)*s+(j-mid)*c)];
+  for(let i=0;i<cells.length;i++){
+    if(pixels[i*4]!==255 || pixels[i*4+3]!==255)continue;
+    const [x,y]=xy(i%n+.5,Math.floor(i/n)+.5);
+    if(Math.max(Math.abs(x),Math.abs(y))>=half)continue;
+    const idx=Math.floor((half-y)/cover.step)*cover.n+Math.floor((x+half)/cover.step);
+    if(cover.cells[idx]!==80)continue;
+    const h=terrain.data[Math.round((terrain.ext-y)/terrain.res)*terrain.n+Math.round((terrain.ext+x)/terrain.res)];
+    if(h>0 && h<100)cells[i]=1;
+  }
+  return fitBasins(cells,n).map(([x,y,w,h])=>[
+    [xy(x+.5,y+.5),xy(x+w-.5,y+.5),xy(x+w-.5,y+h-.5),xy(x+.5,y+h-.5)]
+  ]);
+}

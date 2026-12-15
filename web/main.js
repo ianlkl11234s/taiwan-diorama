@@ -3360,7 +3360,7 @@ farmChk.onchange = () => {
     tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     farmMap.value = tex;
-    pondDistrict.value = natural && !!(counts.ponds || counts.inferred);
+    pondDistrict.value = natural && !!(counts.ponds || counts.inferred || counts.recovered);
     farmEnabled.value = true;
     farmStart = performance.now();
     farmReveal.value = reduceMotion ? 1 : 0;
@@ -3369,6 +3369,7 @@ farmChk.onchange = () => {
     refreshTrees();
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
+      (counts.recovered ? ' · 衛星與用地推估補池 ' + counts.recovered + ' 面' : '') +
       (counts.fields ? ' · 稻作季節為示意' : '') +
       (counts.inferred ? ` · 另有 ${counts.inferred} 個模型鄰池採用示意水色` : '') +
       (natural && (counts.ponds || counts.inferred) ? ' · 池埂與養殖設施為示意' : '') +
@@ -3391,6 +3392,7 @@ farmChk.onchange = () => {
   const groundRoads = natural ? roads.filter(r => !r.b) : [];
   const options = natural ? {
     protectedLand: water.filter(w => w.kind !== 'pond' || w.name || w.area > 20000).map(w => w.rings).concat(excluded),
+    terrain:BASE ? null : {data:grid.data,n:grid.n,res:grid.res,ext:grid.ext},
     cover:genPack?.cover, natural, roads: groundRoads.map(r => r.pts),
     cropland: landuse.filter(l => l.k === 'farmland').map(l => l.rings),
     roadWidths: groundRoads.map(r => r.w || 4),
@@ -4179,7 +4181,7 @@ const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
 if (shared && !momentId) restoreShot();
 else {
   if (farmPreset) $('riceStage').value = String(farmPreset.stage);
-  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing))) farmChk.click();
+  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && (farmLandscape(water,landuse,meta.size_m,clipRing) || meta.pondPlain?.area > meta.size_m**2*.10))) farmChk.click();
   if (automatic && profile.kind === 'forest') {
     if (trees.length) $('forestChk').click();
     $('mountainChk').click();

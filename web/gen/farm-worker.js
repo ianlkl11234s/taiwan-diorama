@@ -2,6 +2,7 @@
 import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
 import { bridgeFields, buildFarmland, pondSurfaces } from './farmland.js';
 import { farmEvidence } from './worldcover.js';
+import { recoverBasins } from './pond-recovery.js';
 import { pondBanks } from './pond-banks.js';
 import { readFarmland } from './farm-sources.js';
 
@@ -17,6 +18,8 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     counts.fields = new Set(farm.fields.map(f => f.sourceId)).size;
     const inferred = [];
     const surfaces = options.natural ? pondSurfaces(farm.ponds, basins, farm.pondBlockers, inferred) : farm.ponds.map(p => p.rings);
+    const recovered = recoverBasins(farm,basins,options,half,clipRing);
+    counts.recovered = recovered.length;
     counts.inferred = inferred.length;
     const missing = Object.keys(raw.missing || {});
     if (!surfaces.length && !Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
@@ -164,6 +167,18 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       const pools = ctx.getImageData(0, 0, size, size).data;
       for (let i = 2; i < pixels.length; i += 4) pixels[i] = Math.max(pixels[i], pools[i]);
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
+    }
+    // 補池不參與鄰池傳播、岸線外推或設備定位。
+    if(recovered.length){
+      for(const rings of recovered){
+        const [x,y]=rings[0][0];
+        area(rings,'rgb(0,0,'+(180+fnv1a(x+','+y)%72)+')',0);
+      }
+      const extra=ctx.getImageData(0,0,size,size).data;
+      for(let i=0;i<extra.length;i+=4)if(extra[i+3] && !pixels[i] && !pixels[i+2]){
+        pixels[i+2]=Math.round(extra[i+2]*extra[i+3]/255);
+      }
+      ctx.clearRect(-half,-half,2*half,2*half);
     }
     // 圓角及水色模糊後再扣一次建築及實際路幅，避免邊緣回滲。
     if (options.natural) {

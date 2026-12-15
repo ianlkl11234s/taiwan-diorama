@@ -66,3 +66,7 @@ assert.equal(placeDescription(guess).label,'果園');
 assert.match(placeDescription({...guess,crop:guess.estimate}).label,/芒果園 · 推估/);
 assert.equal(placeDescription({...guess,crop:guess.estimate}).url,'https://data.gov.tw/dataset/7302');
 console.log('verify_landscapes: ok');
+
+const budai=await sample(120.167,23.392);
+assert.ok(budai.plains?.length && budai.inland?.length);
+assert.ok(!budai.some(f=>f.kind.startsWith('pond_')));

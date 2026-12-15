@@ -1,4 +1,5 @@
 // 農田、魚塭與田間線形的純本地整理。輸入仍是圖磚原始資料；田行整形只供示意。
+import { eligibleWater } from './pond-recovery.js';
 import pc from 'polygon-clipping';
 import { bbox, clipLine, Grid, lineLength, minRect, polyArea, simplifyLine, simplifyPoly } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
@@ -120,7 +121,8 @@ function groupedPolys(map, P, idProperty) {
     const polys = features.flatMap((feature) => localPolys(feature.geometry, P)).filter((rings) => rings[0]?.length >= 3);
     if (!polys.length) continue;
     const merged = polys.length === 1 ? polys : fromMP(safely(() => pc.union(...toMP(polys)), toMP(polys)));
-    for (const rings of merged) out.push({ id: String(id), rings });
+    const eligible = idProperty==='detect_id' && features.every(f=>eligibleWater(f.properties));
+    for (const rings of merged) out.push({ id: String(id), rings, eligible });
   }
   return out;
 }
@@ -495,6 +497,7 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
 
   return {
     fields: removeFieldOverlaps(cutFields(natural ? fillNearbyFieldSeams(fields) : fields, obstacles)),
+    candidates: natural && options.cover && !Object.keys(raw?.missing || {}).length ? satellite.filter(s=>s.eligible).map(s=>s.rings) : [],
     ponds: visiblePonds,
     pondBlockers,
     canals,

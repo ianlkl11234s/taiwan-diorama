@@ -1,7 +1,7 @@
 // 地景補充層以來源 id 去除跨磚重複，沿模型裁切輪廓裁切，投影後均為公尺。
 import { coverAt } from './worldcover.js';
 import pc from 'polygon-clipping';
-import { clipLine, inRing, inPoly, polyArea } from './geom.js';
+import { clipLine, inRing, inPoly, polyArea, bbox } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
 
 export function localLandscapes(raw, P, half, clipRing) {
@@ -37,6 +37,8 @@ export function localLandscapes(raw, P, half, clipRing) {
         if (polyArea(rings) <= 2) continue;
         if (props.kind==='offshore') (result.offshore ??= []).push(rings);
         else if (props.kind==='coast_hint') (result.coast ??= []).push(rings);
+        else if (props.kind==='pond_inland') (result.inland ??= []).push(rings);
+        else if (props.kind==='pond_plain') (result.plains ??= []).push(rings);
         else result.push({...props,rings});
       }
     } catch {
@@ -70,4 +72,28 @@ export function extendBeachSea(sea,dem,n,res,offshore,reference=null) {
     }
   }
   return queue.length-start;
+}
+
+// In reclaimed aquaculture districts a low DEM cell can connect dry ground to
+// the edge flood fill. Leave mapped rivers, wetlands and deep cells untouched.
+export function protectLowlands(dem,n,res,landscape,water,level) {
+  const mid=(n-1)/2;
+  const protectedAreas=landscape.filter(f=>f.rings &&
+    ['marina','harbour','beach','sand','wetland','mangrove','mud','salt_pond'].includes(f.kind)).map(f=>f.rings);
+  const blocked=new Uint8Array(n*n);
+  let raised=0;
+  function visit(rings,protect){
+    const [x0,y0,x1,y1]=bbox(rings);
+    for(let r=Math.max(0,Math.ceil(mid-y1/res));r<=Math.min(n-1,mid-y0/res);r++){
+      for(let c=Math.max(0,Math.ceil(mid+x0/res));c<=Math.min(n-1,mid+x1/res);c++){
+        const i=r*n+c;
+        if(blocked[i] || !(dem[i]>=-3 && dem[i]<=level) || !inPoly((c-mid)*res,(mid-r)*res,rings))continue;
+        if(protect)blocked[i]=1;
+        else { dem[i]=level+.35; raised++; }
+      }
+    }
+  }
+  for(const rings of [...protectedAreas,...water])visit(rings,true);
+  for(const rings of landscape.inland||[])visit(rings,false);
+  return raised;
 }

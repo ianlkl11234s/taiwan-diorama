@@ -26,6 +26,7 @@ export const SITES = [
   ['tainan', '臺南中西', 'city', 120.202, 22.995],
   ['kaohsiung_harbor', '高雄港', 'coast', 120.285, 22.614],
   ['hualien_coast', '花蓮市海岸', 'coast', 121.615, 23.988],
+  ['budai', '嘉義布袋養殖區', 'rural', 120.167, 23.392],
   ['annan', '臺南安南魚塭', 'rural', 120.12068, 23.0231],
   ['chishang', '臺東池上', 'rural', 121.213, 23.111],
   ['yilan_rice', '宜蘭冬山田園', 'rural', 121.790, 24.635],

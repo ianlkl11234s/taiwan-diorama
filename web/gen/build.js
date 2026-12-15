@@ -2,7 +2,7 @@
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
 import { auditSites } from './worldcover.js';
-import { localLandscapes, extendBeachSea } from './landscapes.js';
+import { localLandscapes, extendBeachSea, protectLowlands } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
@@ -153,10 +153,15 @@ export async function build(params, progress = () => {}, env = {}) {
     demA[r * n + c] = sampleDEM(dem, lo, la);
   }
   const demRaw = demA.slice();
+  const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
+  const plainArea = landscape.plains?.reduce((sum,r)=>sum+polyArea(r),0) || 0;
+  const lowlandCells = plainArea > size**2*.02 && landscape.inland && cover ? protectLowlands(demA,n,res,landscape,
+    [...osm.water.values()].flatMap(pieces=>pieces.flatMap(f=>f.properties.water==='pond' ? [] : geoPolys(f.geometry,P))),o.sea_level_m) : 0;
+  delete landscape.plains;
+  delete landscape.inland;
   let validLand = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) if (demA[r * n + c] > o.sea_level_m) validLand++;
   if (!validLand) throw new BuildError('sea', '這個方框裡沒有陸地（整塊是海），換個地方試試。');
-  const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
   const reference = cover && landscape.coast?.length ?
     beachReference(cover,landscape.coast,bv.buildings,osm.roads,P,res) : null;
   const sea = buildSea(o, demA, n, pad, res, landscape.offshore, reference);
@@ -230,6 +235,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const suggest = round(Math.min(maxExag, Math.max(1.2, 320 / relief)), 1);
   const bsrc = buildingSources(blds, env.rules);
   const estimates = [bsrc.estimate, '樹冠大小為示意'];
+  if (lowlandCells) estimates.push('沿海養殖低地 '+lowlandCells+' 格以示意地表隔開海面，非實測高程');
   if (sea) estimates.push('海底：有效負高程保留；缺值與近岸水面以下補坡為推估（見 sea.method）');
   if (water.length) estimates.push('湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）');
   if (elevated.length) estimates.push(`高架高度（每層車道 ${o.elev_road_m} m／人行 ${o.elev_foot_m} m；跨水橋車道 4 m／人行 2.5 m，推估）`);
@@ -250,6 +256,7 @@ export async function build(params, progress = () => {}, env = {}) {
   }
   const bld = blds.map(({ _g, ...b }) => b);
   const meta = {
+    pondPlain: { area: Math.round(plainArea), lowlandCells },
     satellite: cover ? auditSites(cover,blds,landscape) : null,
     name: o.name || `p${lat.toFixed(4)}n${lon.toFixed(4)}e${Math.round(size)}`,
     title: o.title || `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E`,

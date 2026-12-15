@@ -208,6 +208,30 @@ def build():
             candidate = zone.difference(dry.buffer(.00013,quad_segs=2)).simplify(.00002)
             if candidate.geom_type in ('MultiPolygon','Polygon') and not candidate.is_empty:
                 emit(mapping(candidate),dict(kind='coast_hint'))
+        # Coarse inland hints only. Never publish the detector geometry as a parcel boundary.
+        public_water = SOURCE / 'intermediate/fishery/aquaculture_water_satellite/aquaculture_water_satellite_pmtiles_input.geojson'
+        with public_water.open() as stream:
+            detections = json.load(stream)['features']
+        plain = []
+        for f in detections:
+            p = f['properties']
+            if p.get('nlsc_code') != '0102' or p.get('solar_symbiotic') is not False or any(
+                    p.get(k) for k in ('solar_suspect','overlaps_solar','overlaps_lake','mountain_fp')):
+                continue
+            g = shape(f['geometry'])
+            if g.is_valid and mainland.intersects(g):
+                plain.append(g.simplify(.0001).buffer(.0008,quad_segs=2))
+        areas = unary_union(plain).intersection(mainland.buffer(-.00018,quad_segs=2))
+        for region in getattr(areas,'geoms',[areas]):
+            if region.area > .000002:
+                emit(mapping(region.simplify(.00005)),dict(kind='pond_plain'))
+        # Keep nearby villages on the landward side of the mapped coastline.
+        inland = unary_union([p.simplify(.0003).buffer(.009,quad_segs=2)
+                              for p in getattr(areas,'geoms',[areas]) if p.area > .00001])
+        inland = inland.intersection(mainland.buffer(-.00015,quad_segs=2))
+        for region in getattr(inland,'geoms',[inland]):
+            if region.area > .00001:
+                emit(mapping(region.simplify(.000035)),dict(kind='pond_inland'))
     print(counts, flush=True)
     subprocess.run(['tippecanoe','-f','-q','-o',str(WORK/'landscape.pmtiles'),'-l','landscape',
                     '-Z13','-z13','-d14','-b0','-pf','-pk','--no-line-simplification',
