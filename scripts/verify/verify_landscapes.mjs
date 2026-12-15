@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { PMTiles } from 'pmtiles';
+import { VectorTile } from '@mapbox/vector-tile';
+import Pbf from 'pbf';
+import { localLandscapes } from '../../web/gen/landscapes.js';
+import { tmerc, inRing } from '../../web/gen/geom.js';
+
+const bytes = await readFile(new URL('../../data/landscape.pmtiles',import.meta.url));
+const pm = new PMTiles({getKey:()=> 'landscape', async getBytes(i,n) {
+  return {data:bytes.buffer.slice(bytes.byteOffset+i,bytes.byteOffset+i+n)};
+}});
+async function sample(lon,lat) {
+  const map = new Map();
+  const X=Math.floor((lon+180)/360*8192), Y=Math.floor((1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*4096);
+  for(let x=X-1;x<=X+1;x++) for(let y=Y-1;y<=Y+1;y++) {
+    const tile=await pm.getZxy(13,x,y);
+    if (!tile) continue;
+    const layer=new VectorTile(new Pbf(tile.data)).layers.landscape;
+    for(let n=0;n<layer.length;n++) {
+      const f=layer.feature(n);
+      assert.ok(f.id);
+      if(!map.has(f.id)) map.set(f.id,[]);
+      map.get(f.id).push(f.toGeoJSON(x,y,13));
+    }
+  }
+  const features=localLandscapes(map,tmerc(lon,lat),800);
+  assert.ok(!features.skipped);
+  for(const f of features) for(const [x,y] of f.rings?.flat() || f.pts || [f.point]) {
+    assert.ok(Math.max(Math.abs(x),Math.abs(y))<=800.001);
+  }
+  return features;
+}
+const beach=await sample(121.944556,25.022306);
+assert.ok(beach.some(f=>f.kind==='station' && f.name.includes('福隆') && f.date==='2024-07-09'));
+assert.ok(beach.some(f=>f.kind==='beach_resort' && f.rings));
+assert.ok(beach.some(f=>f.kind==='beach' && f.rings));
+const east=await sample(120.813,24.263);
+assert.ok(east.some(f=>f.crop==='citrus'));
+assert.ok(east.some(f=>f.conflict && !f.estimate && !f.crop));
+assert.ok((await sample(120.4538,23.1193)).some(f=>f.estimate==='mango' && !f.crop));
+assert.ok((await sample(121.70466,24.9055)).some(f=>f.crop==='tea'));
+const triangle=[[-4,-4],[4,-4],[0,4]];
+const raw=new Map([[1,[{properties:{kind:'station'},geometry:{type:'Point',coordinates:[3,3]}}]]]);
+assert.ok(!inRing(3,3,triangle));
+assert.equal(localLandscapes(raw,{fwd:(x,y)=>[x,y]},4,triangle).length,0);
+console.log('verify_landscapes: ok');

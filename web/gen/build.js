@@ -1,6 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import { localLandscapes } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
@@ -118,7 +119,7 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can, poiRaw, rawTrails] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw, rawTrails, extra] = await Promise.all([
     readDEM(bb).then(data => {
       // 在其他圖層仍下載時，僅取 64² 點，避免複製整份高程。
       if (env.preview) {
@@ -136,6 +137,7 @@ export async function build(params, progress = () => {}, env = {}) {
     covered ? readCanopy(bb) : Promise.resolve(null),
     readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
     readHiking({ lon, lat }, half, P, clipRing),
+    readVector('landscape', ['landscape'], bb, 13).catch(() => null),
   ]);
   const dlMs = performance.now() - tDl;
   progress('高程', 0.35);
@@ -227,7 +229,10 @@ export async function build(params, progress = () => {}, env = {}) {
   if (Object.keys(nameWidths).some((k) => !k.startsWith('_'))) estimates.push('主幹道路幅（路名覆寫表，估計值）');
   if (splits.length) estimates.push('101 塔樓竹節比例（依外觀推估）');
   if (tanks.length) estimates.push('頂樓水塔與加蓋（依規則隨機擺放的示意）');
+  const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
   const missing = [];
+  if (!extra) missing.push('地景補充圖磚未載入');
+  if (landscape.skipped) missing.push('部分地景輪廓無法裁切');
   if (!trails) missing.push('步道圖磚載入失敗，未生成步道');
   // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
   const coarse = dem.coarse;
@@ -292,7 +297,7 @@ export async function build(params, progress = () => {}, env = {}) {
   meta.build_seconds = round(meta.timing_ms.total / 1000, 1);
   progress('完成', 1);
   return {
-    meta, trails, height: demA.buffer, buildings: bld, trees: trees.buffer,
+    meta, trails, landscape, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
     features: { elevated, tanks, bridges: landmarkBridges },
     pois,
