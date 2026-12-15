@@ -931,10 +931,12 @@ function warmLighting() {
     new THREE.Mesh(quad.geometry, [bloomExtractMat, bloomBlurMat]),
     new THREE.Mesh(quad.geometry, compositeMat)];
   const idle = window.requestIdleCallback?.bind(window) ?? (fn => setTimeout(fn, 60));
+  const total=work.length;
   function next() {
     if (!work.length || document.hidden || current !== style || renderer.getContext().isContextLost() ||
         tTimeTarget >= 0.76 || focusMode !== 'off' || bloomStrength > 0.015 || perfRec) return;
     if (motionFrames || controls.autoRotate || tTime !== tTimeTarget) return;
+    if (work.length===total) performance.mark('lighting-start');
     const item = work.shift();
     const obj = typeof item === 'function' ? item() : item;
     const previous = renderer.getRenderTarget();
@@ -943,7 +945,10 @@ function warmLighting() {
       renderer.setRenderTarget(target);
       const post = obj.geometry === quad.geometry;
       renderer.compileAsync(obj, post ? quadCam : camera, post ? quadScene : scene)
-        .then(() => { if (work.length) idle(next); })
+        .then(() => {
+          if (work.length) idle(next);
+          else performance.measure('lighting-warmup','lighting-start');
+        })
         .catch(err => console.warn('光影預熱略過', err));
     } catch (err) {
       console.warn('光影預熱略過', err);
@@ -3391,6 +3396,7 @@ farmChk.onchange = () => {
     $('farmMode').onchange();
     return;
   }
+  const requestStart = performance.now();
   farmStatus.textContent = '讀取田區與水路…';
   const poolModels = water.filter(w => w.kind === 'pond' && w.area <= 20000 && !w.name);
   const basins = poolModels.map(w => w.rings);
@@ -3404,6 +3410,7 @@ farmChk.onchange = () => {
       farmChk.checked = comparable;
       return;
     }
+    performance.measure('farm-layer',{start:requestStart});
     const { size, pixels, counts, missing } = data;
     if (!missing.length) farmModes.set(natural,data);
     const tex = new THREE.DataTexture(new Uint8Array(pixels), size, size);

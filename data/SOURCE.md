@@ -101,3 +101,29 @@ REQUIRE_SENTINEL=1 COVER_BASELINE=review57 node scripts/verify/compare_cover.mjs
 ```
 
 最後一行僅從已存的模型遮罩重算。沒有舊版時省略 `COVER_BASELINE`。開啟 `REQUIRE_SENTINEL=1` 會檢查所選固定衛星樣區是否缺少參考網格。報告位置為 `work/landscape/satellite/patrol60/index.html`。各區分別找出僅衛星判水與僅模型判水的最大四向連通區塊，每格 100 平方公尺。缺值不參與連通，框線為北起算像素外框，面積不含框內其他格。有效範圍低於一半時列於最後。差異用於挑選人工複查位置，不會回寫模型或作為實測魚塭範圍。
+
+### P61–P70 地景推估、對照與效能（2026-12-15 本機）
+
+**生成來源**　沿用前述 Mini Taiwan Pulse 公開農漁圖磚、OSM（ODbL）、ESA WorldCover 2021（CC BY 4.0）、農業部 114 年農情調查（政府資料開放授權條款第 1 版）與既有模型地形。未匯入新地籍、光電案場點或 MOA 衍生圖層。全站既有非商業限制仍適用。
+
+- 有道路、WorldCover 有效面積超過選框 80%、穩定水格超過有效格 65%，且模型水面積不到選框 40% 時，也可觸發按需讀取。這項判斷本身不補水。只有自然地景且五份田園圖資都成功時才推估。原有 0102 以外，允許 solar_symbiotic、in_osm 均為真且來源至少 5 公頃的混合偵測區。遇到明示疑似光電、光電重疊、湖泊重疊或山地誤判仍排除。公開圖磚只含部分欄位，缺少旗標不能證明地面無設施。
+- 混合區只在模型高程大於 0 且低於 10 m、WorldCover 中心為水且 3×3 至少七格同類處嘗試分池。依既有排除層扣掉已知光電場、保護用地、農地、道路、水渠、建物和既有水面。先排較大池，再補邊角，沿用 4 m 格網及 85 m 群聚限制。含混合候選的批次上限 360 面，其餘仍為 180 面。以局部長支路、池群推算方向。補池只畫材質，不添加養殖設備。七股的光電點位不足以還原外框，未識別的設施仍可能被畫成水。
+- 混合作物色差、稻浪、果樹大小、茶行、低樓板紋、森林分布與水下顏色均屬表現手法。保留原有作物來源分級，未新增文旦等地塊認定。港池只平滑相鄰水格的著色深度，等深線與海床未重建。板列沿 OSM 電廠長軸示意，洞區留白。跑道、滑行道標線為示意。
+- **驗證來源**　沿用 P60 八處，另取 Earth Search Sentinel-2 L2A 七處各兩期，Contains modified Copernicus Sentinel data (2026)。依 P54 共識規則，兩期需一致；不同水位、濁水、陰影、反光和拍攝時間會造成差異。新增七處共 150,046 / 179,200 格有效。每區 JSON 保存來源 ID、日期、資產位置與投影。只供比對，未將這些網格輸入生成器。WorldCover 僅看一致性。建物、道路及樹點計數與座標檢查無法證明現地完整率。
+
+重跑時使用新的目錄名。已有參考時直接沿用，避免重新搜尋換期。補取單區可加上 `--source-metadata` 指定其原 JSON。P60 原檔留在 patrol60。extended60 為其 26 份樣區複本加 ce4d8c6 獨立建置後生成的 25 份新增樣區。先前未有基準的地點也能以同一網格重算。
+
+```sh
+python3 scripts/verify/verify_sentinel_water.py --dates 2 --end 2026-12-15 --output work/landscape/satellite/new-reference \
+  --site guishan_island 121.950 24.842 --site xiaoliuqiu 120.370 22.339 --site penghu_bay 119.565 23.571 \
+  --site wuci_harbor 120.515 24.269 --site zengwen_estuary 120.110 23.065 --site dadu_estuary 120.536 24.243 --site taijiang_wetland 120.123 23.041
+node scripts/verify/verify_taiwan_samples.mjs --dry-run
+COVER_RUN=next71 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --report work/landscape/p70/next71.json
+COVER_REFERENCE=p69-reference COVER_BASELINE=extended60 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next71
+```
+
+效能測試另開本機 Vite dev（4385）提供 /local-data，模型使用建置後預覽站（4417）。只有同機 Range 測試併發，瀏覽器逐區生成。若未指定 PERF_RANGE_ORIGIN 則略過併發測試。
+
+```sh
+PERF_LONG=1 PERF_RANGE_ORIGIN=http://127.0.0.1:4385 PERF_RANGE_USERS=6 node scripts/verify/verify_perf70.mjs http://127.0.0.1:4417 next71
+```
