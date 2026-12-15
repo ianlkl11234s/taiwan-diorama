@@ -60,22 +60,57 @@ function limitTileRequest(work) {
   });
 }
 
-// 只共用尚在傳輸中的同一張圖磚；完成後立即移除，避免長駐快取改變資料新鮮度。
+// 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
+// 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
+const immutableTileKeys = new Set(['hiking', ...Object.keys(SRC_FILES)]);
+const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
-function loadTile(key, work) {
+const completedTiles = new Map();
+const byteBudget = (smallDevice ? 4 : 12) * 1024 * 1024;
+let cachedBytes = 0;
+function tileBytes(tile) {
+  return tile?.data?.byteLength || 0;
+}
+function rememberTile(key, value) {
+  const bytes = tileBytes(value);
+  if (bytes > byteBudget) return;
+  cachedBytes -= tileBytes(completedTiles.get(key));
+  completedTiles.delete(key);
+  completedTiles.set(key, value);
+  cachedBytes += bytes;
+  while (completedTiles.size > MAX_COMPLETED_TILES || cachedBytes > byteBudget) {
+    const oldest = completedTiles.keys().next().value;
+    cachedBytes -= tileBytes(completedTiles.get(oldest));
+    completedTiles.delete(oldest);
+  }
+}
+function loadTile(key, work, cache = false) {
+  if (cache && completedTiles.has(key)) {
+    const value = completedTiles.get(key);
+    // LRU：常用的相鄰圖磚在重建或切換圖層時不重抓。
+    rememberTile(key, value);
+    return Promise.resolve(value);
+  }
   let task = inFlightTiles.get(key);
   if (!task) {
     task = limitTileRequest(work);
     inFlightTiles.set(key, task);
     task.then(
-      () => { if (inFlightTiles.get(key) === task) inFlightTiles.delete(key); },
+      (value) => {
+        if (cache) rememberTile(key, value);
+        if (inFlightTiles.get(key) === task) inFlightTiles.delete(key);
+      },
       () => { if (inFlightTiles.get(key) === task) inFlightTiles.delete(key); },
     );
   }
   return task;
 }
 function getZxy(key, z, x, y) {
-  return loadTile(`pm:${key}:${z}/${x}/${y}`, () => timed(getPM(key).getZxy(z, x, y)));
+  return loadTile(`pm:${key}:${z}/${x}/${y}`, async () => {
+    const tile = await timed(getPM(key).getZxy(z, x, y));
+    if (tile?.data) stats.bytes += tile.data.byteLength;
+    return tile;
+  }, immutableTileKeys.has(key));
 }
 
 export const lon2x = (lon, z) => ((lon + 180) / 360) * 2 ** z;
@@ -106,7 +141,6 @@ export async function readVector(key, layers, bb, z = 14) {
     let r;
     try { r = await getZxy(key, z, x, y); } catch (e) { delete pm[key]; throw new NetError(`${key} 圖磚下載失敗：${e.message || e}`); }
     if (!r || !r.data) return got;
-    stats.bytes += r.data.byteLength;
     const vt = new VectorTile(new Pbf(new Uint8Array(r.data)));
     for (const l of layers) {
       const L = vt.layers[l];
@@ -150,7 +184,6 @@ export async function readCanopy(bb, z = 14) {
     let r;
     try { r = await getZxy('canopy', z, x, y); } catch (e) { delete pm.canopy; throw new NetError(`樹冠圖磚下載失敗：${e.message || e}`); }
     if (!r || !r.data) return;
-    stats.bytes += r.data.byteLength;
     const { w, rgba } = await decodePNG(r.data);
     const a = new Uint8Array(w * w);
     for (let i = 0; i < a.length; i++) a[i] = rgba[i * 4];

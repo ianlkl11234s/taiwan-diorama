@@ -35,14 +35,14 @@ async function main() {
   console.log('1) 象山・信義：軌道光帶＋高度模式＋車流光軌...');
   await page.goto(`${BASE}/web/viewer.html?pack=xiangshan-xinyi`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__diorama?.ready === true, { timeout: 35000 });
-  await page.waitForTimeout(1400); // 等待非同步 POI 與軌道圖磚載入
+  await page.waitForTimeout(1400); // 等待非同步 POI 載入
 
   // 1a. 白天純白模型＋真實捷運軌道光帶（紅線＋藍線）
-  const railLines = await page.evaluate(() => {
+  const railLines = await page.evaluate(async () => {
     window.__diorama.setStyle('white');
     window.__diorama.setGlass(false, true);
     window.__diorama.setTime(0.42, true);
-    const lines = window.__diorama.setRail(true);
+    const lines = await window.__diorama.setRail(true);
     window.__diorama.setCamera(132, 34, 3.6, [-0.25, 0.06, -0.15]);
     window.__diorama.renderNow();
     return lines;
@@ -103,11 +103,11 @@ async function main() {
   await page.waitForTimeout(1200);
   const fr = page.frames().find((f) => f.url().includes('viewer.html'));
 
-  const hubLines = await fr.evaluate(() => {
+  const hubLines = await fr.evaluate(async () => {
     window.__diorama.setStyle('paper');
     window.__diorama.setGlass(false, true);
     window.__diorama.setTime(0.42, true);
-    const lines = window.__diorama.setRail(true);
+    const lines = await window.__diorama.setRail(true);
     window.__diorama.setCamera(145, 32, 4.8, [0, 0.04, 0]);
     window.__diorama.renderNow();
     return lines;

@@ -479,13 +479,30 @@ function renderRailLegend() {
   el.innerHTML = railOverlay.lines.map((l) => `<span class="rail-pill"><i style="background:${l.color}"></i>${l.name}</span>`).join('');
   el.classList.add('on');
 }
-async function initRailOverlay() {
-  const rails = await loadRailForBox({ center: meta.center, half, P: P_PROJ, clipRing });
-  railOverlay = createRailOverlay(rails, surf);
-  railOverlay.group.visible = railOn;
-  railHolder.add(railOverlay.group);
+let railLoading;
+async function setRail(on) {
+  railOn = $('railChk').checked = !!on;
+  if (railOn && !railOverlay) {
+    $('railLegend').textContent = '讀取軌道圖資…';
+    $('railLegend').classList.add('on');
+    railLoading ??= loadRailForBox({ center: meta.center, half, P: P_PROJ, clipRing })
+      .then(rails => {
+        if (!rails.length) return;
+        railOverlay = createRailOverlay(rails, surf);
+        railHolder.add(railOverlay.group);
+      }).finally(() => { railLoading = null; });
+    await railLoading;
+  }
+  if (railOverlay) railOverlay.group.visible = railOn;
   renderRailLegend();
+  if (railOn && !railOverlay) {
+    railOn = $('railChk').checked = false;
+    $('railLegend').textContent = '沒有可顯示的軌道，或圖資未載入。';
+    $('railLegend').classList.add('on');
+  }
   dirty = true;
+  wakeFrame();
+  return railOverlay?.lines || [];
 }
 
 // ---------- GPU 主幹道微縮車流光軌（1 draw call，可選開關） ----------
@@ -3296,12 +3313,7 @@ $('floatChk').onchange = (e) => {
   dirty = true;
 };
 $('lmColorChk').onchange = (e) => { landmarkChoice = e.target.checked; syncLandmarkColor(); };
-$('railChk').onchange = (e) => {
-  railOn = e.target.checked;
-  if (railOverlay) railOverlay.group.visible = railOn;
-  renderRailLegend();
-  dirty = true;
-};
+$('railChk').onchange = e => setRail(e.target.checked);
 $('walkChk').parentElement.hidden = crowdMode;
 $('walkChk').onchange = async e => {
   const input = e.target, status = $('walkStatus');
@@ -3744,7 +3756,7 @@ window.__diorama = {
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),
   setFloat: (on) => ((floatOn = !!on), ($('floatChk').checked = floatOn), (!floatOn && (model.position.y = solid.position.y = ground.position.y = 0)), (dirty = true), 'ok'),
-  setRail: (on) => { railOn = !!on; $('railChk').checked = railOn; if (railOverlay) railOverlay.group.visible = railOn; renderRailLegend(); dirty = true; return railOverlay?.lines || []; },
+  setRail,
   setTraffic: (on) => { trafficPreference = !!on; syncTraffic(); return trafficOverlay.count; },
   setHeightMode: (rampId = 'skyline', minM = 0) => { heightRampId = rampId; heightMinM = minM; setMode('height'); return 'ok'; },
   exportPoster: savePoster,
@@ -3903,7 +3915,6 @@ if (qParams.get('home')) {
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 updateDockSummary();
 enrichCuratedPois();
-initRailOverlay();
 if (momentId) {
   const { createMoment } = await import('./moments.js');
   setTime(momentId === 'nye' ? 0.98 : 0.36, true);
