@@ -3,7 +3,7 @@
 export function pondBanks(labels, farm, size, k, tones, evidence=null) {
   const n = size * size;
   const near = new Uint32Array(n), next = new Uint32Array(n);
-  const empty = 0x7fffffff, limit = Math.ceil((evidence ? 50 : 42)*k*3);
+  const empty = 0x7fffffff, limit = Math.ceil(42*k*3);
   // 高 16 位為距離，低 16 位為池號。0 是禁區。
   for (let i=0; i<n; i++) {
     const j = i*4;
@@ -49,10 +49,10 @@ export function pondBanks(labels, farm, size, k, tones, evidence=null) {
     const seed=near[i];
     if (!seed || seed===empty) continue;
     const a=(seed>>>16)*unit, b=(next[i]>>>16)*unit;
-    // 穩定水面僅在兩側都有池塘時放寬。已建成區、林地及耕地限制外推。
-    const kind=evidence?.[i], wet=kind===80;
+    // 水面分類不單獨放寬池岸。已建成區、林地及耕地限制外推。
+    const kind=evidence?.[i];
     const protectedLand=kind===50 || kind===10 || kind===40 || kind===95;
-    let reach = Math.min(wet?20:protectedLand?3:15, Math.max(0, ((wet?50:42)-a-b)*1.4));
+    let reach = Math.min(protectedLand ? 3 : 15, Math.max(0, (42-a-b)*1.4));
     if (reach && a>0 && i>size && i<n-size-1 && i%size && i%size!==size-1) {
       const dx = span(i+1)-span(i-1), dy = span(i+size)-span(i-size);
       reach *= Math.min(1,Math.max(0,(132-dx*dx-dy*dy)/96));

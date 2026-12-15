@@ -146,7 +146,7 @@ def build():
     hint = regional_hints()
     path = WORK/'landscape.jsonl'
     counts = collections.Counter()
-    beaches, resorts, stations = [], [], []
+    beaches, resorts, stations, ports = [], [], [], []
     with path.open('w') as out:
         def emit(geom,props):
             counts[props['kind']] += 1
@@ -169,6 +169,8 @@ def build():
                             props[k] = p[k][:90]
                     if kind in ('orchard','vineyard'):
                         props.update(crop_info(p,geom,hint))
+                    if kind in ('harbour','marina'):
+                        ports.append(shape(geom))
                     if kind=='beach':
                         beaches.append(shape(geom))
                     if kind=='beach_resort':
@@ -197,7 +199,9 @@ def build():
         # Satellite-assisted candidates only. Never treat an entire buffer as water.
         prepare(mainland)
         sand = [b for b in beaches if b.is_valid and mainland.intersects(b)]
-        zones = unary_union([b.buffer(.004,quad_segs=3) for b in sand])
+        # Include harbour approaches where a beach-only buffer can stop in mid-channel.
+        approaches = [p.buffer(.007,quad_segs=3) for p in ports if p.is_valid and mainland.distance(p)<.001]
+        zones = unary_union([b.buffer(.004,quad_segs=3) for b in sand]+approaches)
         for zone in getattr(zones,'geoms',[zones]):
             dry = unary_union([p.intersection(zone) for p in islands if p.intersects(zone)] +
                               [b for b in sand if b.intersects(zone)])

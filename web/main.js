@@ -3058,6 +3058,8 @@ function updateCredits() {
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
+    src.worldcover ? '衛星輔助 · ESA WorldCover 2021 v200（CC BY 4.0），約 23 公尺一格。海岸、田區與樹冠為推估。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
+    meta.sea?.satellite_shore_cells ? `衛星與海岸線共同補足 ${meta.sea.satellite_shore_cells} 格淺灘，水深為示意。` : null,
     src.sea ? `海底：${src.sea.label}` : null,
     '海岸景物：交通部航港局燈塔、農業部漁業署海上箱網範圍（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors 風機（ODbL）。造型、燈光、轉速與浮環排列為示意。',
     '田園圖層：Mini Taiwan Pulse／Fields of The World 2025（CC BY 4.0）、© OpenStreetMap contributors（ODbL）、衛星養殖水體（contains modified Copernicus Sentinel data）、宜蘭農田水利管理處與農村水保署農路。田界依主軸整形，分塊、田色、水色及線寬為示意。',

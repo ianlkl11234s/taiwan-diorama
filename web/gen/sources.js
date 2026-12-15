@@ -32,12 +32,20 @@ function bundledSource(url) {
     getKey: () => url,
     async getBytes(offset, length, signal) {
       if (!file) {
+        if (url === DATA.worldcover && AbortSignal.timeout && AbortSignal.any) {
+          const deadline = AbortSignal.timeout(3000);
+          signal = signal ? AbortSignal.any([signal,deadline]) : deadline;
+        }
         const res = await fetch(url, { signal, headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
         if (res.status === 206) return { data: await res.arrayBuffer() };
         if (res.status !== 200) throw new Error(`內附圖磚 HTTP ${res.status}`);
-        file = await res.arrayBuffer();
+        if (Number(res.headers.get('content-length')) > 6*1024*1024) {
+          await res.body?.cancel();
+          throw new Error('內附圖磚超過整檔下載上限');
+        }
+        file = res.arrayBuffer().catch(error => { file=null; throw error; });
       }
-      return { data: file.slice(offset, offset + length) };
+      return { data: (await file).slice(offset, offset + length) };
     },
   };
 }
@@ -150,7 +158,7 @@ async function timed(p) {
 export async function readCover(bb,P,half,clipRing) {
   const tiles = new Map();
   await Promise.all(tilesFor(bb,COVER_Z).map(async ([x,y]) => {
-    const tile = await getZxy('worldcover',COVER_Z,x,y);
+    const tile = await getZxy('worldcover',COVER_Z,x,y).catch(() => null);
     if(tile?.data) tiles.set(x+'/'+y,new Uint8Array(tile.data));
   }));
   return localCover(tiles,P,half,clipRing);
