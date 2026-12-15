@@ -3,7 +3,7 @@
 // node scripts/verify/compare_cover.mjs --score <run name> [site ...]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { largestGaps } from './cover-gaps.mjs';
-import { SITES } from './verify_taiwan_samples.mjs';
+import { SITES, SENTINEL_CANDIDATES } from './verify_taiwan_samples.mjs';
 
 const [url,run,...ids]=process.argv.slice(2);
 if(!/^[\w-]+$/.test(run||'') || !url)throw Error('Specify preview URL or --score, then a run name');
@@ -13,6 +13,9 @@ if(!sites.length||ids.some(id=>!sites.some(s=>s[0]===id)))throw Error('Unknown s
 await mkdir(dir,{recursive:true});
 const results=[],maps=[];
 const baseline=process.env.COVER_BASELINE;
+const referenceRoot=process.env.COVER_REFERENCE ? root+'/'+process.env.COVER_REFERENCE : root+'/s2';
+if(process.env.COVER_REFERENCE && !/^[\w-]+$/.test(process.env.COVER_REFERENCE))throw Error('Invalid reference folder');
+if(run==='patrol60')throw Error('Keep the archived patrol60 baseline read-only');
 if(baseline===run)throw Error('Use separate baseline and result folders');
 if(baseline && !/^[\w-]+$/.test(baseline))throw Error('Invalid baseline name');
 let browser;
@@ -33,6 +36,16 @@ async function sentinelGrid(path,site) {
  const dates=meta.sources.map(f=>f.datetime.slice(0,10));
  if(dates.length<2 || new Set(dates).size!==dates.length)throw Error('Missing or duplicate observation dates');
  return {mask:bytes.map(v=>v===2?80:v),dates,ids:meta.sources.map(f=>f.id).sort(),method:meta.method};
+}
+async function sentinelReference(id,site) {
+ const primary=await sentinelGrid(referenceRoot+'/'+id,site);
+ if(primary)return {...primary,source:process.env.COVER_REFERENCE||'s2'};
+ // P69 的新增參考與既有八處存放分開；缺少新增檔時才回退到既有經驗證資料。
+ if(referenceRoot!==root+'/s2'){
+   const fallback=await sentinelGrid(root+'/s2/'+id,site);
+   if(fallback)return {...fallback,source:'s2'};
+ }
+ return null;
 }
 
 function score(mask,ref,kind,base){
@@ -70,6 +83,8 @@ async function capture(site){
     if(!gl || gl.isContextLost() || !w.__diorama.frames())throw Error('WebGL unavailable');
     if(p.meta.missing.some(m=>m.includes('地景')))throw Error('Landscape unavailable');
     return {mask:w.__diorama.surfaceMask(),base:w.__diorama.surfaceMask(160,true),ref:Array.from(p.cover.cells),n:p.cover.n,
+      diagnostics:{basis:'generated counts only',water:p.water.length,treePoints:p.trees.byteLength/12,
+        buildings:p.buildings.length,roads:p.roads.length,fields:status.match(/田區 (\d+) 筆/) ? Number(status.match(/田區 (\d+) 筆/)[1]) : null},
       center:p.meta.center,agriculture:w.__diorama.landscape().agriculture,audit:p.meta.satellite,shoreCells:p.meta.sea?.satellite_shore_cells||0,status,trees:p.trees.byteLength/12,modelMs:p.meta.timing_ms.total};
    });
    if(errors.length||/未完整|未載入/.test(data.status))throw Error(id+' '+errors.join(' ')+' '+data.status);
@@ -85,19 +100,21 @@ try{
    if(details.center && (details.center.lon!==site[3] || details.center.lat!==site[4]))throw Error('Model center mismatch: '+id);
    if(mask.length!==25600||ref.length!==n*n)throw Error('Invalid mask');
    const classes=mask.map((v,i)=>ref[Math.floor((Math.floor(i/160)+.5)*n/160)*n+Math.floor((i%160+.5)*n/160)]);
-   const row={id,...details,water:score(mask,classes,80),fields:mask.includes(40)?score(mask,classes,40):null};
+   const row={id,label:site[1],kind:site[2],cohort:site[5],...details,water:score(mask,classes,80),fields:mask.includes(40)?score(mask,classes,40):null};
    let previous,independent,dates;
    if(baseline){
      try{
        const prior=JSON.parse(await readFile(root+'/'+baseline+'/'+id+'.json'));
        if(prior.center && (prior.center.lon!==site[3] || prior.center.lat!==site[4]))throw Error('Baseline center mismatch: '+id);
+       if(prior.n!==n || prior.ref?.length!==ref.length || prior.ref.some((v,i)=>v!==ref[i]))
+         throw Error('WorldCover grid mismatch: '+id);
        previous=prior.mask;
      }
      catch(e){if(e.code!=='ENOENT')throw e}
    }
    if(base && base.length!==mask.length)throw Error('Base mask size mismatch');
    const [primary,companion]=await Promise.all([
-     sentinelGrid(root+'/s2/'+id,site),
+     sentinelReference(id,site),
      sentinelGrid(root+'/diagnostic/'+id+'-mndwi',site)
    ]);
    if(primary){
@@ -108,7 +125,9 @@ try{
      row.observations={dates,coverage:row.sentinel.valid/mask.length};
      if(!row.sentinel.valid || !primary.method.ndwi)throw Error('Missing primary NDWI observations');
    }
-   if(!primary && process.env.REQUIRE_SENTINEL==='1' && ['fulong','anping','annan','budai','qigu','kaohsiung_harbor','tamsui','magong'].includes(id))
+   row.independent_reference=primary ? {status:'verified',source:primary.source,classes:['water']} :
+     {status:'unverified',reason:SENTINEL_CANDIDATES.has(id)?'expected reference file is absent':'no independent reference configured'};
+   if(!primary && process.env.REQUIRE_SENTINEL==='1' && SENTINEL_CANDIDATES.has(id))
      throw Error('Missing Sentinel observations: '+id);
    if(companion){
      if(!primary || !companion.method.mndwi || primary.ids.join()!==companion.ids.join())
@@ -117,6 +136,7 @@ try{
      if(!row.mndwi.valid)throw Error('No clear MNDWI observations');
    }
    if(previous){
+     if(!row.fields && previous.includes(40))row.fields=score(mask,classes,40);
      row.before={water:score(previous,classes,80),fields:row.fields?score(previous,classes,40):null,
        sentinel:independent?score(previous,independent,80):null,
        mndwi:companion?score(previous,companion.mask,80):null};
@@ -126,8 +146,10 @@ try{
      row.regression=row.sentinel.iou==null || row.sentinel.iou<row.before.sentinel.iou;
      if(row.regression)process.exitCode=1;
    }
+   const gapCells=Math.max(row.gaps?.miss?.cells||0,row.gaps?.extra?.cells||0);
+   row.priority={rank_basis:row.sentinel?'largest contiguous independently-observed water mismatch':'unverified; do not rank as an observed defect',score:row.sentinel?gapCells:null,regression:row.regression||false};
    const encode=m=>m?Buffer.from(m).toString('base64'):null;
-   maps.push({name:site[1],wc:encode(classes),s2:encode(independent),mndwi:encode(companion?.mask),current:encode(mask),prior:encode(previous),dates});
+   maps.push({name:site[1],cohort:site[5],independent:row.independent_reference,wc:encode(classes),s2:encode(independent),mndwi:encode(companion?.mask),current:encode(mask),prior:encode(previous),dates});
    results.push(row);
    console.log(id,row.water.iou,row.fields?.iou,row.sentinel?.iou);
  }
