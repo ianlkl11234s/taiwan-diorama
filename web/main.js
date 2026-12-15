@@ -1062,6 +1062,10 @@ const COMMON_GLSL = /* glsl */`
     vec3 bank = district ? mix(vec3(0.115,0.17,0.067),vec3(0.35,0.29,0.185),haze*ripple)
                          : mix(vec3(0.14,0.216,0.052),vec3(0.45,0.34,0.16),haze*ripple);
     float wet = district ? smoothstep(0.37,0.57,depth) : smoothstep(0.18,0.32,depth);
+    // 沿既有池埂距離漸變，地面與池面共用同一圈濕岸，免再掃一次整張遮罩。
+    float edge = smoothstep(0.16,0.38,depth)*(1.0-smoothstep(0.45,0.69,depth));
+    bank *= 1.0 - 0.22*edge;
+    waterColor = mix(waterColor, vec3(0.135,0.212,0.154), edge*(0.28+0.12*ripple));
     return mix(bank,waterColor,wet) * (0.78 + 0.22*smoothstep(0.26,0.62,depth));
   }
   float cloudMask(vec2 xz, float t){
