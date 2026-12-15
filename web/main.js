@@ -845,6 +845,39 @@ const dofFinalMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false, toneMapped: false,
 });
 
+// 白天直接畫到螢幕，夜景改走線性 HDR。趁首次顯示後的空檔分批準備
+// 第二套 GPU 程式，只借用 1 像素目標，不建立整套全尺寸夜景緩衝或改變時刻。
+function warmLighting() {
+  if (crowdMode || !renderer.extensions.has('KHR_parallel_shader_compile')) return;
+  const style = current;
+  const work = [terrain, buildings, waterMesh, () => treeInst, walls, ground, trafficOverlay.group,
+    new THREE.Mesh(quad.geometry, [bloomExtractMat, bloomBlurMat]),
+    new THREE.Mesh(quad.geometry, compositeMat)];
+  const idle = window.requestIdleCallback?.bind(window) ?? (fn => setTimeout(fn, 60));
+  function next() {
+    if (!work.length || document.hidden || current !== style || renderer.getContext().isContextLost() ||
+        tTimeTarget >= 0.76 || focusMode !== 'off' || bloomStrength > 0.015 || perfRec) return;
+    if (motionFrames || controls.autoRotate || tTime !== tTimeTarget) return;
+    const item = work.shift();
+    const obj = typeof item === 'function' ? item() : item;
+    const previous = renderer.getRenderTarget();
+    const target = work.length ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }) : null;
+    try {
+      renderer.setRenderTarget(target);
+      const post = obj.geometry === quad.geometry;
+      renderer.compileAsync(obj, post ? quadCam : camera, post ? quadScene : scene)
+        .then(() => { if (work.length) idle(next); })
+        .catch(err => console.warn('光影預熱略過', err));
+    } catch (err) {
+      console.warn('光影預熱略過', err);
+    } finally {
+      renderer.setRenderTarget(previous);
+      target?.dispose();
+    }
+  }
+  setTimeout(() => idle(next), 450);
+}
+
 function disposePostTargets() {
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
   rtScene = rtBloomA = rtBloomB = rtDofA = rtDofB = null;
@@ -2543,7 +2576,7 @@ canvas.addEventListener('pointerup', (e) => {
 // ---------- 誇大與擺放 ----------
 let current = STYLES[0];
 let floorY = 0;
-function layout() {
+function layout(bake = true) {
   model.scale.y = exag;
   wallUniforms.uExag.value = exag;
   if (SEA !== null) wallBottom = Math.min(-0.22, bedMin * exag - 0.06);
@@ -2625,7 +2658,7 @@ function layout() {
   $('exagLabel').textContent = `${exag.toFixed(1)}×`;
   updateDockSummary();
   updateCredits();
-  bakeFloorShadow(false);
+  if (bake) bakeFloorShadow(false);
   renderer.shadowMap.needsUpdate = true;
   dirty = true;
 }
@@ -2763,8 +2796,8 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     bakeFloorShadow(fastDrag);
     renderer.shadowMap.needsUpdate = true;
   }
+  clearTimeout(settleShadowTimer);
   if (fastDrag) {
-    clearTimeout(settleShadowTimer);
     settleShadowTimer = setTimeout(() => { bakeFloorShadow(false); renderer.shadowMap.needsUpdate = true; dirty = true; }, 110);
   }
   dirty = true;
@@ -2892,7 +2925,7 @@ function setStyle(id) {
   $('themeName').textContent = current.name;
   showThemeGroup(Object.keys(THEME_GROUPS).find(group => THEME_GROUPS[group].includes(current.id)));
   for (const b of picker.children) markSelected(b, b.dataset.id === current.id);
-  layout();
+  layout(false); // applyLook 會依本次光源烘焙一次。
   applyShell();
   applyLook(false);
   updateDockSummary();
@@ -3579,10 +3612,10 @@ function frame(now) {
     frameTimer = setTimeout(wakeFrame, 200);
   } else requestAnimationFrame(frame);
   if (perfRec) { perfRec.t.push(now); perfRec.step?.(now); dirty = true; }
-  if (Math.abs(tTime - tTimeTarget) > 1e-4) {
+  if (tTime !== tTimeTarget) {
     tTime += (tTimeTarget - tTime) * 0.14;
     if (Math.abs(tTime - tTimeTarget) < 1e-3) tTime = tTimeTarget;
-    applyLook(Math.abs(tTime - tTimeTarget) > 0.004);
+    applyLook(tTime !== tTimeTarget);
   }
   if (Math.abs(shellK - shellTarget) > 1e-3) {
     shellK += (shellTarget - shellK) * 0.12;
@@ -3849,6 +3882,8 @@ async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
   const perFrame = { triangles: Math.round(info.render.triangles / Math.max(1, info.render.frame)), calls: Math.round(info.render.calls / Math.max(1, info.render.frame)) };
   info.autoReset = true;
   setView('float');
+  // 前一項 GPU 壓測會同步等待 60 幀。先跨過一個畫面更新，避免把等待算在滑桿首幀。
+  await new Promise(resolve => requestAnimationFrame(resolve));
   const slider = current.timeOfDay ? await record(sliderMs, (k) => setTime(0.25 + 0.5 * k)) : null;
   if (slider) { slider.gpu_ms_per_frame = syncBench(30, (k) => { tTime = 0.25 + 0.5 * k; applyLook(true); }); slider.fps_gpu_bound = +(1000 / slider.gpu_ms_per_frame).toFixed(1); }
   if (slider) setTime(current.defaultTime ?? 0.4, true);
@@ -3951,4 +3986,4 @@ if (automatic && profile.kind === 'forest') {
   $('mountainChk').click();
 }
 if (automatic && ['coast', 'island'].includes(profile.kind)) coastChk.click();
-requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; });
+requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; warmLighting(); });
