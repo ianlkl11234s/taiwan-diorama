@@ -1,4 +1,4 @@
-// 實機 GPU 全面驗證與截圖腳本：測 6 套風格、移軸景深、關渡大橋／淡江大橋／高雄85／台北101與大巨蛋、
+// WebGL 全面驗證與截圖腳本：測 6 套風格、移軸景深、關渡大橋／淡江大橋／高雄85／台北101與大巨蛋、
 // 單色／我家擴散／迷你台灣 9 大類 POI 分色與插針，以及真實 Retina 效能量測。
 //
 // 用法：
@@ -11,7 +11,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:4385';
 const OUT = 'renders/preview/upgrade';
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch({ channel: 'chrome', headless: false });
+const browser = await chromium.launch({ channel: 'chrome', headless: process.env.DIORAMA_HEADED !== '1' });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 

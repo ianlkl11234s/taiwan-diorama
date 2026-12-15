@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 第四波實機 Chrome GPU 全面驗收：
+// 第四波Chrome WebGL 全面驗收：
 // 1. 軌道光帶（象山信義紅／藍線日間＋夜景；圓形臺北車站多軌交會）
 // 2. GPU 微縮車流光軌（夜間暖白頭燈＋紅寶石尾燈）
 // 3. 高度天際線表現法（霧藍天際漸層＋朱紅 ≥ 60m 高樓篩選）
@@ -21,7 +21,7 @@ const checks = {};
 async function main() {
   const browser = await chromium.launch({
     channel: 'chrome',
-    headless: false,
+    headless: process.env.DIORAMA_HEADED !== '1',
     args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true });

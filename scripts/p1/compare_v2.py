@@ -66,7 +66,7 @@ def main():
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype("/System/Library/Fonts/STHeiti Medium.ttc", 22)
     ab("close", timeout=30)
-    ab("--headed", "--args", "--disable-backgrounding-occluded-windows,--disable-renderer-backgrounding,--disable-background-timer-throttling", "open", a.url, timeout=90)
+    ab("--args", "--disable-backgrounding-occluded-windows,--disable-renderer-backgrounding,--disable-background-timer-throttling", "open", a.url, timeout=90)
     ab("set", "viewport", "1280", "800", timeout=30)
     try:
         for name, title, lon, lat, size, cam in SITES:

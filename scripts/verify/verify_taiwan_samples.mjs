@@ -170,7 +170,8 @@ function validateSelection(selected) {
 // 同一批選區另跑實際瀏覽器生成，與原始圖磚的檢查分開計時和報告。
 async function inspectModels(plan, url) {
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch({channel:'chrome',headless:false});
+  const headless = process.env.DIORAMA_HEADED !== '1';
+  const browser = await chromium.launch({channel:'chrome',headless});
   const samples = [];
   try {
     for (const site of plan) {
@@ -219,7 +220,9 @@ async function inspectModels(plan, url) {
           const invalid = buildings.filter(b => !Number.isFinite(b.h) || b.h<=0 ||
             !b.rings[0]?.length || b.rings.some(r => r.length<3 || r.some(p => !p.every(Number.isFinite)))).length;
           const gl = doc.getElementById('c').getContext('webgl2');
-          return {landscape,kinds,invalidLandscape,shoreCells:meta.sea?.coastline_estimated_cells,
+          const info = gl?.getExtension('WEBGL_debug_renderer_info');
+          const renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
+          return {renderer,landscape,kinds,invalidLandscape,shoreCells:meta.sea?.coastline_estimated_cells,
             preview:window.previewTimes,scene:doc.getElementById('sceneLabel').textContent, farm, missing:meta.missing,
             buildings:buildings.length, trees:trees.byteLength/12, water:water.length,
             invalid, invalidGrid:bad(height)||bad(trees), contextLost:!gl || gl.isContextLost(),
@@ -242,7 +245,7 @@ async function inspectModels(plan, url) {
       console.error(site.id,sample.ready_ms,errors.length);
     }
   } finally { await browser.close(); }
-  return {samples,summary:{sites:samples.length,failed:samples.filter(s=>s.errors.length).length}};
+  return {browser:{headless,version:browser.version()},samples,summary:{sites:samples.length,failed:samples.filter(s=>s.errors.length).length}};
 }
 
 async function main() {

@@ -12,9 +12,9 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 const BASE = process.env.BASE || 'http://localhost:4386/taiwan-diorama';
 const OUT = 'renders/preview';
 const ENGINES = {
-  chrome: () => chromium.launch({ channel: 'chrome', headless: false }),
-  firefox: () => firefox.launch({ headless: false }),
-  webkit: () => webkit.launch({ headless: false }),
+  chrome: () => chromium.launch({ channel: 'chrome', headless: process.env.DIORAMA_HEADED !== '1' }),
+  firefox: () => firefox.launch({ headless: process.env.DIORAMA_HEADED !== '1' }),
+  webkit: () => webkit.launch({ headless: process.env.DIORAMA_HEADED !== '1' }),
 };
 const pick = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ENGINES);
 const results = {};
