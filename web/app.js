@@ -1140,6 +1140,60 @@ function renderPresets() {
     $('presets').appendChild(b);
   }
 }
+// 選點只移動地圖，保留自訂裁切，確認後才開始下載模型。
+function choosePreset(index) {
+  $('presets').children[index]?.click();
+}
+$('daily').onclick = () => choosePreset(Math.floor((Date.now()+8*3600000)/86400000) % PRESETS.length);
+$('randomPlace').onclick = () => {
+  const options = PRESETS.map((p,i) => i).filter(i => PRESETS[i].lon !== state.lon || PRESETS[i].lat !== state.lat);
+  choosePreset(options[Math.floor(Math.random()*options.length)]);
+};
+
+const savedKey = 'diorama.savedViews';
+function savedViews() {
+  try {
+    return JSON.parse(localStorage.getItem(savedKey) || '[]').filter(v => typeof v?.link === 'string' && v.link.startsWith('?lon='));
+  } catch { return []; }
+}
+function updateViews(list) {
+  try { localStorage.setItem(savedKey, JSON.stringify(list)); }
+  catch { hint('瀏覽器無法儲存收藏，仍可複製分享連結。'); return false; }
+  renderViews();
+  return true;
+}
+function renderViews() {
+  const list = savedViews();
+  for (const target of [$('savedMap'), $('savedViewer')]) {
+    target.replaceChildren();
+    if (!list.length) continue;
+    const heading = document.createElement('div');
+    heading.className = 'sec-t';
+    heading.textContent = '我的畫面 · 本機';
+    target.append(heading);
+    for (const view of list) {
+      const row = document.createElement('div'), a = document.createElement('a'), del = document.createElement('button');
+      row.className = 'saved-row';
+      a.href = view.link;
+      a.textContent = view.label;
+      del.textContent = '×';
+      del.setAttribute('aria-label', '移除收藏 ' + view.label);
+      del.onclick = () => updateViews(savedViews().filter(v => v.link !== view.link));
+      row.append(a,del);
+      target.append(row);
+    }
+  }
+}
+$('saveView').onclick = () => {
+  const p = state.current, viewer = $('viewer').contentWindow.__diorama;
+  if (!p || !viewer?.ready) return hint('模型就緒後即可收藏畫面。');
+  const url = new URL(shareURL(p,viewer.style(),viewer.snapshot()));
+  const link = url.search + url.hash;
+  const label = (p.title || p.name) + ' · ' + new Date().toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const list = savedViews().filter(v => v.link !== link);
+  if (updateViews([{link,label}, ...list])) hint('已存到這台裝置，可在「換地點」找到我的畫面。');
+};
+renderViews();
 function shelfItem(p) {
   const b = document.createElement('div');
   b.className = 'shelf-item';
@@ -1740,7 +1794,7 @@ $('toSwitch').onclick = () => {
 const viewerUI = () => { try { return $('viewer').contentWindow.__ui; } catch { return null; } };
 // 右上角收合：只留一顆方形小鈕（記在 localStorage）
 function setNavFolded(f) {
-  for (const id of ['toSwitch', 'toMap', 'share', 'switcher']) $(id).classList.toggle('folded', f);
+  for (const id of ['toSwitch', 'toMap', 'saveView', 'share', 'switcher']) $(id).classList.toggle('folded', f);
   $('navFold').textContent = f ? '＋' : '－';
   $('navFold').title = f ? '展開：換地點、回到地圖' : '收合右上角';
   localStorage.setItem('diorama.navFolded', f ? '1' : '');

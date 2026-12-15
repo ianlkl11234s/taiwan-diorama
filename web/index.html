@@ -79,6 +79,13 @@
   #results div { padding: 7px 10px; font-size: 11.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   #results div:hover { background: rgba(0,0,0,.04); }
   #results small { color: var(--ink-soft); font-size: 10px; white-space: nowrap; }
+  .explore-heading, .saved-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .explore-heading button, .saved-row button { color:var(--ink); font:inherit; letter-spacing:.05em; padding:4px 6px; background:transparent; border:1px solid var(--line); cursor:pointer; }
+  .saved-row { margin:4px 0; font-size:11px; }
+  .saved-row a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; color:inherit; text-decoration:none; padding:5px 0; }
+  .saved-row a:hover { text-decoration:underline; }
+  .saved:not(:empty) { max-height:138px; overflow:auto; margin-bottom:12px; }
+  #switcher { max-height:calc(100vh - 90px); overflow:auto; }
   #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .card { border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; cursor: pointer; background: rgba(255,255,255,.55); text-align: left; transition: border-color .2s, background .2s; }
   .card:hover { border-color: rgba(0,0,0,.35); }
@@ -247,7 +254,7 @@
     <div class="stage-seg" id="panelStagePick" title="切換側欄展開段位（收／簡／全）">
       <button type="button" data-pstage="1" title="第 1 段：收成標題條">收</button>
       <button type="button" data-pstage="2" class="on" title="第 2 段：精簡選點與切形">簡</button>
-      <button type="button" data-pstage="3" title="第 3 段：完整展開（含邊長、完整度與收藏）">全</button>
+      <button type="button" data-pstage="3" title="第 3 段：完整展開（含邊長、完整度與最近生成）">全</button>
     </div>
   </div>
   <nav id="exploreTabs" aria-label="探索模式" role="tablist">
@@ -261,7 +268,8 @@
     <div id="results" class="glass"></div>
   </div>
   <div>
-    <div class="sec-t">預設地點</div>
+    <div class="saved" id="savedMap"></div>
+    <div class="sec-t explore-heading">探索臺灣 <button type="button" id="daily">今日某處</button><button type="button" id="randomPlace">隨機選點</button></div>
     <div id="presets"></div>
   </div>
   <div>
@@ -295,10 +303,10 @@
       <button id="qbToggle" type="button">看分布</button>
     </div>
   </div>
-  <button id="panelMoreBtn" type="button"><span>展開邊長 · 完整度 · 收藏</span><span>全 ▾</span></button>
+  <button id="panelMoreBtn" type="button"><span>展開邊長 · 完整度 · 最近生成</span><span>全 ▾</span></button>
   <button id="go">生成模型</button>
   <div class="stage-full">
-    <div class="sec-t">收藏</div>
+    <div class="sec-t">最近生成與內附模型</div>
     <div id="shelf"></div>
   </div>
   <div class="fine stage-full"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物已涵蓋臺灣本島與澎湖、金門、馬祖、小琉球、綠島、蘭嶼（樹冠目前涵蓋本島）；臺中市用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方整合 Overture Maps、各縣市門牌坐標與 GBA 建物（CC BY-NC 4.0），整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
@@ -361,11 +369,13 @@
 <nav id="nav" class="ui">
   <button class="pill fold" id="toSwitch">換地點</button>
   <button class="pill fold" id="toMap">回到地圖</button>
+  <button class="pill fold static-only" id="saveView" title="在這台裝置收藏目前畫面">收藏畫面</button>
   <button class="pill fold static-only" id="share" title="複製這個模型的連結">分享</button>
   <button class="pill sq" id="navFold" title="收合右上角">－</button>
 </nav>
 <div id="switcher" class="ui glass fold">
-  <div class="sec-t">收藏</div>
+  <div class="saved" id="savedViewer"></div>
+  <div class="sec-t">最近生成與內附模型</div>
   <div class="shelf-grid" id="shelf2"></div>
   <button class="pill more" id="toMap2">在地圖上選新地點</button>
 </div>
