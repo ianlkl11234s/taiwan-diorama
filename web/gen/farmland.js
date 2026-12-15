@@ -477,22 +477,29 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
   };
 }
 
-// 用模型已挖出的池岸統一兩種圖資的邊界。鄰池只調色，不增加養殖統計或推算新水面。
-export function pondSurfaces(ponds, basins, blockers = []) {
-  if (!ponds.length) return [];
-  const radius = 240;
-  const index = new Grid(radius);
+// 只對既有池面調色。雙來源比對與池群推估分開，推估池不參與養殖設施放置。
+export function pondSurfaces(ponds, basins, blockers = [], inferred = []) {
+  const radius = 240, index = new Grid(radius), shapes = new Grid(radius);
   const matched = new Set(), surfaces = [];
   for (const pond of ponds) {
     const { cx, cy } = minRect(pond.rings);
     index.insert(bbox(pond.rings), { pond, cx, cy });
   }
-  for (const rings of basins) {
-    const { cx, cy, L } = minRect(rings);
+  const sites = basins.map((rings,i) => {
+    const { cx, cy, L, W, ang } = minRect(rings);
+    const area = polyArea(rings);
+    const regular = W >= 9 && L <= 260 && L <= 8*W && area >= 350 && area >= 0.62*L*W;
+    const site = { rings, i, cx, cy, L, W, ang, regular };
+    if (regular) shapes.insert([cx,cy,cx,cy],site);
+    return site;
+  });
+  for (const site of sites) {
+    const { rings, cx, cy, L, ang, regular } = site;
     if (L > 260) continue;
     const [x0,y0,x1,y1] = bbox(rings);
     let nearby = 0, hit = false;
-    for (const { pond, cx: x, cy: y } of index.query([cx-radius,cy-radius,cx+radius,cy+radius])) {
+    const box = [cx-radius,cy-radius,cx+radius,cy+radius];
+    for (const { pond, cx: x, cy: y } of index.query(box)) {
       if (Math.hypot(cx-x,cy-y) <= radius) nearby++;
       if (x < x0 || x > x1 || y < y0 || y > y1) continue;
       if (pondConfirmed(pond.rings, rings)) {
@@ -500,7 +507,19 @@ export function pondSurfaces(ponds, basins, blockers = []) {
         hit = true;
       }
     }
-    if (hit || nearby >= 2) surfaces.push(rings);
+    if (!hit && nearby < 2) {
+      // 以區內原有池子的排列為證據，不逐圈傳播。四倍角把平行和垂直視為同一組田向。
+      let neighbors = 0, aligned = 0;
+      for (const other of shapes.query(box)) {
+        if (other === site || Math.hypot(cx-other.cx,cy-other.cy)>radius) continue;
+        neighbors++;
+        if (Math.cos(4*(other.ang-ang)) > 0.3) aligned++;
+      }
+      if (regular ? neighbors < 5 || (aligned < 3 && neighbors < 10)
+          : neighbors < 10 || site.W < 7 || L > 9*site.W || polyArea(rings)<0.44*L*site.W) continue;
+    }
+    if (!hit) inferred.push(site.i);
+    surfaces.push(rings);
   }
   for (const pond of ponds) if (!matched.has(pond)) surfaces.push(pond.rings);
   if (!blockers.length) return surfaces;

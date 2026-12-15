@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { farmLandscape } from '../../web/farm-presets.js';
 import { riceClumps } from '../../web/rice.js';
 import { farmDetails } from '../../web/farm-details.js';
 import pc from 'polygon-clipping';
@@ -89,6 +90,16 @@ assert.deepEqual(pondSurfaces(confirmed, [basin(0),basin(55),basin(120),basin(31
 assert.equal(confirmed.length, 2);
 assert.deepEqual(pondSurfaces([], [basin(0)]), []);
 assert.deepEqual(pondSurfaces(confirmed, []), confirmed.map(p => p.rings));
+
+// 缺衛星或 OSM 時只為密集的既有模型池面補水色，不動孤池，也不偽造已比對的養殖點。
+const district = Array.from({length:12},(_,i) => basin(i%4*51).map(r=>r.map(([x,y])=>[x,y+Math.floor(i/4)*52])));
+const inferred = [];
+assert.equal(pondSurfaces([], [...district,basin(550)],[],inferred).length,12);
+assert.equal(inferred.length,12);
+assert.ok(farmLandscape(district.map(rings=>({kind:'pond',area:1400,rings})),[],400));
+assert.ok(!farmLandscape(district.map(rings=>({kind:'lake',area:1400,rings})),[],400));
+assert.ok(farmLandscape([], [{k:'farmland',rings:basin(0)}],80));
+assert.ok(!farmLandscape([], [{k:'park',rings:basin(0)}],80));
 
 // natural 模式應只在田區內做保守補全，並以道路、水圳、建築和水面切出空帶。
 const naturalField = [[0,0],[140,0],[140,80],[104,80],[104,76],[70,76],[70,80],[0,80],[0,0]];

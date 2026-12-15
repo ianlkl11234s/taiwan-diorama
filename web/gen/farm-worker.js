@@ -13,6 +13,9 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     const farm = buildFarmland(raw, P, half, clipRing, options);
     const counts = Object.fromEntries(['fields', 'ponds', 'canals', 'farmRoads'].map((key) => [key, farm[key].length]));
     counts.fields = new Set(farm.fields.map(f => f.sourceId)).size;
+    const inferred = [];
+    const surfaces = options.natural ? pondSurfaces(farm.ponds, basins, farm.pondBlockers, inferred) : farm.ponds.map(p => p.rings);
+    counts.inferred = inferred.length;
     const missing = Object.keys(raw.missing || {});
     if (!Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
 
@@ -106,11 +109,10 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       for (let i=0; i<pixels.length; i+=4) pixels[i] *= 1 - 0.38 * edges[i+3]/255;
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
-    if (farm.ponds.length) {
+    if (surfaces.length) {
       // B 由岸向內漸深。全區只模糊一次，避免逐口池加濾鏡或多傳一張 GPU 貼圖。
       ctx.fillStyle = '#000';
       ctx.fillRect(-half, -half, 2 * half, 2 * half);
-      const surfaces = options.natural ? pondSurfaces(farm.ponds, basins, farm.pondBlockers) : farm.ponds.map(p => p.rings);
       // 所有外埂先畫成同一層，再逐口覆上水面。相鄰窄岸共用植被與土色。
       if (options.natural) lines(surfaces.flatMap(rings => rings.map(r => [...r,r[0]])), '#000029', 8);
       for (const rings of surfaces) {

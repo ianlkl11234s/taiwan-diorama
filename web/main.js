@@ -1,4 +1,4 @@
-import { farmPresets } from './farm-presets.js';
+import { farmLandscape, farmPresets } from './farm-presets.js';
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
 // 3 種表現法（單色／我家紅塊往外擴散／迷你台灣 POI 分色與插針）＋Worker 非同步 AO 與節流烘焙。
 import * as THREE from 'three';
@@ -3100,7 +3100,8 @@ farmChk.onchange = () => {
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
       (counts.fields ? ' · 稻作季節為示意' : '') +
-      (counts.ponds && natural ? ' · 鄰池水色與養殖設施為示意' : '') +
+      (counts.inferred ? ` · 另有 ${counts.inferred} 個模型鄰池採用示意水色` : '') +
+      (natural && (counts.ponds || counts.inferred) ? ' · 池埂與養殖設施為示意' : '') +
       (missing.length ? '（部分圖資未載入）' : '');
     dirty = true;
     wakeFrame();
@@ -3750,13 +3751,11 @@ if (momentId) {
   }
 }
 $('loading').remove();
-// 指定的田園展示點才自動讀取額外圖磚。其他場景由使用者決定。
+// 展示點及農田、池塘密集的模型自動讀取一次。其餘場景維持按需載入。
 const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
   Math.hypot(meta.center.lon-p.lon,meta.center.lat-p.lat) < 0.00001);
-if (farmPreset) {
-  $('riceStage').value = String(farmPreset.stage);
-  farmChk.click();
-}
+if (farmPreset) $('riceStage').value = String(farmPreset.stage);
+if (farmPreset || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing))) farmChk.click();
 if (meta.size_m === 1600 && ((meta.center.lon === 120.9549 && meta.center.lat === 23.4671) ||
     (meta.center.lon === 120.81 && meta.center.lat === 23.515))) {
   $('forestChk').click();
