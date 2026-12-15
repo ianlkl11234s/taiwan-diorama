@@ -1,12 +1,25 @@
-# 接手入口（2026-12-14 正式站已更新）
+# 接手入口｜某處 SOMEWHERE
 
-新 session 先讀這份，再按需讀 `README.md`、`docs/EXPERIMENTS.md`（實驗與探索總結）、`docs/PLAN-launch.md`（上線計畫）、`notes/DECISIONS.md`（第一～十七輪設計決定）、各階段 `docs/P*-PROGRESS.md`。
+## 2026-12-15 正式版與收尾
 
-## 後續計畫｜水下地形與地方景物
+`taiwan-diorama` 的 `main` 已發布 [d6cee31](https://github.com/ianlkl11234s/taiwan-diorama/commit/d6cee311a5f6d5630c8549a6a6fd9fce5a3fd69d)。本次發布後只整理文件與本機驗收檔，不變更線上程式或 R2 圖資。操作見 [README](../README.md)，測試方法見 [實驗紀錄](EXPERIMENTS.md)，地景規劃見 [計畫](PLAN-landscapes.md)。以下舊日期段落為歷史紀錄。
 
-[地景藝術化計畫](PLAN-landscapes.md)（2026-12-14，本機開發，未發布）。已驗收龜山島海面、虎尾田界與稻浪、安南魚塭、高美風機及燈塔、澎湖箱網。下一步為港區與海堤、山林登山、街區生活及天氣。
+- **正式發布**　[Cloudflare 主站](https://somewhere.itsmigu.com/) 已切換 100% 流量至 `ede1e1d2-ce2e-445c-8a7c-e830a3af4c9a`。首頁與九個更新檔均已回讀，符合本機建置。[Pages 工作流程](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/49469657024) 成功，備援站模型頁也符合建置。前版為 `db42e42`，Cloudflare 版本 `ce85dae4-37be-42ea-87fe-bfdb0e761400`。
+- **畫面決策**　保留微縮模型的整體感。生成採固定展間、分層預覽與淡入，優先保留完整模型品質。池岸、林冠、感潮水色與衛星雲影屬視覺示意。分享保存構圖與主要設定，收藏只存本機。
+- **本機**　建置與 16 處圖磚、16 處 Chrome 模型巡檢通過。離島四處缺樹冠，南竿和綠島僅有較粗高程。首次入夜曾出現 275 ms 幀間隔，未證實排除。
+- **正式站 Chrome**　1.6 km 方形各一次，三處均依序出現預覽與模型。安南圓形分享重開後，相機、光影與展示設定比對一致。
 
-## 本輪收尾｜微縮山景圖標與城市效能（2026-12-14）
+| 樣區 | 地形預覽 | 3D 就緒 | 圖層檢查 |
+|---|---:|---:|---|
+| 臺北信義 | 4.07 秒 | 6.24 秒 | 3,192 棟建築 |
+| 臺南安南 | 3.00 秒 | 5.85 秒 | 魚塭 290 面，另有示意鄰池 140 面 |
+| 臺東池上 | 3.23 秒 | 3.77 秒 | 田區 297 筆，水路 57 段 |
+
+就緒時間不含所有後載圖層。低階實機與正式站多人容量未驗證。下次優先重測安南冷啟動首次入夜，再評估圖磚下載延遲。碼頭輪廓、雷達降雨及逐棟碰撞仍待補足。
+
+本機驗收檔集中於 `work/releases/2026-12-15-d6cee31/`，詳見該目錄的 `README.md`。此目錄由 Git 忽略，不在部署包中。正式版驗收使用的 4416 預覽站已關閉。
+
+## 歷史紀錄｜微縮山景圖標與城市效能（2026-12-14）
 
 本輪最後發布的程式版本為 [eda104e](https://github.com/ianlkl11234s/taiwan-diorama/commit/eda104e)，Cloudflare 版本 `88a312b8-c67c-475f-aacc-fa43e48aec35`，[GitHub Pages 部署成功](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/49237490599)。兩站的首頁、選點頁、模型頁及兩個圖標檔都已回讀，與本機建置逐檔一致。
 
