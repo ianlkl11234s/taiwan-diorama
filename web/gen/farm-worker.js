@@ -169,6 +169,8 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
     // 補池不參與鄰池傳播、岸線外推或設備定位。
+    const shore=options.cover?.water;
+    const edges=new Map();
     if(recovered.length){
       // The same dry bank channel as mapped ponds, beneath the water pass.
       const banks=recovered.flatMap(rings=>rings.map(r=>[...r,r[0]]));
@@ -183,9 +185,21 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         const tone=Math.round(202+10*Math.sin(lon*650)+8*Math.cos(lat*880)+seed%26);
         area(rings,'rgb(0,0,'+tone+')',0);
       }
-      const edges=new Map();
       for(const rings of recovered){
-        const width=bankWidth(rings,k);
+        // Weight by length, so a detailed corner cannot outvote a long dike.
+        let total=0,wet=0;
+        const rim=rings[0];
+        if(shore)for(let i=0;i<rim.length;i++){
+          const [x,y]=rim[i],[u,v]=rim[(i+1)%rim.length];
+          const length=Math.hypot(u-x,v-y),steps=Math.ceil(length/15);
+          for(let j=0;j<steps;j++){
+            const t=(j+.5)/steps;
+            const support=waterSupport(shore,.5+(x+t*(u-x))/(2*half),.5-(y+t*(v-y))/(2*half));
+            if(support>.95)wet+=length/steps;
+          }
+          total+=length;
+        }
+        const width=bankWidth(rings,k,wet>total*.6);
         if(!edges.has(width))edges.set(width,[]);
         for(const ring of rings)edges.get(width).push([...ring,ring[0]]);
       }
@@ -197,7 +211,6 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       }
       ctx.clearRect(-half,-half,2*half,2*half);
     }
-    const shore=options.cover?.water;
     if(options.natural && shore && options.terrain){
       // Keep the rim of each inferred block and the mapped channel network.
       // Unmapped low water is illustrative only and cannot spawn equipment.
@@ -211,7 +224,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       }
       // The soft green bank wash extends 34 m. Only the narrow dike
       // itself should interrupt a continuous optical water signal.
-      for(const rings of recovered)lines(rings.map(r=>[...r,r[0]]),'#000',bankWidth(rings,k));
+      for(const [width,paths] of edges)lines(paths,'#000',width);
       lines(farm.farmRoads,'#000',4);
       lines(farm.canals,'#f00',3);
       const blocked=ctx.getImageData(0,0,size,size).data;

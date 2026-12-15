@@ -185,3 +185,14 @@ node scripts/verify/verify_sea.mjs
 node scripts/verify/verify_cover_gaps.mjs
 npm run build
 ```
+
+補池的推估邊線每 15 m 以內取樣，按邊長加權，若外環超過六成有連續高水面訊號，採共用的 2 m 示意池埂，低解析度至少 1.5 貼圖像素。其他補池保留原有依短邊估算的 3–5 m 寬度。柔化草岸的暈染不作為整片陸地的依據。這套規則不修改來源向量池界。
+
+本輪本機重算已存遮罩可用下列命令，基準與結果目錄須分開。
+
+```sh
+COVER_BASELINE=patrol73 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score paired74 \
+  dongshi_pond qigu annan linbian yongan kouhu taijiang_wetland beimen zengwen_estuary tamsui \
+  budai kaohsiung_harbor anping fulong magong guishan_island wuci_harbor penghu_bay xiaoliuqiu \
+  dadu_estuary jiadong fangyuan xuejia sihu
+```

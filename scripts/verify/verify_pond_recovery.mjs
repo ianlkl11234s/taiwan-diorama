@@ -67,6 +67,9 @@ assert.equal(protectLowlands(new Float32Array(25).fill(-.5),5,10,local,[rect(0,0
 assert.equal(bankWidth(rect(0,0,15),1),3);
 assert.equal(bankWidth(rect(0,0,50),1),5);
 assert.equal(bankWidth(rect(0,0,15),.375),4);
+assert.equal(bankWidth(rect(0,0,15),1,true),2);
+assert.equal(bankWidth(rect(0,0,50),1,true),2);
+assert.equal(bankWidth(rect(0,0,15),.375,true),4);
 const smallBlock=new Uint8Array(32*32);
 for(let i=6;i<26;i++)smallBlock.fill(1,i*32+6,i*32+26);
 const intact=divideBlocks(smallBlock,32,project,20,()=>({target:4400,axis:0}));

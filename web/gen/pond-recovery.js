@@ -141,7 +141,11 @@ export function divideBlocks(cells,n,xy,cap=360,context=null) {
 
 // Bound the visible width in metres. A fixed five-metre bank consumes
 // an excessive fraction of a narrow pond. Keep shared edges visible at LOD.
-export function bankWidth(rings,pixelsPerMetre){
+export function bankWidth(rings,pixelsPerMetre,continuous=false){
+  // A cut inside continuous water is an illustrative divider. Keep at
+  // least 1.5 texture pixels even at the lowest supported resolution.
+  // Shared cuts use one stroke width on both sides and one canvas pass.
+  if(continuous)return Math.min(5,Math.max(2,1.5/pixelsPerMetre));
   const {W}=minRect(rings);
   return Math.min(5,Math.max(3,Math.round(W*.065),1.5/pixelsPerMetre));
 }
