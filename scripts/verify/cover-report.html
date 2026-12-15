@@ -15,7 +15,7 @@ details{margin:20px 0;overflow:auto}summary{cursor:pointer;font-weight:600}table
 <div><select id="sites" aria-label="樣區"></select> <select id="layer" aria-label="參考資料"></select></div></header>
 <nav aria-label="衛星水面巡檢"><h2 style="font-size:16px;margin-bottom:0">多期水面比對</h2>
 <small>僅以獨立 Sentinel 觀測的最大連續差異排名；低於五成有效觀測者列於末尾。其餘未驗證樣區可從選單或下方總表查看。</small>
-<div id="queue"></div></nav>
+<div id="totals"></div><div id="queue"></div></nav>
 <p id="score"></p><label id="switch"><input type="checkbox" id="before"> 對照調整前的模型</label>
 <label id="deltaSwitch" hidden>　<input type="checkbox" id="delta"> 顯示前後水面變化</label>
 <section><figure><canvas></canvas><figcaption id="ref"></figcaption></figure>
@@ -31,9 +31,15 @@ details{margin:20px 0;overflow:auto}summary{cursor:pointer;font-weight:600}table
 <details><summary>全部樣區 · 前後分數與生成數量</summary>
 <small>IoU 依調整前 → 目前排列。未驗證代表缺少獨立水面參考，— 代表無分數或未載入。樹點、建物與路段為資料包計數，未獨立驗證。田區以載入後的來源筆數計。</small>
 <table><thead><tr><th>樣區</th><th>Sentinel 水體</th><th>有效比例</th><th>WorldCover 水體</th><th>WorldCover 田區</th><th>田區</th><th>樹點</th><th>建物</th><th>路段</th></tr></thead><tbody id="rows"></tbody></table></details>
-<footer>格心每 10 公尺取樣。重疊率為交集面積除以聯集面積，排除無資料格。模型取水位與田園材質，未含光影。WorldCover 2021 已參與生成，約 23 公尺一格，僅用於檢查一致性。Sentinel-2 多期水面以 NDWI 為主要檢查，MNDWI 使用同日 20 公尺短波紅外光輔助判讀，兩者皆非現勘。日期、水位、作物期別和像元尺度都可能造成差異。<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Sentinel-2 L2A via Earth Search · © OpenStreetMap contributors</footer>
+<footer>格心每 10 公尺取樣。重疊率為交集面積除以聯集面積，排除無資料格。模型取水位與田園材質，未含光影。WorldCover 2021 已參與生成，圖中分類約 23 公尺，另有約 10 公尺水岸輔助，部分地區使用 2025 年 Sentinel-2，僅用於檢查一致性。Sentinel-2 多期水面以 NDWI 為主要檢查，MNDWI 使用同日 20 公尺短波紅外光輔助判讀，兩者皆非現勘。日期、水位、作物期別和像元尺度都可能造成差異。<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Contains modified Copernicus Sentinel data (2025, 2026) · Sentinel-2 L2A via Earth Search · © OpenStreetMap contributors</footer>
 <script>
-const {maps,results}=/*DATA*/;
+const {maps,results,summary}=/*DATA*/;
+for(const [title,s] of [['調整前',summary.before],['目前',summary.current],['其中保留組',summary.holdout]]){
+ if(!s?.sites)continue;
+ const line=document.createElement('div');
+ line.textContent=title+'　合併水體 IoU '+(100*s.pooled).toFixed(2)+'%　各地平均 '+(100*s.mean).toFixed(2)+'%　達 75% 有 '+s.passed+' / '+s.sites+' 處';
+ document.getElementById('totals').append(line);
+}
 const sites=document.getElementById('sites'),layer=document.getElementById('layer');
 const label={water:'水體 · WorldCover',fields:'農田 · WorldCover',sentinel:'水體 · Sentinel-2 NDWI',mndwi:'水體 · Sentinel-2 MNDWI'};
 maps.forEach((m,i)=>sites.add(new Option(m.name,i)));

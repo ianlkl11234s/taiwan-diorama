@@ -232,6 +232,13 @@ def build():
         for region in getattr(inland,'geoms',[inland]):
             if region.area > .00001:
                 emit(mapping(region.simplify(.000035)),dict(kind='pond_inland'))
+        # Closed coastlines only. At runtime this seaward band also needs
+        # a coherent water classification and a low, unobstructed surface.
+        land = unary_union([p for p in islands if p.is_valid])
+        marine = land.buffer(.018,quad_segs=2).difference(land.buffer(.00006,quad_segs=2))
+        for region in getattr(marine,'geoms',[marine]):
+            if region.geom_type=='Polygon' and region.area>.00001:
+                emit(mapping(region.simplify(.000025)),dict(kind='outer_coast'))
     print(counts, flush=True)
     subprocess.run(['tippecanoe','-f','-q','-o',str(WORK/'landscape.pmtiles'),'-l','landscape',
                     '-Z13','-z13','-d14','-b0','-pf','-pk','--no-line-simplification',

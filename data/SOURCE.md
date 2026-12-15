@@ -165,3 +165,23 @@ node scripts/verify/verify_cover_gaps.mjs
 COVER_RUN=next73 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --report work/landscape/p73/next73.json
 COVER_BASELINE=paired73 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next73
 ```
+
+### P74 海岸與低地水面
+
+- 以原有 ESA WorldCover 2021 v200（CC BY 4.0）四張原始分類圖重建水體與有效區位元圖。範圍沿用 build_worldcover.py 的本島及離島圖幅，z12 每磚 1024 × 1024，地面取樣約 9 m，沒有提高原始觀測解析度。其他地景繼續使用原有 384 × 384 類別圖。
+- 另以 [Earth Search Sentinel-2 L2A](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a) 的 2025 年下半年西部晴空場景輔助。Contains modified Copernicus Sentinel data (2025)。[Copernicus Sentinel 使用條件](https://dataspace.copernicus.eu/terms-and-conditions)。以 50QRL（12/30）、50QRM（11/22）、51QTG（11/05）、50QRK（10/16）順序取首個有效值，完整識別碼與公開 COG 路徑見 build_watercover.py。排除圖幅不完整的 50QRM 10/14。只採 SCL 4、5、6 且綠光和近紅外光均有效的格子，B03 > B08 表示水面候選。未將 2026 年評測影像、座標或分數寫入圖磚。屬同一感測器跨期檢驗，會受到相同光譜偏差影響。
+- 原分類出現水面才讀取 watercover.pmtiles。有效光學訊號及舊分類權重為 4 比 1，採較小平滑範圍保留池岸。沒有晴空觀測時沿用較寬的 WorldCover 鄰域，缺值不投票。分類僅供顯示，季節排水、水田、陰影、混濁、濕地、光電板及潮汐都可能造成誤差。
+- 海側候選另存於原有 OSM 地景圖磚（© OpenStreetMap contributors，ODbL）。只取可閉合海岸線外側約 2 km 的帶狀範圍。新增海面不作為省略原有港池外框的證據。新海面須有高水面支持度、0 到 24 m 內的地形且避開道路與建築緩衝。內陸補色只處理 −4 至 6 m 間且模型表面無水位的低地，排除已知建物、道路及既有水體範圍，保留水渠。補色不產生魚塭地籍、設備或實測水深。顯示網格的淺岸會依判讀結果抬升，來源高程未改寫。
+- 驗證維持同一 1.6 km、北向 160 × 160 格、同日期的有效觀測。合併 IoU 將各地交集格數加總後除以聯集總數，各地平均為每處 IoU 的算術平均。75% 達標數直接以原始格數判斷。沒有聯集的地點不計入分母。分數由模型水面和田園水色取樣，非逐張成品像素或現勘精度。
+
+已備妥原始檔時，兩個水體建置命令可省去 --fetch。OSM 地景圖磚另需先備妥 P58 的來源和中間檔。
+
+```sh
+python3 scripts/p1/build_landscapes.py
+python3 scripts/p1/build_worldcover.py --water --fetch
+python3 scripts/p1/build_watercover.py --fetch
+node scripts/verify/verify_worldcover.mjs
+node scripts/verify/verify_sea.mjs
+node scripts/verify/verify_cover_gaps.mjs
+npm run build
+```

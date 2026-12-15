@@ -45,22 +45,29 @@ def main():
     vrt=gdal.BuildVRT('',paths)
     radius=math.pi*6378137
     step=2*radius/2**Z
-    out=WORK/'worldcover.pmtiles'
+    water = '--water' in sys.argv
+    size = 1024 if water else SIZE
+    out=WORK/('watercover.pmtiles' if water else 'worldcover.pmtiles')
     with out.open('wb') as stream:
         writer=Writer(stream)
         for tid,x,y in tiles():
             left,top=x*step-radius,radius-y*step
-            tile=gdal.Warp('',vrt,format='MEM',dstSRS='EPSG:3857',width=SIZE,height=SIZE,
-                           outputBounds=(left,top-step,left+step,top),resampleAlg='mode',
+            tile=gdal.Warp('',vrt,format='MEM',dstSRS='EPSG:3857',width=size,height=size,
+                           outputBounds=(left,top-step,left+step,top),resampleAlg='near' if water else 'mode',
                            overviewLevel='NONE',errorThreshold=0)
-            raw=bytes(tile.ReadRaster())
+            if water:
+                import numpy as np
+                cells = tile.ReadAsArray()
+                raw = np.packbits(cells == 80).tobytes() + np.packbits(cells != 0).tobytes()
+            else:
+                raw=bytes(tile.ReadRaster())
             writer.write_tile(tid,gzip.compress(raw,compresslevel=6,mtime=0))
         writer.finalize(dict(tile_type=TileType.UNKNOWN,tile_compression=Compression.GZIP,
                              min_lon_e7=1180000000,max_lon_e7=1222000000,min_lat_e7=218000000,max_lat_e7=265000000),
                         dict(name='WorldCover 2021 v200 Taiwan',attribution=CREDIT,license='CC BY 4.0',
-                             encoding='uint8 north-first mode',size=SIZE))
+                             encoding='north-first water then validity, MSB first' if water else 'uint8 north-first mode',size=size))
     print(len(tiles()),out.stat().st_size)
-    out.replace('data/worldcover.pmtiles')
+    out.replace(WORK/'water-prior.pmtiles' if water else Path('data')/out.name)
 
 if __name__=='__main__':
     main()

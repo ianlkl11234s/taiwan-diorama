@@ -2,7 +2,7 @@
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
 import { auditSites } from './worldcover.js';
-import { localLandscapes, extendBeachSea, protectLowlands } from './landscapes.js';
+import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
@@ -192,8 +192,10 @@ export async function build(params, progress = () => {}, env = {}) {
   let validLand = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) if (demA[r * n + c] > o.sea_level_m) validLand++;
   if (!validLand) throw new BuildError('sea', '這個方框裡沒有陸地（整塊是海），換個地方試試。');
-  const reference = cover && landscape.coast?.length ?
-    beachReference(cover,landscape.coast,bv.buildings,osm.roads,P,res) : null;
+  const reference = cover && (landscape.coast?.length || landscape.marine?.length) ?
+    beachReference(cover,landscape.coast || [],bv.buildings,osm.roads,P,res) : null;
+  if(reference)reference.marine=landscape.marine;
+  delete landscape.marine;
   const sea = buildSea(o, demA, n, pad, res, landscape.offshore, reference);
   delete landscape.coast;
   delete landscape.offshore;
@@ -265,6 +267,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const suggest = round(Math.min(maxExag, Math.max(1.2, 320 / relief)), 1);
   const bsrc = buildingSources(blds, env.rules);
   const estimates = [bsrc.estimate, '樹冠大小為示意'];
+  if(cover?.water)estimates.push('約 10 m 水岸推估，依 WorldCover 2021'+(cover.water.recent?' 與 Sentinel-2 2025 晴空影像':'')+'輔助，非即時水位');
   if (lowlandCells) estimates.push('沿海養殖低地 '+lowlandCells+' 格以示意地表隔開海面，非實測高程');
   if (sea) estimates.push('海底：有效負高程保留；缺值與近岸水面以下補坡為推估（見 sea.method）');
   if (water.length) estimates.push('湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）');
@@ -330,6 +333,7 @@ export async function build(params, progress = () => {}, env = {}) {
       ...(bsrc.hasAddr ? { buildings_addr: { label: '各縣市政府門牌位置坐標開放資料（樓層校準、糊塊切分與空白聚落補齊）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
       canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
+      ...(cover?.water?.recent ? { optical: {label:'Sentinel-2 L2A · 西部部分地區水岸推估',license:'Contains modified Copernicus Sentinel data (2025)'} } : {}),
       ...(cover ? { worldcover: {label:'ESA WorldCover 2021 v200 · 約 23 m 分類輔助，非即時影像',license:'CC BY 4.0 · Contains modified Copernicus Sentinel data (2021)'} } : {}),
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
       poi: poiStats.matched ? { label: '迷你台灣開放資料（校地、醫療、軌道站點、運動場館）＋OpenStreetMap POI', license: '政府資料開放授權條款第 1 版／ODbL' } : null,
@@ -359,12 +363,22 @@ function beachReference(grid,zones,buildings,roads,P,res) {
       for(const shape of convert(piece.geometry,P)){
         const [a,b,c,d]=bbox(convert===geoLines?[shape]:shape);
         const box=[a-margin,b-margin,c+margin,d+margin];
-        occupied.insert(box,box);
+        occupied.insert(box,{box,line:convert===geoLines?shape:null,margin});
       }
     }
   }
-  return {grid,zones,added:0,protectedAt(x,y){
-    for(const [a,b,c,d] of occupied.query([x,y,x,y]))if(x>=a && x<=c && y>=b && y<=d)return true;
+  return {grid,zones,added:0,protectedAt(x,y,precise=false){
+    for(const {box:[a,b,c,d],line,margin} of occupied.query([x,y,x,y])){
+      if(x<a || x>c || y<b || y>d)continue;
+      if(!precise)return true;
+      // For coast already confirmed by an independent seaward polygon, keep
+      // half a DEM cell around obstacles plus the road's half-width.
+      const buffer=margin-res/2;
+      if(x<a+res/2 || x>c-res/2 || y<b+res/2 || y>d-res/2)continue;
+      if(!line)return true;
+      // A diagonal coastal road's bounding box can include open sea.
+      for(let j=1;j<line.length;j++)if(distSeg(x,y,...line[j-1],...line[j])<=buffer)return true;
+    }
     return false;
   }};
 }
@@ -413,8 +427,13 @@ function buildSea(o, dem, n, pad, res, offshore, reference) {
   // 上述補入的缺值也需計入選框內面積。
   let innerCnt = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) innerCnt += sea[r * n + c];
-  if (innerCnt < 50) return null;
-  const corrected = extendBeachSea(sea,dem,n,res,offshore,reference);
+  // Supplemental sea can meet a mapped harbour, but cannot replace its
+  // finer shoreline just because most DEM centres now fall below water.
+  const observedMask=reference?.marine?.length ? sea.slice() : sea;
+  const seeds=offshoreSeeds(sea,dem,n,res,reference);
+  if (innerCnt+seeds < 50) return null;
+  if(reference)reference.added+=seeds;
+  const corrected = seeds+extendBeachSea(sea,dem,n,res,offshore,reference);
   innerCnt += corrected;
   const dist = edt(sea, n);
   let maxD = 0, observed = 0, nearshore = 0, missing = 0;
@@ -431,9 +450,9 @@ function buildSea(o, dem, n, pad, res, offshore, reference) {
     dem[i] = -depth; if (inner) maxD = Math.max(maxD, depth);
   }
   return {
-    corrected, mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
+    corrected, mask: sea, observedMask, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
     negative_elevation_cells: observed, nearshore_slope_cells: nearshore, missing_slope_cells: missing,
-    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。${corrected ? "依 OSM 海岸線、相連海面與可用衛星分類推估淺灘 "+corrected+" 格。" : ""}`,
+    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。${corrected ? "依 OSM 海岸線及衛星水面或相連海面推估淺灘 "+corrected+" 格。" : ""}`,
   };
 }
 // 歐氏距離轉換（到最近的 0 格，單位＝格；Felzenszwalb）
@@ -526,7 +545,7 @@ function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil, clipP
     const inside = [];
     for (let r = 0; r < n; r++) { const y = ext - r * res; if (y < y0 || y > y1) continue;
       for (let c = 0; c < n; c++) { const x = -ext + c * res; if (x >= x0 && x <= x1 && inRing(x, y, poly[0])) inside.push(r * n + c); } }
-    if (sea && inside.length && inside.reduce((t, i) => t + sea.mask[i], 0) / inside.length > 0.94) continue;
+    if (sea && inside.length && inside.reduce((t, i) => t + sea.observedMask[i], 0) / inside.length > 0.94) continue;
     const vals = inside.map((i) => demRaw[i]).filter((v) => !Number.isNaN(v));
     let level, how;
     if (vals.length >= 4) { level = median(vals); how = '框內 DTM 中位數'; }

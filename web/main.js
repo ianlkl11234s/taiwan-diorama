@@ -162,7 +162,19 @@ const BASE = meta.base_m || 0;
 if (BASE) for (let k = 0; k < grid.data.length; k++) grid.data[k] -= BASE;
 for (const w of water) { if (w.level !== undefined) { w.level -= BASE; w.bottom -= BASE; } }
 const SEA = meta.sea ? (meta.sea.level_m || 0) - BASE : null;
-const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA);
+const shore = !BASE && genPack?.cover?.water;
+const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA, shore);
+// Request the optional texture only where coherent, unmodelled low water
+// occupies a meaningful area. Never turn deep ocean into an inland basin.
+let gaps=0;
+if(shore?.wet)for(let i=0;i<shore.values.length;i++){
+  if(shore.values[i]<235)continue;
+  const k=Math.round((Math.floor(i/shore.n)+.5)*surf.N/shore.n)*surf.M+Math.round((i%shore.n+.5)*surf.N/shore.n);
+  if(!Number.isFinite(surf.WL[k]) && surf.E[k]>=-4 && surf.E[k]<6)gaps++;
+}
+// Do not spread an older water class into floodplains along mapped rivers.
+const lowWater=gaps>Math.max(12,(shore?.n||0)**2*.02) &&
+  (shore.recent>0 || !water.some(w=>w.kind==='river' && w.area>half*half));
 // 水下倍率只影響展示幾何，等深線與吸色保留原始公尺值。
 const seaRange = Math.max(10, meta.sea?.max_depth_m || 0);
 const seaStep = [2, 5, 10, 20, 50, 100, 200, 500].find(v => v >= seaRange / 14) || 1000;
@@ -3127,7 +3139,8 @@ function updateCredits() {
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     tint ? '城市風格的自然地景採用 ESA WorldCover 2021 S2 RGBNIR 區域均色（約 5 公里，CC BY 4.0），僅示意地表與水色。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
-    src.worldcover ? '衛星輔助 · ESA WorldCover 2021 v200（CC BY 4.0），約 23 公尺一格。海岸、田區與樹冠為推估。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
+    src.optical ? src.optical.label+' · '+src.optical.license : null,
+    src.worldcover ? '衛星輔助 · ESA WorldCover 2021 v200（CC BY 4.0），分類約 23 公尺，水岸輔助約 10 公尺。海岸、田區與樹冠為推估。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
     meta.sea?.satellite_shore_cells ? `衛星與海岸線共同補足 ${meta.sea.satellite_shore_cells} 格淺灘，水深為示意。` : null,
     src.sea ? `海底：${src.sea.label}` : null,
     '海岸景物：交通部航港局燈塔、農業部漁業署海上箱網範圍（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors 風機（ODbL）。造型、燈光、轉速與浮環排列為示意。',
@@ -3428,6 +3441,7 @@ farmChk.onchange = () => {
     refreshTrees();
     riceControls();
     farmStatus.textContent = `田區 ${counts.fields} 筆 · 魚塭 ${counts.ponds} 面 · 水路 ${counts.canals} 段 · 農路 ${counts.farmRoads} 段` +
+      (counts.shore ? ' · 低地水面為衛星推估' : '') +
       (counts.recovered ? ' · 衛星與用地推估補池 ' + counts.recovered + ' 面' : '') +
       (counts.fields ? ' · 稻作季節為示意' : '') +
       (counts.inferred ? ` · 另有 ${counts.inferred} 個模型鄰池採用示意水色` : '') +
@@ -3452,7 +3466,13 @@ farmChk.onchange = () => {
   const options = natural ? {
     protectedLand: water.filter(w => w.kind !== 'pond' || w.name || w.area > 20000).map(w => w.rings).concat(excluded),
     terrain:BASE ? null : {data:grid.data,n:grid.n,res:grid.res,ext:grid.ext},
-    cover:genPack?.cover, natural, roads: groundRoads.map(r => r.pts),
+    // Open wetland water is eligible for colour only, never for pond equipment.
+    shoreBarriers:water.map(w=>w.rings).concat(landuse.filter(l=>l.c==='paved' ||
+      ['wood','forest','park','orchard','cemetery','pitch'].includes(l.k)).map(l=>l.rings),
+      farmExclusions((landscapeFeatures||[]).filter(f=>!['wetland','salt_pond'].includes(f.kind)))),
+    // A negative DEM does not imply open sea in a reclaimed lowland.
+    drySurface:lowWater ? {n:surf.M,cells:Uint8Array.from(surf.WL,v=>Number.isFinite(v)?0:1)} : null,
+    cover:genPack?.cover, lowWater, natural, roads: groundRoads.map(r => r.pts),
     cropland: landuse.filter(l => l.k === 'farmland').map(l => l.rings),
     roadWidths: groundRoads.map(r => r.w || 4),
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
@@ -4240,7 +4260,7 @@ const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
 if (shared && !momentId) restoreShot();
 else {
   if (farmPreset) $('riceStage').value = String(farmPreset.stage);
-  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing,roads.length && genPack?.cover,meta.pondPlain?.area))) farmChk.click();
+  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && (lowWater || farmLandscape(water,landuse,meta.size_m,clipRing,roads.length && genPack?.cover,meta.pondPlain?.area)))) farmChk.click();
   if (automatic && profile.kind === 'forest') {
     if (trees.length) $('forestChk').click();
     $('mountainChk').click();

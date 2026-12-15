@@ -1,7 +1,7 @@
 // 只有開啟田園圖層時才載入。一次烘成地表貼圖，避免每塊田各自一個 mesh。
 import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
 import { bridgeFields, buildFarmland, pondSurfaces } from './farmland.js';
-import { farmEvidence } from './worldcover.js';
+import { farmEvidence, waterSupport } from './worldcover.js';
 import { bankWidth, recoverBasins } from './pond-recovery.js';
 import { pondBanks } from './pond-banks.js';
 import { readFarmland } from './farm-sources.js';
@@ -22,7 +22,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     counts.recovered = recovered.length;
     counts.inferred = inferred.length;
     const missing = Object.keys(raw.missing || {});
-    if (!surfaces.length && !Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
+    if (!options.lowWater && !surfaces.length && !Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
 
     // R 田塊色差，G 田區長軸（半圈）或無田作處的乾岸草帶，B 魚塭或水渠，A 農路。
     const ctx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
@@ -196,6 +196,46 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         pixels[i+2]=Math.round(extra[i+2]*extra[i+3]/255);
       }
       ctx.clearRect(-half,-half,2*half,2*half);
+    }
+    const shore=options.cover?.water;
+    if(options.natural && shore && options.terrain){
+      // Keep the rim of each inferred block and the mapped channel network.
+      // Unmapped low water is illustrative only and cannot spawn equipment.
+      const t=options.terrain,dry=options.drySurface;
+      ctx.fillStyle=ctx.strokeStyle='#000';
+      ctx.lineWidth=3;
+      for(const rings of options.shoreBarriers){
+        ctx.beginPath();
+        for(const ring of rings)draw(ring,true);
+        ctx.fill('evenodd');ctx.stroke();
+      }
+      // The soft green bank wash extends 34 m. Only the narrow dike
+      // itself should interrupt a continuous optical water signal.
+      for(const rings of recovered)lines(rings.map(r=>[...r,r[0]]),'#000',bankWidth(rings,k));
+      lines(farm.farmRoads,'#000',4);
+      lines(farm.canals,'#f00',3);
+      const blocked=ctx.getImageData(0,0,size,size).data;
+      ctx.clearRect(-half,-half,2*half,2*half);
+
+      for(let y=0;y<size;y++){
+        const v=1-(y+.5)/size;
+        const row=Math.round((t.ext+half*(2*v-1))/t.res)*t.n;
+        for(let x=0;x<size;x++){
+          const i=4*(y*size+x),u=(x+.5)/size;
+          if(pixels[i] || blocked[i])continue;
+          const h=t.data[row+Math.round((t.ext+half*(2*u-1))/t.res)];
+          if(!(h>=-4 && h<6))continue;
+          const wet=waterSupport(shore,u,v);
+          if(wet===null)continue;
+          if(pixels[i+2]){
+            if(wet<.76)pixels[i+2]=0;
+          }else if(dry && wet>.91 && !blocked[i+3] && (pixels[i+1]<210 || (recovered.length && wet>.98))){
+            if(!dry.cells[Math.round(v*(dry.n-1))*dry.n+Math.round(u*(dry.n-1))])continue;
+            pixels[i+2]=Math.round(180+360*(wet-.91));
+            counts.shore=true;
+          }
+        }
+      }
     }
     // 圓角及水色模糊後再扣一次建築及實際路幅，避免邊緣回滲。
     if (options.natural) {

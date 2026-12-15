@@ -1,6 +1,7 @@
 // 幾何：高程取樣、頂面地形、四面剖面側牆、索引化 TypedArray 建物合併網格、代表性地標與橋梁、深淺水體、樹、AO 預烤與 2D 建物快速點選。
 // 座標約定（全專案一致）：資料包是 x＝東、y＝北（公尺，原點在中心）。
 // Three.js 世界：X＝東、Y＝上、Z＝南（所以 z = -y）。1 單位 = 1 km（S = 0.001）。
+import { waterSupport } from './gen/worldcover.js';
 import * as THREE from 'three';
 import { LANDMARK_BUILDERS, BRIDGE_BUILDERS, T101, hexToRgb01 } from './landmarks-geo.js';
 import {
@@ -70,7 +71,7 @@ export function pointInPoly(x, y, rings) {
 }
 
 // ---------- 顯示用的表面網格 E（公尺，未誇大） ----------
-export function buildSurface(grid, half, N, water, seaLevel = null) {
+export function buildSurface(grid, half, N, water, seaLevel = null, shore = null) {
   const M = N + 1, step = (2 * half) / N;
   const E = new Float32Array(M * M);
   const base = new Float32Array(M * M);
@@ -118,12 +119,31 @@ export function buildSurface(grid, half, N, water, seaLevel = null) {
       const alpha = img[((i - i0) * bw + (j - j0)) * 4 + 3];
       if (alpha < (smallPond ? 1 : 128)) continue;
       const k = i * M + j;
+      // Keep a raised dry rim on shallow anonymous ponds. The same terrain
+      // occludes the water triangles, including when the sea plane is active.
+      if(shore && !w.name && (w.kind==='pond' || w.kind==='water') && Math.abs(lvl)<=5 && base[k]>-4){
+        const support=waterSupport(shore,j/N,i/N);
+        if(support!==null && support<.76){
+          E[k]=Math.max(E[k],lvl+.22);
+          continue;
+        }
+      }
       E[k] += Math.min(0, bot - E[k]) * (smallPond ? alpha / 255 : 1);
       if (alpha < 128) continue;
       WL[k] = Math.max(isNaN(WL[k]) ? -Infinity : WL[k], lvl);
     }
   }
-  if (seaLevel !== null) for (let k = 0; k < M * M; k++) if (E[k] < seaLevel && !(WL[k] >= seaLevel)) WL[k] = seaLevel;
+  if (seaLevel !== null) for (let k = 0; k < M * M; k++) {
+    if(E[k]>=seaLevel || WL[k]>=seaLevel)continue;
+    if(shore && base[k]>-4 && !Number.isFinite(WL[k])){
+      const support=waterSupport(shore,(k%M)/N,Math.floor(k/M)/N);
+      if(support!==null && support<.74){
+        E[k]=seaLevel+.32;
+        continue;
+      }
+    }
+    WL[k]=seaLevel;
+  }
   return { E, N, M, step, half, waterLevels, WL, seaLevel };
 }
 

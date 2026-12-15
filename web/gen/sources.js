@@ -3,7 +3,8 @@ import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import coverURL from '../../data/worldcover.pmtiles?url';
-import { COVER_Z, localCover } from './worldcover.js';
+import waterURL from '../../data/watercover.pmtiles?url';
+import { COVER_Z, localCover, localWater } from './worldcover.js';
 import landscapeURL from '../../data/landscape.pmtiles?url';
 import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
@@ -13,6 +14,7 @@ import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   /
 const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
 export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
+  watercover: new URL(waterURL,self.location.href).href,
   worldcover: new URL(coverURL,self.location.href).href,
   landscape: new URL(landscapeURL, self.location.href).href,
   hiking: new URL(hikingURL, self.location.href).href,
@@ -32,7 +34,7 @@ function bundledSource(url) {
     getKey: () => url,
     async getBytes(offset, length, signal) {
       if (!file) {
-        if (url === DATA.worldcover && AbortSignal.timeout && AbortSignal.any) {
+        if ((url === DATA.worldcover || url === DATA.watercover) && AbortSignal.timeout && AbortSignal.any) {
           const deadline = AbortSignal.timeout(3000);
           signal = signal ? AbortSignal.any([signal,deadline]) : deadline;
         }
@@ -51,7 +53,7 @@ function bundledSource(url) {
 }
 
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','landscape','worldcover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','landscape','worldcover','watercover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -84,7 +86,7 @@ function limitTileRequest(source, work) {
 
 // 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
 // 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
-const immutableTileKeys = new Set(['hiking','landscape','worldcover', ...Object.keys(SRC_FILES)]);
+const immutableTileKeys = new Set(['hiking','landscape','worldcover','watercover', ...Object.keys(SRC_FILES)]);
 const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
 const completedTiles = new Map();
@@ -161,7 +163,16 @@ export async function readCover(bb,P,half,clipRing) {
     const tile = await getZxy('worldcover',COVER_Z,x,y).catch(() => null);
     if(tile?.data) tiles.set(x+'/'+y,new Uint8Array(tile.data));
   }));
-  return localCover(tiles,P,half,clipRing);
+  const cover=localCover(tiles,P,half,clipRing);
+  if(cover?.cells.includes(80)){
+    const water=new Map();
+    await Promise.all(tilesFor(bb,COVER_Z).map(async ([x,y])=>{
+      const tile=await getZxy('watercover',COVER_Z,x,y).catch(()=>null);
+      if(tile?.data)water.set(x+'/'+y,new Uint8Array(tile.data));
+    }));
+    cover.water=localWater(water,P,half,clipRing);
+  }
+  return cover;
 }
 
 export async function readVector(key, layers, bb, z = 14) {

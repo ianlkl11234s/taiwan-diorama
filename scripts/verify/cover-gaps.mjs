@@ -46,3 +46,19 @@ export function waterChanges(previous,current,reference) {
   }
   return counts;
 }
+
+// Count the threshold against raw intersections, never rounded site scores.
+export function waterSummary(scores) {
+  let hit=0,union=0,sites=0,passed=0,sum=0;
+  for(const score of scores){
+    if(!score)continue;
+    const area=score.hit+score.extra+score.miss;
+    if(!area)continue;
+    hit+=score.hit;
+    union+=area;
+    sites++;
+    sum+=score.hit/area;
+    if(score.hit*4>=area*3)passed++;
+  }
+  return {sites,passed,pooled:union?hit/union:null,mean:sites?sum/sites:null};
+}

@@ -2,7 +2,7 @@
 // node scripts/verify/compare_cover.mjs <preview URL> <run name> [site ...]
 // node scripts/verify/compare_cover.mjs --score <run name> [site ...]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { largestGaps, waterChanges } from './cover-gaps.mjs';
+import { largestGaps, waterChanges, waterSummary } from './cover-gaps.mjs';
 import { SITES, SENTINEL_CANDIDATES } from './verify_taiwan_samples.mjs';
 
 const [url,run,...ids]=process.argv.slice(2);
@@ -154,6 +154,13 @@ try{
  }
 }finally{await browser?.close()}
 await writeFile(dir+'/scores.json',JSON.stringify(results,null,2));
+const verified=results.filter(r=>r.sentinel);
+const summary={
+ current:waterSummary(verified.map(r=>r.sentinel)),
+ before:verified.length && verified.every(r=>r.before?.sentinel) ? waterSummary(verified.map(r=>r.before.sentinel)) : null,
+ holdout:waterSummary(verified.filter(r=>r.cohort==='holdout').map(r=>r.sentinel))
+};
+await writeFile(dir+'/summary.json',JSON.stringify(summary,null,2));
 // Self-contained, offline review of aligned masks. No map provider keys or web requests.
 const template=await readFile(new URL('./cover-report.html',import.meta.url),'utf8');
-await writeFile(dir+'/index.html',template.replace('/*DATA*/',JSON.stringify({maps,results}).replaceAll('<','\\u003c')));
+await writeFile(dir+'/index.html',template.replace('/*DATA*/',JSON.stringify({maps,results,summary}).replaceAll('<','\\u003c')));

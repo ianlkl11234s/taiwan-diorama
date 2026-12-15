@@ -81,3 +81,65 @@ export function farmEvidence(grid,size){
   }
   return map;
 }
+
+// Separately packed near-native water and validity planes. Smooth over ~10 m
+// before interpolating so a single resampled pixel cannot draw a new pool.
+export function localWater(tiles,P,half,clipRing) {
+  if(!tiles.size)return null;
+  const n=Math.ceil(half/5),step=2*half/n;
+  const raw=new Uint8Array(n*n),values=new Uint8Array(n*n),clear=new Uint8Array(n*n);
+  const plane=1024*1024/8;
+  let recent=0;
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+    const x=(c+.5)*step-half,y=half-(r+.5)*step;
+    if(clipRing && !inRing(x,y,clipRing))continue;
+    const [lon,lat]=P.inv(x,y);
+    const u=(lon+180)/360*2**COVER_Z,v=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*2**(COVER_Z-1);
+    const a=Math.floor(u),b=Math.floor(v),tile=tiles.get(a+'/'+b);
+    if(tile?.length!==2*plane && tile?.length!==4*plane)continue;
+    const bit=Math.floor((v-b)*1024)*1024+Math.floor((u-a)*1024);
+    const mask=128>>(bit&7),offset=bit>>3;
+    if(!(tile[plane+offset]&mask))continue;
+    const prior=tile[offset]&mask?1:0;
+    // A clear observation gets four votes, the older prior one. Cloud and
+    // missing observations fall back to the original land-cover estimate.
+    if(tile[3*plane+offset]&mask){
+      recent++;
+      clear[r*n+c]=1;
+      raw[r*n+c]=1+prior+((tile[2*plane+offset]&mask)?4:0);
+    }else raw[r*n+c]=1+prior*5;
+  }
+  const broad=[1,4,6,4,1],fine=[0,1,3,1,0];
+  let wet=0;
+  for(let i=0;i<raw.length;i++){
+    if(!raw[i])continue;
+    const c=i%n,kernel=clear[i]?fine:broad;
+    let sum=0,total=0;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      if(c+dx<0 || c+dx>=n)continue;
+      const v=raw[i+dy*n+dx];
+      if(!v)continue;
+      const weight=kernel[dy+2]*kernel[dx+2];
+      total+=weight;
+      sum+=(v-1)*weight;
+    }
+    if(total<(clear[i]?12:100))continue;
+    // The annual land class requires a wider continuous core. Direct optical
+    // evidence can retain narrow basins at roughly half neighbourhood cover.
+    const fraction=sum/(5*total);
+    const support=clear[i]?Math.min(1,1.65*fraction):fraction;
+    values[i]=1+Math.round(254*support);
+    if(values[i]>=230)wet++;
+  }
+  return {n,values,wet,recent};
+}
+
+// u,v are normalized from the north-west. Unknown cells never vote for land.
+export function waterSupport(grid,u,v) {
+  const {n,values}=grid;
+  const x=Math.max(0,Math.min(n-1,u*n-.5)),y=Math.max(0,Math.min(n-1,v*n-.5));
+  const c=Math.floor(x),r=Math.floor(y),i=r*n+c,j=c<n-1?i+1:i,k=r<n-1?n:0;
+  const a=values[i],b=values[j],d=values[i+k],e=values[j+k];
+  if(!a||!b||!d||!e)return null;
+  return (a+(b-a)*(x-c)+(y-r)*(d-a+(e-d-b+a)*(x-c))-1)/254;
+}

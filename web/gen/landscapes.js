@@ -1,5 +1,5 @@
 // 地景補充層以來源 id 去除跨磚重複，沿模型裁切輪廓裁切，投影後均為公尺。
-import { coverAt } from './worldcover.js';
+import { coverAt, waterSupport } from './worldcover.js';
 import pc from 'polygon-clipping';
 import { clipLine, inRing, inPoly, polyArea, bbox } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
@@ -36,6 +36,7 @@ export function localLandscapes(raw, P, half, clipRing) {
         const rings = closed.map(r => r.slice(0,-1));
         if (polyArea(rings) <= 2) continue;
         if (props.kind==='offshore') (result.offshore ??= []).push(rings);
+        else if (props.kind==='outer_coast') (result.marine ??= []).push(rings);
         else if (props.kind==='coast_hint') (result.coast ??= []).push(rings);
         else if (props.kind==='pond_inland') (result.inland ??= []).push(rings);
         else if (props.kind==='pond_plain') (result.plains ??= []).push(rings);
@@ -151,4 +152,22 @@ export function protectLowlands(dem,n,res,landscape,water,level,bankCover=null,p
     raised+=banks.length;
   }
   return raised;
+}
+
+// Some coastal DEMs end on positive ground. The closed OSM land boundary
+// supplies the sea side, not a water label for inland depressions.
+export function offshoreSeeds(sea,dem,n,res,reference){
+  if(!reference?.marine?.length || !reference.grid.water)return 0;
+  const {half,water}=reference.grid,mid=(n-1)/2;
+  let added=0;
+  for(let i=0;i<sea.length;i++){
+    if(sea[i] || !(dem[i]>=0 && dem[i]<=24))continue;
+    const x=(i%n-mid)*res,y=(mid-Math.floor(i/n))*res;
+    if(Math.max(Math.abs(x),Math.abs(y))>half)continue;
+    if(waterSupport(water,.5+x/(2*half),.5-y/(2*half))<.9 ||
+       reference.protectedAt(x,y,true) || !reference.marine.some(r=>inPoly(x,y,r)))continue;
+    sea[i]=1;
+    added++;
+  }
+  return added;
 }
