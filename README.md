@@ -54,6 +54,8 @@
 - 福隆的浴場與水質測站分開標示。測站顯示資料內的採樣日期，不能據此判斷目前水質或是否開放。港船、遊客與陽傘都是示意。
 - 光電場、貨櫃場、校園、運動場、跑道、濕地與岩岸會隨當地圖資呈現。小物件數量會依顯示品質調整。地景名稱只出現在互動畫面。
 
+自由選區生成時會參考 ESA WorldCover 2021 的地表分類，協助辨認沿海水面、農田空隙與林冠。這是歷史資料，細田埂、現有樓高與果樹品種不能靠它判定。田園的「自然地景」會使用分類輔助，切到圖資輪廓可對照原始田界。海床修正屬於生成地形，切換地景裝飾仍會保留。
+
 ## 建築高度與效能
 
 點建築可查看高度來源。建物輪廓與樓高可能來自不同資料，只有部分建物使用門牌分棟或校準。建照與官方樓層也要換算為公尺。
@@ -147,6 +149,7 @@ python3 scripts/serve.py --port 4384
 | 道路／水體／軌道／POI | © OpenStreetMap contributors ＋ 政府開放資料 | ODbL ／ 政府資料開放授權條款第 1 版 |
 | 田區與養殖水體 | [Fields of The World](https://fieldsofthe.world/) 2025 田界經整形、© OpenStreetMap contributors 魚塭與衛星偵測交叉比對 | CC BY 4.0 ／ ODbL，contains modified Copernicus Sentinel data |
 | 水路與農路 | 宜蘭農田水利管理處、© OpenStreetMap contributors、農業部農村發展及水土保持署 | 宜蘭來源為公開分享，另行散布前須確認條款 ／ ODbL ／ 政府資料開放授權條款第 1 版 |
+| 衛星分類 | [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access) · Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium | CC BY 4.0，重投影與降採樣 |
 | 地方景觀 | © OpenStreetMap contributors、[農業部農情調查](https://data.gov.tw/dataset/7302)、[海保署海灘水質](https://data.gov.tw/dataset/161499) · [資料處理與限制](data/SOURCE.md) | ODbL ／ 政府資料開放授權條款第 1 版 |
 | 海岸景物 | 航港局燈塔（6091）、漁業署海上箱網範圍（127504）、© OpenStreetMap contributors 風機 | 政府資料開放授權條款第 1 版 ／ ODbL |
 | 地圖底圖 | OpenFreeMap、OpenStreetMap、內政部國土測繪中心（NLSC）、Esri | 依各底圖條款署名 |

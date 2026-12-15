@@ -45,3 +45,27 @@
 - 海側遮罩限本島閉合海岸、浴場範圍與沙灘相交且測站相距不超過 0.002 度。以浴場周圍 0.006 度扣除陸地、沙灘和 0.00009 度緩衝。此版僅福隆符合。新生成模型從已確認海面四方向擴張，遮罩內 0 至 16 公尺相連格點視為 −1.5 公尺淺灘。此為視覺推估，會改變生成模型地形，原始 DEM 不變。1.6 公里福隆樣區修正 886 格，數量記於 `meta.sea.coastline_estimated_cells`。關閉裝飾圖層仍保留地形修正。
 
 重建需 Python 3、Shapely 2、ogr2ogr、tippecanoe，以及同層 taipei-gis-analytics 下的 `data/raw/osm/taiwan-latest.osm.pbf` 與 `data/shared/boundaries/statistics_township_reference.geojson`。在專案根目錄執行 `python3 scripts/p1/build_landscapes.py --fetch --extract`，中間檔位於 `work/landscape/`。年度或筆數變動會停止，應重新核對資料、對照表與介面年份。已有中間檔可略去旗標。以 `pmtiles verify data/landscape.pmtiles` 和 `node scripts/verify/verify_landscapes.mjs` 檢查。
+
+## 衛星地表輔助與比對 P44–P52
+
+- © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium。來源為 [WorldCover v200](https://esa-worldcover.org/en/data-access)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。四張原始 10 m 分類影像依眾數重投影為 Web Mercator z12、每磚 384² 個 uint8、北向上、約 23 m。1,333 磚只涵蓋建置腳本列出的範圍。0 表示未知。
+- 線上生成只取選區附近的分類圖磚。模型約每 20 m 取樣，中心與 3×3 鄰格至少七格同類才輔助生成。缺值不參與。保留原樓高，僅對面積至少 150 m² 且中心落在自身輪廓的建築檢查歷史水面衝突。工業與光電用地另查穩定樣點中水面是否過半，僅記錄疑點。
+- P43 福隆淺灘規則仍保留。另加 147 個海側候選區，以本島海岸附近的沙灘緩衝 0.004 度、港區 0.007 度，扣除陸地和沙地與其 0.00013 度緩衝。新增推估格需與已確認海域相連、在海側、地形高 0 至 24 m、衛星分類穩定為水並避開道路和建物外框。修正沿用 −1.5 m 示意淺灘。河岸只在既有河道旁的裸地加沉積物色調。
+- 田區僅由既有田區往外補縫，水面、建成區和林地可限制補縫。衛星切片聯集先與單一 OSM 池塘相交，覆蓋至少一半且達 30 m² 才確認。既有推估鄰池不作設施依據。未納入 MOA 衍生魚塭與其 union，公開使用條件待確認。
+- 另用 [Earth Search](https://earth-search.aws.element84.com/v1/) 的 [Sentinel-2 L2A](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S2L2A.html) 做離線檢查，Contains modified Copernicus Sentinel data (2026)。每次查詢第一頁最多 100 景、全景雲量低於 55%，優先不同日的少雲影像。綠光、近紅外光雙線性重投影，SCL 最近鄰只留 4、5、6 類；NDWI 大於 0 為候選水面。至少兩期同判且勝過反方才納入。含雲、投票相同、無資料均不計。影像與資料日期列於各站 JSON。僅作重疊檢查，無法判定曬池、浮動設施或現況安全。
+
+### 重跑
+
+使用 Python 3、GDAL CLI 和 Python bindings、numpy、pmtiles、Shapely 2、tippecanoe。先完成前節地景資料準備；已備妥的圖磚可略過重建。瀏覽器測試使用 Playwright 和本機 Chrome，預設無視窗。以下用目前的樣區座標與日期範圍。
+
+```sh
+python3 scripts/p1/build_worldcover.py --fetch
+python3 scripts/p1/build_landscapes.py
+node scripts/verify/verify_worldcover.mjs
+python3 scripts/verify/verify_sentinel_water.py --end 2026-12-15 --site fulong 121.944556 25.022306 --site anping 120.16342 22.96822
+python3 scripts/verify/verify_sentinel_water.py --end 2026-12-15 --site annan 120.12068 23.0231 --dates 5
+npm run build
+npm run preview -- --host 127.0.0.1 --port 4417
+```
+
+在另一終端執行 `node scripts/verify/compare_cover.mjs http://127.0.0.1:4417 baseline`，變更並重建後執行 `COVER_BASELINE=baseline node scripts/verify/compare_cover.mjs http://127.0.0.1:4417 candidate`。只重算現有資料可將 URL 改成 `--score`。可在執行名後列出樣區 id。輸出存於 `work/landscape/satellite/<執行名>/`，包括離線報告與評分 JSON。具備前後資料且有 Sentinel 參考的水面分數若下降，程式會以非零狀態結束。缺少對照檔時只列現有結果。WorldCover 參與生成，其分數不能當獨立驗證。
