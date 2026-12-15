@@ -2791,7 +2791,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
 
   const now = performance.now();
   if (weatherOnly) { dirty = true; return; }
-  if (!fastDrag || now - lastShadowBakeMs >= 65) {
+  if (!fastDrag || now - lastShadowBakeMs >= (lowPower ? 100 : 65)) {
     lastShadowBakeMs = now;
     bakeFloorShadow(fastDrag);
     renderer.shadowMap.needsUpdate = true;
@@ -3435,6 +3435,9 @@ function savePoster() {
           renderer.setDrawingBufferSize(w,h,1);
           camera.aspect = w/h;
           camera.updateProjectionMatrix();
+        } else if (ratio < displayDpr()) {
+          resized = true;
+          renderer.setDrawingBufferSize(size.x, size.y, displayDpr());
         }
         renderMain(true);
       },
@@ -3488,6 +3491,7 @@ function updateQuality() {
   $('qualityLabel').textContent = quality.value === 'auto' ? '自動 · ' + label : label;
   $('qualityHint').textContent = next ? '限制畫面像素、陰影和動態更新頻率。' : '提高畫面與陰影解析度，耗電量較高。';
   if (next === lowPower) return;
+  slowFrames = 0;
   lowPower = next;
   crowdCache?.invalidate();
   disposePostTargets();
@@ -3530,6 +3534,7 @@ let frameTimer, lastDraw = 0;
 addEventListener('pagehide', event => {
   if (event.persisted) return;
   clearTimeout(frameTimer);
+  clearTimeout(settleShadowTimer);
   satelliteRequest?.abort();
   farmWorker?.terminate();
   aoWorker?.terminate();
@@ -3569,7 +3574,10 @@ function updateResolution(now) {
     lastMotion=now;
   } else if (gap>220) motionFrames=slowFrames=0;
   const maxDpr = displayDpr();
-  const ratio=maxDpr>1.4 && slowFrames>=6 ? maxDpr*.84 : maxDpr;
+  // 節能裝置的 DPR 上限是 1.25，也要能在連續掉幀時降載。
+  // 鏡頭穩定 220 ms 後恢復原解析度，幾何、貼圖和匯出均不降級。
+  const ratio = slowFrames >= 6 && (lowPower || maxDpr > 1.4)
+    ? maxDpr * (lowPower ? 0.8 : 0.84) : maxDpr;
   if (currentDpr===ratio) return;
   currentDpr=ratio;
   renderer.setPixelRatio(ratio);
@@ -3585,7 +3593,7 @@ function frame(now) {
     document.addEventListener('visibilitychange', () => requestAnimationFrame(frame), { once: true });
     return;
   }
-  if (lowPower && !dirty && !viewChanged && !perfRec && now - lastDraw < 1000 / 30 - 1) {
+  if (lowPower && !viewChanged && !perfRec && (!dirty || tTime !== tTimeTarget) && now - lastDraw < 1000 / 30 - 1) {
     requestAnimationFrame(frame);
     return;
   }
@@ -3613,7 +3621,9 @@ function frame(now) {
   } else requestAnimationFrame(frame);
   if (perfRec) { perfRec.t.push(now); perfRec.step?.(now); dirty = true; }
   if (tTime !== tTimeTarget) {
-    tTime += (tTimeTarget - tTime) * 0.14;
+    // 節能模式約每秒 30 幀，依經過時間補足插值，維持與 60 幀相同的轉場時長。
+    const blend = lowPower ? 1 - 0.86 ** Math.min(3, Math.max(1, (now - lastDraw) * 0.06)) : 0.14;
+    tTime += (tTimeTarget - tTime) * blend;
     if (Math.abs(tTime - tTimeTarget) < 1e-3) tTime = tTimeTarget;
     applyLook(tTime !== tTimeTarget);
   }
