@@ -145,8 +145,8 @@ function cropGround(ctx, f, surf) {
     const c = Math.cos(ang), s = Math.sin(ang), step = 4;
     const segments = Math.min(96, Math.max(2, Math.ceil(L/5)));
     const elevation = (u,v) => sampleE(surf.E,surf.half,surf.N,cx+u*c-v*s,cy+u*s+v*c);
-    ctx.strokeStyle = 'rgba(44,82,28,.42)';
-    ctx.lineWidth = step * 0.39;
+    ctx.strokeStyle = 'rgba(39,75,28,.55)';
+    ctx.lineWidth = step * 0.54;
     ctx.beginPath();
     for (let v = -Math.floor(W / 2 / step) * step; v < W / 2; v += step) {
       const target = elevation(0,v);
@@ -177,16 +177,21 @@ function cropGround(ctx, f, surf) {
   // 大果園的遠景樹冠烘入同張貼圖，行距和交錯量與近景果樹相近。
   if (f.kind==='orchard' && L*W>5000 && !['pineapple','grape','betel','banana','papaya'].includes(f.crop)) {
     ctx.lineCap='round';
-    ctx.lineWidth=f.crop==='mango' ? 5.4 : 4.3;
-    ctx.setLineDash([.5,8]);
+    const width=f.crop==='mango' ? 5.7 : f.crop==='guava' ? 3.8 : 4.3;
+    // Alternating pairs of crowns break up the repeated dot pattern.
+    ctx.setLineDash([1.2,7.3,.45,8.05]);
     for (let parity=0;parity<2;parity++) {
-      ctx.strokeStyle=parity ? 'rgba(46,91,32,.66)' : 'rgba(57,103,40,.68)';
+      ctx.strokeStyle=parity ? 'rgba(37,81,29,.76)' : 'rgba(56,100,38,.76)';
+      ctx.lineWidth=width;
       ctx.lineDashOffset=parity*2.8;
       ctx.beginPath();
       for (let y=(-Math.floor(W/2/step)+parity)*step; y<W/2; y+=2*step) {
         ctx.moveTo(-L/2,y);
         ctx.lineTo(L/2,y);
       }
+      ctx.stroke();
+      ctx.lineWidth=width*.48;
+      ctx.strokeStyle='rgba(162,184,79,.45)';
       ctx.stroke();
     }
   }

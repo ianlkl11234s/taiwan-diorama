@@ -282,8 +282,10 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
         const h = 1.8 + hash(`${row.x}:${row.y}`) * 0.8;
         trunks.push({ ...row, z: row.z + h / 2, sx: 0.26, sy: h, sz: 0.26 });
         row.z += h + r * 0.65;
-        row.sx = row.sz = w;
-        row.sy = r;
+        const growth = .86 + .14*hash('crown:'+row.x+':'+row.y);
+        row.sx = w*growth;
+        row.sz = w*(crop==='mango' ? .86 : .95)*growth;
+        row.sy = r*growth;
         row.tint = tint;
       }, 2.8);
       counts.trees += n;
