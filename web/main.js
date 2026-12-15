@@ -1,3 +1,4 @@
+import lmCfg from './landmarks.json';
 import { inlandWater } from './inland-water.js';
 import { sceneProfile } from './scene-profile.js';
 import { farmLandscape, farmPresets } from './farm-presets.js';
@@ -92,8 +93,7 @@ if (!genPack && PACK_NAME === 'xiangshan-xinyi') {
 }
 
 // 若資料包尚未內嵌 bridges（舊資料包）或新地標，讀 web/landmarks.json 即時補上框內橋梁與代表建築
-try {
-  const lmCfg = await fetch('./landmarks.json').then((r) => r.json());
+{
   if (!feats.bridges?.length && lmCfg.bridges?.length) {
     feats.bridges = [];
     for (const br of lmCfg.bridges) {
@@ -111,7 +111,7 @@ try {
     }
   }
   // 舊資料包建築地標即時補配（大巨蛋、國父紀念館、陶朱隱園、85 大樓、中正紀念堂等）
-  const pickerPre = new BuildingPicker(blds, 50);
+  let pickerPre;
   for (const lm of lmCfg.landmarks || []) {
     if (lm.kind === '101') {
       const tower = blds.find(b => b.lm === '101');
@@ -123,6 +123,7 @@ try {
     }
     const [lx, ly] = P_PROJ.fwd(lm.at[0], lm.at[1]);
     if (Math.abs(lx) > half || Math.abs(ly) > half) continue;
+    pickerPre ??= new BuildingPicker(blds, 50);
     const bid = pickerPre.pick(lx, ly, lm.radius_m || 60);
     if (bid >= 0 && !blds[bid].lm) {
       blds[bid].lm = lm.kind;
@@ -130,7 +131,7 @@ try {
       if (lm.color) blds[bid].lm_color = lm.color;
     }
   }
-} catch { /* 離線無 landmarks.json 時略過 */ }
+}
 
 const grid = new HeightGrid(meta, hBuf);
 const BASE = meta.base_m || 0;

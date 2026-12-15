@@ -45,18 +45,27 @@ const getPM = (k) => (pm[k] ||= new PMTiles(k === 'hiking' ? hikingSource(DATA[k
 const smallDevice = globalThis.navigator?.deviceMemory <= 4 || globalThis.navigator?.hardwareConcurrency <= 4;
 const MAX_TILE_REQUESTS = smallDevice ? 3 : 6;
 let activeTileRequests = 0;
-const waitingTileRequests = [];
-function limitTileRequest(work) {
+// 同一檔案的各張圖磚會等同一份 PMTiles 目錄。輪流取不同圖層，
+// 讓每個來源的第一張能及早啟動，不提高同時傳輸上限。
+const queues = new Map();
+function drainTiles() {
+  while (activeTileRequests < MAX_TILE_REQUESTS && queues.size) {
+    const [source, queue] = queues.entries().next().value;
+    queues.delete(source);
+    const { work, resolve, reject } = queue.shift();
+    if (queue.length) queues.set(source, queue);
+    activeTileRequests++;
+    Promise.resolve().then(work).then(resolve, reject).finally(() => {
+      activeTileRequests--;
+      drainTiles();
+    });
+  }
+}
+function limitTileRequest(source, work) {
   return new Promise((resolve, reject) => {
-    const run = () => {
-      activeTileRequests++;
-      Promise.resolve().then(work).then(resolve, reject).finally(() => {
-        activeTileRequests--;
-        waitingTileRequests.shift()?.();
-      });
-    };
-    if (activeTileRequests < MAX_TILE_REQUESTS) run();
-    else waitingTileRequests.push(run);
+    if (!queues.size) queueMicrotask(drainTiles);
+    if (!queues.has(source)) queues.set(source, []);
+    queues.get(source).push({ work, resolve, reject });
   });
 }
 
@@ -84,7 +93,7 @@ function rememberTile(key, value) {
     completedTiles.delete(oldest);
   }
 }
-function loadTile(key, work, cache = false) {
+function loadTile(key, work, cache = false, source = 'terrain') {
   if (cache && completedTiles.has(key)) {
     const value = completedTiles.get(key);
     // LRU：常用的相鄰圖磚在重建或切換圖層時不重抓。
@@ -93,7 +102,7 @@ function loadTile(key, work, cache = false) {
   }
   let task = inFlightTiles.get(key);
   if (!task) {
-    task = limitTileRequest(work);
+    task = limitTileRequest(source, work);
     inFlightTiles.set(key, task);
     task.then(
       (value) => {
@@ -110,7 +119,7 @@ function getZxy(key, z, x, y) {
     const tile = await timed(getPM(key).getZxy(z, x, y));
     if (tile?.data) stats.bytes += tile.data.byteLength;
     return tile;
-  }, immutableTileKeys.has(key));
+  }, immutableTileKeys.has(key), key);
 }
 
 export const lon2x = (lon, z) => ((lon + 180) / 360) * 2 ** z;

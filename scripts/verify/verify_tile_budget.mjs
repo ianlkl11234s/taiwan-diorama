@@ -38,6 +38,10 @@ const mobile = scheduler({navigator:{deviceMemory:4}}, {});
 peak = 0;
 await Promise.all(Array.from({length:12}, (_,i) => mobile.loadTile(i,read)));
 assert.equal(peak,3);
+const order = [];
+await Promise.all(['dem','buildings','osm'].flatMap(layer =>
+  [0,1,2].map(i => mobile.loadTile(layer+i, () => order.push(layer+i), false, layer))));
+assert.deepEqual(order.slice(0,3), ['dem0','buildings0','osm0']);
 // 低記憶體環境僅容納一張 3 MiB 圖磚，大於預算的單張不留存。
 let loads = 0;
 const sized = mib => async () => ({ id: ++loads, data: { byteLength: mib * 1048576 } });

@@ -1,3 +1,4 @@
+import landmarks from './landmarks.json';
 import { farmPresets } from './farm-presets.js';
 // 微縮地景・外層頁面：選地點（MapLibre 淡色地圖＋可拖曳方框）→ 生成（進度）→ iframe 載入 viewer.html 看模型。
 // 沒有後端時（GitHub Pages，backend.json 是 {api:false}）＝「靜態模式」：在瀏覽器的 Web Worker 裡生成（web/gen/，
@@ -1214,7 +1215,7 @@ let gaz = null;
 function loadGaz() {
   return (gaz ||= Promise.all([
     fetch(PLACENAMES).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
-    fetch('./landmarks.json').then((r) => r.json()).catch(() => ({ landmarks: [] })),
+    landmarks,
     fetch('./placename-fame.json').then((r) => r.json()).catch(() => ({ rows: [] })),
   ]).then(([d, lm, fame]) => {
     // 地標表（建築＋橋梁）也能搜到
