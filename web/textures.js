@@ -242,7 +242,7 @@ export function swellTexture() {
 }
 
 // 海岸距離只需數十公尺。以格網向前、向後各掃一次，自訂切塊邊緣不會起浪。
-export function coastTexture({ E, M, step, seaLevel, half }, water = []) {
+export function coastTexture({ E, M, step, seaLevel, half }, water = [], features = []) {
   const distance = Uint8Array.from(E, h => h > seaLevel ? 0 : 255);
   for (const sign of [1, -1]) {
     for (let i = sign > 0 ? 0 : M - 1; i >= 0 && i < M; i += sign) {
@@ -261,34 +261,54 @@ export function coastTexture({ E, M, step, seaLevel, half }, water = []) {
   for (let i = 0; i < distance.length; i++) distance[i] = Math.min(255, distance[i] * step);
   // 同一張貼圖的 G 通道只在有河流面時建立。沿實際河面柔化交界，不增加每幀取樣。
   const rivers = water.filter(w => ['river','riverbank','tidal'].includes(w.kind) && Math.abs(w.level-seaLevel) < 1);
-  let tex;
-  if (rivers.length) {
+  // B 為濕地、A 為港池之外的開放度。Red/RG 紋理未提供的 BA 預設是 0、1。
+  const wet = features.filter(f => f.rings && ['wetland','mangrove','mud','salt_pond'].includes(f.kind));
+  const ports = features.filter(f => f.rings && ['harbour','marina'].includes(f.kind));
+  // 接海港池常只出現在基礎水體。basin 也可能是滯洪池，只在海平面視為靜水。
+  for (const w of water) if (w.kind==='harbour' || w.kind==='marina' ||
+      (w.kind==='basin' && Math.abs(w.level-seaLevel)<0.05)) ports.push(w);
+  const channels = wet.length || ports.length ? 4 : rivers.length ? 2 : 1;
+  const bytes = channels === 1 ? distance : new Uint8Array(distance.length * channels);
+  if (channels > 1) {
+    for (let i=0; i<distance.length; i++) {
+      bytes[i*channels] = distance[i];
+      if (channels === 4) bytes[i*4+3] = 255;
+    }
     const c = document.createElement('canvas');
     c.width = c.height = M;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d',{willReadFrequently:true});
     const scale = M/(2*half);
-    g.setTransform(scale,0,0,-scale,M/2,M/2);
-    for (const w of rivers) {
-      g.beginPath();
-      for (const ring of w.rings) {
-        g.moveTo(...ring[0]);
-        for (let i=1; i<ring.length; i++) g.lineTo(...ring[i]);
-        g.closePath();
+    function paint(list,channel,metres) {
+      if (!list.length || !g) return;
+      g.clearRect(0,0,M,M);
+      g.save();
+      g.setTransform(scale,0,0,-scale,M/2,M/2);
+      for (const f of list) {
+        g.beginPath();
+        for (const ring of f.rings) {
+          g.moveTo(...ring[0]);
+          for (let i=1; i<ring.length; i++) g.lineTo(...ring[i]);
+          g.closePath();
+        }
+        g.fill('evenodd');
       }
-      g.fill('evenodd');
+      g.resetTransform();
+      g.filter = 'blur(' + Math.min(32, metres*scale) + 'px)';
+      g.globalCompositeOperation = 'copy';
+      g.drawImage(c,0,0);
+      g.restore();
+      const mask = g.getImageData(0,0,M,M).data;
+      for (let i=0; i<distance.length; i++) {
+        const value = mask[i*4+3];
+        bytes[i*channels+channel] = channel===3 ? 255-value : value;
+      }
     }
-    g.resetTransform();
-    g.filter = 'blur(' + Math.min(32, 32*scale) + 'px)';
-    g.globalCompositeOperation = 'copy';
-    g.drawImage(c,0,0);
-    const mask = g.getImageData(0,0,M,M).data;
-    const rg = new Uint8Array(distance.length * 2);
-    for (let i=0; i<distance.length; i++) {
-      rg[i*2] = distance[i];
-      rg[i*2+1] = mask[i*4+3];
-    }
-    tex = new THREE.DataTexture(rg,M,M,THREE.RGFormat);
-  } else tex = new THREE.DataTexture(distance, M, M, THREE.RedFormat);
+    paint(rivers,1,32);
+    paint(wet,2,14);
+    paint(ports,3,24);
+  }
+  const format = channels===4 ? THREE.RGBAFormat : channels===2 ? THREE.RGFormat : THREE.RedFormat;
+  const tex = new THREE.DataTexture(bytes,M,M,format);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;

@@ -6,9 +6,9 @@
 import { chromium, firefox, webkit } from 'playwright';
 const BASE = process.env.BASE || 'http://localhost:4386/taiwan-diorama';
 const ENGINES = {
-  chrome: () => chromium.launch({ channel: 'chrome', headless: false }),
-  firefox: () => firefox.launch({ headless: false }),
-  webkit: () => webkit.launch({ headless: false }),
+  chrome: () => chromium.launch({ channel: 'chrome', headless: process.env.DIORAMA_HEADED !== '1' }),
+  firefox: () => firefox.launch({ headless: process.env.DIORAMA_HEADED !== '1' }),
+  webkit: () => webkit.launch({ headless: process.env.DIORAMA_HEADED !== '1' }),
 };
 const pick = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ENGINES);
 const places = () => JSON.parse(localStorage.getItem('diorama.places') || '[]');

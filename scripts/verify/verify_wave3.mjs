@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 第三波實機 GPU 驗收：
+// 第三波WebGL 驗收：
 // 1. 地圖頁經緯度定位＋底圖切換（臺灣地圖／衛星影像）
 // 2. 收藏模型（pack=xiangshan-xinyi）預設 1.0x＋自動補載 9 大類 POI＋左側可收納側欄＋收合狀態摘要
 // 3. 新風格「紙質透光 (paper)」日景／近景／夜景 vs 「夕陽暖光 (warm)」
@@ -23,7 +23,7 @@ const checks = {};
 async function main() {
   const browser = await chromium.launch({
     channel: 'chrome',
-    headless: false,
+    headless: process.env.DIORAMA_HEADED !== '1',
     args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });

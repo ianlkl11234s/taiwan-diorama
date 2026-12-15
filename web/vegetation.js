@@ -1,5 +1,6 @@
 // 樹冠高度取自資料包。樹形與葉色是示意，林型資料未覆蓋時依地貌選形。
 import * as THREE from 'three';
+import { coverAt } from './gen/worldcover.js';
 import { S, sampleE } from './geometry.js';
 import { Grid, bbox, distSeg, inPoly } from './gen/geom.js';
 
@@ -52,7 +53,7 @@ function clearIndex(paths) {
   return grid;
 }
 
-export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[],farm}) {
+export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[],farm,cleared,cover}) {
   const {half,N,E,WL,seaLevel} = surf;
   const land = new Grid(80), paths = clearIndex(clearings), occupied = new Grid(10);
   for (const polygon of landuse) if (polygon.k) land.insert(bbox(polygon.rings),polygon);
@@ -69,6 +70,7 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const f=farm && pixel(farm,x,y);
     if (farm && (farm.data[f+2]>65 || farm.data[f+3]>64)) continue;
     const box=[x,y,x,y];
+    if (cleared) for (const rings of cleared.query(box)) if (inPoly(x,y,rings)) continue outer;
     if (clearings.length) for (const {a,b,r} of paths.query(box)) {
       if (distSeg(x,y,...a,...b)<r) continue outer;
     }
@@ -79,14 +81,20 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const type=types?.[i/3];
     const coast=seaLevel!==null && alt<10;
     const shrub=type===5 || use==='scrub' || (coast && height<4.5);
-    const forest=type || use==='forest' || use==='wood' || alt>650;
+    const observed=coverAt(cover,x,y);
+    if(!type && !use && (observed===80 || observed===60) && height<5)continue;
+    const forest=type || use==='forest' || use==='wood' || (!use && observed===10) || alt>650;
     const pine=type ? type===2 || (type===3 && u<0.46) : forest && alt>1150 && u<Math.min(0.9,(alt-950)/1300);
     const slender=pine || type===4 || (coast && height>7 && use!=='park');
     const field=use==='farmland' || use==='orchard' || (farm && farm.data[f]>50);
     const h=shrub ? Math.min(height,3.8) : use==='orchard' ? Math.min(height,5.5) : height;
     // 林地只用既有樹點，略放寬相鄰冠層的重疊與色調關聯；遠看不會碎成一粒粒孤樹。
     // 這不是補點，故不會把資料沒有覆蓋的地方誤畫成森林。
-    const canopyPatch = 0.5 + 0.5*Math.sin(x/91 + Math.sin(y/73)*1.7);
+    const canopyPatch = 0.5 + 0.30*Math.sin(x/91 + Math.sin(y/73)*1.7)
+      + 0.20*Math.cos(y/39 + x/55 + g/21);
+    // Mature stands share broader lower branches. Retain source heights,
+    // stem spacing, trail openings and the same instance budget.
+    const mature = forest && !field && !shrub ? Math.min(1, Math.max(0,(h-5)/9)) : 0;
     const radius=Math.min(7.8,(1.15+h*0.34)*(0.88+v*0.26)) *
       (slender ? 0.64 : use==='park' ? 1.18 : forest ? 1.22+0.06*canopyPatch : field ? 1 : 0.86);
     const clearance=radius*(forest ? 0.40 : 0.64);
@@ -97,8 +105,22 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const trunk=h*(shrub ? 0.06 : pine ? 0.17 : forest ? 0.21+0.12*u : 0.33+0.12*u);
     const tone=0.89+0.24*v+0.12*Math.sin(x/69+Math.sin(y/45))+(field ? 0.10 : 0);
     // 同一林班以低頻色帶收斂；仍保留每棵樹的測高與類型差異。
-    const canopyTone = forest ? tone * (0.94 + 0.12*canopyPatch) : tone;
-    sites.push({x,y,g,h,radius,trunk,kind:pine?1:0,angle:u*6.28,aspect:0.76+0.27*random(seed+5),
+    const canopyTone = forest ? tone * (0.88 + 0.20*canopyPatch) : tone;
+    // Use the neighbouring canopy samples to taper the outer edge of a stand.
+    // A missing cover cell is neutral; a mapped clearing limits crown spread.
+    let spread=1 + mature*(pine ? .44 : .12)*(.35+.65*canopyPatch);
+    // The 7-of-9 filter leaves a neutral strip between different classes.
+    // Look two samples out, so a coherent opening can actually be seen.
+    if(mature && cover && (observed===10 || (!observed && (type || use==='forest' || use==='wood')))){
+      const c=Math.floor((x+cover.half)/cover.step), r=Math.floor((cover.half-y)/cover.step);
+      let openings=0;
+      for(const j of [c>=2?-2:0,c+2<cover.n?2:0,-2*cover.n,2*cover.n]){
+        const neighbour=cover.samples[r*cover.n+c+j];
+        if(neighbour && neighbour!==10)openings++;
+      }
+      spread=1+(spread-1)*Math.max(0,1-openings*.5);
+    }
+    sites.push({x,y,g,h,radius:radius*spread,trunk,kind:pine?1:0,angle:u*6.28,aspect:0.76+0.27*random(seed+5),
       color:new THREE.Color(canopyTone*(pine?0.64:0.81+0.39*u),canopyTone*(pine?0.80:1),canopyTone*(coast?1.05:0.67+v*0.35))});
   }
   return sites;

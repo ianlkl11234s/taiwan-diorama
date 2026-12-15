@@ -1,6 +1,7 @@
 // 幾何：高程取樣、頂面地形、四面剖面側牆、索引化 TypedArray 建物合併網格、代表性地標與橋梁、深淺水體、樹、AO 預烤與 2D 建物快速點選。
 // 座標約定（全專案一致）：資料包是 x＝東、y＝北（公尺，原點在中心）。
 // Three.js 世界：X＝東、Y＝上、Z＝南（所以 z = -y）。1 單位 = 1 km（S = 0.001）。
+import { waterSupport } from './gen/worldcover.js';
 import * as THREE from 'three';
 import { LANDMARK_BUILDERS, BRIDGE_BUILDERS, T101, hexToRgb01 } from './landmarks-geo.js';
 import {
@@ -70,7 +71,7 @@ export function pointInPoly(x, y, rings) {
 }
 
 // ---------- 顯示用的表面網格 E（公尺，未誇大） ----------
-export function buildSurface(grid, half, N, water, seaLevel = null) {
+export function buildSurface(grid, half, N, water, seaLevel = null, shore = null, roads = [], buildings = [], marine = []) {
   const M = N + 1, step = (2 * half) / N;
   const E = new Float32Array(M * M);
   const base = new Float32Array(M * M);
@@ -118,13 +119,111 @@ export function buildSurface(grid, half, N, water, seaLevel = null) {
       const alpha = img[((i - i0) * bw + (j - j0)) * 4 + 3];
       if (alpha < (smallPond ? 1 : 128)) continue;
       const k = i * M + j;
+      // Keep a raised dry rim on shallow anonymous ponds. The same terrain
+      // occludes the water triangles, including when the sea plane is active.
+      if(shore && !w.name && (w.kind==='pond' || w.kind==='water') && Math.abs(lvl)<=5 && base[k]>-4){
+        const support=waterSupport(shore,j/N,i/N);
+        if(support!==null && support<.76){
+          E[k]=Math.max(E[k],lvl+.22);
+          continue;
+        }
+      }
       E[k] += Math.min(0, bot - E[k]) * (smallPond ? alpha / 255 : 1);
       if (alpha < 128) continue;
       WL[k] = Math.max(isNaN(WL[k]) ? -Infinity : WL[k], lvl);
     }
   }
-  if (seaLevel !== null) for (let k = 0; k < M * M; k++) if (E[k] < seaLevel && !(WL[k] >= seaLevel)) WL[k] = seaLevel;
-  return { E, N, M, step, half, waterLevels, WL, seaLevel };
+  if (seaLevel !== null) for (let k = 0; k < M * M; k++) {
+    if(E[k]>=seaLevel || WL[k]>=seaLevel)continue;
+    if(shore && base[k]>-4 && !Number.isFinite(WL[k])){
+      const support=waterSupport(shore,(k%M)/N,Math.floor(k/M)/N);
+      if(support!==null && support<.74){
+        E[k]=seaLevel+.32;
+        continue;
+      }
+    }
+    WL[k]=seaLevel;
+  }
+  const surface={ E, N, M, step, half, waterLevels, WL, seaLevel };
+  tidalBanks(cg,water,roads,buildings,surface,shore,marine);
+  return surface;
+}
+
+// Only the tidal plane can extend beyond the mapped polygon. Keep the
+// original river outline as a seed and stop at dry banks and obstacles.
+export function connectTidalMargin(E,WL,M,level,margin,shore) {
+  const queue=new Int32Array(margin.length);
+  let head=0,tail=0;
+  for(let i=0;i<margin.length;i++){
+    if((margin[i]===2 || margin[i]===3) && WL[i]===level){
+      margin[i]=0;
+      queue[tail++]=i;
+    }
+  }
+  let added=0;
+  while(head<tail){
+    const i=queue[head++],c=i%M;
+    for(const j of [i-M,i+M,c?i-1:-1,c<M-1?i+1:-1]){
+      const outside=margin[j]===3;
+      if(!outside && margin[j]!==1)continue;
+      margin[j]=0;
+      if(WL[j]===level){queue[tail++]=j;continue}
+      if(Number.isFinite(WL[j]) || !(E[j]>=level && E[j]<=level+(outside?5:1.5)))continue;
+      const u=(j%M)/(M-1),v=Math.floor(j/M)/(M-1);
+      const col=Math.min(shore.n-1,Math.floor(u*shore.n)),row=Math.min(shore.n-1,Math.floor(v*shore.n));
+      if(!shore.clear[row*shore.n+col] || waterSupport(shore,u,v)<.91)continue;
+      added++;
+      E[j]=level-.65;
+      WL[j]=level;
+      queue[tail++]=j;
+    }
+  }
+  margin.fill(0);
+  for(let i=0;i<tail;i++)margin[queue[i]]=1;
+  return added;
+}
+
+function tidalBanks(cg,water,roads,buildings,surf,shore,marine) {
+  const {E,WL,M,half,step,seaLevel}=surf;
+  if(!shore?.recent || !shore.clear || seaLevel===null)return;
+  const rivers=water.filter(w=>w.level===seaLevel && ['river','riverbank','tidal'].includes(w.kind));
+  if(!rivers.length && !marine.length)return;
+  const path=(points,closed)=>{
+    for(const [i,[x,y]] of points.entries()){
+      const u=(half+x)/step,v=(half-y)/step;
+      if(i)cg.lineTo(u,v);else cg.moveTo(u,v);
+    }
+    if(closed)cg.closePath();
+  };
+  const shape=rings=>{
+    cg.beginPath();
+    for(const ring of rings)path(ring,true);
+    cg.fill('evenodd');
+  };
+  cg.clearRect(0,0,M,M);
+  cg.lineJoin='round';
+  cg.lineWidth=80/step;
+  // Blue marks only the seaward side of a closed OSM coastline.
+  cg.fillStyle='#00f';
+  for(const rings of marine)shape(rings);
+  cg.strokeStyle='#800000';
+  cg.fillStyle='#fff';
+  for(const w of rivers){
+    cg.beginPath();path(w.rings[0],true);cg.stroke();
+  }
+  for(const w of rivers)shape(w.rings);
+  cg.fillStyle=cg.strokeStyle='#000';
+  for(const w of rivers)for(const hole of w.rings.slice(1))shape([hole]);
+  for(const w of water)if(!rivers.includes(w))shape(w.rings);
+  for(const b of buildings)if(b.on===undefined && b.rings)shape(b.rings);
+  for(const r of roads)if(!r.b){
+    cg.beginPath();path(r.pts,false);
+    cg.lineWidth=(r.w||4)/step+1;cg.stroke();
+  }
+  const data=cg.getImageData(0,0,M,M).data,margin=new Uint8Array(M*M);
+  for(let i=0;i<margin.length;i++)if(data[i*4+3]>=128)margin[i]=data[i*4+1]>=128?2:data[i*4]>=120?1:data[i*4+2]>=128?3:0;
+  connectTidalMargin(E,WL,M,seaLevel,margin,shore);
+  surf.tidalMargin={n:M,cells:margin};
 }
 
 export function cutRoads(surf, mask, depth) {
@@ -1038,6 +1137,34 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
   return g;
 }
 
+// 僅平滑送入 shader 的色彩水深。權重依公尺距離衰減，故 64 格水面網格隨
+// 選框改變時，不會把同樣兩格誤當成同樣的實體距離。原 gridZ 的零值（乾格）
+// 與超深樣本維持原值；這只在建造 geometry 時執行。
+export function smoothWaterColourDepth(gridZ, pitch, step) {
+  const raw = gridZ.slice();
+  const radius = 120;
+  const directions = [[0,-1],[0,1],[-1,0],[1,0]];
+  const nearWeight = 2 * Math.exp(-((step / radius) ** 2));
+  const farWeight = Math.exp(-(((2 * step) / radius) ** 2));
+  for (let i = 0; i < pitch; i++) for (let j = 0; j < pitch; j++) {
+    const k = i * pitch + j, d = raw[k];
+    if (!d || d > 45) continue;
+    let sum = 4 * d, weight = 4;
+    for (const [di, dj] of directions) {
+      const i1 = i + di, j1 = j + dj;
+      if (i1 < 0 || i1 >= pitch || j1 < 0 || j1 >= pitch) continue;
+      const d1 = raw[i1 * pitch + j1];
+      if (!(d1 > 0)) continue;
+      sum += nearWeight * d1; weight += nearWeight;
+      const i2 = i + 2 * di, j2 = j + 2 * dj;
+      if (i2 < 0 || i2 >= pitch || j2 < 0 || j2 >= pitch) continue;
+      const d2 = raw[i2 * pitch + j2];
+      if (d2 > 0) { sum += farWeight * d2; weight += farWeight; }
+    }
+    gridZ[k] = sum / weight;
+  }
+}
+
 // ---------- 深淺與岸緣感知水體（支援圖 1 翡翠半透明漸層、圖 2 細白岸線、圖 4 深霧面樹脂） ----------
 export function waterGeometry(water, surf, clipRing = null) {
   const { E, N, half } = surf;
@@ -1054,6 +1181,9 @@ export function waterGeometry(water, surf, clipRing = null) {
       const x = -h + j * step, y = h - i * step;
       gridZ[i * (G + 1) + j] = Math.max(0, lvl - sampleE(E, half, N, x, y));
     }
+    // Filter only the depth used for surface colour. Dry samples never
+    // contribute, so water coverage and the sampled seabed remain unchanged.
+    smoothWaterColourDepth(gridZ, G + 1, step);
     const sh = shoreFactor;
     for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
       const x0 = -h + j * step, x1 = x0 + step, y0 = h - i * step, y1 = y0 - step;
@@ -1094,9 +1224,11 @@ export function waterGeometry(water, surf, clipRing = null) {
   }
 
   const seaVertices = D.length;
+  const lakeRanges=[];
   water.forEach((w, wi) => {
     if (surf.seaLevel !== null && Math.abs(surf.waterLevels[wi] - surf.seaLevel) < 0.05) return;
     const lvl = surf.waterLevels[wi];
+    const first=D.length;
     const contour = w.rings[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = w.rings.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
@@ -1118,12 +1250,20 @@ export function waterGeometry(water, surf, clipRing = null) {
         [A,ab,ca, ab,u,bc, ca,bc,v, ab,bc,ca].forEach(vertex);
       } else [A,u,v].forEach(vertex);
     }
+    if(w.area>=10000 && ['lake','reservoir','basin','river','water'].includes(w.kind)){
+      lakeRanges.push([first,D.length]);
+    }
   });
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1));
   g.setAttribute('aShore', new THREE.Float32BufferAttribute(SH, 1));
+  if(lakeRanges.length){
+    const lake=new Uint8Array(D.length);
+    for(const [a,b] of lakeRanges)lake.fill(1,a,b);
+    g.setAttribute('aInland',new THREE.BufferAttribute(lake,1));
+  }
   g.userData.seaVertices = seaVertices;
   g.computeVertexNormals();
   return g;

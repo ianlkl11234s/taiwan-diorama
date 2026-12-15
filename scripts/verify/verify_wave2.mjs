@@ -1,4 +1,4 @@
-// 第二波升級實機 GPU 驗收腳本：
+// 第二波升級WebGL 驗收腳本：
 //   - 高雄 85 大樓（重修比例日景＋夜景＋近景＋高雄展覽館）
 //   - 電影感夜景（象山 101 全景／近景／雨夜、關渡大橋夜景、淡水淡江大橋夜景、高雄 85 夜景）
 //   - 天氣系統（晴朗／多雲浮雲與雲影／下雨雨絲＋濕潤反光路面＋水面漣漪）
@@ -11,7 +11,7 @@ const BASE = process.env.BASE || 'http://127.0.0.1:4385';
 const OUT = 'renders/preview/wave2';
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch({ channel: 'chrome', headless: false });
+const browser = await chromium.launch({ channel: 'chrome', headless: process.env.DIORAMA_HEADED !== '1' });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 

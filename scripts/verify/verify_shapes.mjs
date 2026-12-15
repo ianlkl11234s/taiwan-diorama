@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 多形狀切塊（圓形／任意直線多邊形／手繪平滑曲線）實機 Chrome GPU 驗收腳本
+// 多形狀切塊（圓形／任意直線多邊形／手繪平滑曲線）Chrome WebGL 驗收腳本
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
@@ -40,7 +40,7 @@ async function genAndOpen(page, opts) {
 async function main() {
   const browser = await chromium.launch({
     channel: 'chrome',
-    headless: false,
+    headless: process.env.DIORAMA_HEADED !== '1',
     args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });

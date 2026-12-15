@@ -48,8 +48,8 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
       void main(){
         vec2 p = root.xz, windDir = vec2(0.83, 0.557);
         float along = dot(p, windDir), across = dot(p, vec2(-windDir.y, windDir.x));
-        float gust = vnoise2(vec2((along - 14.0*uRiceTime)*0.016, across*0.008));
-        float wave = sin(along * 0.084 - uRiceTime * 1.32 + 4.8 * gust);
+        float gust = vnoise2(vec2((along - 10.0*uRiceTime)*0.016, across*0.008));
+        float wave = sin(along * 0.070 - uRiceTime * 0.70 + 3.2 * gust);
         float bend = uRiceWind * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65 * gust);
         float heading = step(2.5, uRiceStage);
         float bladeSeed = fract(root.w * 17.0 + aLeaf * 0.618);

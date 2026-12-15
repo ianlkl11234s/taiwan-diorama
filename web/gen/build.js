@@ -1,6 +1,8 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import { auditSites, coverAt } from './worldcover.js';
+import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
@@ -10,7 +12,7 @@ import {
   tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
 } from './geom.js';
-import { readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
+import { readCover, readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
 import {
   makeCircleRing, optimizeContour, clipLineToRing, distToRing, ensureCCW,
 } from '../shape-utils.js';
@@ -118,7 +120,7 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can, poiRaw, rawTrails] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw, rawTrails, cover, extra] = await Promise.all([
     readDEM(bb).then(data => {
       // 在其他圖層仍下載時，僅取 64² 點，避免複製整份高程。
       if (env.preview) {
@@ -136,6 +138,8 @@ export async function build(params, progress = () => {}, env = {}) {
     covered ? readCanopy(bb) : Promise.resolve(null),
     readVectorOptional('poi', ['poi_poly', 'poi_pt'], bb),
     readHiking({ lon, lat }, half, P, clipRing),
+    readCover(bb,P,half,clipRing).catch(() => null),
+    readVector('landscape', ['landscape'], bb, 13).catch(() => null),
   ]);
   const dlMs = performance.now() - tDl;
   progress('高程', 0.35);
@@ -149,10 +153,52 @@ export async function build(params, progress = () => {}, env = {}) {
     demA[r * n + c] = sampleDEM(dem, lo, la);
   }
   const demRaw = demA.slice();
+  const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
+  const plainArea = landscape.plains?.reduce((sum,r)=>sum+polyArea(r),0) || 0;
+  const extentArea=polyArea([clipPoly]);
+  const broadPlain=plainArea>extentArea*.10 && landscape.inland?.length;
+  let lowlandCells=0;
+  if(cover && (broadPlain || demA.some(h=>h<=o.sea_level_m && h>=-3))){
+    const protectedWater=[], ponds=[];
+    const pondCentres=[];
+    for(const f of byId(osm.water,'poly')){
+      const parts=(f.merge || [f.geometry]).flatMap(g=>geoPolys(g,P));
+      if(f.properties.water!=='pond' || f.properties.name){
+        protectedWater.push(...parts);
+        continue;
+      }
+      if(broadPlain)continue;
+      // Tile fragments do not count as independent neighbours.
+      const area=parts.reduce((sum,r)=>sum+polyArea(r),0);
+      if(area<350 || area>20000)continue;
+      const [x0,y0,x1,y1]=bbox(parts.flat());
+      if(x0>=half || x1<=-half || y0>=half || y1<=-half)continue;
+      const clipped=!clipRing && Math.max(-x0,-y0,x1,y1)<=half ? parts : intersect(parts,clipPoly);
+      if(!clipped.length)continue;
+      ponds.push(...clipped);
+      const largest=clipped.reduce((a,b)=>polyArea(a)>=polyArea(b)?a:b);
+      pondCentres.push(centroid(largest));
+    }
+    if(broadPlain)lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m);
+    else if(pondCentres.length>=12 && ponds.reduce((s,r)=>s+polyArea(r),0)>extentArea*.12){
+      // A clipped source pond contributes one centre even across tile seams.
+      // Only coherent land near the pond cluster may interrupt sea flooding.
+      landscape.inland=ponds;
+      lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m,cover,pondCentres);
+    }
+  }
+  delete landscape.plains;
+  delete landscape.inland;
   let validLand = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) if (demA[r * n + c] > o.sea_level_m) validLand++;
   if (!validLand) throw new BuildError('sea', '這個方框裡沒有陸地（整塊是海），換個地方試試。');
-  const sea = buildSea(o, demA, n, pad, res);
+  const reference = cover && (landscape.coast?.length || landscape.marine?.length) ?
+    beachReference(cover,landscape.coast || [],bv.buildings,osm.roads,P,res) : null;
+  if(reference)reference.marine=landscape.marine;
+  delete landscape.marine;
+  const sea = buildSea(o, demA, n, pad, res, landscape.offshore, reference);
+  delete landscape.coast;
+  delete landscape.offshore;
   // 剩下的 nodata：用最近有效值補（BFS）
   let nodata = 0;
   for (let i = 0; i < n * n; i++) if (Number.isNaN(demA[i])) nodata++;
@@ -203,7 +249,10 @@ export async function build(params, progress = () => {}, env = {}) {
 
   // 6) 樹
   progress('樹', 0.85);
-  const { trees: rawTrees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing) : { trees: new Float32Array(0), stats: {} };
+  // Outside canopy coverage only. Missing tiles inside the measured region
+  // must not silently turn into synthetic trees.
+  const forestCover=!covered && cover?.samples.includes(10) ? cover : null;
+  const { trees: rawTrees, stats: treeStats } = can || forestCover ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing, forestCover, water, landscape) : { trees: new Float32Array(0), stats: {} };
   const trees = clearTrailTrees(rawTrees, trails);
   treeStats.dropped_on_trails = (rawTrees.length - trees.length) / 3;
   mark('trees');
@@ -221,6 +270,8 @@ export async function build(params, progress = () => {}, env = {}) {
   const suggest = round(Math.min(maxExag, Math.max(1.2, 320 / relief)), 1);
   const bsrc = buildingSources(blds, env.rules);
   const estimates = [bsrc.estimate, '樹冠大小為示意'];
+  if(cover?.water)estimates.push('約 10 m 水岸推估，依 WorldCover 2021'+(cover.water.recent?' 與 Sentinel-2 2025 晴空影像':'')+'輔助，非即時水位');
+  if (lowlandCells) estimates.push('沿海養殖低地 '+lowlandCells+' 格以示意地表隔開海面，非實測高程');
   if (sea) estimates.push('海底：有效負高程保留；缺值與近岸水面以下補坡為推估（見 sea.method）');
   if (water.length) estimates.push('湖、池、河的水位與池底深度（推估，見 water.json 各塊 est）');
   if (elevated.length) estimates.push(`高架高度（每層車道 ${o.elev_road_m} m／人行 ${o.elev_foot_m} m；跨水橋車道 4 m／人行 2.5 m，推估）`);
@@ -228,17 +279,26 @@ export async function build(params, progress = () => {}, env = {}) {
   if (splits.length) estimates.push('101 塔樓竹節比例（依外觀推估）');
   if (tanks.length) estimates.push('頂樓水塔與加蓋（依規則隨機擺放的示意）');
   const missing = [];
+  if (!extra) missing.push('地景補充圖磚未載入');
+  if (landscape.skipped) missing.push('部分地景輪廓無法裁切');
   if (!trails) missing.push('步道圖磚載入失敗，未生成步道');
   // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
-  const coarse = dem.coarse;
+  const coarse = dem.coarse && !dem.relief;
+  if(dem.relief)estimates.push('離島地形以約 30 m 高程和 OSM 岸線補足，近岸水深為推估');
   if (dem.island) estimates.push('龜山島近岸缺深度處以離岸緩坡補足，海床僅供視覺參考');
   if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
-  if (!coveredAll) {
+  if(forestCover && trees.length){
+    estimates.push('無樹冠實測的區域依 ESA WorldCover 2021 連續林地推估樹群，位置與樹高為示意');
+    missing.push('此處沒有本島樹冠高度資料，林相為推估');
+    treeStats.estimated=true;
+  }else if (!coveredAll) {
     if (blds.length) missing.push('這裡不在本島樹冠資料範圍內（沒有樹冠；建物由 Overture 開放圖資／官方門牌坐標整合生成）');
     else missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外，那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內，模型只有地形、道路與水體');
   }
   const bld = blds.map(({ _g, ...b }) => b);
   const meta = {
+    pondPlain: { area: Math.round(plainArea), lowlandCells },
+    satellite: cover ? auditSites(cover,blds,landscape) : null,
     name: o.name || `p${lat.toFixed(4)}n${lon.toFixed(4)}e${Math.round(size)}`,
     title: o.title || `${lat.toFixed(4)}°N ${lon.toFixed(4)}°E`,
     center: { lon, lat }, size_m: size,
@@ -250,7 +310,7 @@ export async function build(params, progress = () => {}, env = {}) {
       min_m: round(mn[0], 2), max_m: round(mx[0], 2),
       peak: { x: round(-half + mx[2] * res), y: round(half - mx[1] * res), z: round(mx[0], 2) },
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
-      source: dem.island ? '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : coarse ? '只有 GEBCO' : '內政部 20 m DTM＋GEBCO',
+      source: dem.relief ? 'Skadi 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : dem.island ? '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : coarse ? '只有 GEBCO' : '內政部 20 m DTM＋GEBCO',
     },
     buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, part_splits: partSplits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
@@ -262,7 +322,8 @@ export async function build(params, progress = () => {}, env = {}) {
     osm: { roads_file: os.roads.length ? 'roads.json' : null, landuse_file: os.roads.length ? 'landuse.json' : null, roads: os.roads.length, pbf_date: '2026-06-22', ...os.stats },
     base_m, suggest_exag: suggest, relief_m: round(relief, 1),
     sea: sea ? {
-      level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m,
+      satellite_shore_cells: reference?.added || 0,
+      coastline_estimated_cells: sea.corrected, level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m,
       negative_elevation_cells: sea.negative_elevation_cells,
       nearshore_slope_cells: sea.nearshore_slope_cells,
       missing_slope_cells: sea.missing_slope_cells,
@@ -273,13 +334,15 @@ export async function build(params, progress = () => {}, env = {}) {
     water: { file: water.length ? 'water.json' : null, count: water.length, names: [...new Set(water.map((w) => w.name).filter(Boolean))].sort() },
     checks: [],
     sources: {
-      dem: dem.island ? { label: '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025', license: 'USGS SRTM／© OpenStreetMap contributors（ODbL）／GEBCO' } : { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025', license: '政府資料開放授權條款第 1 版／GEBCO' },
+      dem: dem.relief ? {label:'Mapzen Skadi 30 m、OSM 島界、GEBCO 2025',license:'Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. © OpenStreetMap contributors (ODbL) / GEBCO'} : dem.island ? { label: '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025', license: 'USGS SRTM／© OpenStreetMap contributors（ODbL）／GEBCO' } : { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025', license: '政府資料開放授權條款第 1 版／GEBCO' },
       buildings: bsrc.hasGba ? { label: 'GlobalBuildingAtlas（TUM）建物高度與補底', license: 'CC BY-NC 4.0（GBA，非商用）' } : null,
       ...(bsrc.hasOverture ? { buildings_overture: { label: 'Overture Maps Buildings 2026-11（OSM＋Shi et al. 精細輪廓）', license: 'ODbL（© OpenStreetMap contributors）／CC BY 4.0（Shi et al. 2023）' } } : {}),
       ...(bsrc.hasPermit ? { buildings_permit: { label: '臺北市建築執照套繪圖（樓層校準）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...(bsrc.hasAddr ? { buildings_addr: { label: '各縣市政府門牌位置坐標開放資料（樓層校準、糊塊切分與空白聚落補齊）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
-      canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
+      canopy: treeStats.estimated ? {label:'ESA WorldCover 2021 林地示意，無實測樹高',license:'CC BY 4.0'} : { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
+      ...(cover?.water?.recent ? { optical: {label:'Sentinel-2 L2A · 西部部分地區水岸推估',license:'Contains modified Copernicus Sentinel data (2025)'} } : {}),
+      ...(cover ? { worldcover: {label:'ESA WorldCover 2021 v200 · 約 23 m 分類輔助，非即時影像',license:'CC BY 4.0 · Contains modified Copernicus Sentinel data (2021)'} } : {}),
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
       poi: poiStats.matched ? { label: '迷你台灣開放資料（校地、醫療、軌道站點、運動場館）＋OpenStreetMap POI', license: '政府資料開放授權條款第 1 版／ODbL' } : null,
     },
@@ -292,7 +355,7 @@ export async function build(params, progress = () => {}, env = {}) {
   meta.build_seconds = round(meta.timing_ms.total / 1000, 1);
   progress('完成', 1);
   return {
-    meta, trails, height: demA.buffer, buildings: bld, trees: trees.buffer,
+    meta, trails, landscape, marine:reference?.marine, cover, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
     features: { elevated, tanks, bridges: landmarkBridges },
     pois,
@@ -300,7 +363,35 @@ export async function build(params, progress = () => {}, env = {}) {
 }
 
 // ---------- 海 ----------
-function buildSea(o, dem, n, pad, res) {
+// Buffer mapped buildings and roads by at least half a DEM cell before extending the sea.
+function beachReference(grid,zones,buildings,roads,P,res) {
+  const occupied=new Grid(60);
+  for(const [map,convert,margin] of [[buildings,geoPolys,res],[roads,geoLines,res+5]]){
+    for(const pieces of map.values()) for(const piece of pieces){
+      for(const shape of convert(piece.geometry,P)){
+        const [a,b,c,d]=bbox(convert===geoLines?[shape]:shape);
+        const box=[a-margin,b-margin,c+margin,d+margin];
+        occupied.insert(box,{box,line:convert===geoLines?shape:null,margin});
+      }
+    }
+  }
+  return {grid,zones,added:0,protectedAt(x,y,precise=false){
+    for(const {box:[a,b,c,d],line,margin} of occupied.query([x,y,x,y])){
+      if(x<a || x>c || y<b || y>d)continue;
+      if(!precise)return true;
+      // For coast already confirmed by an independent seaward polygon, keep
+      // half a DEM cell around obstacles plus the road's half-width.
+      const buffer=margin-res/2;
+      if(x<a+res/2 || x>c-res/2 || y<b+res/2 || y>d-res/2)continue;
+      if(!line)return true;
+      // A diagonal coastal road's bounding box can include open sea.
+      for(let j=1;j<line.length;j++)if(distSeg(x,y,...line[j-1],...line[j])<=buffer)return true;
+    }
+    return false;
+  }};
+}
+
+function buildSea(o, dem, n, pad, res, offshore, reference) {
   // 只用可觀測的低高程確認海域。不能讓缺值把內陸低窪地和框外海連起來。
   const low = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) low[i] = Number.isFinite(dem[i]) && dem[i] <= o.sea_level_m ? 1 : 0;
@@ -344,7 +435,14 @@ function buildSea(o, dem, n, pad, res) {
   // 上述補入的缺值也需計入選框內面積。
   let innerCnt = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) innerCnt += sea[r * n + c];
-  if (innerCnt < 50) return null;
+  // Supplemental sea can meet a mapped harbour, but cannot replace its
+  // finer shoreline just because most DEM centres now fall below water.
+  const observedMask=reference?.marine?.length ? sea.slice() : sea;
+  const seeds=offshoreSeeds(sea,dem,n,res,reference);
+  if (innerCnt+seeds < 50) return null;
+  if(reference)reference.added+=seeds;
+  const corrected = seeds+extendBeachSea(sea,dem,n,res,offshore,reference);
+  innerCnt += corrected;
   const dist = edt(sea, n);
   let maxD = 0, observed = 0, nearshore = 0, missing = 0;
   for (let i = 0; i < n * n; i++) if (sea[i]) {
@@ -360,9 +458,9 @@ function buildSea(o, dem, n, pad, res) {
     dem[i] = -depth; if (inner) maxD = Math.max(maxD, depth);
   }
   return {
-    mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
+    corrected, mask: sea, observedMask, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
     negative_elevation_cells: observed, nearshore_slope_cells: nearshore, missing_slope_cells: missing,
-    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。`,
+    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。${corrected ? "依 OSM 海岸線及衛星水面或相連海面推估淺灘 "+corrected+" 格。" : ""}`,
   };
 }
 // 歐氏距離轉換（到最近的 0 格，單位＝格；Felzenszwalb）
@@ -455,7 +553,7 @@ function buildWater(o, P, half, wmap, demRaw, n, ext, res, sea, sampleBil, clipP
     const inside = [];
     for (let r = 0; r < n; r++) { const y = ext - r * res; if (y < y0 || y > y1) continue;
       for (let c = 0; c < n; c++) { const x = -ext + c * res; if (x >= x0 && x <= x1 && inRing(x, y, poly[0])) inside.push(r * n + c); } }
-    if (sea && inside.length && inside.reduce((t, i) => t + sea.mask[i], 0) / inside.length > 0.94) continue;
+    if (sea && inside.length && inside.reduce((t, i) => t + sea.observedMask[i], 0) / inside.length > 0.94) continue;
     const vals = inside.map((i) => demRaw[i]).filter((v) => !Number.isNaN(v));
     let level, how;
     if (vals.length >= 4) { level = median(vals); how = '框內 DTM 中位數'; }
@@ -1017,11 +1115,18 @@ function buildRoofs(o, blds) {
 }
 
 // ---------- 樹 ----------
-function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
-  const res = o.canopy_res, ext = half, n = Math.round((2 * ext + res) / res), z = can.z;
+function buildTrees(o, P, half, can, blds, roads, land, clipRing, forestCover, water, landscape) {
+  const res = o.canopy_res, ext = half, n = Math.round((2 * ext + res) / res), z = can?.z;
   const rng = mulberry32(o.seed);
   const cand = [];
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if(forestCover){
+      const x=c*res-ext,y=ext-r*res;
+      if(coverAt(forestCover,x,y)!==10)continue;
+      const stand=.5+.3*Math.sin(x/67+Math.sin(y/93))+.2*Math.cos(y/45-x/78);
+      if(rng()<.5+.48*stand)cand.push([c,r,5+stand*6+3*rng()]);
+      continue;
+    }
     const [lo, la] = P.inv(-ext + c * res, ext - r * res);
     const X = lon2x(lo, z) * 256, Y = lat2y(la, z) * 256;
     const tx = Math.floor(X / 256), ty = Math.floor(Y / 256);
@@ -1035,6 +1140,11 @@ function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
   for (const r of roads) if (!TRAIL.has(r.c)) { const rad = r.w / 2 + 1, b = bbox([r._g]); rg.insert([b[0] - rad, b[1] - rad, b[2] + rad, b[3] + rad], [r._g, rad]); }
   const pg = new Grid(40), gg = new Grid(40);
   for (const l of land) (l.c === 'paved' ? pg : gg).insert(bbox(l._g), l._g);
+  if(forestCover){
+    for(const l of land)if(['farmland','orchard','vineyard','pitch','cemetery'].includes(l.k))pg.insert(bbox(l._g),l._g);
+    for(const w of water)pg.insert(bbox(w.rings),w.rings);
+    for(const f of landscape)if(f.rings && ['solar','runway','taxiway','apron','industrial','orchard','pitch','beach','sand'].includes(f.kind))pg.insert(bbox(f.rings),f.rings);
+  }
   const inAny = (grid, x, y) => { for (const g of grid.query([x, y, x, y])) if (inPoly(x, y, g)) return true; return false; };
   const onRoad = (x, y) => {
     for (const [ln, rad] of rg.query([x, y, x, y])) {
@@ -1085,7 +1195,8 @@ function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
   for (const [c, r, h] of cand) {
     const px=-ext+c*res+(rng()-0.5)*res, py=ext-r*res+(rng()-0.5)*res;
     if (Math.max(Math.abs(px),Math.abs(py))>=half-2) continue;
-    const [x,y] = align(px,py);
+    const [x,y] = forestCover ? [px,py] : align(px,py);
+    if(forestCover && coverAt(forestCover,x,y)!==10)continue;
     const inBounds = clipRing
       ? (inRing(x, y, clipRing) && distToRing(x, y, clipRing) >= 3.2)
       : (Math.abs(x) < half - 2 && Math.abs(y) < half - 2);

@@ -1,7 +1,7 @@
 // 錯誤情境：WebGL 不可用（Chrome --disable-3d-apis）→ 門口提示；強制進入後地圖退路、模型頁建不起來時回地圖並提示。
 //   PLAYWRIGHT_BROWSERS_PATH=work/p3/pw-browsers node scripts/p3/no_webgl.mjs renders/preview
 import { chromium } from 'playwright';
-const b = await chromium.launch({ channel: 'chrome', headless: false, args: ['--disable-3d-apis'] });
+const b = await chromium.launch({ channel: 'chrome', headless: process.env.DIORAMA_HEADED !== '1', args: ['--disable-3d-apis'] });
 const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
 await p.goto('http://localhost:4386/taiwan-diorama/');
 await p.waitForTimeout(3000);
@@ -13,7 +13,7 @@ await p.waitForTimeout(4000);
 console.log(await p.evaluate(() => [typeof window.__app, document.getElementById('map').innerText.slice(0, 80)].join(' | ')));
 await p.screenshot({ path: process.argv[2] + '/r9_edge_no_webgl_force.png' });
 await b.close();
-const b2 = await chromium.launch({ channel: 'chrome', headless: false, args: ['--disable-3d-apis'] });
+const b2 = await chromium.launch({ channel: 'chrome', headless: process.env.DIORAMA_HEADED !== '1', args: ['--disable-3d-apis'] });
 const q = await b2.newPage({ viewport: { width: 1440, height: 900 } });
 await q.goto('http://localhost:4386/taiwan-diorama/web/index.html');
 await q.waitForTimeout(1500);

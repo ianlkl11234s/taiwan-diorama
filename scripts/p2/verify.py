@@ -5,7 +5,7 @@
   python3 scripts/p2/verify.py --only jiufen   # 只跑一個
   python3 scripts/p2/verify.py --skip-ref      # Python 參考包已有就不重跑
 
-需要：Vite 開發伺服器（npm run dev，port 4385；R2 還沒有的版本用 VITE_DIORAMA_DATA=/local-data/ npm run dev 讀本機檔）＋agent-browser（有視窗的 Chrome；--session 預設 diorama-verify）。
+需要：Vite 開發伺服器（npm run dev，port 4385；R2 還沒有的版本用 VITE_DIORAMA_DATA=/local-data/ npm run dev 讀本機檔）＋agent-browser（預設無視窗 Chrome；--session 預設 diorama-verify）。
 流程：
   ref：01_build_pack.py（原始來源：20 m DTM、z16 建物碎片、全臺 pbf、樹冠 tif）→ work/p2/ref/<地點>/
   js ：瀏覽器開 web/gen/test.html，跑 worker（只讀 R2 上的 P1 圖磚與 bathy 高程）→ 存成同格式 → work/p2/js/<地點>/
@@ -100,7 +100,7 @@ def height_stats(ref, js):
 
 
 def open_browser(a):
-    ab(a.session, "--headed", "--args", "--disable-backgrounding-occluded-windows,--disable-renderer-backgrounding,--disable-background-timer-throttling",
+    ab(a.session, "--args", "--disable-backgrounding-occluded-windows,--disable-renderer-backgrounding,--disable-background-timer-throttling",
        "open", f"{a.url}?r={os.urandom(3).hex()}", timeout=60)
     for _ in range(50):  # 等 test.html 的 module 載完
         try:

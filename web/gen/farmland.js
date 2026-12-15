@@ -1,4 +1,5 @@
 // 農田、魚塭與田間線形的純本地整理。輸入仍是圖磚原始資料；田行整形只供示意。
+import { eligibleWater, mixedWater } from './pond-recovery.js';
 import pc from 'polygon-clipping';
 import { bbox, clipLine, Grid, lineLength, minRect, polyArea, simplifyLine, simplifyPoly } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
@@ -120,7 +121,9 @@ function groupedPolys(map, P, idProperty) {
     const polys = features.flatMap((feature) => localPolys(feature.geometry, P)).filter((rings) => rings[0]?.length >= 3);
     if (!polys.length) continue;
     const merged = polys.length === 1 ? polys : fromMP(safely(() => pc.union(...toMP(polys)), toMP(polys)));
-    for (const rings of merged) out.push({ id: String(id), rings });
+    const eligible = idProperty==='detect_id' && features.every(f=>eligibleWater(f.properties));
+    const mixed = idProperty==='detect_id' && features.every(f=>mixedWater(f.properties));
+    for (const rings of merged) out.push({ id: String(id), rings, eligible, mixed });
   }
   return out;
 }
@@ -163,6 +166,22 @@ function pondConfirmed(osm, satellite) {
   const overlapArea = overlap.reduce((sum, rings) => sum + polyArea(rings), 0);
   const osmArea = polyArea(osm);
   // 衛星面常橫跨多口池，只用來確認水體，絕不拿來填滿整區。
+  return overlapArea >= 30 && overlapArea / osmArea >= 0.5;
+}
+
+// 一口 OSM 池可能剛好被相鄰的衛星水面切成數塊。以交集的聯集計覆蓋，
+// 既不把重疊圖磚重複加總，也維持單一衛星面同樣的確認門檻。
+function pondConfirmedBySatellite(osm, satellites) {
+  if (satellites.length === 1) return pondConfirmed(osm, satellites[0]);
+  const overlaps = [];
+  for (const satellite of satellites) {
+    const hit = fromMP(safely(() => pc.intersection(toMP([osm]), toMP([satellite])), []));
+    if (hit.length) overlaps.push(...hit);
+  }
+  if (!overlaps.length) return false;
+  const covered = fromMP(safely(() => pc.union(...toMP(overlaps)), []));
+  const overlapArea = covered.reduce((sum, rings) => sum + polyArea(rings), 0);
+  const osmArea = polyArea(osm);
   return overlapArea >= 30 && overlapArea / osmArea >= 0.5;
 }
 
@@ -439,7 +458,7 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
 
   const satellite = groupedPolys(raw?.aquaculture_water_satellite, P, 'detect_id');
   // 衛星水面常遠多於 OSM 魚塭；先依外框建索引，避免每一口池都掃過整個選區。
-  // 實際雙來源確認仍沿用 pondConfirmed，故資料判定與幾何完全相同。
+  // 實際確認仍以交集聯集覆蓋計算，避免切分或重疊面改變同一門檻。
   const satelliteIndex = new Grid(250);
   for (const item of satellite) {
     item.bounds = bbox(item.rings);
@@ -453,14 +472,11 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
     const rect = minRect(item.rings);
     const area = polyArea(item.rings);
     if (area > 20000 || rect.L > 260 || area < rect.L * rect.W * 0.55) continue;
-    let confirmed = false;
+    const overlappingWater = [];
     for (const { bounds: b, rings } of satelliteIndex.query([x0, y0, x1, y1])) {
-      if (b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0 && pondConfirmed(item.rings, rings)) {
-        confirmed = true;
-        break;
-      }
+      if (b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0) overlappingWater.push(rings);
     }
-    if (!confirmed) continue;
+    if (!pondConfirmedBySatellite(item.rings, overlappingWater)) continue;
     for (const rings of clipAndClean(item, clip, 0.45, MIN_POND_M2)) ponds.push({ rings });
   }
 
@@ -480,8 +496,11 @@ export function buildFarmland(raw, P, half, clipRing = null, options = {}) {
     ...lineMasks(canals, CANAL_CUT_M),
   ] : [];
 
+  const complete = natural && options.cover && !Object.keys(raw?.missing || {}).length;
   return {
     fields: removeFieldOverlaps(cutFields(natural ? fillNearbyFieldSeams(fields) : fields, obstacles)),
+    mixed: complete ? satellite.filter(s=>s.mixed).map(s=>s.rings) : [],
+    candidates: complete ? satellite.filter(s=>s.eligible).map(s=>s.rings) : [],
     ponds: visiblePonds,
     pondBlockers,
     canals,

@@ -2,6 +2,10 @@
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
+import coverURL from '../../data/worldcover.pmtiles?url';
+import waterURL from '../../data/watercover.pmtiles?url';
+import { COVER_Z, localCover, localWater } from './worldcover.js';
+import landscapeURL from '../../data/landscape.pmtiles?url';
 import transitURL from '../../data/transit.pmtiles?url';
 import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
@@ -11,6 +15,9 @@ import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   /
 const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
 export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
+  watercover: new URL(waterURL,self.location.href).href,
+  worldcover: new URL(coverURL,self.location.href).href,
+  landscape: new URL(landscapeURL, self.location.href).href,
   transit: new URL(transitURL, self.location.href).href,
   hiking: new URL(hikingURL, self.location.href).href,
   buildings: dataURL('buildings'),
@@ -21,26 +28,34 @@ export const DATA = {
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
-// Cloudflare 靜態資產有時忽略 Range。僅隨站打包、檔名帶 hash 的步道及交通圖磚
-// 允許保留完整回應（約 2.6 MB）再切片，其他大型圖磚仍嚴格要求 Range。
+// Cloudflare 靜態資產有時忽略 Range。僅隨站打包、檔名帶 hash 的步道、地景與衛星分類檔
+// 允許保留完整回應（單檔小於 6 MB）再切片，其他大型圖磚仍嚴格要求 Range。
 function bundledSource(url) {
   let file;
   return {
     getKey: () => url,
     async getBytes(offset, length, signal) {
       if (!file) {
+        if ((url === DATA.worldcover || url === DATA.watercover) && AbortSignal.timeout && AbortSignal.any) {
+          const deadline = AbortSignal.timeout(3000);
+          signal = signal ? AbortSignal.any([signal,deadline]) : deadline;
+        }
         const res = await fetch(url, { signal, headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
         if (res.status === 206) return { data: await res.arrayBuffer() };
         if (res.status !== 200) throw new Error(`內附圖磚 HTTP ${res.status}`);
-        file = await res.arrayBuffer();
+        if (Number(res.headers.get('content-length')) > 6*1024*1024) {
+          await res.body?.cancel();
+          throw new Error('內附圖磚超過整檔下載上限');
+        }
+        file = res.arrayBuffer().catch(error => { file=null; throw error; });
       }
-      return { data: file.slice(offset, offset + length) };
+      return { data: (await file).slice(offset, offset + length) };
     },
   };
 }
 
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','transit'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(['transit','hiking','landscape','worldcover','watercover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -73,7 +88,7 @@ function limitTileRequest(source, work) {
 
 // 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
 // 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
-const immutableTileKeys = new Set(['transit','hiking', ...Object.keys(SRC_FILES)]);
+const immutableTileKeys = new Set(['transit','hiking','landscape','worldcover','watercover', ...Object.keys(SRC_FILES)]);
 const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
 const completedTiles = new Map();
@@ -144,6 +159,24 @@ async function timed(p) {
 }
 
 // 向量圖層：回傳 { layer: Map(id → [GeoJSON feature,…]) }（同一 id 可能在多張圖磚出現）
+export async function readCover(bb,P,half,clipRing) {
+  const tiles = new Map();
+  await Promise.all(tilesFor(bb,COVER_Z).map(async ([x,y]) => {
+    const tile = await getZxy('worldcover',COVER_Z,x,y).catch(() => null);
+    if(tile?.data) tiles.set(x+'/'+y,new Uint8Array(tile.data));
+  }));
+  const cover=localCover(tiles,P,half,clipRing);
+  if(cover?.cells.includes(80)){
+    const water=new Map();
+    await Promise.all(tilesFor(bb,COVER_Z).map(async ([x,y])=>{
+      const tile=await getZxy('watercover',COVER_Z,x,y).catch(()=>null);
+      if(tile?.data)water.set(x+'/'+y,new Uint8Array(tile.data));
+    }));
+    cover.water=localWater(water,P,half,clipRing);
+  }
+  return cover;
+}
+
 export async function readVector(key, layers, bb, z = 14) {
   const out = Object.fromEntries(layers.map((l) => [l, new Map()]));
   // 先各自解碼，再依圖磚固定順序合併：輸出順序和圖磚抵達先後無關（同一地點每次結果一樣）
@@ -236,6 +269,32 @@ async function readIsland() {
   return { island: new Int16Array(buf), coarse: false, missing: 0 };
 }
 
+// Use only complete island patches in frames without detailed local terrain.
+// The header holds west and north in arcseconds and the grid dimensions.
+async function readRelief([west,south,east,north]){
+  const {data}=await loadTile('dem:island-relief',async()=>{
+    const response=await timed(fetch(new URL('./island-relief.bin',import.meta.url)));
+    if(!response.ok)throw new NetError('離島地形補片未載入');
+    const data=await response.arrayBuffer();
+    stats.bytes+=data.byteLength;
+    return {data};
+  },true);
+  const view=new DataView(data);
+  const count=view.getInt32(0,true);
+  let i=4;
+  for(let k=0;k<count;k++){
+    const x=view.getInt32(i,true),y=view.getInt32(i+4,true);
+    const w=view.getInt32(i+8,true),h=view.getInt32(i+12,true);
+    i+=16;
+    if(w<2 || h<2 || i+2*w*h>data.byteLength)return null;
+    if(west*3600>x && east*3600<x+w-1 && north*3600<y && south*3600>y-h+1){
+      return {x,y,w,h,z:new Int16Array(data,i,w*h)};
+    }
+    i+=2*w*h;
+  }
+  return null;
+}
+
 export async function readDEM(bb, z = 13) {
   const [west, south, east, north] = bb;
   if (west > 121 + 3292 / 3600 && east < 121 + 3548 / 3600 &&
@@ -257,7 +316,9 @@ export async function readDEM(bb, z = 13) {
   // 陸地像素幾乎全是整數公尺＝只有 GEBCO（20 m DTM 解出來帶小數）
   let land = 0, frac = 0;
   for (const t of tiles.values()) for (const v of t.d) if (v > 0) { land++; if (v !== Math.round(v)) frac++; }
-  return { z, tiles, missing: missing.length, land_px: land, coarse: land > 200 && frac < 0.02 * land };
+  const coarse=land>200 && frac<.02*land;
+  const relief=coarse ? await readRelief(bb).catch(()=>null) : null;
+  return { z, tiles, missing:missing.length, land_px:land, coarse, relief };
 }
 // 在 (lon, lat) 取高程（雙線性；跨圖磚時逐點各自取）
 export function sampleDEM(dem, lon, lat) {
@@ -300,5 +361,16 @@ export function sampleDEM(dem, lon, lat) {
   };
   const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0;
   const a = px(x0, y0), b = px(x0 + 1, y0), c = px(x0, y0 + 1), d = px(x0 + 1, y0 + 1);
-  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  const original=(a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy;
+  if(!dem.relief)return original;
+  const {x,y,w,h,z:heights}=dem.relief;
+  const col=lon*3600-x,row=y-lat*3600;
+  if(col<0 || row<0 || col>=w-1 || row>=h-1)return original;
+  const j=Math.floor(col),i=Math.floor(row),u=col-j,v=row-i,k=i*w+j;
+  const height=((heights[k]*(1-u)+heights[k+1]*u)*(1-v)+
+    (heights[k+w]*(1-u)+heights[k+w+1]*u)*v)/10;
+  // Preserve the regional seabed away from the shoreline.
+  if(height>=0 || !Number.isFinite(original))return height;
+  const blend=Math.min(1,Math.max(0,(-height-2)/22));
+  return height+(Math.min(height*.55,original)-height)*blend;
 }
