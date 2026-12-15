@@ -134,6 +134,7 @@ async function main() {
   });
   await page.waitForTimeout(250);
 
+  await fr.locator('#exportPanel:not([open]) > summary').click();
   const [dlPoster] = await Promise.all([
     page.waitForEvent('download', { timeout: 20000 }),
     fr.click('#expPoster'),

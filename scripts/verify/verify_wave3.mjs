@@ -82,7 +82,7 @@ async function main() {
   await page.screenshot({ path: path.join(OUT, '03_sidebar_expanded_1x.png') });
 
   // 2b. 左側欄收納狀態（顯示狀態摘要條）
-  await page.click('#barToggle');
+  await page.click('#viewerStagePick [data-vstage="1"]');
   await page.waitForTimeout(450);
   await page.screenshot({ path: path.join(OUT, '04_sidebar_collapsed_summary.png') });
   await page.click('#dockSummary');
