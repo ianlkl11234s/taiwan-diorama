@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { Grid, bbox, inPoly, distRings, polyArea } from './gen/geom.js';
 import { ptInRing, distToRing } from './shape-utils.js';
 import { createOrchards, orchardFrame } from './orchards.js';
-
 import { sampleE } from './geometry.js';
 import { createLandscapeDetails, drawLandscape } from './landscape-details.js';
 import { createShoreLife } from './shore-life.js';
@@ -141,9 +140,32 @@ function cropGround(ctx, f, surf) {
   ctx.fill('evenodd');
   ctx.clip('evenodd');
   const { cx, cy, ang, L, W } = orchardFrame(f, surf);
+  if (!glass && f.crop === 'tea') {
+    // 從行中心沿坡面微調，限制位移小於半個行距，避免斜坡反轉時茶行交叉。
+    const c = Math.cos(ang), s = Math.sin(ang), step = 4;
+    const segments = Math.min(96, Math.max(2, Math.ceil(L/5)));
+    const elevation = (u,v) => sampleE(surf.E,surf.half,surf.N,cx+u*c-v*s,cy+u*s+v*c);
+    ctx.strokeStyle = 'rgba(44,82,28,.42)';
+    ctx.lineWidth = step * 0.39;
+    ctx.beginPath();
+    for (let v = -Math.floor(W / 2 / step) * step; v < W / 2; v += step) {
+      const target = elevation(0,v);
+      const grade = (elevation(0,v+4)-elevation(0,v-4))/8;
+      for (let i=0; i<=segments; i++) {
+        const u = (i/segments-.5)*L;
+        const shift = Math.abs(grade)<.015 ? 0 : 1.5*Math.tanh((target-elevation(u,v))/(1.5*grade));
+        const x = cx+u*c-(v+shift)*s, y = cy+u*s+(v+shift)*c;
+        if (!i) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.translate(cx, cy);
   ctx.rotate(ang);
-  const step = glass ? 9 : f.crop === 'tea' ? 4 : f.crop === 'pineapple' ? 3 : 8;
+  const step = glass ? 9 : f.crop === 'pineapple' ? 3 : 8;
   ctx.strokeStyle = glass ? '#eef8ef' : 'rgba(44,82,28,.42)';
   ctx.lineWidth = glass ? 5 : step * 0.39;
   ctx.beginPath();
@@ -152,6 +174,22 @@ function cropGround(ctx, f, surf) {
     ctx.lineTo(L / 2, y);
   }
   ctx.stroke();
+  // 大果園的遠景樹冠烘入同張貼圖，行距和交錯量與近景果樹相近。
+  if (f.kind==='orchard' && L*W>5000 && !['pineapple','grape','betel','banana','papaya'].includes(f.crop)) {
+    ctx.lineCap='round';
+    ctx.lineWidth=f.crop==='mango' ? 5.4 : 4.3;
+    ctx.setLineDash([.5,8]);
+    for (let parity=0;parity<2;parity++) {
+      ctx.strokeStyle=parity ? 'rgba(46,91,32,.66)' : 'rgba(57,103,40,.68)';
+      ctx.lineDashOffset=parity*2.8;
+      ctx.beginPath();
+      for (let y=(-Math.floor(W/2/step)+parity)*step; y<W/2; y+=2*step) {
+        ctx.moveTo(-L/2,y);
+        ctx.lineTo(L/2,y);
+      }
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { createOrchards } from '../../web/orchards.js';
+import { createOrchards, orchardFrame } from '../../web/orchards.js';
 import { S, sampleE } from '../../web/geometry.js';
 
 const surf = { half: 100, N: 2, E: new Float32Array([2, 12, 22, 2, 12, 22, 2, 12, 22]) };
@@ -98,6 +98,8 @@ const features = [
     ],
   },
 ];
+const flat = { half: 100, N: 2, E: new Float32Array(9) };
+assert.equal(orchardFrame(features[1], flat).ang, 0, '平地果園應保留地塊原方向');
 const group = createOrchards({ features, surf, lowPower: false, blocked });
 assert.equal(group.name, 'orchards');
 assert.ok(group.children.length >= 8, '各種作物應合併成批次');
@@ -117,10 +119,27 @@ assert.ok(
   '每個落點都須取實際地面高度',
 );
 const tea = group.userData.sites.filter((p) => p.type === 'tea');
+const teaRows = new Map();
+for (const p of tea) teaRows.set(p.x.toFixed(6), [...(teaRows.get(p.x.toFixed(6)) || []), p]);
 assert.ok(
-  tea.every((p) => Math.abs((p.y - tea[0].y) / 3.5 - Math.round((p.y - tea[0].y) / 3.5)) < 1e-6),
+  [...teaRows.values()].some((row) => row.length > 2 && row.every((p) => Math.abs(p.z - row[0].z) < 1e-6)),
   '茶園在 x 向坡地應沿 y 向等高線排列',
 );
+assert.ok(
+  new Set(tea.map((p) => (((p.y % 3.5) + 3.5) % 3.5).toFixed(4))).size > 1,
+  '茶園奇偶列應以固定偏移交錯，避免平面格點感',
+);
+assert.ok(
+  tea.every((p) => Math.abs(Math.sin(p.angle) - 1) < 1e-6),
+  '茶園列向應與 x 向坡度垂直，順應局部等高線',
+);
+const orchard = group.userData.sites.filter((p) => p.feature === 'banana');
+assert.ok(
+  orchard.length && orchard.every((p) => Math.abs(Math.sin(p.angle) - 1) < 1e-6),
+  '坡地果園亦應採用與坡度垂直的局部等高線列向',
+);
+const repeat = createOrchards({ features, surf, lowPower: false, blocked });
+assert.deepEqual(repeat.userData.sites, group.userData.sites, '植栽排列須可重現');
 const centerY = (mesh) => {
   const m = mesh.instanceMatrix.array;
   return m[13];

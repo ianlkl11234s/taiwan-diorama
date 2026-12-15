@@ -43,20 +43,24 @@ function clearPoint(x, y, rings, margin, blocked) {
 }
 export function orchardFrame(f, surf) {
   const rect = minRect(f.rings);
-  if (f.crop !== 'tea') return rect;
-  const ang = slopeAngle(surf, rect.cx, rect.cy) + Math.PI / 2;
+  // 坡地的果樹與茶樹都讓長列貼著局部等高線；藤架等設施仍遵從地塊外框。
+  if (f.crop !== 'tea' && f.kind !== 'orchard') return rect;
+  const slope = slopeAt(surf, rect.cx, rect.cy);
+  // 平地或極緩坡沒有可靠的坡向，保留地塊主軸而非 atan2(0, 0) 的固定方向。
+  if (Math.hypot(slope.x, slope.y) < 0.015) return rect;
+  const ang = Math.atan2(slope.y, slope.x) + Math.PI / 2;
   const c = Math.abs(Math.cos(ang - rect.ang)),
     s = Math.abs(Math.sin(ang - rect.ang));
   return { ...rect, ang, L: c * rect.L + s * rect.W, W: c * rect.W + s * rect.L };
 }
-function slopeAngle(surf, x, y) {
+function slopeAt(surf, x, y) {
   const d = Math.max(1, (2 * surf.half) / surf.N);
   const dx = sampleE(surf.E, surf.half, surf.N, x + d, y) - sampleE(surf.E, surf.half, surf.N, x - d, y);
   const dy = sampleE(surf.E, surf.half, surf.N, x, y + d) - sampleE(surf.E, surf.half, surf.N, x, y - d);
-  return Math.atan2(dy, dx);
+  return { x: dx / (2 * d), y: dy / (2 * d) };
 }
 
-function lattice(rect, spacing, margin, cap, key, fn) {
+function lattice(rect, spacing, margin, cap, key, fn, stagger = 0) {
   // 提高整片行距，讓限額涵蓋地塊兩端。
   while (
     Math.max(1, Math.floor((rect.L - margin * 2) / spacing) + 1) *
@@ -74,7 +78,8 @@ function lattice(rect, spacing, margin, cap, key, fn) {
     for (let i = 0; i < cols; i++) {
       // 3×2 規律薄化：保持等距行列，避免大地塊成為過密點雲。
       if ((i + 2 * j + phase) % 6 === 5) continue;
-      const u = (i - (cols - 1) / 2) * spacing,
+      // 奇偶列只沿等高線方向交錯，不破壞坡地排水與視覺上的層次。
+      const u = (i - (cols - 1) / 2) * spacing + (j & 1 ? stagger : 0),
         v = (j - (rows - 1) / 2) * spacing;
       if (fn(rect.cx + u * c - v * s, rect.cy + u * s + v * c) === false) return;
     }
@@ -149,7 +154,7 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
     nursery = [],
     greenhouseFrame = [],
     greenhouseRoof = [];
-  const rowsFor = (type, rows, cap, f, rect, spacing, margin, angle, mutate) => {
+  const rowsFor = (type, rows, cap, f, rect, spacing, margin, angle, mutate, stagger = 0) => {
     let n = 0;
     lattice(rect, spacing, margin, cap, `${f.id || f.name || type}:${type}`, (x, y) => {
       if (n >= cap) return false;
@@ -166,9 +171,9 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
         if(factor!==1)row.sz=Math.min(Math.max(row.sz,margin),row.sz*factor);
       }
       rows.push(row);
-      sites.push({ x, y, z, type, clear: margin, feature: f.id || f.name || type });
+      sites.push({ x, y, z, type, clear: margin, feature: f.id || f.name || type, angle });
       n++;
-    });
+    }, stagger);
     return n;
   };
   const ordered = features
@@ -230,12 +235,13 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
       });
     else if (crop === 'tea') {
       const contour = rect.ang;
-      counts.tea += rowsFor('tea', tea, lowPower ? 32 : 76, f, { ...rect, ang: contour }, 3.5, 1.05, contour, (row) => {
+      counts.tea += rowsFor('tea', tea, lowPower ? 32 : 76, f, { ...rect, ang: contour }, 3.5, 1.05, contour, (row, z, x, y) => {
         row.z += 0.32;
-        row.sx = 1.25;
-        row.sy = 0.64;
-        row.sz = 1.25;
-      });
+        // 小幅且固定的大小差異，保留機械式 instancing 的低成本，避免整片茶園像平面圖樣。
+        const tier = 0.92 + hash(`${f.id || f.name || 'tea'}:${Math.round(z * 2)}:${x}:${y}`) * 0.16;
+        row.sx = row.sz = 1.25 * tier;
+        row.sy = 0.64 * tier;
+      }, 1.15);
     } else if (grape) {
       const n = rowsFor('grape', grapePost, lowPower ? 32 : 76, f, rect, 7, 1.8, rect.ang, (row) => {
         row.z += 1.05;
@@ -279,7 +285,7 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
         row.sx = row.sz = w;
         row.sy = r;
         row.tint = tint;
-      });
+      }, 2.8);
       counts.trees += n;
     }
   }
