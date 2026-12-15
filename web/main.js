@@ -1448,7 +1448,11 @@ function buildingMaterial(st) {
             if (vShop < -1.5) {
               float angle = (-vShop-2.0)*0.09817477;
               float across = dot(vLP.xz,vec2(sin(angle),cos(angle)));
-              roof *= 1.0 + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,fwidth(across)));
+              // Read broad sheets from a distance, finer ribs only up close.
+              float span = fwidth(across);
+              float seam = smoothstep(0.41,0.49,abs(fract(across/4.2)-0.5));
+              roof *= 1.0 - 0.16*seam*(1.0-smoothstep(0.45,1.8,span))
+                + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,span));
             }
           }
           diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)), roof, isRoof);
@@ -1487,7 +1491,12 @@ function buildingMaterial(st) {
 
         // 建築牆腳 AO 漸暗＋屋頂微灰混凝土防水層層次（非死白平面）
         float bTint = 0.96 + 0.07 * hsh(vec3(vBid, 1.3, 7.1));
-        diffuseColor.rgb *= mix(mix(0.62, 1.0, smoothstep(0.0, 14.0, above)) * bTint, 0.96, isRoof);
+        float foot = mix(0.62, 1.0, smoothstep(0.0, 14.0, above));
+        if (CITY_STYLE == 1 && vShop < -0.5 && uMode < 0.5) {
+          // The old 14 m falloff darkened the entire facade of a one-storey house.
+          foot = mix(0.50,0.94,smoothstep(0.0,min(4.0,vH*.75),above));
+        }
+        diffuseColor.rgb *= mix(foot * bTint, 0.96, isRoof);
 
         // 真實建築立面微結構（依樓高區分：摩天玻璃帷幕／中高樓陽台層板／臺灣低矮街屋騎樓）
         {
