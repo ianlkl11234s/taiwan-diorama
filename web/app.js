@@ -1438,16 +1438,24 @@ function getWorker() {
   worker.onerror = (e) => { e.preventDefault?.(); for (const w of genWait.values()) w({ type: 'error', code: 'worker', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
 }
+function viewerURL(p) {
+  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}`;
+}
 async function generate(p) {
+  if (window.__viewerPending) return;
   if (window.__dioramaPacks[p.name]) return showPack(p);
   $('go').disabled = true;
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000 });
   if (!p.title && nearGuishan(p.center.lon, p.center.lat)) p.title = guishan.title;
-  if (!p.title) p.title = await nearestName(p.center.lon, p.center.lat);
+  const title = p.title || nearestName(p.center.lon, p.center.lat);
   const label = p.title || `${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E`;
   showProgress(label, GEN_STAGES, GEN_LABEL);
   const t0 = performance.now();
   const id = ++genSeq;
+  // 圖磚下載時先載入檢視器模組。地圖釋放 WebGL 後才允許模型初始化。
+  let release;
+  window.__viewerPending = { name: p.name, ready: new Promise(resolve => { release = resolve; }) };
+  $('viewer').src = viewerURL(p);
   const tick = setInterval(() => ($('elapsed').textContent = `已經 ${((performance.now() - t0) / 1000).toFixed(0)} 秒・通常 2–15 秒`), 500);
   try {
     const m = await new Promise((resolve) => {
@@ -1460,14 +1468,20 @@ async function generate(p) {
       getWorker().postMessage({ id, params: { lon: p.center.lon, lat: p.center.lat, size_m: p.size_m, name: p.name, title: label, shape: p.shape || null } });
     });
     if (m.type === 'error') throw m;
+    p.title = await title;
+    if (p.title) m.pack.meta.title = p.title;
     const keep = Object.keys(window.__dioramaPacks).slice(-1);
     window.__dioramaPacks = Object.fromEntries(keep.map((k) => [k, window.__dioramaPacks[k]]));
     window.__dioramaPacks[p.name] = m.pack;
     $('elapsed').textContent = `完成，用了 ${(m.pack.meta.timing_ms.total / 1000).toFixed(1)} 秒`;
     rememberPlace({ ...p, thumb: localPlaces().find((q) => q.name === p.name)?.thumb });
     renderShelves();
-    setTimeout(() => { $('progress').classList.remove('on'); showPack(p); }, 400);
+    $('progress').classList.remove('on');
+    showPack(p, release);
   } catch (e) {
+    $('viewer').src = 'about:blank';
+    delete window.__viewerPending;
+    release();
     $('progress').classList.remove('on');
     if (!map) makeMap();
     refresh(); if (map) fitBox();
@@ -1517,7 +1531,7 @@ function openPack(p) {
   if (p.local) return generate(p);
   showPack(p);
 }
-function showPack(p) {
+function showPack(p, release) {
   state.current = p;
   if (STATIC) history.replaceState(null, '', shareURL(p, state.style));   // 網址列就是分享連結
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });
@@ -1527,10 +1541,14 @@ function showPack(p) {
   document.body.classList.remove('loaded');
   // 地圖整個拿掉之後才載入模型：兩個 WebGL 同時建立，軟體繪圖環境下模型那個會建不起來
   const f = $('viewer');
-  f.src = 'about:blank';
-  setTimeout(() => {
+  if (!release) f.src = 'about:blank';
+  clearTimeout(openPack.start);
+  openPack.start = setTimeout(() => {
     if (map) { map.remove(); map = null; }
-    f.src = `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}`;
+    if (release) {
+      delete window.__viewerPending;
+      release();
+    } else f.src = viewerURL(p);
     state.style = null;
   }, map ? 650 : 0);
   clearInterval(openPack.wait);
@@ -1548,7 +1566,7 @@ function showPack(p) {
     if (!p.thumb && (!STATIC || p.local)) setTimeout(() => saveThumb(p, w), 900);
     const miss = window.__dioramaPacks[p.name]?.meta.missing;
     if (p.local && miss?.length) hint(`未涵蓋：${miss.join('；')}。`, 7000);
-  }, 250));
+  }, 80));
 }
 function syncTheme(b) { document.body.classList.toggle('light', b.classList.contains('light')); }
 // 縮圖幾乎是單一顏色＝模型還沒畫出來（canvas 尺寸 0、第一格還沒算好）：等一下再拍，最多 6 次
@@ -1584,6 +1602,8 @@ async function saveThumb(p, w, tries = 0) {
   }
 }
 function backToMap() {
+  clearTimeout(openPack.start);
+  delete window.__viewerPending;
   themeObs?.disconnect();
   clearInterval(openPack.wait);
   document.body.classList.remove('viewing', 'loaded');

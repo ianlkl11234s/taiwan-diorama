@@ -43,6 +43,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- 載入 ----------
 const GEN = qParams.get('gen');
+if (GEN && window.parent.__viewerPending?.name === GEN) await window.parent.__viewerPending.ready;
 const genPack = GEN ? structuredClone(window.parent?.__dioramaPacks?.[GEN]) : null;
 if (GEN && !genPack) throw new Error('找不到生成的資料包：' + GEN);
 const meta = genPack ? genPack.meta : await (await fetch(PACK + 'meta.json')).json();
