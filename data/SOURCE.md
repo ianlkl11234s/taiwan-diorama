@@ -69,3 +69,14 @@ npm run preview -- --host 127.0.0.1 --port 4417
 ```
 
 在另一終端執行 `node scripts/verify/compare_cover.mjs http://127.0.0.1:4417 baseline`，變更並重建後執行 `COVER_BASELINE=baseline node scripts/verify/compare_cover.mjs http://127.0.0.1:4417 candidate`。只重算現有資料可將 URL 改成 `--score`。可在執行名後列出樣區 id。輸出存於 `work/landscape/satellite/<執行名>/`，包括離線報告與評分 JSON。具備前後資料且有 Sentinel 參考的水面分數若下降，程式會以非零狀態結束。缺少對照檔時只列現有結果。WorldCover 參與生成，其分數不能當獨立驗證。
+
+### P53–P54 池岸與五期水面複查
+
+先有 `s2/annan.json` 再執行下列指令。固定來源清單會核對樣區、中心與日期唯一性。NDWI 使用 B03、B08，另以相同日期的 B03、B11 計算 MNDWI。B11 原為 20 m，雙線性對位至 10 m，解析度無法區分每一道窄池埂。兩項指數均使用大於零的門檻，排除未獲至少兩期且過半支持的格點。資料只在離線驗收讀取。
+
+```sh
+python3 scripts/verify/verify_sentinel_water.py --site annan 120.12068 23.0231 --end 2026-12-15 --mndwi --source-metadata work/landscape/satellite/s2/annan.json --output work/landscape/satellite/diagnostic
+COVER_BASELINE=checked node scripts/verify/compare_cover.mjs http://127.0.0.1:4417 ponds
+```
+
+報告使用 `s2/` 內的 NDWI 做主要回歸檢查，`diagnostic/` 內的 MNDWI 僅供複查，兩者須有相同的影像 ID。每份模型輸出中 `n` 為 WorldCover 參考陣列邊長，1.6 km 樣區為 80。模型含田園的 `mask` 與基礎水體 `base` 均為 160 × 160，北起算。分項計數只代表與指定水體指數的差異。

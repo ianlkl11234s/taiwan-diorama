@@ -17,18 +17,18 @@ canvas{width:100%;display:block;image-rendering:pixelated;border-radius:3px}figc
 <figure><canvas></canvas><figcaption>位置差異</figcaption></figure></section>
 <div><i style="background:#197c79"></i>兩者都有　<i style="background:#f39750"></i>僅衛星　<i style="background:#8452a7"></i>僅模型　<i style="background:#adb4b6"></i>無資料</div>
 <p id="review"></p>
-<footer>格心每 10 公尺取樣。重疊率為交集面積除以聯集面積，排除無資料格。模型取水位與田園材質，未含光影。WorldCover 2021 已參與生成，約 23 公尺一格，僅用於檢查一致性。Sentinel-2 多期水面另作驗證。日期、水位、作物期別和像元尺度都可能造成差異。<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Sentinel-2 L2A via Earth Search · © OpenStreetMap contributors</footer>
+<footer>格心每 10 公尺取樣。重疊率為交集面積除以聯集面積，排除無資料格。模型取水位與田園材質，未含光影。WorldCover 2021 已參與生成，約 23 公尺一格，僅用於檢查一致性。Sentinel-2 多期水面以 NDWI 為主要檢查，MNDWI 使用同日 20 公尺短波紅外光輔助判讀，兩者皆非現勘。日期、水位、作物期別和像元尺度都可能造成差異。<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Sentinel-2 L2A via Earth Search · © OpenStreetMap contributors</footer>
 <script>
 const {maps,results}=/*DATA*/;
 const sites=document.getElementById('sites'),layer=document.getElementById('layer');
-const label={water:'水體 · WorldCover',fields:'農田 · WorldCover',sentinel:'水體 · Sentinel-2'};
+const label={water:'水體 · WorldCover',fields:'農田 · WorldCover',sentinel:'水體 · Sentinel-2 NDWI',mndwi:'水體 · Sentinel-2 MNDWI'};
 maps.forEach((m,i)=>sites.add(new Option(m.name,i)));
-sites.value=String(Math.max(0,results.findIndex(r=>r.id==='anping')));
+sites.value=String(Math.max(0,results.findIndex(r=>r.id==='annan')));
 function choose(){
  const row=results[sites.value];layer.replaceChildren();
  document.getElementById('before').checked=false;
  document.getElementById('switch').hidden=!row.before;
- for(const key of ['sentinel','water','fields'])if(row[key])layer.add(new Option(label[key],key));
+ for(const key of ['sentinel','mndwi','water','fields'])if(row[key])layer.add(new Option(label[key],key));
  if(row.fields && !row.sentinel && row.fields.hit>row.water.hit)layer.value='fields';
  render();
 }
@@ -37,11 +37,11 @@ function render(){
  const old=before && document.getElementById('before').checked;
  const s=old?before:r[key];
  document.getElementById('phase').textContent=old?'調整前 · 模型地表':'目前 · 模型地表';
- const kind=key==='fields'?40:80,ref=atob(key==='sentinel'?m.s2:m.wc),model=atob(old?m.prior:m.current);
+ const kind=key==='fields'?40:80,ref=atob(key==='sentinel'?m.s2:key==='mndwi'?m.mndwi:m.wc),model=atob(old?m.prior:m.current);
  const pct=v=>v==null?'無此類別':(v*100).toFixed(2)+'%';
  document.getElementById('score').textContent='重疊率　'+(before?'調整前 '+pct(before.iou)+'　→　':'')+'目前 '+pct(r[key].iou)+'　｜　有效格 '+s.valid.toLocaleString()+' / 25,600';
- document.getElementById('ref').textContent=key==='sentinel'?m.dates.join('、'):'ESA WorldCover 2021';
- document.getElementById('review').textContent='僅衛星 '+s.miss+' 格，僅模型 '+s.extra+' 格。建物與舊水面疑似衝突 '+r.audit.waterConflicts+' 處，工業或光電區 '+r.audit.openWaterSites+' 處。保留原始圖資供核對。';
+ document.getElementById('ref').textContent=['sentinel','mndwi'].includes(key)?m.dates.join('、'):'ESA WorldCover 2021';
+ document.getElementById('review').textContent='僅衛星 '+s.miss+' 格，僅模型 '+s.extra+' 格。'+(s.addedExtra!=null?'其中基礎水體 '+s.baseExtra+' 格，田園圖層額外增加 '+s.addedExtra+' 格。':'')+'建物與舊水面疑似衝突 '+r.audit.waterConflicts+' 處，工業或光電區 '+r.audit.openWaterSites+' 處。保留原始圖資供核對。';
  document.querySelectorAll('canvas').forEach((canvas,j)=>{
    canvas.width=canvas.height=160;
    const ctx=canvas.getContext('2d');
