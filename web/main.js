@@ -418,7 +418,7 @@ function setLandscape() {
     $('landscapeStatus').textContent = '已隱藏補充地景。';
     return;
   }
-  landscapeLayer = buildLandscape({features,surf,clipRing,blds,ground:groundTex.userData.image,lowPower});
+  landscapeLayer = buildLandscape({features,surf,clipRing,blds,water,cover:natural ? genPack?.cover : null,ground:groundTex.userData.image,lowPower});
   model.add(landscapeLayer.group);
   landscapeMap.value = landscapeLayer.texture;
   landscapeEnabled.value = !!landscapeMap.value;
@@ -3934,6 +3934,20 @@ function restoreShot() {
 window.__diorama = {
   snapshot,
   landscape: () => landscapeLayer?.counts || {},
+  // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
+  surfaceMask: (n=160) => {
+    if (!Number.isInteger(n) || n<1 || n>512) throw new RangeError('grid size');
+    const farm = farmEnabled.value && farmMap.value?.image;
+    const mask = new Uint8Array(n*n);
+    for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+      const u=(i+.5)/n, v=(j+.5)/n;
+      const k=Math.round(v*surf.N)*surf.M+Math.round(u*surf.N);
+      const f=farm && (Math.floor((1-v)*farm.height)*farm.width+Math.floor(u*farm.width))*4;
+      mask[j*n+i]=Number.isFinite(surf.WL[k]) || (farm && farm.data[f+2]>=140) ? 80 :
+        farm && farm.data[f]>=74 ? 40 : 1;
+    }
+    return Array.from(mask);
+  },
   ready: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,

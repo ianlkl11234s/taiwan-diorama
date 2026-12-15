@@ -8,6 +8,33 @@ import { sampleE } from './geometry.js';
 import { createLandscapeDetails, drawLandscape } from './landscape-details.js';
 import { createShoreLife } from './shore-life.js';
 
+// Blend alluvial sediment only on bare patches next to mapped rivers.
+// Blur at model scale so the grid never becomes a visible square boundary.
+function riverBanks(ctx,grid,water,scale) {
+  if(!grid?.samples.includes(60)) return;
+  const rivers=water.filter(w=>['river','riverbank','stream','tidal'].includes(w.kind));
+  if(!rivers.length)return;
+  const {n,half,step,samples}=grid;
+  const mask=document.createElement('canvas');
+  mask.width=mask.height=n;
+  const ink=mask.getContext('2d');
+  ink.setTransform(1/step,0,0,1/step,n/2,n/2);
+  ink.lineWidth=90;
+  ink.strokeStyle='#b6a686';
+  ink.lineJoin='round';
+  for(const w of rivers){outline(ink,w.rings);ink.stroke()}
+  const image=ink.getImageData(0,0,n,n);
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+    if(samples[(n-1-r)*n+c]!==60)image.data[4*(r*n+c)+3]=0;
+  }
+  ink.putImageData(image,0,0);
+  ctx.save();
+  ctx.filter='blur('+Math.max(1,scale*10)+'px)';
+  ctx.globalAlpha=.6;
+  ctx.drawImage(mask,-half,-half,half*2,half*2);
+  ctx.restore();
+}
+
 function beachGround(ctx, f, surf) {
   if (!f.rings || !['beach', 'sand', 'camp_site'].includes(f.kind)) return;
   ctx.save();
@@ -139,6 +166,7 @@ export function buildLandscape(options) {
   if (!ctx) return empty;
   const scale = size / (surf.half * 2);
   ctx.setTransform(scale, 0, 0, -scale, size / 2, size / 2);
+  riverBanks(ctx,options.cover,options.water,scale);
   const sorted = [...features].sort((a, b) => (b.rings ? polyArea(b.rings) : 0) - (a.rings ? polyArea(a.rings) : 0));
   const cleared = new Grid(64);
   for (const f of sorted) {

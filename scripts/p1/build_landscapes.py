@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-from shapely import STRtree
+from shapely import STRtree, prepare
 from shapely.geometry import shape, mapping
 from shapely.ops import polygonize, unary_union
 
@@ -194,6 +194,16 @@ def build():
             sea = zone.difference(dry.buffer(.00009))
             if sea.geom_type in ('MultiPolygon','Polygon') and not sea.is_empty:
                 emit(mapping(sea),dict(kind='offshore'))
+        # Satellite-assisted candidates only. Never treat an entire buffer as water.
+        prepare(mainland)
+        sand = [b for b in beaches if b.is_valid and mainland.intersects(b)]
+        zones = unary_union([b.buffer(.004,quad_segs=3) for b in sand])
+        for zone in getattr(zones,'geoms',[zones]):
+            dry = unary_union([p.intersection(zone) for p in islands if p.intersects(zone)] +
+                              [b for b in sand if b.intersects(zone)])
+            candidate = zone.difference(dry.buffer(.00013,quad_segs=2)).simplify(.00002)
+            if candidate.geom_type in ('MultiPolygon','Polygon') and not candidate.is_empty:
+                emit(mapping(candidate),dict(kind='coast_hint'))
     print(counts, flush=True)
     subprocess.run(['tippecanoe','-f','-q','-o',str(WORK/'landscape.pmtiles'),'-l','landscape',
                     '-Z13','-z13','-d14','-b0','-pf','-pk','--no-line-simplification',

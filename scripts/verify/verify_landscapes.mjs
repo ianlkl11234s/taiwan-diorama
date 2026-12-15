@@ -41,6 +41,13 @@ mask[10]=1; heights[11]=7; heights[12]=5; heights[14]=1;
 assert.equal(extendBeachSea(mask,heights,5,1,[[[[-3,-3],[3,-3],[3,3],[-3,3]]]]),2);
 assert.equal(mask[14],0);
 assert.equal(heights[11],7);
+assert.ok(beach.coast?.length && !beach.some(f=>f.kind==='coast_hint'));
+const coastal={grid:{half:2.5,step:1,n:5,samples:new Uint8Array(25).fill(80)},
+  zones:[[[[-3,-3],[3,-3],[3,3],[-3,3]]]],added:0,protectedAt:x=>x===0};
+mask.fill(0);mask[10]=1;heights[11]=20;
+assert.equal(extendBeachSea(mask,heights,5,1,null,coastal),1);
+assert.equal(coastal.added,1);
+assert.equal(mask[12],0);
 const east=await sample(120.813,24.263);
 assert.ok(east.some(f=>f.crop==='citrus'));
 assert.ok(east.some(f=>f.conflict && !f.estimate && !f.crop));

@@ -11,6 +11,7 @@
  *   node scripts/verify/verify_taiwan_samples.mjs --base http://127.0.0.1:4402/local-data/
  */
 import { writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
@@ -301,4 +302,4 @@ async function main() {
   if (report.summary.failed) process.exitCode = 1;
 }
 
-main().catch(error => { console.error(`verify_taiwan_samples: ${error.message || error}`); process.exitCode = 2; });
+if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) main().catch(error => { console.error(`verify_taiwan_samples: ${error.message || error}`); process.exitCode = 2; });

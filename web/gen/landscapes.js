@@ -1,4 +1,5 @@
 // 地景補充層以來源 id 去除跨磚重複，沿模型裁切輪廓裁切，投影後均為公尺。
+import { coverAt } from './worldcover.js';
 import pc from 'polygon-clipping';
 import { clipLine, inRing, inPoly, polyArea } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
@@ -35,6 +36,7 @@ export function localLandscapes(raw, P, half, clipRing) {
         const rings = closed.map(r => r.slice(0,-1));
         if (polyArea(rings) <= 2) continue;
         if (props.kind==='offshore') (result.offshore ??= []).push(rings);
+        else if (props.kind==='coast_hint') (result.coast ??= []).push(rings);
         else result.push({...props,rings});
       }
     } catch {
@@ -46,20 +48,25 @@ export function localLandscapes(raw, P, half, clipRing) {
 }
 
 // 只從已確認的海面往外擴，未連通的內陸低地及高地維持原值。
-export function extendBeachSea(sea,dem,n,res,offshore) {
-  if (!offshore?.length) return 0;
+export function extendBeachSea(sea,dem,n,res,offshore,reference=null) {
+  if (!offshore?.length && !reference) return 0;
   const mid=(n-1)/2, queue=[], allowed=new Uint8Array(n*n);
   for(let i=0;i<n*n;i++){
     if(sea[i]) { queue.push(i); continue; }
-    if(!(dem[i]>=0 && dem[i]<=16)) continue;
+    if(!(dem[i]>=0 && dem[i]<=24)) continue;
     const x=(i%n-mid)*res, y=(mid-Math.floor(i/n))*res;
-    if(offshore.some(r=>inPoly(x,y,r))) allowed[i]=1;
+    if(dem[i]<=16 && offshore?.some(r=>inPoly(x,y,r))) allowed[i]=1;
+    else if(reference && coverAt(reference.grid,x,y)===80 && reference.zones.some(r=>inPoly(x,y,r)) &&
+            !reference.protectedAt(x,y)) allowed[i]=2;
   }
   const start=queue.length;
   for(let h=0;h<queue.length;h++){
     const i=queue[h],c=i%n;
     for(const j of [i-n,i+n,c>0?i-1:-1,c<n-1?i+1:-1]){
-      if(allowed[j] && !sea[j]){sea[j]=1;queue.push(j)}
+      if(allowed[j] && !sea[j]){
+        if(allowed[j]===2)reference.added++;
+        sea[j]=1;queue.push(j);
+      }
     }
   }
   return queue.length-start;

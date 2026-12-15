@@ -157,7 +157,10 @@ export async function build(params, progress = () => {}, env = {}) {
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) if (demA[r * n + c] > o.sea_level_m) validLand++;
   if (!validLand) throw new BuildError('sea', '這個方框裡沒有陸地（整塊是海），換個地方試試。');
   const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
-  const sea = buildSea(o, demA, n, pad, res, landscape.offshore);
+  const reference = cover && landscape.coast?.length ?
+    beachReference(cover,landscape.coast,bv.buildings,osm.roads,P,res) : null;
+  const sea = buildSea(o, demA, n, pad, res, landscape.offshore, reference);
+  delete landscape.coast;
   delete landscape.offshore;
   // 剩下的 nodata：用最近有效值補（BFS）
   let nodata = 0;
@@ -271,6 +274,7 @@ export async function build(params, progress = () => {}, env = {}) {
     osm: { roads_file: os.roads.length ? 'roads.json' : null, landuse_file: os.roads.length ? 'landuse.json' : null, roads: os.roads.length, pbf_date: '2026-06-22', ...os.stats },
     base_m, suggest_exag: suggest, relief_m: round(relief, 1),
     sea: sea ? {
+      satellite_shore_cells: reference?.added || 0,
       coastline_estimated_cells: sea.corrected, level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m,
       negative_elevation_cells: sea.negative_elevation_cells,
       nearshore_slope_cells: sea.nearshore_slope_cells,
@@ -310,7 +314,25 @@ export async function build(params, progress = () => {}, env = {}) {
 }
 
 // ---------- 海 ----------
-function buildSea(o, dem, n, pad, res, offshore) {
+// Buffer mapped buildings and roads by at least half a DEM cell before extending the sea.
+function beachReference(grid,zones,buildings,roads,P,res) {
+  const occupied=new Grid(60);
+  for(const [map,convert,margin] of [[buildings,geoPolys,res],[roads,geoLines,res+5]]){
+    for(const pieces of map.values()) for(const piece of pieces){
+      for(const shape of convert(piece.geometry,P)){
+        const [a,b,c,d]=bbox(convert===geoLines?[shape]:shape);
+        const box=[a-margin,b-margin,c+margin,d+margin];
+        occupied.insert(box,box);
+      }
+    }
+  }
+  return {grid,zones,added:0,protectedAt(x,y){
+    for(const [a,b,c,d] of occupied.query([x,y,x,y]))if(x>=a && x<=c && y>=b && y<=d)return true;
+    return false;
+  }};
+}
+
+function buildSea(o, dem, n, pad, res, offshore, reference) {
   // 只用可觀測的低高程確認海域。不能讓缺值把內陸低窪地和框外海連起來。
   const low = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) low[i] = Number.isFinite(dem[i]) && dem[i] <= o.sea_level_m ? 1 : 0;
@@ -355,7 +377,7 @@ function buildSea(o, dem, n, pad, res, offshore) {
   let innerCnt = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) innerCnt += sea[r * n + c];
   if (innerCnt < 50) return null;
-  const corrected = extendBeachSea(sea,dem,n,res,offshore);
+  const corrected = extendBeachSea(sea,dem,n,res,offshore,reference);
   innerCnt += corrected;
   const dist = edt(sea, n);
   let maxD = 0, observed = 0, nearshore = 0, missing = 0;
@@ -374,7 +396,7 @@ function buildSea(o, dem, n, pad, res, offshore) {
   return {
     corrected, mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
     negative_elevation_cells: observed, nearshore_slope_cells: nearshore, missing_slope_cells: missing,
-    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。${corrected ? "浴場海側依 OSM 海岸線與相連海面推估淺灘 "+corrected+" 格。" : ""}`,
+    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。${corrected ? "依 OSM 海岸線、相連海面與可用衛星分類推估淺灘 "+corrected+" 格。" : ""}`,
   };
 }
 // 歐氏距離轉換（到最近的 0 格，單位＝格；Felzenszwalb）
