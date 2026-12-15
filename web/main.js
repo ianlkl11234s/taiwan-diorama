@@ -1108,10 +1108,12 @@ const COMMON_GLSL = /* glsl */`
   vec3 pondColor(vec2 p, float depth, vec3 eye, vec3 sun, float cloud, float time, bool district) {
     float ripple = vnoise2(p * vec2(105., 460.) + vec2(0.0,time*0.85));
     float haze = vnoise2(p * 13.);
+    // 讓鄰池共享大尺度色調，保留單池間的水色差。池埂仍只取決於岸距。
     float tint = smoothstep(0.72, 1., depth);
-    vec3 deep = district ? mix(vec3(0.009,0.039,0.071),vec3(0.063,0.148,0.088),tint)
+    if (district) tint = clamp(tint * 0.83 + (haze - 0.38) * 0.52, 0., 1.);
+    vec3 deep = district ? mix(vec3(0.008,0.031,0.053),vec3(0.067,0.143,0.066),tint)
                          : mix(vec3(0.036,0.079,0.086),vec3(0.111,0.197,0.095),tint);
-    deep = district ? mix(deep,vec3(0.024,0.118,0.105),haze*0.46)
+    deep = district ? mix(deep,vec3(0.019,0.089,0.071),haze*0.36)
                     : mix(deep,vec3(0.059,0.166,0.158),haze*0.72);
     float low = pow(1.0 - abs(eye.y), 2.0);
     vec3 sky = mix(vec3(0.32,0.54,0.74),vec3(0.53,0.58,0.61),cloud);
@@ -1122,16 +1124,22 @@ const COMMON_GLSL = /* glsl */`
       // 同一片天空跨過不同池埂，迎光面隨視角轉暖，背光面保留水色。
       float facing = smoothstep(0.78,1.0,gleam);
       sky = mix(sky,vec3(1.,0.43,0.21),warm*facing*(1.-cloud));
-      reflection = 0.05 + 0.69*low + (ripple-0.5)*0.036 + 0.25*warm*facing;
+      reflection = 0.038 + 0.66*low + (ripple-0.5)*0.030 + 0.25*warm*facing;
+      reflection += (haze-0.5)*0.045 + 0.08*facing*(1.0-cloud);
     } else sky = mix(sky, vec3(0.89,0.48,0.21),0.68*warm);
     vec3 waterColor = mix(deep,sky,min(1.,reflection));
     waterColor += (district ? vec3(0.078,0.072,0.056) : vec3(0.22,0.21,0.15))*pow(gleam,92.)*ripple*(1.0-cloud);
-    vec3 bank = district ? mix(vec3(0.115,0.17,0.067),vec3(0.35,0.29,0.185),haze*ripple)
+    vec3 bank = district ? mix(vec3(0.085,0.137,0.049),vec3(0.29,0.235,0.14),haze*ripple)
                          : mix(vec3(0.14,0.216,0.052),vec3(0.45,0.34,0.16),haze*ripple);
     float wet = district ? smoothstep(0.37,0.57,depth) : smoothstep(0.18,0.32,depth);
     // 沿既有池埂距離漸變，地面與池面共用同一圈濕岸，免再掃一次整張遮罩。
     float edge = smoothstep(0.16,0.38,depth)*(1.0-smoothstep(0.45,0.69,depth));
     bank *= 1.0 - 0.22*edge;
+    if (district) {
+      float rim = smoothstep(0.13,0.19,depth) * (1.0-smoothstep(0.2,0.32,depth));
+      bank = mix(bank, vec3(0.31,0.267,0.17), rim*0.62);
+      bank *= 1.0-0.26*edge;
+    }
     waterColor = mix(waterColor, vec3(0.135,0.212,0.154), edge*(0.28+0.12*ripple));
     return mix(bank,waterColor,wet) * (0.78 + 0.22*smoothstep(0.26,0.62,depth));
   }
@@ -1237,6 +1245,11 @@ function terrainMaterial(st) {
             else crop = uRiceStage == 2.0 ? green : gold;
             crop = mix(crop * (0.91 + 0.12*m + 0.12*cropNoise), vec3(0.96,0.89,0.49), glint);
             rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
+          }
+          // 草帶依離岸距離淡出，在既有材質內完成，不新增網格或貼圖。
+          if (uPondDistrict && farm.g>0.0 && farm.r<0.015) {
+            float verge = farm.g * mask * (1.0 - gm.b) * (1.0 - smoothstep(0.0,0.015,farm.r));
+            tc = mix(tc, mix(uGreenC,vec3(0.19,0.23,0.082),0.59)*(0.9+0.2*gr),0.88*verge);
           }
           // 保留狹長田埂的陰影，遠看仍能辨認連片稻田的分界。
           crop *= 0.82 + 0.18*smoothstep(0.20,0.49,farm.r);
@@ -3937,9 +3950,9 @@ window.__diorama = {
   snapshot,
   landscape: () => landscapeLayer?.counts || {},
   // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
-  surfaceMask: (n=160) => {
+  surfaceMask: (n=160, baseOnly=false) => {
     if (!Number.isInteger(n) || n<1 || n>512) throw new RangeError('grid size');
-    const farm = farmEnabled.value && farmMap.value?.image;
+    const farm = !baseOnly && farmEnabled.value && farmMap.value?.image;
     const mask = new Uint8Array(n*n);
     for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
       const u=(i+.5)/n, v=(j+.5)/n;

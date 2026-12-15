@@ -21,7 +21,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     const missing = Object.keys(raw.missing || {});
     if (!surfaces.length && !Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
 
-    // R 田塊色差，G 長軸（半圈），B 魚塭或水渠，A 農路。
+    // R 田塊色差，G 田區長軸（半圈）或無田作處的乾岸草帶，B 魚塭或水渠，A 農路。
     const ctx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
     const k = size / (2 * half);
     const evidence = options.natural && farmEvidence(options.cover,size);
@@ -148,7 +148,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       lines(farm.farmRoads,'#000',3.5);
       lines(farm.canals,'#000',3);
       if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#000', 2/k);
-      counts.fillM2 = pondBanks(ctx.getImageData(0,0,size,size).data,pixels,size,k,tones,evidence);
+      counts.fillM2 = pondBanks(ctx.getImageData(0,0,size,size).data,pixels,size,k,tones,evidence,options.cover);
       ctx.clearRect(-half,-half,2*half,2*half);
     } else if (surfaces.length) {
       ctx.fillStyle = '#000';

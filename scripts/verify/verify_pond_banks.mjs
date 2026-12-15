@@ -38,4 +38,24 @@ for (const k of [0.5,1,2]) {
   run(k,'road',true,water);
   for(const obstacle of ['road','field','canal']) run(k,obstacle);
 }
+// 南側是歷史水面，北側為旱地。兩側使用同一組種子，確保無鏡像、無新增孤池。
+function compareBanks(k, value) {
+  const size=128*k, labels=new Uint8ClampedArray(size*size*4), farm=new Uint8ClampedArray(labels.length);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const j=4*(y*size+x);
+    if(x<48*k || x>=76*k){ labels[j]=x<48*k?8:16; labels[j+3]=255; }
+    if(y===size/2){labels[j]=0;labels[j+3]=255}
+  }
+  const cover=value==null?null:{n:2,cells:Uint8Array.of(value,value,80,80)};
+  pondBanks(labels,farm,size,k,[0,210,230],null,cover);
+  return (x,y,c=2)=>farm[4*(Math.floor(y*k)*size+Math.floor(x*k))+c];
+}
+for(const k of [.5,1,2]){
+  const at=compareBanks(k,30), original=compareBanks(k,null), unknown=compareBanks(k,0);
+  assert.equal(at(24,112),210);
+  assert.ok(at(54,112)<100 && at(54,16)>140);
+  assert.ok(at(54,112,1)>at(60,112,1));
+  assert.equal(at(54,64,1),0);
+  assert.equal(unknown(54,112),original(54,112));
+}
 console.log('verify_pond_banks: ok');
