@@ -3269,7 +3269,28 @@ $('walkChk').onchange = async e => {
   wakeFrame();
 };
 $('trafficChk').onchange = (e) => { trafficPreference = e.target.checked; syncTraffic(); };
-$('resetViewBtn').onclick = () => setView('float');
+function bestView() {
+  if (frameType !== 'off') return $('standView').click();
+  const { az, el, dist, target } = profile.view;
+  const y = target[1] * exag;
+  const relief = Math.max(0, maxTopM * S * exag - y - half * S * 0.22);
+  // 保留全貌，僅小幅偏向地物中心。窄螢幕預留模型對角線空間。
+  const fit = Math.max(1, 1.06 / Math.max(camera.aspect, 0.85));
+  VIEWS.recommended = { az, el, dist: (dist + relief * 1.7) * fit,
+    target: [target[0] * 0.22, y, target[2] * 0.22] };
+  setView('recommended');
+}
+$('bestView').onclick = bestView;
+$('resetViewBtn').onclick = () => automatic ? bestView() : setView('float');
+$('quickLook').onchange = e => {
+  const id = e.target.value;
+  setMode('style');
+  setStyle(id === 'white' ? 'white' : id === 'sunset' ? 'warm' : 'city');
+  setFocus(id === 'tilt' ? 'tilt' : 'off');
+  setTime(id === 'night' ? 0.96 : id === 'sunset' ? 0.74 : 0.40);
+  bestView();
+  e.target.value = '';
+};
 
 // 一鍵匯出：高畫質海報 PNG／3D 列印水密 STL／通用 3D GLB
 const withExportBusy = (btn, fn) => async () => {
@@ -3335,7 +3356,7 @@ const syncPanCursor = (e) => canvas.classList.toggle('pan-ready', !!(e.ctrlKey |
 addEventListener('keydown', (e) => {
   syncPanCursor(e);
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
-  if (e.key === 'r' || e.key === 'R') { setView('float'); return; }
+  if (e.key === 'r' || e.key === 'R') { $('resetViewBtn').click(); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     const step = camera.position.distanceTo(controls.target) * 0.045;
@@ -3758,6 +3779,7 @@ if (new URLSearchParams(location.search).has('perf')) {
 initAOWorker();
 const profile = sceneProfile({ meta, blds, landuse, water, trees, surf, clipRing });
 const automatic = !!GEN && !momentId;
+$('looks').hidden = !!momentId;
 $('sceneLabel').textContent = profile.label;
 const contextPanel = { pond:'farm', farm:'farm', forest:'forest', island:'terrain', coast:'terrain', urban:'city' }[profile.kind];
 if (contextPanel) {
@@ -3775,7 +3797,8 @@ setStyle(initStyle);
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
 if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);
-setView('float');
+if (automatic && !qParams.has('view') && !qParams.has('studio')) bestView();
+else setView('float');
 if (Object.hasOwn(frameColors,qParams.get('studio'))) {
   $('studioPanel').open = true;
   configureStudio(qParams.get('studio'), qParams.get('light') || 'soft', Number(qParams.get('lens') || 50));

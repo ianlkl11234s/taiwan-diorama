@@ -72,6 +72,8 @@
   #bar .drawer + .drawer { margin-top:-6px }
   #bar select { font:inherit; color:var(--ink); background:transparent; padding:4px; border:1px solid var(--line); border-radius:var(--r); max-width:100% }
   #reviewRow small { display:block; color:var(--ink-soft); line-height:1.6; font-size:10px; margin-top:4px }
+  #looks > * { min-height:32px; flex:1; font-size:11px }
+  #looks #bestView { background:var(--ink); color:var(--chip-on-ink); letter-spacing:.08em }
   #sceneLabel { color:var(--ink); font-weight:500 }
   #bar .grp { display: flex; flex-direction: column; gap: 4px; }
   #bar .lbl { color: var(--ink-soft); letter-spacing: .08em; font-size:11px; font-weight:500 }
@@ -238,6 +240,14 @@
   </button>
 
   <div id="bar" class="glass">
+    <div class="row" id="looks">
+      <select id="quickLook" aria-label="套用場景風格">
+        <option value="" disabled selected>套用場景風格</option>
+        <option value="white">建築模型</option><option value="natural">真實地景</option>
+        <option value="tilt">微縮世界</option><option value="sunset">黃昏時刻</option><option value="night">城市夜景</option>
+      </select>
+      <button type="button" class="mini-btn" id="bestView">最佳視角</button>
+    </div>
     <details class="drawer" id="themePanel">
       <summary>主題與建物顯色 <strong id="themeName" aria-live="polite"></strong></summary>
       <div class="grp">
@@ -471,7 +481,7 @@
     more.onclick = () => setStage(3);
     const saved = +localStorage.getItem('diorama.viewerStage');
     const legacyHidden = localStorage.getItem('diorama.barHidden') === '1';
-    setStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyHidden ? 1 : 2), false);
+    setStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyHidden || matchMedia('(max-width: 700px)').matches ? 1 : 2), false);
     window.__ui = { fold: (h) => setStage(h ? 1 : 3, false), setStage: (s) => setStage(s, false), layout: () => 'left' };
   })();
 </script>
