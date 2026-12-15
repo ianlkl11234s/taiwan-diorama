@@ -6,6 +6,7 @@ import coverURL from '../../data/worldcover.pmtiles?url';
 import waterURL from '../../data/watercover.pmtiles?url';
 import { COVER_Z, localCover, localWater } from './worldcover.js';
 import landscapeURL from '../../data/landscape.pmtiles?url';
+import transitURL from '../../data/transit.pmtiles?url';
 import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
 import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   // 具名匯入：說明文字不進打包
@@ -17,6 +18,7 @@ export const DATA = {
   watercover: new URL(waterURL,self.location.href).href,
   worldcover: new URL(coverURL,self.location.href).href,
   landscape: new URL(landscapeURL, self.location.href).href,
+  transit: new URL(transitURL, self.location.href).href,
   hiking: new URL(hikingURL, self.location.href).href,
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),
@@ -53,7 +55,7 @@ function bundledSource(url) {
 }
 
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(['hiking','landscape','worldcover','watercover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(['transit','hiking','landscape','worldcover','watercover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -86,7 +88,7 @@ function limitTileRequest(source, work) {
 
 // 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
 // 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
-const immutableTileKeys = new Set(['hiking','landscape','worldcover','watercover', ...Object.keys(SRC_FILES)]);
+const immutableTileKeys = new Set(['transit','hiking','landscape','worldcover','watercover', ...Object.keys(SRC_FILES)]);
 const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
 const completedTiles = new Map();
