@@ -495,7 +495,8 @@ export function pondSurfaces(ponds, basins, blockers = [], inferred = []) {
   });
   for (const site of sites) {
     const { rings, cx, cy, L, ang, regular } = site;
-    if (L > 260) continue;
+    // 狹長但確有模型岸線的池子可融入池群，仍不推估新池或設備。
+    if (L > 320 || (L > 260 && (site.W < 15 || L > 12*site.W))) continue;
     const [x0,y0,x1,y1] = bbox(rings);
     let nearby = 0, hit = false;
     const box = [cx-radius,cy-radius,cx+radius,cy+radius];

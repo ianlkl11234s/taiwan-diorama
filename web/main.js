@@ -962,20 +962,30 @@ const COMMON_GLSL = /* glsl */`
     float c = hsh(vec3(i + vec2(0.0, 1.0), 0.0)), d = hsh(vec3(i + vec2(1.0, 1.0), 0.0));
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
-  vec3 pondColor(vec2 p, float depth, vec3 eye, vec3 sun, float cloud, float time) {
+  vec3 pondColor(vec2 p, float depth, vec3 eye, vec3 sun, float cloud, float time, bool district) {
     float ripple = vnoise2(p * vec2(105., 460.) + vec2(0.0,time*0.85));
     float haze = vnoise2(p * 13.);
     float tint = smoothstep(0.72, 1., depth);
-    vec3 deep = mix(vec3(0.036,0.079,0.086), vec3(0.111,0.197,0.095), tint);
-    deep = mix(deep,vec3(0.059,0.166,0.158),haze*0.72);
+    vec3 deep = district ? mix(vec3(0.009,0.039,0.071),vec3(0.063,0.148,0.088),tint)
+                         : mix(vec3(0.036,0.079,0.086),vec3(0.111,0.197,0.095),tint);
+    deep = district ? mix(deep,vec3(0.024,0.118,0.105),haze*0.46)
+                    : mix(deep,vec3(0.059,0.166,0.158),haze*0.72);
     float low = pow(1.0 - abs(eye.y), 2.0);
     vec3 sky = mix(vec3(0.32,0.54,0.74),vec3(0.53,0.58,0.61),cloud);
-    sky = mix(sky, vec3(0.89,0.48,0.21), 0.68*(1.0-smoothstep(0.,0.5,sun.y)));
+    float warm = 1.0-smoothstep(0.,0.5,sun.y);
     float gleam = max(0.,dot(reflect(-eye,vec3(0.,1.,0.)),sun));
-    vec3 waterColor = mix(deep,sky,0.11 + 0.66*low + (ripple-0.5)*0.075);
-    waterColor += vec3(0.22,0.21,0.15)*pow(gleam,92.)*ripple*(1.0-cloud);
-    vec3 bank = mix(vec3(0.14,0.216,0.052), vec3(0.45,0.34,0.16), haze*ripple);
-    float wet = smoothstep(0.18,0.32,depth);
+    float reflection = 0.11 + 0.66*low + (ripple-0.5)*0.075;
+    if (district) {
+      // 同一片天空跨過不同池埂，迎光面隨視角轉暖，背光面保留水色。
+      float facing = smoothstep(0.78,1.0,gleam);
+      sky = mix(sky,vec3(1.,0.43,0.21),warm*facing*(1.-cloud));
+      reflection = 0.05 + 0.69*low + (ripple-0.5)*0.036 + 0.25*warm*facing;
+    } else sky = mix(sky, vec3(0.89,0.48,0.21),0.68*warm);
+    vec3 waterColor = mix(deep,sky,min(1.,reflection));
+    waterColor += (district ? vec3(0.078,0.072,0.056) : vec3(0.22,0.21,0.15))*pow(gleam,92.)*ripple*(1.0-cloud);
+    vec3 bank = district ? mix(vec3(0.115,0.17,0.067),vec3(0.35,0.29,0.185),haze*ripple)
+                         : mix(vec3(0.14,0.216,0.052),vec3(0.45,0.34,0.16),haze*ripple);
+    float wet = district ? smoothstep(0.37,0.57,depth) : smoothstep(0.18,0.32,depth);
     return mix(bank,waterColor,wet) * (0.78 + 0.22*smoothstep(0.26,0.62,depth));
   }
   float cloudMask(vec2 xz, float t){
@@ -987,11 +997,11 @@ const COMMON_GLSL = /* glsl */`
 const wallUniforms = { uExag: { value: exag } };
 let riceMesh, hasFields = false;
 const rice = { uRiceStage: { value: 0 }, uRiceWind: { value: 0 }, uRiceTime: { value: 0 } };
-const pondTime = { value: 0 };
+const pondTime = { value: 0 }, pondDistrict = { value: false };
 const farmMap = { value: null };
 const farmEnabled = { value: false };
 const groundUniforms = {
-  ...rice, uPondTime: pondTime, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled,
+  ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled,
   uGround: { value: groundTex },
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
@@ -1026,7 +1036,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1081,7 +1091,7 @@ function terrainMaterial(st) {
           // 保留狹長田埂的陰影，遠看仍能辨認連片稻田的分界。
           crop *= 0.82 + 0.18*smoothstep(0.20,0.49,farm.r);
           tc = mix(tc, mix(uGreenC, crop, 0.96) * (0.96 + 0.05 * rows + 0.1 * gr), field);
-          if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uPondTime), pond);
+          if (pond > 0.0) tc = mix(tc, pondColor(vXZ, farm.b, normalize(cameraPosition-vec3(vXZ.x,vElev*0.001,vXZ.y)),uFarmSun,uCloud,uPondTime,uPondDistrict), pond);
           tc = mix(tc, vec3(0.56,0.47,0.30), farm.a);
         }
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
@@ -1131,8 +1141,11 @@ function terrainMaterial(st) {
         tc *= mix(1.0, 0.34, uNight);
         diffuseColor.rgb = tc;
         #include <color_fragment>`)
+      .replace('#include <opaque_fragment>', `
+        if (uPondDistrict) outgoingLight -= (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (0.88 * pond);
+        #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.18, pond);
+        roughnessFactor = mix(roughnessFactor, uPondDistrict ? 0.43 : 0.18, pond);
         if (uRain > 0.01) {
           float roadR = smoothstep(0.68, 0.95, gm.r);
           float pud = smoothstep(0.35, 0.76, vnoise2(vXZ * 16.0) * 0.65 + vnoise2(vXZ * 48.0) * 0.35);
@@ -1571,7 +1584,7 @@ function waterMaterial(st) {
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
-    uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uFarm: farmMap, uFarmEnabled: farmEnabled, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
+    uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarm: farmMap, uFarmEnabled: farmEnabled, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
@@ -1585,7 +1598,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uPondTime; uniform vec3 uFarmSun; uniform float uCloud; uniform bool uFarmEnabled; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uPondTime; uniform vec3 uFarmSun; uniform float uCloud; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
@@ -1621,7 +1634,7 @@ function waterMaterial(st) {
         if (uFarmEnabled && vMarine < 0.5) {
           float pool = texture2D(uFarm, vec2(vWPos.x, -vWPos.z) / uSeaSpan + 0.5).b;
           farmWater = smoothstep(0.005,0.105,pool);
-          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime), farmWater);
+          if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime,uPondDistrict), farmWater);
         }
         // 夜間水體沉靜加深，讓倒影更迷人
         wc *= mix(1.0, 0.35, uNight);
@@ -1649,8 +1662,11 @@ function waterMaterial(st) {
         }
         diffuseColor.rgb = wc;
         #include <color_fragment>`)
+      .replace('#include <opaque_fragment>', `
+        if (uPondDistrict) outgoingLight -= (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (0.88 * farmWater);
+        #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor, 0.38, farmWater);`)
+        roughnessFactor = mix(roughnessFactor, uPondDistrict ? 0.43 : 0.38, farmWater);`)
       .replace('#include <normal_fragment_maps>', SEA === null ? '#include <normal_fragment_maps>' : `#include <normal_fragment_maps>
         if (vMarine > 0.5) normal = normalize(mat3(viewMatrix) * vec3(seaSlope.x, 1., seaSlope.y));`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
@@ -3081,8 +3097,10 @@ farmChk.onchange = () => {
   const showFarm = data => {
     if (!data.pixels) {
       farmStatus.textContent = data.error || data.missing?.length ? '圖資未完整載入，可重新勾選。' : '此範圍沒有可用的田區或水路圖資。';
-      $('farmModeRow').hidden = true;
-      farmChk.checked = false;
+      // 只有模型推估、原始圖資為空時，仍須讓使用者能切回自然地景。
+      const comparable = !natural && farmModes.has(true);
+      $('farmModeRow').hidden = !comparable;
+      farmChk.checked = comparable;
       return;
     }
     const { size, pixels, counts, missing } = data;
@@ -3093,6 +3111,7 @@ farmChk.onchange = () => {
     tex.magFilter = THREE.LinearFilter;
     tex.needsUpdate = true;
     farmMap.value = tex;
+    pondDistrict.value = natural && !!(counts.ponds || counts.inferred);
     farmEnabled.value = true;
     detailPools = data.confirmed.map(i => poolModels[i]);
     hasFields = counts.fields > 0;
@@ -3115,13 +3134,16 @@ farmChk.onchange = () => {
     showFarm(data);
   };
   worker.onerror = () => worker.onmessage({ data: { error: true } });
+  const excluded = natural ? landuse.filter(l =>
+    l.c === 'paved' || ['wood','forest','wetland','park','orchard','cemetery','pitch'].includes(l.k)).map(l => l.rings) : [];
+  const groundRoads = natural ? roads.filter(r => !r.b) : [];
   const options = natural ? {
-    natural, roads: roads.filter(r => !r.b).map(r => r.pts),
+    protectedLand: water.filter(w => w.kind !== 'pond' || w.name || w.area > 20000).map(w => w.rings).concat(excluded),
+    natural, roads: groundRoads.map(r => r.pts),
     cropland: landuse.filter(l => l.k === 'farmland').map(l => l.rings),
-    roadWidths: roads.filter(r => !r.b).map(r => r.w || 4),
+    roadWidths: groundRoads.map(r => r.w || 4),
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
-    water: water.map(w => w.rings).concat(landuse.filter(l =>
-      l.c === 'paved' || ['wood','forest','wetland','park','orchard','cemetery','pitch'].includes(l.k)).map(l => l.rings)),
+    water: water.map(w => w.rings).concat(excluded),
   } : { natural };
   worker.postMessage({ center: meta.center, half, clipRing, basins, options, size: lowPower ? 1024 : 1536 });
 };

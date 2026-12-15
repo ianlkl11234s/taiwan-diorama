@@ -1,6 +1,7 @@
 // 只有開啟田園圖層時才載入。一次烘成地表貼圖，避免每塊田各自一個 mesh。
 import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
 import { bridgeFields, buildFarmland, pondSurfaces } from './farmland.js';
+import { pondBanks } from './pond-banks.js';
 import { readFarmland } from './farm-sources.js';
 
 const handleMessage = async ({ data: { center, half, clipRing, size, basins, options } }) => {
@@ -17,7 +18,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     const surfaces = options.natural ? pondSurfaces(farm.ponds, basins, farm.pondBlockers, inferred) : farm.ponds.map(p => p.rings);
     counts.inferred = inferred.length;
     const missing = Object.keys(raw.missing || {});
-    if (!Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
+    if (!surfaces.length && !Object.values(counts).some(Boolean)) return self.postMessage({ counts, missing });
 
     // R 田塊色差，G 長軸（半圈），B 魚塭或水渠，A 農路。
     const ctx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
@@ -109,12 +110,42 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       for (let i=0; i<pixels.length; i+=4) pixels[i] *= 1 - 0.38 * edges[i+3]/255;
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
-    if (surfaces.length) {
-      // B 由岸向內漸深。全區只模糊一次，避免逐口池加濾鏡或多傳一張 GPU 貼圖。
+    const widths = new Map();
+    if (options.natural) options.roads.forEach((pts,i) => {
+      const width = Math.ceil(options.roadWidths?.[i] || 4);
+      if (!widths.has(width)) widths.set(width, []);
+      widths.get(width).push(pts);
+    });
+    if (surfaces.length && options.natural) {
+      // 池面底圖以模型幾何為準；只在兩池靠近的陸帶推估池岸，不以整個養殖區當水面。
+      const tones = new Uint8Array(surfaces.length+1);
+      surfaces.forEach((rings,i) => {
+        const id = i+1;
+        const {cx,cy} = minRect(rings), [lon,lat] = P.inv(cx,cy);
+        tones[id] = 178 + fnv1a(Math.round(lon*10000)+'/'+Math.round(lat*10000)) % 78;
+        // 每色階相差 8，抵消 Canvas 在抗鋸齒邊緣的預乘 alpha 量化誤差。
+        area(rings, `rgb(${(id&31)*8},${((id>>5)&31)*8},${(id>>10)*8})`, 0);
+      });
+      ctx.fillStyle = '#000';
+      for (const rings of [...options.buildings,...options.protectedLand,...options.cropland]) {
+        ctx.beginPath();
+        for (const ring of rings) draw(ring,true);
+        ctx.fill('evenodd');
+      }
+      for (const rings of surfaces) for (const hole of rings.slice(1)) {
+        ctx.beginPath();
+        draw(hole,true);
+        ctx.fill();
+      }
+      for (const [width, list] of widths) lines(list, '#000', width+1);
+      lines(farm.farmRoads,'#000',3.5);
+      lines(farm.canals,'#000',3);
+      if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#000', 2/k);
+      counts.fillM2 = pondBanks(ctx.getImageData(0,0,size,size).data,pixels,size,k,tones);
+      ctx.clearRect(-half,-half,2*half,2*half);
+    } else if (surfaces.length) {
       ctx.fillStyle = '#000';
       ctx.fillRect(-half, -half, 2 * half, 2 * half);
-      // 所有外埂先畫成同一層，再逐口覆上水面。相鄰窄岸共用植被與土色。
-      if (options.natural) lines(surfaces.flatMap(rings => rings.map(r => [...r,r[0]])), '#000029', 8);
       for (const rings of surfaces) {
         area(rings, `rgb(0,0,${184 + fnv1a(rings[0][0].join(',')) % 72})`, 0);
       }
@@ -124,9 +155,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       ctx.drawImage(ctx.canvas, 0, 0);
       ctx.restore();
       const pools = ctx.getImageData(0, 0, size, size).data;
-      for (let i = 2; i < pixels.length; i += 4) {
-        pixels[i] = Math.max(pixels[i], pools[i]);
-      }
+      for (let i = 2; i < pixels.length; i += 4) pixels[i] = Math.max(pixels[i], pools[i]);
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
     // 圓角及水色模糊後再扣一次建築及實際路幅，避免邊緣回滲。
@@ -139,12 +168,6 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         ctx.fill('evenodd');
         ctx.stroke();
       }
-      const widths = new Map();
-      options.roads.forEach((pts,i) => {
-        const width = Math.ceil(options.roadWidths?.[i] || 4);
-        if (!widths.has(width)) widths.set(width, []);
-        widths.get(width).push(pts);
-      });
       for (const [width, list] of widths) lines(list, '#000', width + 1);
       const hard = ctx.getImageData(0,0,size,size).data;
       for (let i=0; i<pixels.length; i+=4) if (hard[i+3]) {
