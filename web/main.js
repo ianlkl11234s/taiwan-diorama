@@ -30,6 +30,8 @@ import { createWeather } from './weather.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
 import { createHikingOverlay } from './hiking.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
+import tintGrid from '../data/landscape-tints.json';
+import { landscapeTint } from './gen/landscape-tints.js';
 import { ruralFinishes } from './gen/height-review.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
@@ -392,6 +394,9 @@ let landscapeLayer, drawPlaceLabels;
 $('landscapeLabels').checked = shared && shot.has('labels') ? shot.get('labels') === '1' :
   !!landscapeFeatures?.some(f => f.kind === 'beach_resort');
 const landscapeMode = $('landscapeMode');
+const tint = genPack && !momentId ? landscapeTint(tintGrid,meta.center.lon,meta.center.lat) : null;
+const regionTint = {value:new THREE.Vector3(1,1,1)};
+const neutralTint = {value:new THREE.Vector3(1,1,1)};
 const landscapeMap = {value:null};
 const landscapeEnabled = {value:false};
 function setLandscape() {
@@ -401,6 +406,7 @@ function setLandscape() {
   landscapeEnabled.value = false;
   const panel = $('landscapePanel');
   panel.hidden = !!momentId || landscapeFeatures?.length === 0 && !meta.missing?.some(x => x.includes('地景補充'));
+  regionTint.value.set(1,1,1);
   if (panel.hidden) return;
   if (!landscapeFeatures?.length) {
     landscapeMode.disabled = true;
@@ -408,6 +414,7 @@ function setLandscape() {
     return;
   }
   const natural = landscapeMode.value === 'natural';
+  if (natural && tint) regionTint.value.fromArray(tint);
   const features = landscapeFeatures.map(f => natural && f.estimate ? {...f,crop:f.estimate} : f);
   const count = new Set(features.map(f => f.id)).size;
   $('landscapeCount').textContent = count + ' 筆';
@@ -1177,6 +1184,7 @@ function terrainMaterial(st) {
   const g = st.ground;
   const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
   const u = {
+    uRegionTint: st.id === 'city' ? regionTint : neutralTint,
     uSeaOpacity: seaOpacity, uContour: contourStep, uSea: { value: SEA ?? -1e6 }, uRange: { value: seaRange },
     uBed: { value: new THREE.Color(st.water.deep || st.water.color).lerp(new THREE.Color('#023356'), 0.9) },
     uLow: { value: new THREE.Color(t.low) }, uHigh: { value: new THREE.Color(t.high) }, uSlopeC: { value: new THREE.Color(t.slope) },
@@ -1195,7 +1203,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1264,6 +1272,7 @@ function terrainMaterial(st) {
           vec4 district = texture2D(uLandscape, guv);
           tc = mix(tc,district.rgb*(0.94+0.12*gr),district.a*0.85);
         }
+        if (uMode < 0.5) tc *= mix(vec3(1.0),uRegionTint,(1.0-uNight)*(1.0-gm.b));
         float isTrail = 1.0 - smoothstep(0.6, 0.9, gm.r);
         vec3 rc = mix(uRoadC, uTrailC, isTrail);
         float grain = hsh(vec3(floor(vXZ * 2500.0), 5.0));
@@ -1764,6 +1773,7 @@ function waterMaterial(st) {
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
   const u = {
+    uRegionTint: st.id === 'city' ? regionTint : neutralTint, uMode: exprUniforms.uMode,
     uFarmSun: exprUniforms.uSunDir, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal, uCoast: { value: coast }, uSeaSpan: { value: 2 * half * S }, uSwell: { value: swell }, uSeaTime: seaClock, uSeaOpacity: seaOpacity, uSeaRange: { value: seaRange }, uLevel: { value: (SEA ?? -1e6) * S },
     uShallow: { value: new THREE.Color(w.color) },
     uDeep: { value: new THREE.Color(w.deep || w.color) },
@@ -1778,7 +1788,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uPondTime; uniform vec3 uFarmSun; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
@@ -1822,6 +1832,7 @@ function waterMaterial(st) {
           if (pool > 0.0) wc = mix(wc, pondColor(vWPos.xz, pool, normalize(cameraPosition-vWPos),uFarmSun,uCloud,uPondTime,uPondDistrict), farmWater);
         }
         // 夜間水體沉靜加深，讓倒影更迷人
+        if (uMode < 0.5) wc *= mix(vec3(1.0),uRegionTint,(1.0-uNight)*(1.0-0.6*vMarine));
         wc *= mix(1.0, 0.35, uNight);
         // 下雨水面極細微縮雨滴漣漪（三層錯位隨機散落細環，比例縮小至真實 3–7 m 級微漣漪、完全無巨圈網格感）
         if (uRain > 0.01) {
@@ -3083,6 +3094,7 @@ function updateCredits() {
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
+    tint ? '城市風格的自然地景採用 ESA WorldCover 2021 S2 RGBNIR 區域均色（約 5 公里，CC BY 4.0），僅示意地表與水色。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
     src.worldcover ? '衛星輔助 · ESA WorldCover 2021 v200（CC BY 4.0），約 23 公尺一格。海岸、田區與樹冠為推估。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
     meta.sea?.satellite_shore_cells ? `衛星與海岸線共同補足 ${meta.sea.satellite_shore_cells} 格淺灘，水深為示意。` : null,
     src.sea ? `海底：${src.sea.label}` : null,
