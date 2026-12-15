@@ -35,6 +35,10 @@
 | `v2/rail_z14.pmtiles`（0.21 MB） | 全臺 38 條軌道光帶（高鐵、臺鐵、北捷、桃捷、中捷、高捷、淡海／安坑／高雄輕軌等） | ODbL ／ 政府開放資料 |
 | `v1/placenames.json`（2.6 MB） | 內政部地名資訊＋OSM 補齊（供搜尋定位） | 政府資料開放授權條款第 1 版 ／ ODbL |
 
+## 城市交通設施
+
+`transit.pmtiles` 由 `scripts/p1/build_transit.py --extract` 使用本機臺灣 OpenStreetMap 快照製作，© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL。除了軌道、站點和街區設施，本輪加入道路號誌、行人穿越點及鐵路平交道節點。道路走向與可用的車道數、單行方向和層級仍取自既有道路圖磚。標線、路旁設施外型、燈光、車種、速度和停靠時間為視覺推估。
+
 ## 地方景觀 P33–P43（2026-12-15 本機）
 
 `data/landscape.pmtiles` 採 z13，隨網站提供。共 47,232 筆來源圖徵（36 類），另有一筆內部海側遮罩。這是製磚前的筆數，跨磚與裁切會改變幾何片段數量。

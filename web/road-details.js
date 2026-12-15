@@ -1,0 +1,208 @@
+// Source-led road fittings; input coordinates are local east/north metres.
+import * as THREE from 'three';
+import { laneLayout, roadProfile, signalOffset, signalColor } from './vehicles.js';
+import { S, surfaceHeight } from './geometry.js';
+import { Grid } from './gen/geom.js';
+
+const DRIVE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service']);
+const DETAIL_CAP = 720;
+const UP = new THREE.Vector3(0, 1, 0);
+const segmentLength = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const pointAt = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+function addMesh(group, name, material, rows) {
+  if (!rows.length) return null;
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, rows.length);
+  const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), rotation = new THREE.Quaternion();
+  rows.forEach((row, i) => {
+    rotation.setFromAxisAngle(UP, row.angle || 0);
+    if(row.slope) rotation.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),row.slope));
+    matrix.compose(position.set(row.x * S, (row.z + row.h / 2) * S, -row.y * S), rotation, scale.set(row.w * S, row.h * S, row.d * S));
+    mesh.setMatrixAt(i, matrix);
+  });
+  mesh.name = name;
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  return mesh;
+}
+
+function nearestRoad(index, x, y, limit = 18) {
+  let found = null;
+  for (const item of index.query([x - limit, y - limit, x + limit, y + limit])) {
+    const { a, b } = item, dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    if (!l2) continue;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2));
+    const p = pointAt(a, b, t), d = Math.hypot(x - p[0], y - p[1]);
+    if (d <= limit && (!found || d < found.d)) found = { ...item, t, p, d, angle: Math.atan2(dy, dx) };
+  }
+  return found;
+}
+
+export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, picker, points = [] } = {}) {
+  const group = new THREE.Group();
+  group.name = 'road-details';
+  const counts = { lanes: 0, curbs: 0, sidewalks: 0, medians: 0, guardrails: 0, crossings: 0, signals: 0, lamps: 0, railCrossings: 0 };
+  if (!surf?.E || !Number.isFinite(surf.half)) return { group, counts, update: () => {} };
+  const elevated = (feats.elevated || []).filter(r => DRIVE.has(r?.c) && r.w >= 5 && r.pts?.length > 1).map(r => ({ ...r, b: 1, elevated: true }));
+  const usable = [...roads, ...elevated].filter(r => DRIVE.has(r?.c) && r.w >= 5 && r.pts?.length > 1);
+  const ground = (x, y) => surfaceHeight(surf,x,y);
+  const valid = (x, y, margin = 1) => (!inside || inside(x, y, margin)) && !(picker?.pick && picker.pick(x, y, margin + 1) >= 0);
+  const layerOf=road=>String(road.layer??0);
+  const roadIndex = new Grid(36), nodeIndex = new Grid(18), nodes = [];
+  for (const road of usable) {
+    if (road.elevated) continue;
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1], b = road.pts[i];
+      roadIndex.insert([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], { road, a, b });
+      // Every vertex is a topological node: side roads often attach to a main
+      // road's internal shape point rather than to its endpoint.
+      const layer=layerOf(road);
+      const aNode = { p: a, away: b, layer }, bNode = { p: b, away: a, layer };
+      nodes.push(aNode, bNode);
+      nodeIndex.insert([a[0], a[1], a[0], a[1]], aNode);
+      nodeIndex.insert([b[0], b[1], b[0], b[1]], bNode);
+    }
+  }
+  const junctionIndex = new Grid(20);
+  const NODE_TOLERANCE = 2;
+  for (const { p, layer } of nodes) {
+    if ([...junctionIndex.query([p[0] - NODE_TOLERANCE, p[1] - NODE_TOLERANCE, p[0] + NODE_TOLERANCE, p[1] + NODE_TOLERANCE])].some(q => q.layer===layer && segmentLength(q.p, p) < NODE_TOLERANCE)) continue;
+    const arms = [];
+    for (const node of nodeIndex.query([p[0] - NODE_TOLERANCE, p[1] - NODE_TOLERANCE, p[0] + NODE_TOLERANCE, p[1] + NODE_TOLERANCE])) {
+      if (node.layer!==layer || segmentLength(node.p, p) >= NODE_TOLERANCE) continue;
+      const angle = Math.atan2(node.away[1] - node.p[1], node.away[0] - node.p[0]);
+      if (!arms.some(a => Math.abs(Math.atan2(Math.sin(a - angle), Math.cos(a - angle))) < .16)) arms.push(angle);
+    }
+    // Two opposing arms are a continuous road (including separately imported,
+    // collinear pieces), not an intersection. Three or more arms are at-grade.
+    if (arms.length >= 3) junctionIndex.insert([p[0], p[1], p[0], p[1]], {p,layer});
+  }
+  const clear = (road, x, y, radius) => ![...junctionIndex.query([x - radius, y - radius, x + radius, y + radius])].some(({p,layer}) => layer===layerOf(road) && Math.hypot(p[0] - x, p[1] - y) < radius);
+  const signals=new Map(), cases=[], lenses=[[],[],[]], lanes = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
+
+  // The base bridge generator already supplies guardrails. Draw only deck markings on those spans.
+  for (const road of usable) {
+    const {one,count,width}=laneLayout(road);
+    const pts=roadProfile(road,surf);
+    let distance=0;
+    for(let i=1;i<pts.length;i++) {
+      const a=pts[i-1], b=pts[i], L=segmentLength(a,b);
+      if(L<.1) continue;
+      const angle=Math.atan2(b[1]-a[1],b[0]-a[0]), nx=-Math.sin(angle), ny=Math.cos(angle);
+      const sample=(d,offset)=>{
+        const [u,v]=pointAt(a,b,d/L), x=u+nx*offset,y=v+ny*offset;
+        return [x,y,road.elevated?a[2]+(b[2]-a[2])*d/L:ground(x,y)];
+      };
+      const strip=(rows,start,end,offset,depth,height,lift)=>{
+        if(end-start<.12 || rows.length>=18000) return;
+        const left=sample(start,offset), right=sample(end,offset);
+        const [x,y]=pointAt(left,right,.5);
+        if(!valid(x,y,depth/2) || !inside(left[0],left[1],depth/2) || !inside(right[0],right[1],depth/2)) return;
+        const rise=right[2]-left[2];
+        if(Math.abs(rise)>(end-start)*.35) return;
+        rows.push({x,y,z:(right[2]+left[2])/2+lift,angle,slope:Math.atan2(rise,end-start),
+          w:Math.hypot(end-start,rise)+.012,d:depth,h:height});
+      };
+      const divider=!road.b && road.w>=18 && !one && count>=4 && count%2===0;
+      if(road.w>=8 && count>1) for(let j=1;j<count;j++) {
+        const lateral=width*(j-count/2);
+        if(divider && !lateral) continue;
+        // Carry the dash phase across vertices, even where the deck is sampled every 4 m.
+        for(let u=-(distance%9);u<L;u+=9) {
+          const start=Math.max(0,u), end=Math.min(L,u+3.6);
+          if(end<=start) continue;
+          const [x,y]=sample((start+end)/2,lateral);
+          if(road.elevated || clear(road,x,y,8)) strip(lanes,start,end,lateral,.14,.022,.055);
+        }
+      }
+      for(let u=0;u<L;u+=6) {
+        const end=Math.min(L,u+6), [x,y]=sample((u+end)/2,0);
+        if(road.elevated || !clear(road,x,y,Math.max(8,road.w*.46))) continue;
+        for(const side of [-1,1]) {
+          if(road.b) strip(guards,u,end,side*(road.w/2-.12),.14,.7,.05);
+          else {
+            strip(curbs,u,end,side*(road.w/2+.18),.23,.23,-.085);
+            if(road.w>=8 && road.c!=='motorway' && road.c!=='trunk') {
+              strip(sidewalks,u,end,side*(road.w/2+.96),1.34,.18,-.085);
+            }
+          }
+        }
+        if(divider) strip(medians,u,end,0,.64,.29,-.035);
+      }
+      if(!road.b && road.w>=7) for(let u=(66-distance%44)%44;u<L && counts.lamps<DETAIL_CAP;u+=44) {
+        const [x,y,z]=sample(u,road.w/2+.8);
+        if(!clear(road,x,y,11) || !valid(x,y,1.5)) continue;
+        poles.push({x,y,z:z-.13,angle,w:.13,d:.13,h:5.93});
+        arms.push({x:x-nx*.65,y:y-ny*.65,z:z+5.63,angle,w:.12,d:1.38,h:.12});
+        heads.push({x:x-nx*1.29,y:y-ny*1.29,z:z+5.51,angle,w:.35,d:.62,h:.14});
+        counts.lamps++;
+      }
+      distance+=L;
+    }
+  }
+  Object.assign(counts,{lanes:lanes.length,curbs:curbs.length,sidewalks:sidewalks.length,
+    guardrails:guards.length,medians:medians.length});
+  for (const point of points) {
+    if (!['signal','crossing','zebra'].includes(point?.kind) || ['no','unmarked'].includes(point.markings)) continue;
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+    const hit = nearestRoad(roadIndex, point.x, point.y, 6);
+    if (!hit || hit.road.elevated || !valid(hit.p[0], hit.p[1])) continue;
+    const { road, p, angle } = hit, nx = -Math.sin(angle), ny = Math.cos(angle), base = ground(...p);
+    if (!inside(p[0],p[1],Math.min(road.w*.5,7))) continue;
+    if (point.kind === 'zebra') {
+      const n=Math.max(4,Math.floor((road.w-1)/.83));
+      for (let k=0;k<n;k++) {
+        const off=(k-(n-1)/2)*.83;
+        const x=p[0]+nx*off,y=p[1]+ny*off;
+        if(valid(x,y,.3)) zebra.push({x,y,z:ground(x,y)+.06,angle,w:3.1,d:.42,h:.028});
+      }
+      counts.crossings++;
+    } else if (point.kind === 'crossing') {
+      railCrossings.push({ x: p[0], y: p[1], z: base + .06, angle, w: .16, d: Math.min(road.w, 10), h: .04 }); counts.railCrossings++;
+    } else if (point.kind === 'signal') {
+      const before=poles.length;
+      for (const side of [-1, 1]) {
+        const x = p[0] + nx * side * (road.w / 2 + .45), y = p[1] + ny * side * (road.w / 2 + .45), g = ground(x, y);
+        if (!valid(x, y)) continue;
+        poles.push({ x, y, z: g, angle, w: .16, d: .16, h: 4.8 });
+        arms.push({ x: x - Math.cos(angle) * .55, y: y - Math.sin(angle) * .55, z: g + 4.45, angle, w: 1.25, d: .14, h: .14 });
+        cases.push({x:x-Math.cos(angle)*1.12,y:y-Math.sin(angle)*1.12,z:g+3.89,angle,w:.17,d:.33,h:.98});
+        for (let j = 0; j < 3; j++) lenses[j].push({ offset:signalOffset(angle), x: x - Math.cos(angle) * 1.12, y: y - Math.sin(angle) * 1.12, z: g + 3.95 + j * .3, angle, w: .24, d: .24, h: .24 });
+      }
+      if (poles.length===before) continue;
+      if(!signals.has(road)) signals.set(road,[]);
+      signals.get(road).push({x:p[0],y:p[1],offset:signalOffset(angle)});
+      const sign=String(road.oneway)==='-1'?-1:1;
+      const stopP = pointAt(hit.a, hit.b, Math.max(0,Math.min(1,hit.t-sign*3 / segmentLength(hit.a, hit.b))));
+      stops.push({ x: stopP[0], y: stopP[1], z: ground(...stopP) + .045, angle, w: .34, d: Math.min(road.w * .9, 12), h: .025 }); counts.signals++;
+    }
+  }
+  const white = new THREE.MeshStandardMaterial({ color: 0xf4f1df, roughness: .72, transparent: true });
+  const grey = new THREE.MeshStandardMaterial({ color: 0xb8b5ab, roughness: .9, transparent: true });
+  const side = new THREE.MeshStandardMaterial({ color: 0x99978e, roughness: .95, transparent: true });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x72777a, roughness: .55, metalness: .5, transparent: true });
+  const light = new THREE.MeshStandardMaterial({ color: 0x30383b, roughness: .6, transparent: true, emissive: 0xffc980, emissiveIntensity: 0 });
+  const meshes = [addMesh(group,'signal-housing',new THREE.MeshStandardMaterial({color:0x262b2c}),cases), addMesh(group, 'road-lanes', white, lanes), addMesh(group, 'road-curbs', grey, curbs), addMesh(group, 'road-sidewalks', side, sidewalks), addMesh(group, 'road-medians', grey, medians), addMesh(group, 'road-guardrails', metal, guards), addMesh(group, 'road-crossings', white, zebra), addMesh(group, 'rail-crossings', metal, railCrossings), addMesh(group, 'road-stop-lines', white, stops), addMesh(group, 'road-poles', metal, poles), addMesh(group, 'road-light-arms', metal, arms), addMesh(group, 'road-light-heads', light, heads)].filter(Boolean);
+  const bulbs=[];
+  for(const offset of [0,8]) [0x42c277,0xf4ae25,0xeb3928].forEach((color,i)=>{
+    const mesh=addMesh(group,'signal-'+offset+'-'+i,new THREE.MeshStandardMaterial({color:0x342e2a,emissive:color}),lenses[i].filter(v=>v.offset===offset));
+    if(mesh) { meshes.push(mesh); bulbs.push({mesh,offset,i}); }
+  });
+  function animate(seconds,night=0) {
+    for(const {mesh,offset,i} of bulbs) {
+      mesh.material.emissiveIntensity=signalColor(seconds,offset)===i?1+night:0;
+    }
+  }
+  animate(0);
+  function update(distance = 0, night = 0) {
+    const close = distance < 1.1, mid = distance < 2.8, opacity = mid ? 1 : Math.max(0, 1 - (distance - 2.8) / 1.2);
+    for (const mesh of meshes) {
+      mesh.visible=close || (opacity>0 && ['road-lanes','road-guardrails','road-crossings','road-stop-lines'].includes(mesh.name));
+      mesh.material.opacity=opacity;
+      if(mesh.material===light) light.emissiveIntensity=night*1.8;
+    }
+  }
+  update();
+  return { group, counts, update, signals, animate };
+}

@@ -16,6 +16,7 @@ raw = work / 'source.jsonl'
 tracks = ('rail', 'light_rail', 'subway', 'tram', 'monorail', 'narrow_gauge')
 stops = ('station', 'halt', 'tram_stop', 'subway_entrance')
 filters = [('railway', t) for t in tracks + stops] + [
+    ('highway', 'traffic_signals'), ('railway', 'level_crossing'), ('highway', 'crossing'),
     ('highway', 'bus_stop'), ('amenity', 'bicycle_rental'), ('aerialway', 'gondola'),
     ('aerialway', 'station'), ('amenity', 'fuel'), ('leisure', 'pitch'), ('leisure', 'track')]
 
@@ -48,6 +49,12 @@ def classify(t):
         if sport in ('basketball','tennis','soccer','running'):
             return dict(kind=sport)
         return
+    if rail == 'level_crossing':
+        return dict(kind='crossing')
+    if t.get('highway') == 'traffic_signals':
+        return dict(kind='signal')
+    if t.get('highway') == 'crossing':
+        return dict(kind='zebra', markings=t.get('crossing:markings') or t.get('crossing'))
     if t.get('highway') == 'bus_stop':
         return dict(kind='bus', shelter=t.get('shelter'))
     if t.get('amenity') == 'bicycle_rental':
@@ -129,7 +136,7 @@ def bake():
             print(json.dumps(dict(type='Feature', id=2*abs(fid)+int(line or fid<0), geometry=shape,
                                   properties=p), ensure_ascii=False), file=out)
     print(counts, flush=True)
-    if not all(counts[k] for k in ('station','bike','bus','entrance','surface','bridge','tunnel')):
+    if not all(counts[k] for k in ('station','bike','bus','entrance','surface','bridge','tunnel','signal','crossing','zebra')):
         raise ValueError('Missing transport layer')
     # Keep whole ways so adjacent tiles share identical endpoints and can be deduplicated by id.
     dest = work / 'transit.pmtiles'

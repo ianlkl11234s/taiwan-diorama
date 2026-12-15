@@ -43,7 +43,7 @@ const qParams = new URLSearchParams(location.search);
 // 分享僅還原展示設定，資料來源、效能偏好、下載與權限均不由網址控制。
 const shot = new URLSearchParams(location.hash.slice(1));
 const shared = shot.get('v') === '1';
-const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk','tracksChk','detailsChk',
+const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk','tracksChk','detailsChk','roadChk','cityMotion',
   'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk'];
 if (shared) {
   for (const [key, choices] of Object.entries({
@@ -3569,11 +3569,39 @@ $('floatChk').onchange = (e) => {
 $('lmColorChk').onchange = (e) => { landmarkChoice = e.target.checked; syncLandmarkColor(); };
 $('railChk').onchange = e => { if (e.isTrusted) measure('toggle_rail', e.target.checked); setRail(e.target.checked); };
 let transitLayer, loadingTransit, readyPois;
+// Interactive time pauses at the current position. Film capture explicitly seeks
+// a frame, independent of requestAnimationFrame cadence, loading time or tab focus.
+const cityMotion=$('cityMotion');
+let cityTime=0, lastCityTick=null, filmFrame=null;
+function tickCity(now,night) {
+  const playing=cityMotion.checked && filmFrame===null;
+  if (playing && lastCityTick!==null) cityTime=(cityTime+Math.max(0,now-lastCityTick)*.001)%48;
+  lastCityTick=playing?now:null;
+  transitLayer?.animate(cityTime,night);
+}
+document.addEventListener('visibilitychange',()=>{ lastCityTick=null; });
+cityMotion.onchange=()=>{
+  lastCityTick=null;
+  filmFrame=null;
+  dirty=true;
+  wakeFrame();
+};
+function setCityFrame(index) {
+  if(index!==null && (!Number.isSafeInteger(index) || index<0)) throw new RangeError('city frame');
+  filmFrame=index;
+  lastCityTick=null;
+  if(index!==null) cityTime=(index%1152)/24;
+  tickCity(performance.now(),windowUniforms.uNight.value);
+  walkers?.userData.update?.(cityTime,true);
+  dirty=true;
+  wakeFrame();
+  return cityTime;
+}
 async function syncTransit() {
   const status = $('transitStatus'), select = $('facilityView');
   select.hidden = true;
   renderer.shadowMap.needsUpdate = true;
-  if (!$('tracksChk').checked && !$('detailsChk').checked) {
+  if (!$('tracksChk').checked && !$('detailsChk').checked && !$('roadChk').checked) {
     if (transitLayer) transitLayer.group.visible = false;
     status.textContent = '';
     dirty = true;
@@ -3585,7 +3613,7 @@ async function syncTransit() {
     loadingTransit = true;
     try {
       const { makeTransit } = await import('./transit.js');
-      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, picker:picker2D, tops, readyPois });
+      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, lowPower, picker:picker2D, tops, readyPois });
       model.add(transitLayer.group);
       renderer.shadowMap.needsUpdate = true;
       if (transitLayer.views.length) controls.minDistance = Math.min(controls.minDistance,.019);
@@ -3597,7 +3625,9 @@ async function syncTransit() {
     } finally { loadingTransit = false; }
   }
   const rail=$('tracksChk').checked, detail=$('detailsChk').checked;
-  status.textContent = transitLayer.show(rail,detail);
+  status.textContent = transitLayer.show(rail,detail,$('roadChk').checked);
+  if (transitLayer.moving()) lastCityTick=null;
+  transitLayer.animate(cityTime,windowUniforms.uNight.value);
   const views=transitLayer.views.filter(v=>v.rail?rail:detail);
   select.hidden=!views.length;
   select.replaceChildren(new Option('近看設施…',''), ...views.map((v,i)=>new Option(v.label,String(i))));
@@ -3606,14 +3636,20 @@ async function syncTransit() {
     if (!v) return;
     if (floatOn) $('floatChk').click();
     if (controls.autoRotate) $('autoRot').click();
+    if(v.train) {
+      cityTime=0;
+      lastCityTick=null;
+      filmFrame=null;
+      transitLayer.animate(0,windowUniforms.uNight.value);
+    }
     VIEWS.facility=transitLayer.cameraFor(v,lensScale()*Math.max(1,.85/camera.aspect),exag);
     setView('facility');
     select.value='';
   };
   dirty = true;
 }
-for (const id of ['tracksChk','detailsChk']) $(id).onchange = e => {
-  if (e.isTrusted) measure(id==='tracksChk'?'toggle_transport':'toggle_details',$(id).checked);
+for (const id of ['tracksChk','detailsChk','roadChk']) $(id).onchange = e => {
+  if (id!=='roadChk' && e.isTrusted) measure(id==='tracksChk'?'toggle_transport':'toggle_details',$(id).checked);
   if (readyPois) syncTransit();
 };
 $('walkChk').parentElement.hidden = crowdMode;
@@ -3634,6 +3670,7 @@ $('walkChk').onchange = async e => {
     } finally { input.disabled = false; }
   }
   if (walkers) walkers.visible = input.checked;
+  if (input.checked && e.isTrusted && !reduceMotion && !cityMotion.checked) cityMotion.click();
   status.textContent = walkers?.children.length ? '拉近觀看沿步行路線移動的示意人流。' : '選區內沒有適合模擬人流的步行路段。';
   dirty = true;
   wakeFrame();
@@ -3934,11 +3971,19 @@ function frame(now) {
   }
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
+  const cityRunning=cityMotion.checked && filmFrame===null;
+  if (cityRunning && (transitLayer?.moving() || walkers?.visible)) {
+    tickCity(now,nightK);
+    if (transitLayer?.moving()) overlayAnim=true;
+  } else {
+    lastCityTick=null;
+    if (dirty) transitLayer?.animate(cityTime,nightK);
+  }
   if (walkers?.children.length && $('walkChk').checked) {
     walkers.visible = camera.position.distanceTo(controls.target) < 1.35*exag && exprMode === 'style';
-    if (walkers.visible && tSec-walkTime >= 1/(lowPower ? 12 : 20)) {
+    if (walkers.visible && (dirty || (cityRunning && tSec-walkTime >= 1/(lowPower ? 12 : 20)))) {
       walkTime = tSec;
-      walkers.userData.update(tSec);
+      walkers.userData.update(cityTime,true);
       overlayAnim = true;
     }
   }
@@ -4113,6 +4158,8 @@ function restoreShot() {
 window.__diorama = {
   snapshot,
   transit: () => transitLayer?.counts,
+  setCityFrame,
+  cityTime: () => cityTime,
   landscape: () => landscapeLayer?.counts || {},
   // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
   surfaceMask: (n=160, baseOnly=false) => {
@@ -4291,6 +4338,7 @@ const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));
 tTime = tTimeTarget;
 setStyle(initStyle);
+cityMotion.checked=!momentId && !reduceMotion && !lowPower && current.id==='city';
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
 if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);

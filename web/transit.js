@@ -4,6 +4,9 @@ import { transitData } from './gen/transit.js';
 import { S, sampleE } from './geometry.js';
 import { cityDetails } from './city-details.js';
 import { trackModels } from './track-models.js';
+import { vehicles } from './vehicles.js';
+import { roadDetails } from './road-details.js';
+import { motionMask } from './city-motion.js';
 import { rollingStock } from './trains.js';
 
 const lineColor = { WENHU:0xab7748, MRT:0x258f85, LRT:0x8cab52, THSR:0xe7863c, TRA:0x4e8199, CABLE:0xa94744 };
@@ -120,11 +123,13 @@ export async function makeTransit(ctx) {
   const data=transitData(transit,P,surf,ring);
   const args={...ctx,...data};
   const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails(args);
-  const stock=rollingStock(args);
+  const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals});
+  const clip=motionMask(surf.half,ring);
+  clip(stock.group); clip(tracks.group); clip(cars.group);
   const rail=new THREE.Group();
   rail.add(tracks.group,stationModels(data.stations,ctx),stock.group);
-  group.add(rail,details.group);
-  const counts={...tracks.counts,...details.counts,trains:stock.trains,stations:data.stations.length,
+  group.add(rail,details.group,streets.group,cars.group);
+  const counts={movingTrains:stock.moving,movingCabins:tracks.moving,cars:cars.cars,signalVehicles:cars.controlled,roadBuses:cars.buses,streets:streets.counts,...tracks.counts,...details.counts,trains:stock.trains,stations:data.stations.length,
     underground:data.tunnels,unknown:data.unknown,systems:[...new Set(data.lines.map(l=>l.sys))]};
   const palette=new Map();
   group.traverse(mesh=>{
@@ -148,12 +153,15 @@ export async function makeTransit(ctx) {
       }
     }
   }
-  function show(r,d) {
-    group.visible=r||d;
+  function show(r,d,roads) {
+    group.visible=r||d||roads;
+    streets.group.visible=cars.group.visible=roads;
     rail.visible=r;
     detailsOn=details.group.visible=d;
     const list=[];
     if (r && counts.lines) list.push('軌道 '+counts.lines+' 段','站棚 '+counts.stations);
+    if (roads && cars.cars) list.push('車輛 '+cars.cars);
+    if (roads && streets.counts.crossings) list.push('行穿線 '+streets.counts.crossings);
     if (d) {
       if (counts.bikeStations) list.push('YouBike '+counts.bikeStations);
       if (counts.buses) list.push('公車站 '+counts.buses);
@@ -169,7 +177,24 @@ export async function makeTransit(ctx) {
     ...details.views.sort(nearFirst).filter((v,i,all)=>all.findIndex(w=>w.label===v.label)===i).slice(0,20),
   ];
   const fine=tracks.group.children.filter(m=>['軌枕','架空電線','文湖線導軌','鋼軌'].includes(m.name));
+  function animate(seconds,night) {
+    if (!group.visible) return;
+    if(rail.visible) {
+      stock.update(seconds);
+      tracks.update(seconds);
+    }
+    if(cars.group.visible) {
+      cars.update(seconds,night);
+      streets.animate?.(seconds,night);
+    }
+  }
+  function moving() {
+    return group.visible && ((rail.visible && (stock.moving || tracks.moving)) || (cars.group.visible && (cars.cars || streets.counts.signals)));
+  }
   function update(distance,night) {
+    if(!group.visible) return;
+    streets.update(distance,night);
+    details.group.userData.updateNight(night);
     details.group.visible=detailsOn && distance<2.1;
     for (const mesh of fine) mesh.visible=distance<3;
     for (const mat of lights) mat.emissiveIntensity=.55*night;
@@ -177,7 +202,7 @@ export async function makeTransit(ctx) {
   let detailsOn=false;
   const lights=[];
   details.group.traverse(mesh=>{
-    if (['shop-signs','bus-signs','youbike-panels','medical-crosses'].includes(mesh.name)) {
+    if (['bus-signs','youbike-panels','medical-crosses'].includes(mesh.name)) {
       mesh.material=mesh.material.clone();
       mesh.material.emissive.setHex(0xffdda4);
       lights.push(mesh.material);
@@ -194,8 +219,10 @@ export async function makeTransit(ctx) {
     const blockers=[ctx.buildings];
     if (!v.rail && rail.visible) blockers.push(...tracks.group.children.filter(m=>m.name==='高架橋面'),rail.children[1]);
     group.parent.updateMatrixWorld(true);
-    for (const el of v.rail?[45,58,68]:[27,37,18,52,68]) for (const offset of
-      v.az!=null?[0,25,-25,52,-52]:[0,180,65,-65,115,-115,90,-90]) {
+    // Keep the preferred frontage first, but search the whole block when it is walled in.
+    // A close facility needs a clear *view cone*, not merely one unblocked centre ray.
+    const offsets=v.az!=null?[0,25,-25,52,-52,90,-90,135,-135,180]:[0,180,65,-65,115,-115,90,-90];
+    for (const el of v.rail?[45,58,68]:[27,37,18,52,68]) for (const offset of offsets) {
       const az=base+offset, angle=az*Math.PI/180, pitch=el*Math.PI/180;
       const dx=Math.sin(angle),dy=Math.cos(angle);
       let cost=el*.018+Math.abs(offset)*.001;
@@ -214,14 +241,19 @@ export async function makeTransit(ctx) {
       if (!v.rail) {
         // Include elevated road decks, piers and station roofs which a footprint picker cannot see.
         const dir=new THREE.Vector3(dx*Math.cos(pitch),Math.sin(pitch),-dy*Math.cos(pitch));
-        ray.set(target.clone().addScaledVector(dir,distance*S),dir.negate());
+        const camera=target.clone().addScaledVector(dir,distance*S);
         ray.far=(distance-1.2)*S;
-        if (ray.intersectObjects(blockers,true).length) cost+=40;
+        const across=new THREE.Vector3(dy,0,dx);
+        const aperture=Math.min(2.4,Math.max(.65,distance*.12))*S;
+        for (const shift of [0,-aperture,aperture]) {
+          ray.set(camera,dir.clone().multiplyScalar(-1).addScaledVector(across,shift/(distance*S)).normalize());
+          if (ray.intersectObjects(blockers,true).length) cost+=18;
+        }
       }
       if(cost<score) { best={az,el,dist:v.dist,target:[v.x*S,v.z*S*exag,-v.y*S]}; score=cost; }
       if(cost<.9) return best;
     }
     return best;
   }
-  return {group,style,counts,show,views,update,cameraFor};
+  return {group,style,counts,show,views,update,cameraFor,animate,moving};
 }

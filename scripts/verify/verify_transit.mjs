@@ -45,7 +45,7 @@ for (const [lon,lat,sys,station] of [
   if(station==='駁二大義') assert.ok(d.lines.some(l=>l.grassy&&!l.electrified));
   const args={...d,surf,picker};
   const tracks=trackModels(args), stock=rollingStock(args), details=cityDetails(args);
-  assert.ok(tracks.counts.track>0 && stock.trains>0);
+  assert.ok(tracks.counts.track>0 && stock.trains>0 && stock.moving>0);
   for(const {group} of [tracks,stock,details]) group.traverse(o=>{
     if(o.instanceMatrix) assert.ok(o.instanceMatrix.array.every(Number.isFinite));
   });

@@ -631,14 +631,15 @@ function buildOSM(o, P, half, osm, nameWidths, overWater, clipRing = null, clipP
       if (!pieces.length) continue;
       const name = t.name || null;
       const [w, src] = roadWidth(hw, t, nameWidths, name);
+      const tags = { oneway:t.oneway, lanes:/^[1-9]\d?$/.test(t.lanes) ? +t.lanes : undefined, layer:t.layer };
       const bridge = t.bridge != null && t.bridge !== 'no';
       const fullLen = lineLength(full);
       if (bridge && isElevated(hw, t, name, fullLen)) {
-        for (const ln of pieces) if (lineLength(ln) >= 2) bridges.push({ c: hw, w: round(w), name, layer: t.layer ?? null, height_tag: t.height ?? null, pts: ln });
+        for (const ln of pieces) if (lineLength(ln) >= 2) bridges.push({ ...tags, c: hw, w: round(w), name, height_tag: t.height ?? null, pts: ln });
         continue;
       }
       if (bridge && t.bridge !== 'boardwalk' && overWater(full) >= 0.3) {
-        for (const ln of pieces) if (lineLength(ln) >= 2) bridges.push({ c: hw, w: round(w), name, layer: t.layer ?? null, height_tag: null, pts: ln, over_water: true });
+        for (const ln of pieces) if (lineLength(ln) >= 2) bridges.push({ ...tags, c: hw, w: round(w), name, height_tag: null, pts: ln, over_water: true });
         stats.bridges_over_water = (stats.bridges_over_water || 0) + 1;
         continue;
       }
@@ -647,7 +648,7 @@ function buildOSM(o, P, half, osm, nameWidths, overWater, clipRing = null, clipP
       for (const ln0 of pieces) {
         if (lineLength(ln0) < 1) continue;
         const ln = simplifyLine(ln0, 0.5);
-        roads.push({ _way: TRAIL.has(hw) ? `way/${f.id / 2}` : null, c: hw, w: round(w), b: bridge ? 1 : 0, name, pts: ln.map(([x, y]) => [round(x), round(y)]), _g: ln });
+        roads.push({ ...tags, _way: TRAIL.has(hw) ? `way/${f.id / 2}` : null, c: hw, w: round(w), b: bridge ? 1 : 0, name, pts: ln.map(([x, y]) => [round(x), round(y)]), _g: ln });
         stats.by_class[hw] = (stats.by_class[hw] || 0) + 1;
         stats.width_from[src] = (stats.width_from[src] || 0) + 1;
       }
@@ -1056,7 +1057,7 @@ function buildElevated(o, bridges, groundNodes, blds) {
     const pts = ss.map((t) => interpolate(ln, t));
     const hs = ss.map((t) => { let f = 1; if (g0) f = Math.min(f, t / Math.min(ramp, L / 2)); if (g1) f = Math.min(f, (L - t) / Math.min(ramp, L / 2)); return H * Math.max(0, Math.min(1, f)); });
     let run = [];
-    const flush = () => { if (run.length >= 2) out.push({ c: b.c, w: b.w, name: b.name, H, src, foot: foot ? 1 : 0, pts: run }); run = []; };
+    const flush = () => { if (run.length >= 2) out.push({ c: b.c, w: b.w, name: b.name, layer:b.layer, lanes:b.lanes, oneway:b.oneway, H, src, foot: foot ? 1 : 0, pts: run }); run = []; };
     for (let i = 0; i < k - 1; i++) {
       const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
       let inside = false;
