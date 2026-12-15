@@ -1,7 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
-import { localLandscapes } from './landscapes.js';
+import { localLandscapes, extendBeachSea } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
@@ -154,7 +154,9 @@ export async function build(params, progress = () => {}, env = {}) {
   let validLand = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) if (demA[r * n + c] > o.sea_level_m) validLand++;
   if (!validLand) throw new BuildError('sea', '這個方框裡沒有陸地（整塊是海），換個地方試試。');
-  const sea = buildSea(o, demA, n, pad, res);
+  const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
+  const sea = buildSea(o, demA, n, pad, res, landscape.offshore);
+  delete landscape.offshore;
   // 剩下的 nodata：用最近有效值補（BFS）
   let nodata = 0;
   for (let i = 0; i < n * n; i++) if (Number.isNaN(demA[i])) nodata++;
@@ -229,7 +231,6 @@ export async function build(params, progress = () => {}, env = {}) {
   if (Object.keys(nameWidths).some((k) => !k.startsWith('_'))) estimates.push('主幹道路幅（路名覆寫表，估計值）');
   if (splits.length) estimates.push('101 塔樓竹節比例（依外觀推估）');
   if (tanks.length) estimates.push('頂樓水塔與加蓋（依規則隨機擺放的示意）');
-  const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
   const missing = [];
   if (!extra) missing.push('地景補充圖磚未載入');
   if (landscape.skipped) missing.push('部分地景輪廓無法裁切');
@@ -267,7 +268,7 @@ export async function build(params, progress = () => {}, env = {}) {
     osm: { roads_file: os.roads.length ? 'roads.json' : null, landuse_file: os.roads.length ? 'landuse.json' : null, roads: os.roads.length, pbf_date: '2026-06-22', ...os.stats },
     base_m, suggest_exag: suggest, relief_m: round(relief, 1),
     sea: sea ? {
-      level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m,
+      coastline_estimated_cells: sea.corrected, level_m: 0, cells: sea.cells, area_km2: sea.area_km2, max_depth_m: sea.max_depth_m,
       negative_elevation_cells: sea.negative_elevation_cells,
       nearshore_slope_cells: sea.nearshore_slope_cells,
       missing_slope_cells: sea.missing_slope_cells,
@@ -305,7 +306,7 @@ export async function build(params, progress = () => {}, env = {}) {
 }
 
 // ---------- 海 ----------
-function buildSea(o, dem, n, pad, res) {
+function buildSea(o, dem, n, pad, res, offshore) {
   // 只用可觀測的低高程確認海域。不能讓缺值把內陸低窪地和框外海連起來。
   const low = new Uint8Array(n * n);
   for (let i = 0; i < n * n; i++) low[i] = Number.isFinite(dem[i]) && dem[i] <= o.sea_level_m ? 1 : 0;
@@ -350,6 +351,8 @@ function buildSea(o, dem, n, pad, res) {
   let innerCnt = 0;
   for (let r = pad; r < n - pad; r++) for (let c = pad; c < n - pad; c++) innerCnt += sea[r * n + c];
   if (innerCnt < 50) return null;
+  const corrected = extendBeachSea(sea,dem,n,res,offshore);
+  innerCnt += corrected;
   const dist = edt(sea, n);
   let maxD = 0, observed = 0, nearshore = 0, missing = 0;
   for (let i = 0; i < n * n; i++) if (sea[i]) {
@@ -365,9 +368,9 @@ function buildSea(o, dem, n, pad, res) {
     dem[i] = -depth; if (inner) maxD = Math.max(maxD, depth);
   }
   return {
-    mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
+    corrected, mask: sea, cells: innerCnt, area_km2: round((innerCnt * res * res) / 1e6, 3), max_depth_m: round(maxD, 1),
     negative_elevation_cells: observed, nearshore_slope_cells: nearshore, missing_slope_cells: missing,
-    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。`,
+    method: `觀測到 ≤${o.sea_level_m} m 且連到方框邊的格網＝海；相鄰外框缺值只在區塊含有效負高程時佐證海域。有效負高程保留，0 m 近岸固定補為 −1.5 m，相鄰缺值以 1.5 m＋0.04×離岸距離補坡（推估）。統計只計選框內格網。${corrected ? "浴場海側依 OSM 海岸線與相連海面推估淺灘 "+corrected+" 格。" : ""}`,
   };
 }
 // 歐氏距離轉換（到最近的 0 格，單位＝格；Felzenszwalb）

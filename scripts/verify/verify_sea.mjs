@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { extendBeachSea } from '../../web/gen/landscapes.js';
 
 // build.js 會靜態載入瀏覽器用 PMTiles，Node 無法直接 import；擷取同一段函式執行，
 // 讓測試仍覆蓋實作本身而不改變 production API。
@@ -9,7 +10,7 @@ const seaStart = source.indexOf('function buildSea(');
 const seaEnd = source.indexOf('function fillNearest(', seaStart);
 assert.ok(seaStart >= 0 && seaEnd > seaStart, '找不到 buildSea／edt 實作');
 const round = (v, digits = 0) => Math.round(v * (10 ** digits)) / (10 ** digits);
-const buildSea = Function('round', `${source.slice(seaStart, seaEnd)}; return buildSea;`)(round);
+const buildSea = Function('round', 'extendBeachSea', `${source.slice(seaStart, seaEnd)}; return buildSea;`)(round, extendBeachSea);
 
 const n = 14, pad = 1, res = 20;
 const dem = new Float32Array(n * n).fill(10);

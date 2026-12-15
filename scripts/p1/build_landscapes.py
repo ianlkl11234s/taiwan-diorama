@@ -9,7 +9,8 @@ import re
 import subprocess
 import sys
 from shapely import STRtree
-from shapely.geometry import shape
+from shapely.geometry import shape, mapping
+from shapely.ops import polygonize, unary_union
 
 WORK = Path('work/landscape')
 WORK.mkdir(parents=True, exist_ok=True)
@@ -31,11 +32,11 @@ FILTERS = {
 }
 
 def extract():
-    for layer, where in FILTERS.items():
+    for layer, where in {**FILTERS,'shore': '''other_tags LIKE '%"natural"=>"coastline"%' '''}.items():
         target = WORK / (layer + '.jsonl')
         partial=target.with_suffix('.partial.jsonl')
         partial.unlink(missing_ok=True)
-        subprocess.run(['ogr2ogr', '-f', 'GeoJSONSeq', str(partial), str(OSM), layer,
+        subprocess.run(['ogr2ogr', '-f', 'GeoJSONSeq', str(partial), str(OSM), 'lines' if layer=='shore' else layer,
                         '-where', where, '-lco', 'COORDINATE_PRECISION=7'], check=True)
         partial.replace(target)
         print(layer, target.stat().st_size, flush=True)
@@ -145,6 +146,7 @@ def build():
     hint = regional_hints()
     path = WORK/'landscape.jsonl'
     counts = collections.Counter()
+    beaches, resorts, stations = [], [], []
     with path.open('w') as out:
         def emit(geom,props):
             counts[props['kind']] += 1
@@ -167,11 +169,31 @@ def build():
                             props[k] = p[k][:90]
                     if kind in ('orchard','vineyard'):
                         props.update(crop_info(p,geom,hint))
+                    if kind=='beach':
+                        beaches.append(shape(geom))
+                    if kind=='beach_resort':
+                        resorts.append(shape(geom))
                     emit(geom,props)
         for f in json.loads((WORK/'beach.geojson').read_text())['features']:
             p = f['properties']
             if p['coord_status']=='ok':
+                stations.append(shape(f['geometry']))
                 emit(f['geometry'],dict(kind='station',name=p['name'],date=p['last_sample_date']))
+        # 僅在本島封閉海岸、浴場、沙灘與測站相符時提供海側參考範圍。
+        with (WORK/'shore.jsonl').open() as shore:
+            islands = list(polygonize(shape(json.loads(line)['geometry']) for line in shore))
+        mainland = max(islands,key=lambda p:p.area)
+        if not mainland.is_valid or not 3 < mainland.area < 3.5:
+            raise ValueError('Check Taiwan mainland coastline before rebuilding')
+        for resort in resorts:
+            sand = [b for b in beaches if b.is_valid and resort.intersects(b)]
+            if not sand or not mainland.intersects(resort) or min(resort.distance(pt) for pt in stations)>.002:
+                continue
+            zone = resort.buffer(.006)
+            dry = unary_union([p.intersection(zone) for p in islands if p.intersects(zone)] + sand)
+            sea = zone.difference(dry.buffer(.00009))
+            if sea.geom_type in ('MultiPolygon','Polygon') and not sea.is_empty:
+                emit(mapping(sea),dict(kind='offshore'))
     print(counts, flush=True)
     subprocess.run(['tippecanoe','-f','-q','-o',str(WORK/'landscape.pmtiles'),'-l','landscape',
                     '-Z13','-z13','-d14','-b0','-pf','-pk','--no-line-simplification',

@@ -1,6 +1,6 @@
 // 地景補充層以來源 id 去除跨磚重複，沿模型裁切輪廓裁切，投影後均為公尺。
 import pc from 'polygon-clipping';
-import { clipLine, inRing, polyArea } from './geom.js';
+import { clipLine, inRing, inPoly, polyArea } from './geom.js';
 import { clipLineToRing } from '../shape-utils.js';
 
 export function localLandscapes(raw, P, half, clipRing) {
@@ -33,7 +33,9 @@ export function localLandscapes(raw, P, half, clipRing) {
       const projected = merged.map(poly => poly.map(ring => ring.map(project)));
       for (const closed of pc.intersection(projected,[edge])) {
         const rings = closed.map(r => r.slice(0,-1));
-        if (polyArea(rings) > 2) result.push({...props,rings});
+        if (polyArea(rings) <= 2) continue;
+        if (props.kind==='offshore') (result.offshore ??= []).push(rings);
+        else result.push({...props,rings});
       }
     } catch {
       // 單一自交幾何不應拖垮其他圖層，也不能以未裁切的範圍代替。
@@ -41,4 +43,24 @@ export function localLandscapes(raw, P, half, clipRing) {
     }
   }
   return result;
+}
+
+// 只從已確認的海面往外擴，未連通的內陸低地及高地維持原值。
+export function extendBeachSea(sea,dem,n,res,offshore) {
+  if (!offshore?.length) return 0;
+  const mid=(n-1)/2, queue=[], allowed=new Uint8Array(n*n);
+  for(let i=0;i<n*n;i++){
+    if(sea[i]) { queue.push(i); continue; }
+    if(!(dem[i]>=0 && dem[i]<=16)) continue;
+    const x=(i%n-mid)*res, y=(mid-Math.floor(i/n))*res;
+    if(offshore.some(r=>inPoly(x,y,r))) allowed[i]=1;
+  }
+  const start=queue.length;
+  for(let h=0;h<queue.length;h++){
+    const i=queue[h],c=i%n;
+    for(const j of [i-n,i+n,c>0?i-1:-1,c<n-1?i+1:-1]){
+      if(allowed[j] && !sea[j]){sea[j]=1;queue.push(j)}
+    }
+  }
+  return queue.length-start;
 }
