@@ -48,7 +48,7 @@ function towerTrim(sol, b, bid, base) {
 }
 
 // 只使用落在建物內的具名設施。限定一樓、近點位的短牆，再由道路遮罩判斷臨街面。
-export function markFrontages(geometry, pois, picker, blds) {
+export function markFrontages(geometry, pois, picker, blds, finishes) {
   const shops = new Map();
   for (const {x,y,name,cat} of pois) {
     const market = cat === 'comm' && /市場|市集/.test(name);
@@ -58,7 +58,11 @@ export function markFrontages(geometry, pois, picker, blds) {
     shops.set(id,{x,y,market});
   }
   const {aBid,aH,position,normal} = geometry.attributes;
-  const tags = new Uint8Array(aBid.count);
+  const tags = new Int8Array(aBid.count);
+  if (finishes) for (let i=0; i<aBid.count; i++) {
+    const id=aBid.getX(i);
+    if (finishes[id] && aH.getX(i)>0 && !shops.has(id)) tags[i]=finishes[id];
+  }
   // Solids 將每面牆展開為四個頂點，屋頂三角面及附屬造型略過。
   if (shops.size) for (let i=0; i+3<aBid.count; i++) {
     const shop = shops.get(aBid.getX(i));

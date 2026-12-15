@@ -30,6 +30,7 @@ import { createWeather } from './weather.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
 import { createHikingOverlay } from './hiking.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
+import { ruralFinishes } from './gen/height-review.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
@@ -311,7 +312,8 @@ buildings.castShadow = true; buildings.receiveShadow = true;
 model.add(buildings);
 
 const picker2D = new BuildingPicker(blds, 40);
-markFrontages(bldGeo,pois,picker2D,blds);
+const finishes = ruralFinishes(blds,genPack?.cover,water);
+markFrontages(bldGeo,pois,picker2D,blds,finishes);
 let facades, sites, walkers, walkTime = 0;
 const detailLayers = new Map();
 if (tower101) {
@@ -1426,6 +1428,16 @@ function buildingMaterial(st) {
           vec3 glass = mix(vec3(0.23, 0.41, 0.46), vec3(0.62, 0.72, 0.74), finish);
           vec3 roof = mix(vec3(0.57, 0.56, 0.51), vec3(0.85, 0.82, 0.73), finish);
           if (vH < 21.0 && finish < 0.19) roof = finish < 0.08 ? vec3(0.48, 0.17, 0.11) : vec3(0.18, 0.38, 0.42);
+          if (vShop < -0.5) {
+            tile = mix(vec3(0.57,0.51,0.42),vec3(0.82,0.79,0.67),finish);
+            roof = mix(vec3(0.26,0.36,0.35),vec3(0.62,0.62,0.54),finish);
+            if (finish < 0.17) roof = vec3(0.43,0.21,0.14);
+            if (vShop < -1.5) {
+              float angle = (-vShop-2.0)*0.09817477;
+              float across = dot(vLP.xz,vec2(sin(angle),cos(angle)));
+              roof *= 1.0 + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,fwidth(across)));
+            }
+          }
           diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)), roof, isRoof);
         }
         if (hasLmCol > 0.5) {
@@ -1467,7 +1479,7 @@ function buildingMaterial(st) {
         // 真實建築立面微結構（依樓高區分：摩天玻璃帷幕／中高樓陽台層板／臺灣低矮街屋騎樓）
         {
           float wall = 1.0 - step(0.5, abs(vON.y));
-          if (wall > 0.5 && vH > 4.0 && uFacade > 0.01) {
+          if (!(CITY_STYLE == 1 && vShop < -1.5 && uMode < 0.5) && wall > 0.5 && vH > 4.0 && uFacade > 0.01) {
             vec2 tg = normalize(vec2(-vON.z, vON.x) + 1e-5);
             float uCoord = dot(vLP.xz, tg);
             float fwU = fwidth(uCoord), fwY = fwidth(above);
@@ -1525,7 +1537,7 @@ function buildingMaterial(st) {
               if (vShop > 1.5) { cloth = vec3(0.57,0.19,0.08); openBay = 1.0; }
               else if (vShop > 0.5) { cloth = vec3(0.14,0.53,0.42); openBay = 1.0; }
               else cloth = mix(diffuseColor.rgb, cloth, 0.36);
-              float frontage = max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
+              float frontage = step(-0.5,vShop) * max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
               diffuseColor.rgb *= 1.0 - frontage * openBay * (1.0 - smoothstep(2.9, 3.3, above)) * 0.64;
               diffuseColor.rgb = mix(diffuseColor.rgb, cloth, frontage * awning * openBay);
             }
@@ -1579,7 +1591,7 @@ function buildingMaterial(st) {
           if (uNight > 0.01) {
             vec3 nightEmit = vec3(0.0);
 
-            if (vH > 4.0 && wall > 0.5) {
+            if (vH > 4.0 && wall > 0.5 && !(CITY_STYLE == 1 && vShop < -1.5 && uMode < 0.5)) {
               float isSky = step(52.0, vH);
               float occupancy = hsh(vec3(vBid, 2.37, 8.52));
               float distant = smoothstep(2.0, 7.0, footprint.y);
@@ -3075,6 +3087,7 @@ function updateCredits() {
     meta.sea?.satellite_shore_cells ? `衛星與海岸線共同補足 ${meta.sea.satellite_shore_cells} 格淺灘，水深為示意。` : null,
     src.sea ? `海底：${src.sea.label}` : null,
     '海岸景物：交通部航港局燈塔、農業部漁業署海上箱網範圍（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors 風機（ODbL）。造型、燈光、轉速與浮環排列為示意。',
+    finishes?.some(t=>t<0) ? '農漁村低樓的屋頂配色與板紋為示意，未推定建築用途。' : null,
     '田園圖層：Mini Taiwan Pulse／Fields of The World 2025（CC BY 4.0）、© OpenStreetMap contributors（ODbL）、衛星養殖水體（contains modified Copernicus Sentinel data）、宜蘭農田水利管理處與農村水保署農路。田界依主軸整形，分塊、田色、水色及線寬為示意。',
     '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
@@ -3183,7 +3196,7 @@ if (reviewed.length) {
   $('heightSource').onchange = () => {
     for (const b of reviewed) b.h = $('heightSource').value === 'raw' ? b.rawH : b.review.height;
     const next = buildingGeometry(blds, surf, feats);
-    markFrontages(next, pois, picker2D, blds);
+    markFrontages(next, pois, picker2D, blds, finishes);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
     tops.set(next.userData.tops);

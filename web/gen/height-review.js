@@ -1,12 +1,17 @@
 // 僅標記高度來源較弱、且與周遭聚落及農／池地景明顯不一致的建物；不改寫原始高度。
 import pc from 'polygon-clipping';
-import { bbox, centroid, Grid, polyArea } from './geom.js';
+import { bbox, centroid, Grid, minRect, polyArea } from './geom.js';
 
 const LOW_CONFIDENCE = new Set(['ours2', 'ov_shi_gba', 'ov_osm_gba', 'gba', 'ov_est']);
 const RADIUS_M = 200;
 const MIN_NEIGHBORS = 8;
 const MIN_HEIGHT_M = 30;
 const MIN_COVER = 0.25;
+// 稀疏農漁區仍可能出現孤立的錯誤高樓；樣本少時只收極端且覆蓋明確者。
+const MIN_SPARSE_NEIGHBORS = 4;
+const MIN_SPARSE_HEIGHT_M = 45;
+const MIN_SPARSE_RATIO = 4;
+const MIN_SPARSE_COVER = 0.6;
 
 const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
 const closed = (ring) => ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
@@ -72,13 +77,57 @@ export function reviewHeights(buildings, neighbors, coverPolys = []) {
       const [ox, oy] = center(other);
       if ((ox - x) ** 2 + (oy - y) ** 2 <= RADIUS_M ** 2) nearby.push(other.h);
     }
-    if (nearby.length < MIN_NEIGHBORS) continue;
+    if (nearby.length < MIN_SPARSE_NEIGHBORS) continue;
     const med = median(nearby);
-    if (!(med > 0) || building.h < med * 3) continue;
+    const sparse = nearby.length < MIN_NEIGHBORS;
+    if (!(med > 0) || building.h < med * (sparse ? MIN_SPARSE_RATIO : 3) ||
+        (sparse && building.h < MIN_SPARSE_HEIGHT_M)) continue;
     const cover = coverageAt(x, y, coverIndex);
-    if (!(cover > MIN_COVER)) continue;
+    if (cover <= (sparse ? MIN_SPARSE_COVER : MIN_COVER)) continue;
     building.review = { height: round(med * 1.5), median: round(med), neighbors: nearby.length, cover: round(cover, 2) };
     marked++;
   }
   return marked;
+}
+
+// 只供城市風格著色。負值與既有店面標記共用一個 byte，不推定建物用途。
+export function ruralFinishes(buildings, cover, water = []) {
+  if (!cover) return null;
+  const { n, cells, half, step } = cover;
+  const ponds = new Grid(180);
+  for (const w of water) if (w.kind === 'pond' && !w.name && w.area >= 200 && w.area <= 20000) {
+    const [x,y] = centroid(w.rings);
+    ponds.insert([x,y,x,y],[x,y]);
+  }
+  if (!ponds.m.size && !cells.includes(40)) return null;
+  const tags = new Int8Array(buildings.length);
+  buildings.forEach((b,i) => {
+    if (!(b.h >= 2 && b.h <= 12) || !b.rings || excluded(b)) return;
+    const [x,y] = centroid(b.rings);
+    const c = Math.floor((x+half)/step), r = Math.floor((half-y)/step);
+    let farm=0, wet=0, urban=0;
+    for (let j=Math.max(0,r-3); j<=Math.min(n-1,r+3); j++)
+      for (let k=Math.max(0,c-3); k<=Math.min(n-1,c+3); k++) {
+        const t=cells[j*n+k];
+        if (t===40) farm++;
+        if (t===80) wet++;
+        if (t===50) urban++;
+      }
+    if (urban>20) return;
+    if (farm<18) {
+      if (wet<15) return;
+      let count=0;
+      for (const [u,v] of ponds.query([x-180,y-180,x+180,y+180]))
+        if ((u-x)**2+(v-y)**2<=180**2 && ++count>=3) break;
+      if (count<3) return;
+    }
+    const area=polyArea(b.rings);
+    if (area<20) return;
+    tags[i]=-1;
+    if (area<100 || b.h>9 || b.rings.length!==1) return;
+    const {L,W,ang}=minRect(b.rings);
+    if (W>=5 && L>=1.65*W && area>=L*W*.75)
+      tags[i]=-2-Math.round((ang+Math.PI)*32/Math.PI)%32;
+  });
+  return tags;
 }
