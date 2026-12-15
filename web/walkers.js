@@ -78,9 +78,12 @@ export function streetWalkers(roads, surf, picker, water, clipRing, lowPower) {
   body.frustumCulled=head.frustumCulled=false;
   group.add(body,head);
   const mat=new THREE.Matrix4().makeScale(S,S,S);
-  group.userData.update = t => {
+  group.userData.update = (t,loop=false) => {
     people.forEach(({route,length,speed,phase},i) => {
-      const d = Math.abs((t*speed+phase)%(length*2)-length);
+      // In a film loop each pedestrian covers a bounded out-and-back walk.
+      const span=loop?Math.min(length,speed*24):length;
+      const pace=loop?2*span*Math.max(1,Math.round(24*speed/span))/48:speed;
+      const d = (length-span)*phase/(2*length+2) + Math.abs((t*pace+phase)%(span*2)-span);
       let lo=0, hi=route.length-1;
       while (hi-lo>1) { const m=(lo+hi)>>1; if (route[m].d<d) lo=m; else hi=m; }
       const a=route[lo], b=route[hi], f=(d-a.d)/(b.d-a.d);

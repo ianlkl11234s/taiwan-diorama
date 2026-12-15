@@ -20,6 +20,19 @@ function seedOf(value, i = 0) {
   return h;
 }
 
+// A pitched tile canopy with an upswept eave at each end. Keep the underside
+// closed and give the long edges a little thickness for low-angle views.
+function gateCanopy() {
+  const geometry=new THREE.BoxGeometry(1,.09,1.48,24,1,8);
+  const pos=geometry.attributes.position;
+  for(let i=0;i<pos.count;i++) {
+    const end=Math.abs(pos.getX(i))*2, run=Math.abs(pos.getZ(i))/.74;
+    pos.setY(i,pos.getY(i)+.48*(1-Math.min(1,run))**1.45+.29*end**5);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function batch(name, geometry, material, entries) {
   if (!entries.length) return null;
   const mesh = new THREE.InstancedMesh(geometry, material, entries.length);
@@ -155,11 +168,22 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
   const red = new THREE.MeshStandardMaterial({ color: 0xb94c3e, roughness: 0.72 });
   const green = new THREE.MeshStandardMaterial({ color: 0x477653, roughness: 0.78 });
   const white = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.83 });
+  // Kept dark in daylight; these are deliberately small, facade-bound cues rather
+  // than point lights, so dense selections do not gain a lighting cost.
+  const nightMaterials = [];
+  const nightMaterial = (color, emissive = color) => {
+    const material = new THREE.MeshStandardMaterial({ color, emissive: 0x000000, roughness: 0.48 });
+    nightMaterials.push({ material, emissive });
+    return material;
+  };
+  const windowLight = nightMaterial(0xa9c7d0, 0x7faeba);
+  const signLight = nightMaterial(0xf1e4bd, 0xdba94c);
+  const beaconLight = nightMaterial(0xb94c3e, 0xe02e1e);
 
   const docks = [], stationPoles = [], stationPanels = [], rackPosts = [], bikeFrames = [], bikeWheels = [], bikeBaskets = [];
   const shelterPosts = [], shelterRoofs = [], shelterBacks = [], busPoles = [], busSigns = [];
   const entranceRails = [], entrancePosts = [], marketPosts = [], marketRoofs = [], shopAwnings = [], shopWindows = [], shopSigns = [];
-  const templePosts = [], templeRoofs = [], schoolPosts = [], schoolSigns = [], medCanopies = [], medCrosses = [], safetyDoors = [], safetyBeacons = [];
+  const templePosts = [], templeRoofs = [], templeRidges = [], schoolPosts = [], schoolSigns = [], schoolBars = [], medCanopies = [], medCrosses = [], medDoors = [], safetyDoors = [], safetyBeacons = [], safetyDividers = [];
 
   const orderedPoints = (Array.isArray(points) ? points : []).filter((p) => p && ['bike', 'bus', 'entrance'].includes(p.kind) && Number.isFinite(p.x) && Number.isFinite(p.y))
     .slice().sort((a, b) => seedOf(a) - seedOf(b)).slice(0, MAX_STATIONS);
@@ -202,6 +226,10 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
         tube(-.33,.9,-.14,.9,.09,0x302e2b);
         bikeFrames.push({...at(.37,1.04),sx:.064,sy:.057,sz:.49,color:0x333334});
         bikeFrames.push({...at(-.53,.54),sx:.56,sy:.22,sz:.09,color:0xf0b51b});
+        for (const t of [-.54,.54]) {
+          tube(t-.265,.335,t+.265,.335,.018,0x89857e);
+          tube(t,.07,t,.60,.018,0x89857e);
+        }
         bikeBaskets.push({...at(.61,.86),sx:.33,sy:.24,sz:.36});
       }
       views.push({label:'YouBike',x:p.x,y:p.y,z:z+1,angle:yaw+.46,dist:.019});
@@ -210,20 +238,23 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
       const road=closestRoad(streetIndex,p.x,p.y);
       const sign=road && (road.x-p.x)*(-Math.sin(yaw))+(road.y-p.y)*Math.cos(yaw)<0?-1:1;
       const nx = -Math.sin(yaw)*sign, ny = Math.cos(yaw)*sign;
-      busPoles.push({ x: p.x, y: p.y, z: z + 1.45, yaw, sx: 0.12, sy: 2.9, sz: 0.12 });
-      busSigns.push({ x: p.x, y: p.y, z: z + 2.62, yaw, sx: .65, sy: .61, sz: .16 });
-      busPoles.push({ x:p.x, y:p.y,z:z+1.67,yaw,sx:.52,sy:1.02,sz:.13 });
+      const sheltered = p.shelter === 'yes' && free(p.x,p.y,2.55);
+      const along=sheltered?2.17:0;
+      const sx=p.x+Math.cos(yaw)*along, sy=p.y+Math.sin(yaw)*along;
+      const signZ=ground(sx,sy);
+      busPoles.push({ x: sx, y: sy, z: signZ + 1.45, yaw, sx: 0.12, sy: 2.9, sz: 0.12 });
+      busSigns.push({ x: sx, y: sy, z: signZ + 2.62, yaw, sx: .65, sy: .61, sz: .16 });
+      busPoles.push({ x:sx, y:sy,z:signZ+1.67,yaw,sx:.52,sy:1.02,sz:.13 });
       for(const side of [-1,1]) {
-        const panel=(offset,h,w,t)=>({x:p.x+nx*side*offset,y:p.y+ny*side*offset,z:z+h,yaw,sx:w,sy:t,sz:.028});
+        const panel=(offset,h,w,t)=>({x:sx+nx*side*offset,y:sy+ny*side*offset,z:signZ+h,yaw,sx:w,sy:t,sz:.028});
         shopSigns.push(panel(.08,1.68,.45,.85));
         for(let k=0;k<6;k++) busPoles.push(panel(.1,1.46+.095*k,.36,.021));
         busPoles.push(panel(.09,2.63,.41,.23));
         shopSigns.push(panel(.105,2.68,.34,.087));
       }
-      const sheltered = p.shelter === 'yes' && free(p.x,p.y,2.2);
       if (sheltered) {
         for (const along of [-1.55, 1.55]) for (const side of [-0.76, 0.76]) shelterPosts.push({ x: p.x + Math.cos(yaw) * along + nx * side, y: p.y + Math.sin(yaw) * along + ny * side, z: z + 1.25, yaw, sx: 0.11, sy: 2.5, sz: 0.11 });
-        shelterBacks.push({x:p.x-nx*.52,y:p.y-ny*.52,z:z+.5,yaw,sx:2.76,sy:.14,sz:.46});
+        shelterRoofs.push({x:p.x-nx*.52,y:p.y-ny*.52,z:z+.5,yaw,sx:2.76,sy:.14,sz:.46});
         for (const u of [-1,1]) shelterPosts.push({x:p.x+Math.cos(yaw)*u-nx*.52,y:p.y+Math.sin(yaw)*u-ny*.52,z:z+.25,yaw,sx:.13,sy:.5,sz:.13});
         shelterRoofs.push({ x: p.x + nx * 0.22, y: p.y + ny * 0.22, z: z + 2.58, yaw, sx: 3.65, sy: 0.16, sz: 1.85 });
         shelterBacks.push({ x: p.x - nx * 0.73, y: p.y - ny * 0.73, z: z + 1.48, yaw, sx: 3.25, sy: 1.78, sz: 0.05 });
@@ -259,6 +290,15 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
       const [px,py]=pos(u,v);
       fixtures.push({x:px,y:py,z:ground(px,py)+h,yaw:angle,sx,sy,sz,color});
     };
+    if (['basketball','tennis','soccer'].includes(kind)) {
+      for(const side of [-1,1]) {
+        box(0,side*(W/2-.28),.055,L-.48,.03,.09);
+        box(side*(L/2-.28),0,.055,.09,.03,W-.48);
+        if(kind==='tennis') box(side*L*.26,0,.055,.09,.03,W*.76);
+      }
+      if(kind==='tennis') box(0,0,.055,L*.52,.03,.09);
+      else box(0,0,.055,.09,.03,W-.48);
+    }
     if (fuel) {
       box(0,0,4.46,L,.43,W);
       box(0,0,4.58,L+.05,.19,W+.05,0x387897);
@@ -268,6 +308,10 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
         for (const j of [-1,1]) {
           box(k*L*.28,j*W*.2,1.04,.74,1.62,.78,0x557883);
           box(k*L*.28,j*W*.2,1.49,.79,.38,.82);
+          for (const face of [-1,1]) {
+            box(k*L*.28+face*.4,j*W*.2,1.51,.04,.2,.52,0x213538);
+            box(k*L*.28+face*.4,j*(W*.2+.33),.96,.056,1.08,.056,0x353a3c);
+          }
         }
       }
     } else if (kind==='running') {
@@ -329,24 +373,37 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
       for(const u of [-.47,-.17,.17,.47]) marketPosts.push({x:x+Math.cos(yaw)*u*span,y:y+Math.sin(yaw)*u*span,z:z+1.1,yaw,sx:.085,sy:2.2,sz:.12});
       shopAwnings.push({x,y,z:z+.81,yaw,sx:span*.96,sy:.09,sz:.105});
       shopSigns.push({ x, y, z: z + 2.04, yaw, sx: span * 0.68, sy: 0.35, sz: 0.10 });
+      // Mullions make the transparent shop front legible without treating the
+      // complete host building as a storefront.
+      for (let u = -0.375; u <= 0.375; u += 0.25) marketPosts.push({ x:x + Math.cos(yaw)*u*span, y:y + Math.sin(yaw)*u*span, z:z+1.03, yaw, sx:.055, sy:1.94, sz:.075 });
       if (isMarket) {
         for (const u of [-span * 0.43, span * 0.43]) marketPosts.push({ x: x + Math.cos(yaw) * u, y: y + Math.sin(yaw) * u, z: z + 1.16, yaw, sx: 0.12, sy: 2.32, sz: 0.12 });
         marketRoofs.push({ x, y, z: z + 2.48, yaw, sx: span * 0.94, sy: 0.16, sz: 1.08 });
       }
     } else if (isTemple) {
       for (const u of [-span * 0.32, span * 0.32]) templePosts.push({ x: x + Math.cos(yaw) * u, y: y + Math.sin(yaw) * u, z: z + 1.05, yaw, sx: 0.2, sy: 2.1, sz: 0.2 });
-      templeRoofs.push({ x, y, z: z + 2.18, yaw, sx: span * 0.8, sy: 0.26, sz: 1.55 });
+      templeRoofs.push({x,y,z:z+2.13,yaw,sx:span});
+      templeRidges.push({x,y,z:z+2.07,yaw,sx:span*.91,sy:.18,sz:.26});
+      for(let i=-8;i<=8;i++) {
+        const u=i/17, lift=.29*(2*u)**5;
+        const px=x+Math.cos(yaw)*u*span, py=y+Math.sin(yaw)*u*span;
+        templeRidges.push({x:px,y:py,z:z+2.65+Math.abs(lift),yaw,roll:Math.atan(2.9*(2*u)**4*Math.sign(u)/span),sx:span/16,sy:.105,sz:.14});
+        for(const side of [-1,1]) templeRidges.push({x:px+side*Math.sin(yaw)*.74,y:py-side*Math.cos(yaw)*.74,z:z+2.13+Math.abs(lift),yaw,sx:.065,sy:.08,sz:.09});
+      }
     } else if (isSchool) {
       for (const u of [-span * 0.38, span * 0.38]) schoolPosts.push({ x: x + Math.cos(yaw) * u, y: y + Math.sin(yaw) * u, z: z + 1.25, yaw, sx: 0.26, sy: 2.5, sz: 0.26 });
       schoolSigns.push({ x, y, z: z + 2.2, yaw, sx: span * 0.62, sy: 0.48, sz: 0.11 });
+      for (let u = -.26; u <= .26; u += .13) schoolBars.push({x:x+Math.cos(yaw)*u*span,y:y+Math.sin(yaw)*u*span,z:z+1.08,yaw,sx:.055,sy:2.05,sz:.08});
     } else if (isHospital) {
       medCanopies.push({ x, y, z: z + 2.45, yaw, sx: span * 0.82, sy: 0.16, sz: 1.15 });
       medCrosses.push({ x, y, z: z + 1.65, yaw, sx: 0.18, sy: 1.25, sz: 0.12 });
       medCrosses.push({ x, y, z: z + 1.65, yaw, sx: 0.72, sy: 0.18, sz: 0.12 });
+      for (const u of [-.22,.22]) medDoors.push({x:x+Math.cos(yaw)*u*span,y:y+Math.sin(yaw)*u*span,z:z+1.05,yaw,sx:span*.34,sy:2.0,sz:.055});
     } else if (isSafety) {
       // 警消以立面車庫門與單一示警燈辨識，不假定車輛或車種。
       safetyDoors.push({ x, y, z: z + 1.1, yaw, sx: span * 0.8, sy: 2.15, sz: 0.08 });
       safetyBeacons.push({ x, y, z: z + 2.32, yaw, sx: 0.22, sy: 0.22, sz: 0.22 });
+      for (const u of [-.2, 0, .2]) safetyDividers.push({x:x+Math.cos(yaw)*u*span,y:y+Math.sin(yaw)*u*span,z:z+1.08,yaw,sx:.055,sy:2.05,sz:.11});
     }
     views.push({label:p.name,x,y,z:z+1.65,az:Math.atan2(front.nx,front.ny)*180/Math.PI,dist:.021});
     claimed.add(front.bid);
@@ -373,18 +430,29 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
     ['market-posts', new THREE.CylinderGeometry(0.5, 0.5, 1, 8), metal, marketPosts],
     ['market-roofs', new THREE.BoxGeometry(1, 1, 1), yellow, marketRoofs],
     ['shop-awnings', new THREE.BoxGeometry(1, 1, 1), green, shopAwnings],
-    ['shop-windows', new THREE.BoxGeometry(1, 1, 1), glass, shopWindows],
-    ['shop-signs', new THREE.BoxGeometry(1, 1, 1), white, shopSigns],
+    ['shop-windows', new THREE.BoxGeometry(1, 1, 1), windowLight, shopWindows],
+    ['shop-signs', new THREE.BoxGeometry(1, 1, 1), signLight, shopSigns],
     ['temple-gate-posts', new THREE.CylinderGeometry(0.5, 0.5, 1, 8), red, templePosts],
-    ['temple-gate-roofs', new THREE.ConeGeometry(1, 1, 4), red, templeRoofs],
+    ['temple-gate-roofs', gateCanopy(), red, templeRoofs],
+    ['temple-roof-ridges', new THREE.BoxGeometry(1, 1, 1), yellow, templeRidges],
     ['school-gate-posts', new THREE.BoxGeometry(1, 1, 1), yellow, schoolPosts],
     ['school-signs', new THREE.BoxGeometry(1, 1, 1), yellow, schoolSigns],
+    ['school-gate-bars', new THREE.BoxGeometry(1, 1, 1), metal, schoolBars],
     ['medical-canopies', new THREE.BoxGeometry(1, 1, 1), white, medCanopies],
     ['medical-crosses', new THREE.BoxGeometry(1, 1, 1), red, medCrosses],
+    ['medical-doors', new THREE.BoxGeometry(1, 1, 1), windowLight, medDoors],
     ['safety-garage-doors', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x3c8b9a, roughness: 0.62 }), safetyDoors],
-    ['safety-beacons', new THREE.SphereGeometry(1, 8, 6), red, safetyBeacons],
+    ['safety-beacons', new THREE.SphereGeometry(1, 8, 6), beaconLight, safetyBeacons],
+    ['safety-garage-dividers', new THREE.BoxGeometry(1, 1, 1), white, safetyDividers],
   ]);
   group.userData.counts = counts;
   group.userData.sourceBuildings = Array.isArray(blds) ? blds.length : 0;
+  group.userData.updateNight = (night) => {
+    const intensity = Number(night)*1.25;
+    for (const { material, emissive } of nightMaterials) {
+      material.emissive.setHex(night ? emissive : 0x000000);
+      material.emissiveIntensity = intensity;
+    }
+  };
   return { group, counts, views };
 }

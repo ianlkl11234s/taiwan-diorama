@@ -1,4 +1,5 @@
 // Metre-scale static rail infrastructure. X=east, Y=up, Z=south (-north).
+import { routePath, exitBuffer, wrap, LOOP_SECONDS } from './city-motion.js';
 import * as THREE from 'three';
 import { S, sampleE } from './geometry.js';
 
@@ -39,14 +40,23 @@ function sampleLine(pts, spacing, visit, stopped) {
 }
 function cableCabin(material, glass) {
   const group = new THREE.Group(); group.name = '纜車車廂';
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.05, 1.72), material); body.position.y = -1.18;
-  const window = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.18, 1.76), glass); window.position.y = -1.06;
-  const hanger = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 2.15, 6), material); hanger.position.y = .75;
-  group.add(body, window, hanger); return group;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.05, 1.72), material); body.position.y = -2.08;
+  const window = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.18, 1.76), glass); window.position.y = -1.96;
+  const hanger = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 1.1, 6), material); hanger.position.y = -.55;
+  const front = new THREE.Mesh(new THREE.BoxGeometry(2.53,1.18,1.48), glass);
+  front.position.y = -1.96;
+  const divider = new THREE.Mesh(new THREE.BoxGeometry(.08,1.22,1.8), material);
+  divider.position.y = -1.96;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.56,.13,1.81), glass);
+  roof.position.y = -1.1;
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(.6,.14,.16), glass);
+  group.add(body, window, hanger, front, divider, roof, grip);
+  return group;
 }
 
 export function trackModels({ lines = [], stations = [], surf, inside = () => true, picker } = {}) {
   const group = new THREE.Group(); group.name = '軌道模型'; group.scale.setScalar(S);
+  const gondolas=[];
   const counts = { lines: 0, track: 0, sleepers: 0, structure: 0, catenary: 0, cabins: 0, capped: false };
   const steel = new THREE.MeshStandardMaterial({ color: 0x293238, metalness: .68, roughness: .38 });
   const concrete = new THREE.MeshStandardMaterial({ color: 0xaaa69c, roughness: .96 });
@@ -75,8 +85,31 @@ export function trackModels({ lines = [], stations = [], surf, inside = () => tr
     counts.lines++;
     if (line.sys === 'CABLE') {
       for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], d = b.clone().sub(a), len = d.length(); if (len > .1) append(cables, item(a.clone().add(b).multiplyScalar(.5), d, len, .055, .055), LIMIT.cable, counts, 'track'); }
-      sampleLine(pts, 40, p => { if (counts.cabins < LIMIT.cabin && clear(p, 11)) { const car = cableCabin(cablePaint, glass); car.position.copy(p); group.add(car); counts.cabins++; } }, () => counts.cabins >= LIMIT.cabin);
-      sampleLine(pts, 90, p => { if (!clear(p, 14)) return; const ground = surface(p); if (p.y - ground > 4) append(towers, vertical(new THREE.Vector3(p.x, (p.y + ground) * .5, p.z), p.y - ground, .85), LIMIT.structure, counts, 'structure'); }, () => counts.capped);
+      const path=routePath(line.pts);
+      const count=Math.min(LIMIT.cabin-counts.cabins,Math.ceil(path.length/48));
+      const buffer=exitBuffer(path,inside,1);
+      const canLoop=buffer && [pts[0],pts.at(-1)].every(p=>!inside(p.x,-p.z,2.6));
+      for(let j=0;j<count;j++) {
+        const phase=(j+.5)/count, p=path.at(path.length*phase);
+        if(!canLoop && !clear(p,3)) continue;
+        const car=cableCabin(cablePaint,glass);
+        car.position.copy(p);
+        if(canLoop) {
+          car.traverse(m=>{if(m.isMesh) m.userData.moving=true;});
+          gondolas.push({car,path,phase,count,buffer});
+        }
+        group.add(car); counts.cabins++;
+      }
+      sampleLine(pts,90,(p,axis)=>{
+        // The cabin hangs beneath the cable. Keep its swept path clear of the mast.
+        const side=frame(axis).z, mast=p.clone().addScaledVector(side,2.6);
+        if(!clear(mast,4)) return;
+        const ground=surface(mast), height=p.y+.32-ground;
+        if(height<4.5) return;
+        append(towers,vertical(mast.setY(ground+height/2),height,.85),LIMIT.structure,counts,'structure');
+        const beam=p.clone().addScaledVector(side,1.3).setY(p.y+.23);
+        append(towers,item(beam,side,3.55,.29,.62),LIMIT.structure,counts,'structure');
+      },()=>towers.length>=LIMIT.structure);
       continue;
     }
     const sys = SPEC[line.sys] ? line.sys : 'MRT', spec = SPEC[sys];
@@ -121,5 +154,17 @@ export function trackModels({ lines = [], stations = [], surf, inside = () => tr
   instances(new THREE.BoxGeometry(1, 1, 1), steel, guide, group, '文湖線導軌'); instances(new THREE.BoxGeometry(1, 1, 1), wire, posts, group, '電線桿');
   instances(new THREE.BoxGeometry(1, 1, 1), wire, arms, group, '架空電橫臂'); instances(new THREE.BoxGeometry(1, 1, 1), wire, wires, group, '架空電線');
   instances(new THREE.BoxGeometry(1, 1, 1), wire, cables, group, '纜車鋼索'); instances(new THREE.BoxGeometry(1, 1, 1), concrete, towers, group, '纜車支塔');
-  return { group, counts };
+  function update(seconds) {
+    for(const {car,path,phase,count,buffer} of gondolas) {
+      // Equal spacing makes the cars interchangeable at the loop seam.
+      const steps=Math.max(1,Math.round(4*LOOP_SECONDS*count/(path.length+2*(buffer+1.3))));
+      const t=wrap(phase+wrap(seconds,LOOP_SECONDS)*steps/(count*LOOP_SECONDS),1);
+      const d=t*(path.length+2*(buffer+1.3))-(buffer+1.3);
+      path.at(d,car.position);
+      const direction=path.at(d+1).sub(car.position);
+      car.rotation.y=Math.atan2(-direction.z,direction.x);
+    }
+  }
+  update(0);
+  return { group, counts, update, moving:gondolas.length };
 }

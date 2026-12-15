@@ -1,4 +1,5 @@
-// Static display consists. Each carriage follows its own two bogie positions on the way.
+import { throughRoutes, routePath, passage, exitBuffer } from './city-motion.js';
+// Display consists. Each carriage follows its own two bogie positions on the way.
 import * as THREE from 'three';
 import { S } from './geometry.js';
 
@@ -12,7 +13,7 @@ export function rollingStock({lines,stations,inside,picker}) {
   const group=new THREE.Group(), pieces=[], placed=[], views=[];
   group.scale.setScalar(S);
   // Loft rounded cab sections in metres. Keep the windscreen flush with the shell.
-  const shells=[],panes=[];
+  const shells=[],panes=[], units=[];
   function cab(base,end,L,W,H,nose,long) {
     function vertex(t,k) {
       const r=k*Math.PI/8;
@@ -33,16 +34,22 @@ export function rollingStock({lines,stations,inside,picker}) {
       }
     }
   }
-  const priority=lines.filter(l=>cars[l.sys] && !l.service).sort((a,b)=>b.length-a.length);
+  const edges=[];
+  for(const line of lines) if(cars[line.sys] && !line.service) {
+    edges.push({...line,id:line},{...line,id:line,pts:[...line.pts].reverse()});
+  }
+  const routes=throughRoutes(edges,inside,true);
+  const moving=new Set(routes.flatMap(r=>r.chain.map(e=>e.id)));
+  // Unconnected short sections remain static. Do not reset in the middle of a street.
+  const priority=[...routes.sort((a,b)=>b.length-a.length),
+    ...lines.filter(l=>cars[l.sys] && !l.service && !moving.has(l)).sort((a,b)=>b.length-a.length)];
   for (const line of priority) {
     if (placed.length>=6) break;
-    const {sys,pts,length}=line, [L,W,H,stripe]=cars[sys], pitch=L+.43;
+    const {sys,pts}=line, [L,W,H,stripe]=cars[sys], pitch=L+.43;
+    const path=line.path || routePath(pts), length=path.length;
     const n=Math.min(sys==='THSR'?6:4,Math.floor((length-8)/pitch));
     if (n<2) continue;
-    const path=new THREE.CurvePath();
-    const nodes=pts.map(([x,y,z])=>new THREE.Vector3(x,z,-y));
-    for(let i=1;i<nodes.length;i++) if(nodes[i].distanceTo(nodes[i-1])>.01) path.add(new THREE.LineCurve3(nodes[i-1],nodes[i]));
-    const at=d=>path.getPoint(d/length);
+    const at=path.at;
     for(const f of [.46,.19,.74,.06,.93]) {
       const start=(length-n*pitch)*f;
       const train=[];
@@ -58,13 +65,32 @@ export function rollingStock({lines,stations,inside,picker}) {
       if(train.length!==n) continue;
       const position=at(start+n*pitch/2), ahead=at(start+n*pitch/2+2);
       placed.push(position);
-      views.push({x:position.x,y:-position.z,z:position.y+H*.5,rail:true,length:n*pitch,
+      views.push({x:position.x,y:-position.z,z:position.y+H*.5,rail:true,train:true,length:n*pitch,
         angle:Math.atan2(position.z-ahead.z,ahead.x-position.x),label:({THSR:'高鐵',TRA:'台鐵',MRT:'捷運',WENHU:'文湖線',LRT:'輕軌'})[sys]+'列車',dist:n*pitch*.0018});
+      let stop, nearest=Infinity;
+      for(const s of stations) if(s.sys===sys) {
+        for(let i=1;i<path.nodes.length;i++) {
+          const a=path.nodes[i-1], b=path.nodes[i], dx=b.x-a.x,dz=b.z-a.z;
+          const t=THREE.MathUtils.clamp(((s.x-a.x)*dx+(-s.y-a.z)*dz)/(dx*dx+dz*dz),0,1);
+          const p=a.clone().lerp(b,t), delta=Math.hypot(p.x-s.x,p.z+s.y);
+          if(delta<s.width+3 && delta<nearest && Math.abs(p.y-s.z)<3) {
+            nearest=delta;
+            stop=THREE.MathUtils.lerp(path.lengths[i-1],path.lengths[i],t);
+          }
+        }
+      }
+      const buffer=line.path && exitBuffer(path,inside,W/2+.2);
+      const speed=({THSR:40,MRT:19,TRA:24,WENHU:16,LRT:11})[sys];
+      const advance=buffer ? passage(path,n*pitch,speed,stop,start+n*pitch/2,buffer) : null;
+      const unit={advance,path,n,pitch,L,buffer,carriages:[]};
+      units.push(unit);
       train.forEach((base,i)=>{
+        const car={first:pieces.length,base,skins:[]};
+        unit.carriages.push(car);
         const end=i===0?-1:i===n-1?1:0, nose=end?(sys==='THSR'?6.5:sys==='LRT'?1.3:.7):0;
         const body=L-nose, center=-end*nose/2;
         function box(x,y,z,l,h,w,color) {
-          const m=base.clone().multiply(new THREE.Matrix4().makeTranslation(x,y+.22,z));
+          const m=new THREE.Matrix4().makeTranslation(x,y+.22,z);
           pieces.push([m.scale(new THREE.Vector3(l,h,w)),color]);
         }
         box(center,H*.52,0,body,H*.78,W,white);
@@ -89,29 +115,55 @@ export function rollingStock({lines,stations,inside,picker}) {
           }
         }
         if(end) {
-          cab(base,end,L,W,H,nose,sys==='THSR');
+          cab(new THREE.Matrix4(),end,L,W,H,nose,sys==='THSR');
+          for(const [array,color] of [[shells,white],[panes,glass]]) {
+            const geo=new THREE.BufferGeometry();
+            geo.setAttribute('position',new THREE.Float32BufferAttribute(array,3));
+            array.length=0;
+            geo.computeVertexNormals();
+            const skin=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.4}));
+            skin.matrixAutoUpdate=false;
+            skin.userData.moving=!!advance;
+            car.skins.push(skin);
+            group.add(skin);
+          }
           const highSpeed=sys==='THSR';
           for(const k of [-1,1]) box(end*L/2,H*.24,k*W*(highSpeed?.045:.2),.06,.108,.12,i===0?0xffedbc:0xdc4d3a);
           if(!highSpeed) box(end*L/2,H*.555,0,.068,H*.236,W*.56,glass);
         }
+        car.last=pieces.length;
       });
       break;
     }
   }
-  if (pieces.length) {
-    const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:.48}),pieces.length);
-    pieces.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,new THREE.Color(c));});
-    mesh.name='示意列車';
-    mesh.castShadow=mesh.receiveShadow=true;
-    group.add(mesh);
-    for(const [array,color] of [[shells,white],[panes,glass]]) {
-      const geo=new THREE.BufferGeometry();
-      geo.setAttribute('position',new THREE.Float32BufferAttribute(array,3));
-      geo.computeVertexNormals();
-      const skin=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.4}));
-      skin.castShadow=skin.receiveShadow=true;
-      group.add(skin);
+  const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:.48}),pieces.length);
+  pieces.forEach(([,color],i)=>mesh.setColorAt(i,new THREE.Color(color)));
+  mesh.name='示意列車';
+  mesh.userData.moving=true;
+  mesh.receiveShadow=true;
+  mesh.frustumCulled=false;
+  if(pieces.length) group.add(mesh);
+  const transform=new THREE.Matrix4(), hidden=new THREE.Matrix4().makeScale(0,0,0);
+  function update(seconds,initial=false) {
+    for (const unit of units) {
+      const {advance,path,n,pitch,L,buffer,carriages}=unit;
+      if(!initial && !advance) continue;
+      const center=advance?.(seconds);
+      for (let i=0;i<n;i++) {
+        const car=carriages[i];
+        const d=center+(i+.5-n/2)*pitch;
+        const visible=!advance || (d>=-L/2-buffer && d<=path.length+L/2+buffer);
+        if(visible && advance) path.pose(d,L*.4,car.base);
+        for(let j=car.first;j<car.last;j++) mesh.setMatrixAt(j,visible?transform.multiplyMatrices(car.base,pieces[j][0]):hidden);
+        for(const skin of car.skins) {
+          skin.visible=visible;
+          skin.matrix.copy(car.base);
+          skin.matrixWorldNeedsUpdate=true;
+        }
+      }
     }
+    mesh.instanceMatrix.needsUpdate=true;
   }
-  return {group,trains:placed.length,views};
+  update(0,true);
+  return {group,trains:placed.length,views,update,moving:units.filter(u=>u.advance).length};
 }
