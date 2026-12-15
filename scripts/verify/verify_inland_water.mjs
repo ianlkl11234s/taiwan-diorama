@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { smoothWaterColourDepth, waterGeometry } from '../../web/geometry.js';
+import { smoothWaterColourDepth, waterGeometry, connectTidalMargin } from '../../web/geometry.js';
 import { inlandWater } from '../../web/inland-water.js';
 
 const shader = { fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
@@ -63,3 +63,25 @@ assert.deepEqual([...coastTexture(sea,[river,basin],[wet]).image.data],
   [0,255,0,255, 8,0,255,255, 8,0,0,0, 11,0,0,255]);
 assert.equal(coastTexture(sea,[{...basin,level:50}]).image.data.length,4);
 delete globalThis.document;
+
+// A mapped tidal seed may cross existing water to wet low cells, but
+// never a blocked road, a cloud gap, an opposite row or an inland pool.
+{
+  const n=7,level=0,margin=new Uint8Array(n*n);
+  const shore={n,values:new Uint8Array(n*n).fill(255),clear:new Uint8Array(n*n).fill(1)};
+  const E=new Float32Array(n*n).fill(.8),WL=new Float32Array(n*n).fill(NaN);
+  margin[14]=2;WL[14]=WL[15]=0;
+  for(const i of [13,15,16,18,21,22,23,7,8,9])margin[i]=1;
+  E[21]=2;
+  WL[22]=1;
+  shore.clear[23]=0;
+  shore.values[7]=0;
+  shore.values[8]=90;
+  margin[9]=0;
+  assert.equal(connectTidalMargin(E,WL,n,level,margin,shore),1);
+  assert.equal(WL[16],0);
+  assert.ok(E[16]<0);
+  assert.equal(WL[22],1);
+  for(const i of [13,18,21,23,7,8,9])assert.ok(Number.isNaN(WL[i]));
+  assert.deepEqual([...margin.keys()].filter(i=>margin[i]),[14,15,16]);
+}

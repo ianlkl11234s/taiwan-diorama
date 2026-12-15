@@ -163,7 +163,7 @@ if (BASE) for (let k = 0; k < grid.data.length; k++) grid.data[k] -= BASE;
 for (const w of water) { if (w.level !== undefined) { w.level -= BASE; w.bottom -= BASE; } }
 const SEA = meta.sea ? (meta.sea.level_m || 0) - BASE : null;
 const shore = !BASE && genPack?.cover?.water;
-const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA, shore);
+const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA, shore, roads, blds);
 // Request the optional texture only where coherent, unmodelled low water
 // occupies a meaningful area. Never turn deep ocean into an inland basin.
 let gaps=0;
@@ -3478,6 +3478,8 @@ farmChk.onchange = () => {
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),
     water: water.map(w => w.rings).concat(excluded),
   } : { natural };
+  options.rivers=water.filter(w=>['river','riverbank','stream','tidal','canal'].includes(w.kind)).map(w=>w.rings);
+  options.tidalMargin=surf.tidalMargin;
   worker.postMessage({ center: meta.center, half, clipRing, basins, options, size: lowPower ? 1024 : 1536 });
 };
 if (SEA !== null) {

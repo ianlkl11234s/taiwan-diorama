@@ -261,9 +261,25 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         ctx.stroke();
       }
       for (const [width, list] of widths) lines(list, '#000', width + 1);
-      const hard = ctx.getImageData(0,0,size,size).data;
-      for (let i=0; i<pixels.length; i+=4) if (hard[i+3]) {
-        pixels[i] = pixels[i+1] = pixels[i+2] = 0;
+    }
+    // The water shader consumes even faint blue. Clear channel pixels in
+    // the final obstacle pass, including in the unstyled source view.
+    if(options.natural || options.rivers?.length){
+      ctx.fillStyle='#000';
+      for(const rings of options.rivers || []){
+        ctx.beginPath();
+        for(const ring of rings)draw(ring,true);
+        ctx.fill('evenodd');
+      }
+      const hard=ctx.getImageData(0,0,size,size).data,tidal=options.tidalMargin;
+      for(let y=0;y<size;y++){
+        const row=tidal && Math.round((1-(y+.5)/size)*(tidal.n-1))*tidal.n;
+        for(let x=0;x<size;x++){
+          const j=(y*size+x)*4;
+          if(hard[j+3] || (tidal && tidal.cells[row+Math.round((x+.5)/size*(tidal.n-1))])){
+            pixels[j]=pixels[j+1]=pixels[j+2]=0;
+          }
+        }
       }
       ctx.clearRect(-half,-half,2*half,2*half);
     }

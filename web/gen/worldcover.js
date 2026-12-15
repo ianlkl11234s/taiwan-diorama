@@ -131,7 +131,7 @@ export function localWater(tiles,P,half,clipRing) {
     values[i]=1+Math.round(254*support);
     if(values[i]>=230)wet++;
   }
-  return {n,values,wet,recent};
+  return {n,values,wet,recent,clear};
 }
 
 // u,v are normalized from the north-west. Unknown cells never vote for land.

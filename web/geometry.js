@@ -71,7 +71,7 @@ export function pointInPoly(x, y, rings) {
 }
 
 // ---------- 顯示用的表面網格 E（公尺，未誇大） ----------
-export function buildSurface(grid, half, N, water, seaLevel = null, shore = null) {
+export function buildSurface(grid, half, N, water, seaLevel = null, shore = null, roads = [], buildings = []) {
   const M = N + 1, step = (2 * half) / N;
   const E = new Float32Array(M * M);
   const base = new Float32Array(M * M);
@@ -144,7 +144,79 @@ export function buildSurface(grid, half, N, water, seaLevel = null, shore = null
     }
     WL[k]=seaLevel;
   }
-  return { E, N, M, step, half, waterLevels, WL, seaLevel };
+  const surface={ E, N, M, step, half, waterLevels, WL, seaLevel };
+  tidalBanks(cg,water,roads,buildings,surface,shore);
+  return surface;
+}
+
+// Only the tidal plane can extend beyond the mapped polygon. Keep the
+// original river outline as a seed and stop at dry banks and obstacles.
+export function connectTidalMargin(E,WL,M,level,margin,shore) {
+  const queue=new Int32Array(margin.length);
+  let head=0,tail=0;
+  for(let i=0;i<margin.length;i++){
+    if(margin[i]===2 && WL[i]===level)queue[tail++]=i;
+  }
+  let added=0;
+  while(head<tail){
+    const i=queue[head++],c=i%M;
+    for(const j of [i-M,i+M,c?i-1:-1,c<M-1?i+1:-1]){
+      if(margin[j]!==1)continue;
+      margin[j]=0;
+      if(WL[j]===level){queue[tail++]=j;continue}
+      if(Number.isFinite(WL[j]) || !(E[j]>=level && E[j]<=level+1.5))continue;
+      const u=(j%M)/(M-1),v=Math.floor(j/M)/(M-1);
+      const col=Math.min(shore.n-1,Math.floor(u*shore.n)),row=Math.min(shore.n-1,Math.floor(v*shore.n));
+      if(!shore.clear[row*shore.n+col] || waterSupport(shore,u,v)<.91)continue;
+      added++;
+      E[j]=level-.65;
+      WL[j]=level;
+      queue[tail++]=j;
+    }
+  }
+  margin.fill(0);
+  for(let i=0;i<tail;i++)margin[queue[i]]=1;
+  return added;
+}
+
+function tidalBanks(cg,water,roads,buildings,surf,shore) {
+  const {E,WL,M,half,step,seaLevel}=surf;
+  if(!shore?.recent || !shore.clear || seaLevel===null)return;
+  const rivers=water.filter(w=>w.level===seaLevel && ['river','riverbank','tidal'].includes(w.kind));
+  if(!rivers.length)return;
+  const path=(points,closed)=>{
+    for(const [i,[x,y]] of points.entries()){
+      const u=(half+x)/step,v=(half-y)/step;
+      if(i)cg.lineTo(u,v);else cg.moveTo(u,v);
+    }
+    if(closed)cg.closePath();
+  };
+  const shape=rings=>{
+    cg.beginPath();
+    for(const ring of rings)path(ring,true);
+    cg.fill('evenodd');
+  };
+  cg.clearRect(0,0,M,M);
+  cg.lineJoin='round';
+  cg.lineWidth=80/step;
+  cg.strokeStyle='#800000';
+  cg.fillStyle='#fff';
+  for(const w of rivers){
+    cg.beginPath();path(w.rings[0],true);cg.stroke();
+  }
+  for(const w of rivers)shape(w.rings);
+  cg.fillStyle=cg.strokeStyle='#000';
+  for(const w of rivers)for(const hole of w.rings.slice(1))shape([hole]);
+  for(const w of water)if(!rivers.includes(w))shape(w.rings);
+  for(const b of buildings)if(b.on===undefined && b.rings)shape(b.rings);
+  for(const r of roads)if(!r.b){
+    cg.beginPath();path(r.pts,false);
+    cg.lineWidth=(r.w||4)/step+1;cg.stroke();
+  }
+  const data=cg.getImageData(0,0,M,M).data,margin=new Uint8Array(M*M);
+  for(let i=0;i<margin.length;i++)if(data[i*4+3]>=128)margin[i]=data[i*4+1]>=128?2:data[i*4]>=120?1:0;
+  connectTidalMargin(E,WL,M,seaLevel,margin,shore);
+  surf.tidalMargin={n:M,cells:margin};
 }
 
 export function cutRoads(surf, mask, depth) {
