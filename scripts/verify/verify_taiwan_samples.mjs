@@ -223,12 +223,13 @@ async function inspectModels(plan, url) {
           const gl = doc.getElementById('c').getContext('webgl2');
           const info = gl?.getExtension('WEBGL_debug_renderer_info');
           const renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
-          return {renderer,landscape,kinds,invalidLandscape,shoreCells:meta.sea?.coastline_estimated_cells,
+          return {renderer,landscape,kinds,invalidLandscape,satellite:meta.satellite,shoreBySatellite:meta.sea?.satellite_shore_cells,shoreCells:meta.sea?.coastline_estimated_cells,
             preview:window.previewTimes,scene:doc.getElementById('sceneLabel').textContent, farm, missing:meta.missing,
             buildings:buildings.length, trees:trees.byteLength/12, water:water.length,
             invalid, invalidGrid:bad(height)||bad(trees), contextLost:!gl || gl.isContextLost(),
             frames:win.__diorama.frames(), model_ms:meta.timing_ms.total};
         }));
+        if (!sample.satellite?.valid) errors.push('無衛星分類可對照');
         const {agriculture,shore,details}=sample.landscape;
         if (sample.invalidLandscape || sample.missing.some(x=>x.includes('地景'))) errors.push('地景資料缺漏或越界');
         const checks={

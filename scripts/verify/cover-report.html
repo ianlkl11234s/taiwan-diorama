@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>某處 · 衛星對照</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f5f0;color:#263936;font:15px/1.75 system-ui;margin:0 auto;max-width:1250px;padding:4%}
+header{display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid #a7b3af;padding-bottom:20px}
+small,footer{font-size:12px;color:#596e68;letter-spacing:.04em}h1{font-size:28px;margin:4px 0 0}select{font:inherit;padding:.5em;border:1px solid #bac6be;border-radius:6px;background:white;color:inherit}
+section{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}b{font-size:20px}figure{margin:0}
+canvas{width:100%;display:block;image-rendering:pixelated;border-radius:3px}figcaption{padding:8px 0;font-weight:600}i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px}footer{margin-top:26px;padding-top:12px;border-top:1px solid #bac6be}
+@media(max-width:650px){section{grid-template-columns:1fr}h1{font-size:22px}select{max-width:100%}}
+</style>
+<header><div><small>某處　/　地景巡檢　 ·　1.6 km × 1.6 km　↑ 北</small><h1>衛星與模型對照</h1></div>
+<div><select id="sites" aria-label="樣區"></select> <select id="layer" aria-label="參考資料"></select></div></header>
+<p id="score"></p><label id="switch"><input type="checkbox" id="before"> 對照調整前的模型</label>
+<section><figure><canvas></canvas><figcaption id="ref"></figcaption></figure>
+<figure><canvas></canvas><figcaption id="phase">模型地表</figcaption></figure>
+<figure><canvas></canvas><figcaption>位置差異</figcaption></figure></section>
+<div><i style="background:#197c79"></i>兩者都有　<i style="background:#f39750"></i>僅衛星　<i style="background:#8452a7"></i>僅模型　<i style="background:#adb4b6"></i>無資料</div>
+<p id="review"></p>
+<footer>格心每 10 公尺取樣。重疊率為交集面積除以聯集面積，排除無資料格。模型取水位與田園材質，未含光影。WorldCover 2021 已參與生成，約 23 公尺一格，僅用於檢查一致性。Sentinel-2 多期水面另作驗證。日期、水位、作物期別和像元尺度都可能造成差異。<br>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · CC BY 4.0 · Sentinel-2 L2A via Earth Search · © OpenStreetMap contributors</footer>
+<script>
+const {maps,results}=/*DATA*/;
+const sites=document.getElementById('sites'),layer=document.getElementById('layer');
+const label={water:'水體 · WorldCover',fields:'農田 · WorldCover',sentinel:'水體 · Sentinel-2'};
+maps.forEach((m,i)=>sites.add(new Option(m.name,i)));
+sites.value=String(Math.max(0,results.findIndex(r=>r.id==='anping')));
+function choose(){
+ const row=results[sites.value];layer.replaceChildren();
+ document.getElementById('before').checked=false;
+ document.getElementById('switch').hidden=!row.before;
+ for(const key of ['sentinel','water','fields'])if(row[key])layer.add(new Option(label[key],key));
+ if(row.fields && !row.sentinel && row.fields.hit>row.water.hit)layer.value='fields';
+ render();
+}
+function render(){
+ const m=maps[sites.value],r=results[sites.value],key=layer.value,before=r.before?.[key];
+ const old=before && document.getElementById('before').checked;
+ const s=old?before:r[key];
+ document.getElementById('phase').textContent=old?'調整前 · 模型地表':'目前 · 模型地表';
+ const kind=key==='fields'?40:80,ref=atob(key==='sentinel'?m.s2:m.wc),model=atob(old?m.prior:m.current);
+ const pct=v=>v==null?'無此類別':(v*100).toFixed(2)+'%';
+ document.getElementById('score').textContent='重疊率　'+(before?'調整前 '+pct(before.iou)+'　→　':'')+'目前 '+pct(r[key].iou)+'　｜　有效格 '+s.valid.toLocaleString()+' / 25,600';
+ document.getElementById('ref').textContent=key==='sentinel'?m.dates.join('、'):'ESA WorldCover 2021';
+ document.getElementById('review').textContent='僅衛星 '+s.miss+' 格，僅模型 '+s.extra+' 格。建物與舊水面疑似衝突 '+r.audit.waterConflicts+' 處，工業或光電區 '+r.audit.openWaterSites+' 處。保留原始圖資供核對。';
+ document.querySelectorAll('canvas').forEach((canvas,j)=>{
+   canvas.width=canvas.height=160;
+   const ctx=canvas.getContext('2d');
+   for(let i=0;i<25600;i++){
+     const a=ref.charCodeAt(i)===kind,b=model.charCodeAt(i)===kind;
+     const col=kind===40?'#89963d':'#197c79';
+     ctx.fillStyle=(!ref.charCodeAt(i)&&j!==1)?'#adb4b6':j===2?(a&&b?'#197c79':a?'#f39750':b?'#8452a7':'#e2e2d7'):(j===0?a:b)?col:'#e2e2d7';
+     ctx.fillRect(i%160,Math.floor(i/160),1,1);
+   }
+ });
+}
+document.getElementById('before').onchange=render;sites.onchange=choose;layer.onchange=render;choose();
+</script></html>

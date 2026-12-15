@@ -10,7 +10,10 @@ const root='work/landscape/satellite',dir=root+'/'+run;
 const sites=SITES.filter(([id])=>!ids.length||ids.includes(id));
 if(!sites.length||ids.some(id=>!sites.some(s=>s[0]===id)))throw Error('Unknown site');
 await mkdir(dir,{recursive:true});
-const results=[];
+const results=[],maps=[];
+const baseline=process.env.COVER_BASELINE;
+if(baseline===run)throw Error('Use separate baseline and result folders');
+if(baseline && !/^[\w-]+$/.test(baseline))throw Error('Invalid baseline name');
 let browser;
 if(url!=='--score'){
   const {chromium}=await import('playwright');
@@ -31,7 +34,10 @@ function score(mask,ref,kind){
 async function capture(site){
  const [id,,,lon,lat]=site;
  const page=await browser.newPage({viewport:{width:1280,height:800}});
- const errors=[];
+ const errors=[],requests=[];
+ page.on('response',res=>{
+   if(/worldcover.*pmtiles/.test(res.url()))requests.push({status:res.status(),bytes:Number(res.headers()['content-length'])||0});
+ });
  page.on('pageerror',e=>errors.push(e.message));
  try{
    await page.goto(new URL('/web/?lon='+lon+'&lat='+lat+'&size=1.6',url).href,{waitUntil:'domcontentloaded'});
@@ -40,10 +46,14 @@ async function capture(site){
    const data=await page.evaluate(()=>{
     const p=Object.values(window.__dioramaPacks)[0],w=document.querySelector('#viewer').contentWindow;
     const status=w.document.getElementById('farmStatus').textContent;
+    const gl=w.document.getElementById('c').getContext('webgl2');
+    if(!gl || gl.isContextLost() || !w.__diorama.frames())throw Error('WebGL unavailable');
+    if(p.meta.missing.some(m=>m.includes('地景')))throw Error('Landscape unavailable');
     return {mask:w.__diorama.surfaceMask(),ref:Array.from(p.cover.cells),n:p.cover.n,
-      audit:p.meta.satellite,status,trees:p.trees.byteLength/12,modelMs:p.meta.timing_ms.total};
+      audit:p.meta.satellite,shoreCells:p.meta.sea?.satellite_shore_cells||0,status,trees:p.trees.byteLength/12,modelMs:p.meta.timing_ms.total};
    });
    if(errors.length||/未完整|未載入/.test(data.status))throw Error(id+' '+errors.join(' ')+' '+data.status);
+   data.requests=requests;
    await writeFile(dir+'/'+id+'.json',JSON.stringify(data));
    return data;
  }finally{await page.close()}
@@ -54,14 +64,39 @@ try{
    const {mask,ref,n,...details}=browser?await capture(site):JSON.parse(await readFile(dir+'/'+id+'.json'));
    if(mask.length!==25600||ref.length!==n*n)throw Error('Invalid mask');
    const classes=mask.map((v,i)=>ref[Math.floor((Math.floor(i/160)+.5)*n/160)*n+Math.floor((i%160+.5)*n/160)]);
-   const row={id,...details,water:score(mask,classes,80),fields:score(mask,classes,40)};
+   const row={id,...details,water:score(mask,classes,80),fields:mask.includes(40)?score(mask,classes,40):null};
+   let previous,independent,dates;
+   if(baseline){
+     try{previous=JSON.parse(await readFile(root+'/'+baseline+'/'+id+'.json')).mask}
+     catch(e){if(e.code!=='ENOENT')throw e}
+   }
    try{
      const s2=await readFile(root+'/s2/'+id+'.bin');
      if(s2.length!==mask.length || s2.some(v=>v>2))throw Error('Invalid Sentinel grid');
-     row.sentinel=score(mask,s2.map(v=>v===2?80:v),80);
+     const meta=JSON.parse(await readFile(root+'/s2/'+id+'.json'));
+     if(meta.longitude!==site[3]||meta.latitude!==site[4]||meta.grid.resolution_m!==10||
+        meta.grid.width!==160||meta.grid.height!==160||!meta.crs.includes('+proj=tmerc'))throw Error('Sentinel alignment mismatch');
+     dates=meta.sources.map(f=>f.datetime.slice(0,10));
+     independent=s2.map(v=>v===2?80:v);
+     row.sentinel=score(mask,independent,80);
+     if(!row.sentinel.valid)throw Error('No clear Sentinel observations');
    }catch(e){if(e.code!=='ENOENT')throw e}
+   if(previous){
+     row.before={water:score(previous,classes,80),fields:row.fields?score(previous,classes,40):null,
+       sentinel:independent?score(previous,independent,80):null};
+   }
+   if (previous && previous.length!==mask.length)throw Error('Baseline size mismatch');
+   if (row.sentinel && row.before?.sentinel?.iou!=null) {
+     row.regression=row.sentinel.iou==null || row.sentinel.iou<row.before.sentinel.iou;
+     if(row.regression)process.exitCode=1;
+   }
+   const encode=m=>m?Buffer.from(m).toString('base64'):null;
+   maps.push({name:site[1],wc:encode(classes),s2:encode(independent),current:encode(mask),prior:encode(previous),dates});
    results.push(row);
-   console.log(id,row.water.iou,row.fields.iou,row.sentinel?.iou);
+   console.log(id,row.water.iou,row.fields?.iou,row.sentinel?.iou);
  }
 }finally{await browser?.close()}
 await writeFile(dir+'/scores.json',JSON.stringify(results,null,2));
+// Self-contained, offline review of aligned masks. No map provider keys or web requests.
+const template=await readFile(new URL('./cover-report.html',import.meta.url),'utf8');
+await writeFile(dir+'/index.html',template.replace('/*DATA*/',JSON.stringify({maps,results}).replaceAll('<','\\u003c')));
