@@ -3390,22 +3390,29 @@ $('walkChk').onchange = async e => {
   wakeFrame();
 };
 $('trafficChk').onchange = (e) => { trafficPreference = e.target.checked; syncTraffic(); };
-function bestView() {
-  if (frameType !== 'off') return standView();
-  const { az, el, dist, target } = profile.view;
+function bestView(mode = 'wide') {
+  if (frameType !== 'off' && mode === 'wide') return standView();
+  const { az, dist, target } = profile.view;
+  const mini = mode === 'mini', scenic = mode === 'scenic';
+  const el = mini ? 52 : scenic ? (profile.kind === 'forest' ? 27 : 19) : profile.view.el;
   const y = target[1] * exag;
   const relief = Math.max(0, maxTopM * S * exag - y - half * S * 0.22);
   // 保留全貌，僅小幅偏向地物中心。窄螢幕預留模型對角線空間。
   const dockWidth = innerWidth > 700 && $('dock').dataset.stage !== '1' ? $('dock').offsetWidth + 18 : 0;
   const fit = Math.max(1, 1.04 * innerHeight / (innerWidth - dockWidth)) / Math.max(1, 0.85 / camera.aspect);
-  const distance = (dist + relief * 1.7) * Math.max(1, fit);
+  const distance = (dist * (mini ? .72 : scenic ? .79 : 1) + relief * 1.7) * Math.max(1, fit);
   const shift = distance * Math.tan(THREE.MathUtils.degToRad(16)) * dockWidth / innerHeight;
   const angle = THREE.MathUtils.degToRad(az);
+  const bias = mini ? .6 : scenic ? .4 : .22;
   VIEWS.recommended = { az, el, dist: distance,
-    target: [target[0] * 0.22 + Math.cos(angle)*shift, y, target[2] * 0.22 + Math.sin(angle)*shift] };
+    target: [target[0] * bias + Math.cos(angle)*shift, y, target[2] * bias + Math.sin(angle)*shift] };
   setView('recommended');
 }
-$('bestView').onclick = bestView;
+$('composition').onchange = e => {
+  bestView(e.target.value);
+  e.target.value = '';
+  wakeFrame();
+};
 $('resetViewBtn').onclick = () => automatic ? bestView() : setView('float');
 $('quickLook').onchange = e => {
   const id = e.target.value;

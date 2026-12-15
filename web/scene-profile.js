@@ -45,12 +45,16 @@ function weightedCentre(features) {
 function surfaceStats(surf) {
   const E = surf?.E;
   if (!E?.length) return { relief: 0, seaCover: 0, heightAt: () => 0 };
-  let low = Infinity, high = -Infinity, sea = 0, edgeLand = 0;
+  let low = Infinity, high = -Infinity, sea = 0, east = 0, north = 0, edgeLand = 0;
   for (let i = 0; i < E.length; i++) {
     const z = E[i];
     if (!Number.isFinite(z)) continue;
     low = Math.min(low, z); high = Math.max(high, z);
-    if (surf.seaLevel !== null && surf.seaLevel !== undefined && Math.abs(surf.WL?.[i] - surf.seaLevel) < 0.001) sea++;
+    if (surf.seaLevel !== null && surf.seaLevel !== undefined && Math.abs(surf.WL?.[i] - surf.seaLevel) < 0.001) {
+      sea++;
+      east += i % surf.M - surf.N/2;
+      north += surf.N/2 - Math.floor(i/surf.M);
+    }
     else if (i < surf.M || i >= E.length - surf.M || i % surf.M === 0 || i % surf.M === surf.N) edgeLand++;
   }
   const half = finite(surf.half, 0), N = finite(surf.N, 0), M = finite(surf.M, N + 1);
@@ -60,7 +64,9 @@ function surfaceStats(surf) {
     const row = Math.max(0, Math.min(N, Math.round(((half - y) / (2 * half)) * N)));
     return finite(E[row * M + col]);
   };
-  return { enclosed: edgeLand < surf.N * 0.25 && sea < E.length, relief: Math.max(0, high - low), seaCover: sea / E.length, heightAt };
+  // 海面集中在單側時從海向陸看，環島或分布對稱時沿用預設方位。
+  const seaAz = Math.hypot(east,north) > sea * N * .06 ? Math.atan2(east,north)*180/Math.PI : null;
+  return { seaAz, enclosed: edgeLand < surf.N * 0.25 && sea < E.length, relief: Math.max(0, high - low), seaCover: sea / E.length, heightAt };
 }
 
 const kindInfo = {
@@ -110,7 +116,21 @@ export function sceneProfile({ meta = {}, blds = [], landuse = [], water = [], t
     urban: [132, 27, 5.8], farm: [142, 34, 6.2], pond: [138, 39, 6.4],
     forest: [150, 34, 6.8], coast: [142, 30, 6.7], island: [150, 35, 7.2], mixed: [140, 30, 6.3],
   };
-  const [az, el, distance] = views[kind];
+  let [az, el, distance] = views[kind];
+  if (kind === 'coast' && terrain.seaAz != null) az = terrain.seaAz;
+  // 由河道外環的主軸順流域取景。短小、近圓形的水面沒有可靠方向。
+  const rivers = allWater.filter(w => w.kind === 'river' || w.kind === 'canal');
+  if (['mixed','urban','farm'].includes(kind) && rivers.length) {
+    let xx=0, yy=0, xy=0;
+    const [cx,cy] = weightedCentre(rivers) || [0,0];
+    for (const w of rivers) for (const [px,py] of w.rings?.[0] || []) {
+      xx += (px-cx)**2; yy += (py-cy)**2; xy += (px-cx)*(py-cy);
+    }
+    if (Math.hypot(xx-yy,2*xy) > .65*(xx+yy) &&
+        rivers.reduce((sum,w) => sum+polygonArea(w.rings),0) > extent*.035) {
+      az = 102 - Math.atan2(2*xy,xx-yy)*90/Math.PI;
+    }
+  }
   const targetHeight = Math.max(terrain.heightAt(x, y), surf?.seaLevel ?? -Infinity) / 1000;
   const [label, style] = kindInfo[kind];
   return { kind, label, style, view: { az, el, dist: distance * scale, target: [x / 1000, targetHeight, -y / 1000] } };

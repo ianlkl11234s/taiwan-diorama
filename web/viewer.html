@@ -73,7 +73,7 @@
   #bar select { font:inherit; color:var(--ink); background:transparent; padding:4px; border:1px solid var(--line); border-radius:var(--r); max-width:100% }
   #qualityHint, #reviewRow small { display:block; color:var(--ink-soft); line-height:1.6; font-size:10px; margin-top:4px }
   #looks > * { min-height:32px; flex:1; font-size:11px }
-  #looks #bestView { background:var(--ink); color:var(--chip-on-ink); letter-spacing:.08em }
+
   #sceneLabel { color:var(--ink); font-weight:500 }
   #bar .grp { display: flex; flex-direction: column; gap: 4px; }
   #bar .lbl { color: var(--ink-soft); letter-spacing: .08em; font-size:11px; font-weight:500 }
@@ -246,7 +246,10 @@
         <option value="white">建築模型</option><option value="natural">真實地景</option>
         <option value="tilt">微縮世界</option><option value="sunset">黃昏時刻</option><option value="night">城市夜景</option>
       </select>
-      <button type="button" class="mini-btn" id="bestView">最佳視角</button>
+      <select id="composition" aria-label="重新構圖">
+        <option value="" disabled selected>重新構圖</option>
+        <option value="wide">最佳全景</option><option value="mini">微縮俯瞰</option><option value="scenic">低角度風景</option>
+      </select>
     </div>
     <details class="drawer" id="themePanel">
       <summary>主題與建物顯色 <strong id="themeName" aria-live="polite"></strong></summary>
