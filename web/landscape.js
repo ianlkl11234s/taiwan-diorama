@@ -131,7 +131,7 @@ function outline(ctx, rings) {
   }
 }
 
-function cropGround(ctx, f, surf) {
+function cropGround(ctx, f, surf, scale) {
   if (!f.rings || !crops.has(f.kind)) return;
   const glass = f.kind.startsWith('greenhouse');
   ctx.save();
@@ -165,7 +165,9 @@ function cropGround(ctx, f, surf) {
   }
   ctx.translate(cx, cy);
   ctx.rotate(ang);
-  const step = glass ? 9 : f.crop === 'pineapple' ? 3 : 8;
+  const baseStep = glass ? 9 : f.crop === 'pineapple' ? 3 : 8;
+  // 限制遠景行數，同時按目前貼圖像素密度保留小範圍可辨識的農地紋理。
+  const step = Math.max(baseStep, W / 96);
   ctx.strokeStyle = glass ? '#eef8ef' : 'rgba(44,82,28,.42)';
   ctx.lineWidth = glass ? 5 : step * 0.39;
   ctx.beginPath();
@@ -175,17 +177,18 @@ function cropGround(ctx, f, surf) {
   }
   ctx.stroke();
   // 大果園的遠景樹冠烘入同張貼圖，行距和交錯量與近景果樹相近。
-  if (f.kind==='orchard' && L*W>5000 && !['pineapple','grape','betel','banana','papaya'].includes(f.crop)) {
+  if (f.kind==='orchard' && L * W * scale * scale > 1800 && !['pineapple','grape','betel','banana','papaya'].includes(f.crop)) {
     ctx.lineCap='round';
-    const width=f.crop==='mango' ? 5.7 : f.crop==='guava' ? 3.8 : 4.3;
+    const width=Math.max(1.8 / scale, f.crop==='mango' ? 5.7 : f.crop==='guava' ? 3.8 : 4.3);
     // Alternating pairs of crowns break up the repeated dot pattern.
     ctx.setLineDash([1.2,7.3,.45,8.05]);
+    const crownStep = Math.max(step, W / 72);
     for (let parity=0;parity<2;parity++) {
       ctx.strokeStyle=parity ? 'rgba(37,81,29,.76)' : 'rgba(56,100,38,.76)';
       ctx.lineWidth=width;
       ctx.lineDashOffset=parity*2.8;
       ctx.beginPath();
-      for (let y=(-Math.floor(W/2/step)+parity)*step; y<W/2; y+=2*step) {
+      for (let y=(-Math.floor(W/2/crownStep)+parity)*crownStep; y<W/2; y+=2*crownStep) {
         ctx.moveTo(-L/2,y);
         ctx.lineTo(L/2,y);
       }
@@ -216,7 +219,7 @@ export function buildLandscape(options) {
     if (f.rings && clearings.has(f.kind)) cleared.insert(bbox(f.rings), f.rings);
     drawLandscape(ctx, f);
     beachGround(ctx, f, surf);
-    cropGround(ctx, f, surf);
+    cropGround(ctx, f, surf, scale);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

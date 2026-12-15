@@ -243,3 +243,16 @@ assert.ok(detail.children.every(batch => batch.scale.x === 1), '水花動畫不�
 console.log('verify_farmland: ok', JSON.stringify({
   fields: square.fields.length, ponds: square.ponds.length, canals: square.canals.length, farmRoads: square.farmRoads.length,
 }));
+
+const cropped=[[-100,-100],[100,-100],[100,100],[-100,100]];
+assert.ok(farmLandscape([],[],1600,cropped,null,5000));
+assert.ok(!farmLandscape([],[],1600,null,null,5000));
+const mapped=district.slice(0,4).map(rings=>({kind:'pond',area:1400,rings}));
+assert.ok(farmLandscape(mapped,[],1600,cropped));
+assert.ok(!farmLandscape(mapped.slice(1),[],1600,cropped));
+const agricultural={step:20,valid:100,cells:new Uint8Array(100),samples:new Uint8Array(100)};
+agricultural.cells.fill(40,0,35);
+assert.ok(!farmLandscape([],[],200,null,agricultural));
+agricultural.samples.fill(40,0,24);
+assert.ok(farmLandscape([],[],200,null,agricultural));
+assert.ok(!farmLandscape([],[],1000,null,agricultural));

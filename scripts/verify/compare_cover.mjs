@@ -38,12 +38,10 @@ async function sentinelGrid(path,site) {
  return {mask:bytes.map(v=>v===2?80:v),dates,ids:meta.sources.map(f=>f.id).sort(),method:meta.method};
 }
 async function sentinelReference(id,site) {
- const primary=await sentinelGrid(referenceRoot+'/'+id,site);
- if(primary)return {...primary,source:process.env.COVER_REFERENCE||'s2'};
- // P69 的新增參考與既有八處存放分開；缺少新增檔時才回退到既有經驗證資料。
- if(referenceRoot!==root+'/s2'){
-   const fallback=await sentinelGrid(root+'/s2/'+id,site);
-   if(fallback)return {...fallback,source:'s2'};
+ // Keep historical references in place. Explicit overrides win.
+ for(const folder of new Set([referenceRoot,root+'/s2',root+'/p69-reference',root+'/ref72'])){
+   const grid=await sentinelGrid(folder+'/'+id,site);
+   if(grid)return {...grid,source:folder.slice(root.length+1)};
  }
  return null;
 }

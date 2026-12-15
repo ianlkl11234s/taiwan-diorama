@@ -155,8 +155,37 @@ export async function build(params, progress = () => {}, env = {}) {
   const demRaw = demA.slice();
   const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
   const plainArea = landscape.plains?.reduce((sum,r)=>sum+polyArea(r),0) || 0;
-  const lowlandCells = plainArea > size**2*.10 && landscape.inland && cover ? protectLowlands(demA,n,res,landscape,
-    [...osm.water.values()].flatMap(pieces=>pieces.flatMap(f=>f.properties.water==='pond' ? [] : geoPolys(f.geometry,P))),o.sea_level_m) : 0;
+  const extentArea=polyArea([clipPoly]);
+  const broadPlain=plainArea>extentArea*.10 && landscape.inland?.length;
+  let lowlandCells=0;
+  if(cover && (broadPlain || demA.some(h=>h<=o.sea_level_m && h>=-3))){
+    const protectedWater=[], ponds=[];
+    let pondCount=0;
+    for(const f of byId(osm.water,'poly')){
+      const parts=(f.merge || [f.geometry]).flatMap(g=>geoPolys(g,P));
+      if(f.properties.water!=='pond' || f.properties.name){
+        protectedWater.push(...parts);
+        continue;
+      }
+      if(broadPlain)continue;
+      // Tile fragments do not count as independent neighbours.
+      const area=parts.reduce((sum,r)=>sum+polyArea(r),0);
+      if(area<350 || area>20000)continue;
+      const [x0,y0,x1,y1]=bbox(parts.flat());
+      if(x0>=half || x1<=-half || y0>=half || y1<=-half)continue;
+      const clipped=!clipRing && Math.max(-x0,-y0,x1,y1)<=half ? parts : intersect(parts,clipPoly);
+      if(!clipped.length)continue;
+      ponds.push(...clipped);
+      pondCount++;
+    }
+    if(broadPlain)lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m);
+    else if(pondCount>=12 && ponds.reduce((s,r)=>s+polyArea(r),0)>extentArea*.12){
+      // Outside the broad inland hint, only protect mapped ponds and narrow
+      // intervening strips supported by independent land-cover evidence.
+      landscape.inland=ponds;
+      lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m,cover);
+    }
+  }
   delete landscape.plains;
   delete landscape.inland;
   let validLand = 0;

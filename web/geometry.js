@@ -1038,6 +1038,34 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
   return g;
 }
 
+// 僅平滑送入 shader 的色彩水深。權重依公尺距離衰減，故 64 格水面網格隨
+// 選框改變時，不會把同樣兩格誤當成同樣的實體距離。原 gridZ 的零值（乾格）
+// 與超深樣本維持原值；這只在建造 geometry 時執行。
+export function smoothWaterColourDepth(gridZ, pitch, step) {
+  const raw = gridZ.slice();
+  const radius = 120;
+  const directions = [[0,-1],[0,1],[-1,0],[1,0]];
+  const nearWeight = 2 * Math.exp(-((step / radius) ** 2));
+  const farWeight = Math.exp(-(((2 * step) / radius) ** 2));
+  for (let i = 0; i < pitch; i++) for (let j = 0; j < pitch; j++) {
+    const k = i * pitch + j, d = raw[k];
+    if (!d || d > 45) continue;
+    let sum = 4 * d, weight = 4;
+    for (const [di, dj] of directions) {
+      const i1 = i + di, j1 = j + dj;
+      if (i1 < 0 || i1 >= pitch || j1 < 0 || j1 >= pitch) continue;
+      const d1 = raw[i1 * pitch + j1];
+      if (!(d1 > 0)) continue;
+      sum += nearWeight * d1; weight += nearWeight;
+      const i2 = i + 2 * di, j2 = j + 2 * dj;
+      if (i2 < 0 || i2 >= pitch || j2 < 0 || j2 >= pitch) continue;
+      const d2 = raw[i2 * pitch + j2];
+      if (d2 > 0) { sum += farWeight * d2; weight += farWeight; }
+    }
+    gridZ[k] = sum / weight;
+  }
+}
+
 // ---------- 深淺與岸緣感知水體（支援圖 1 翡翠半透明漸層、圖 2 細白岸線、圖 4 深霧面樹脂） ----------
 export function waterGeometry(water, surf, clipRing = null) {
   const { E, N, half } = surf;
@@ -1054,22 +1082,9 @@ export function waterGeometry(water, surf, clipRing = null) {
       const x = -h + j * step, y = h - i * step;
       gridZ[i * (G + 1) + j] = Math.max(0, lvl - sampleE(E, half, N, x, y));
     }
-    // Filter only the depth used for surface colour. Keep all dry samples
-    // zero and never blend across land, so coverage and seabed are unchanged.
-    const raw = gridZ.slice(), pitch = G+1;
-    for (let i=1;i<G;i++) for (let j=1;j<G;j++) {
-      const k=i*pitch+j, d=raw[k];
-      if (!d || d>45) continue;
-      let sum=0, weight=0;
-      for (const stride of [-1,1,-pitch,pitch]) {
-        if (!(raw[k+stride]>0)) continue;
-        sum+=2*raw[k+stride]; weight+=2;
-        if (raw[k+2*stride]>0 && (Math.abs(stride)!==1 || (j>1 && j<G-1))) {
-          sum+=raw[k+2*stride]; weight++;
-        }
-      }
-      if (weight) gridZ[k]=(4*d+sum)/(4+weight);
-    }
+    // Filter only the depth used for surface colour. Dry samples never
+    // contribute, so water coverage and the sampled seabed remain unchanged.
+    smoothWaterColourDepth(gridZ, G + 1, step);
     const sh = shoreFactor;
     for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
       const x0 = -h + j * step, x1 = x0 + step, y0 = h - i * step, y1 = y0 - step;

@@ -76,12 +76,13 @@ export function extendBeachSea(sea,dem,n,res,offshore,reference=null) {
 
 // In reclaimed aquaculture districts a low DEM cell can connect dry ground to
 // the edge flood fill. Leave mapped rivers, wetlands and deep cells untouched.
-export function protectLowlands(dem,n,res,landscape,water,level) {
+export function protectLowlands(dem,n,res,landscape,water,level,bankCover=null) {
   const mid=(n-1)/2;
   const protectedAreas=landscape.filter(f=>f.rings &&
     ['marina','harbour','beach','sand','wetland','mangrove','mud','salt_pond'].includes(f.kind)).map(f=>f.rings);
   const blocked=new Uint8Array(n*n);
   let raised=0;
+  const mapped=bankCover && new Uint8Array(n*n);
   function visit(rings,protect){
     const [x0,y0,x1,y1]=bbox(rings);
     for(let r=Math.max(0,Math.ceil(mid-y1/res));r<=Math.min(n-1,mid-y0/res);r++){
@@ -89,11 +90,26 @@ export function protectLowlands(dem,n,res,landscape,water,level) {
         const i=r*n+c;
         if(blocked[i] || !(dem[i]>=-3 && dem[i]<=level) || !inPoly((c-mid)*res,(mid-r)*res,rings))continue;
         if(protect)blocked[i]=1;
-        else { dem[i]=level+.35; raised++; }
+        else { dem[i]=level+.35; if(mapped)mapped[i]=1; raised++; }
       }
     }
   }
   for(const rings of [...protectedAreas,...water])visit(rings,true);
   for(const rings of landscape.inland||[])visit(rings,false);
+  if(bankCover && raised){
+    // One DEM step only. Do not propagate from inferred banks or touch dry
+    // holes, deep water, mapped waterways or pixels without land evidence.
+    const banks=[];
+    for(let r=1;r<n-1;r++)for(let c=1;c<n-1;c++){
+      const i=r*n+c;
+      if(blocked[i] || !(dem[i]>=-1 && dem[i]<=level))continue;
+      const across=(mapped[i-1] && mapped[i+1]) || (mapped[i-n] && mapped[i+n]);
+      if(!across)continue;
+      const land=coverAt(bankCover,(c-mid)*res,(mid-r)*res);
+      if(land===10 || land===40 || land===50 || land===30)banks.push(i);
+    }
+    for(const i of banks)dem[i]=level+.35;
+    raised+=banks.length;
+  }
   return raised;
 }

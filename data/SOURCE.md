@@ -131,3 +131,21 @@ PERF_LONG=1 PERF_RANGE_ORIGIN=http://127.0.0.1:4385 PERF_RANGE_USERS=6 node scri
 ### P71 漁電混合區分池
 
 沿用 P61 的來源和排除條件。混合候選批次先在 4 m 網格內縮狹長邊角，合併連續水格，簡化輪廓後再與原區塊相交。依各塊長軸分割，共用約 5 m 示意池埂；面積低於 2,200 m²、寬不足 26 m 或過細長的候選排除。較大分池的群聚中心距改用 132 m，非混合批次維持原規則。這些池界、水色及草帶均為示意，未新增水域界址或設施資料。
+
+### P72 跨區與尺度適應
+
+- **養殖區**　原 P61 的一般養殖與漁電共生水格仍分別判斷資格，合格區一律按 P71 的連通形狀分池。建立既有無名小池的空間索引，每個切割位置採用 300 m 內至少四口形狀規整的鄰池。面積中位數乘 1.45，限制在 4,400–14,500 m² 作為切分參考，並非每口的指定面積。狹長鄰池方向足夠一致時才微調切向。證據不足時用區塊長軸。補出的池不再作為新證據。道路和水渠先切除，套用共同池埂，未新增任何地名特例。
+- **低地**　養殖平原占比改以裁切後面積為分母。缺乏大片內陸提示時，至少 12 個不同來源的無名小池且裁切後面積超過選區 12%，才在有 WorldCover 的情況下用既有池界限制邊緣海水連通。海拔低於 −3 m 或已標出的河道、濕地等不適用。兩側有受保護池格、海拔至少 −1 m 且 WorldCover 支持陸地時可補一格岸帶。不改寫原始 DEM。用途是分開模型中的池與海，可能仍有海水誤入。
+- **田園與森林**　穩定作物格超過有效格 16% 且全部作物格超過 25% 可觸發 FTW 讀取，僅使用既有田界及有依據的補縫。依實際路寬阻斷跨路連接。小果園按短邊縮放植株與行距，遠景樹冠表現考慮貼圖像素。森林採用距兩個分類格的穩定開闊地訊號限制成熟樹冠擴張。水面著色依網格實體間距衰減，保留中間乾格隔離。
+- **新增參考**　沿用 P54 的 Earth Search Sentinel-2 L2A，Contains modified Copernicus Sentinel data (2026)。每區三期、至少兩次有效且多數同意，未補缺值。每區來源 JSON 留於 work/landscape/satellite/ref72。未把獨立比對資料餵回生成器。與舊資料共用 160 × 160 北向網格，只有 1.6 km 方框可計分。採用原有 OSM、ESA WorldCover 與 FTW 授權及全站非商業限制。
+
+```sh
+python3 scripts/verify/verify_sentinel_water.py --dates 3 --end 2026-12-15 --output work/landscape/satellite/new72 \
+  --site kouhu 120.161 23.567 --site dongshi_pond 120.160 23.468 --site beimen 120.126 23.258 \
+  --site fangyuan 120.320 23.926 --site yongan 120.220 22.820 --site linbian 120.505 22.423
+node scripts/verify/verify_taiwan_samples.mjs --dry-run --multi-scale
+COVER_RUN=next72 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --multi-scale --site dongshi_pond --site yilan_rice --site alishan --site pinglin --site anping
+COVER_BASELINE=pre72 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next72 dongshi_pond yilan_rice alishan pinglin anping
+```
+
+重算只選該批實際有遮罩的樣區。參考依 COVER_REFERENCE、s2、p69-reference、ref72 順序讀取，缺檔才使用下一份。精確重建日期可逐區指定原始 JSON 作為 --source-metadata。

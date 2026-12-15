@@ -100,6 +100,15 @@ const features = [
 ];
 const flat = { half: 100, N: 2, E: new Float32Array(9) };
 assert.equal(orchardFrame(features[1], flat).ang, 0, '平地果園應保留地塊原方向');
+const diagonal = { half: 100, N: 2, E: new Float32Array([0, 10, 20, 10, 20, 30, 20, 30, 40]) };
+const d = (2 * diagonal.half) / diagonal.N;
+const frame = orchardFrame(features[1], diagonal);
+const dx = sampleE(diagonal.E, diagonal.half, diagonal.N, frame.cx + d, frame.cy) - sampleE(diagonal.E, diagonal.half, diagonal.N, frame.cx - d, frame.cy);
+const dy = sampleE(diagonal.E, diagonal.half, diagonal.N, frame.cx, frame.cy + d) - sampleE(diagonal.E, diagonal.half, diagonal.N, frame.cx, frame.cy - d);
+assert.ok(
+  Math.abs(Math.cos(frame.ang) * dx + Math.sin(frame.ang) * dy) < 1e-6,
+  '不同坡向應讓果園列向垂直於局部坡度',
+);
 const group = createOrchards({ features, surf, lowPower: false, blocked });
 assert.equal(group.name, 'orchards');
 assert.ok(group.children.length >= 8, '各種作物應合併成批次');
@@ -158,6 +167,31 @@ assert.notEqual(
 for (const mesh of group.children) assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
 const low = createOrchards({ features, surf, lowPower: true, blocked });
 assert.ok(low.userData.sites.length <= group.userData.sites.length, 'lowPower 應降低密度');
+const small = {
+  kind: 'orchard',
+  crop: 'citrus',
+  id: 'small',
+  rings: [[[72, -8], [78, -8], [78, 8], [72, 8]]],
+};
+const smallGroup = createOrchards({ features: [small], surf: flat });
+assert.ok(smallGroup.userData.counts.trees > 0, '小果園應按地塊縮放植株後保有安全落點');
+assert.ok(
+  smallGroup.userData.sites.every((p) => p.x > 72 && p.x < 78 && p.y > -8 && p.y < 8),
+  '小果園縮放後仍不得越過輪廓',
+);
+const large = {
+  kind: 'orchard',
+  crop: 'mango',
+  id: 'large',
+  rings: [[[-95, -95], [95, -95], [95, 95], [-95, 95]]],
+};
+const largeGroup = createOrchards({ features: [large], surf: flat });
+const largeSites = largeGroup.userData.sites;
+assert.ok(largeSites.length > 60 && largeSites.length <= 76, '大果園應維持固定 instance 上限');
+assert.ok(
+  Math.max(...largeSites.map((p) => p.x)) - Math.min(...largeSites.map((p) => p.x)) > 150,
+  '大果園的有限落點應覆蓋地塊尺度',
+);
 const empty = createOrchards({ features: [], surf, blocked });
 assert.equal(empty.children.length, 0);
 console.log('verify_orchards: ok', JSON.stringify(group.userData.counts));

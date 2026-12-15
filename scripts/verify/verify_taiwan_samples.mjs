@@ -26,7 +26,7 @@ export const SITES = [
   ['kaohsiung_harbor', '高雄港', 'coast', 120.285, 22.614, 'calibration'], ['hualien_coast', '花蓮市海岸',  'coast', 121.615, 23.988, 'holdout'],
   ['qigu', '臺南七股養殖區', 'rural', 120.099, 23.117, 'calibration'], ['budai', '嘉義布袋養殖區', 'rural', 120.167, 23.392, 'calibration'],
   ['annan', '臺南安南魚塭', 'rural', 120.12068, 23.0231, 'calibration'], ['chishang', '臺東池上', 'rural', 121.213, 23.111, 'calibration'],
-  ['yilan_rice', '宜蘭冬山田園', 'rural', 121.790, 24.635, 'holdout'], ['yunlin_rice', '雲林虎尾田園', 'rural', 120.431, 23.708, 'holdout'],
+  ['yilan_rice', '宜蘭冬山田園', 'rural', 121.790, 24.635, 'calibration'], ['yunlin_rice', '雲林虎尾田園', 'rural', 120.431, 23.708, 'holdout'],
   ['alishan', '阿里山山地', 'mountain', 120.806, 23.509, 'calibration'], ['sun_moon_lake', '日月潭山區', 'mountain', 120.865, 23.865, 'holdout'],
   ['magong', '澎湖馬公', 'island', 119.567, 23.566, 'calibration'], ['jincheng', '金門金城', 'island', 118.319, 24.433, 'holdout'],
   ['nangan', '馬祖南竿', 'island', 119.949, 26.151, 'holdout'], ['fulong','福隆海水浴場','coast',121.944556,25.022306, 'calibration'],
@@ -47,15 +47,22 @@ export const SITES = [
   ['puli', '埔里盆地', 'rural', 120.964, 23.964, 'holdout'], ['kenting', '墾丁海岸', 'coast', 120.747, 21.946, 'holdout'],
   ['taipei_basin', '臺北大稻埕', 'city', 121.510, 25.055, 'holdout'], ['taiping_mountain', '太平山', 'mountain', 121.529, 24.497, 'holdout'],
   ['kinmen_farmland', '金門金沙農地', 'rural', 118.411, 24.488, 'holdout'],
+  ['kouhu','雲林口湖','rural',120.161,23.567,'calibration'],
+  ['dongshi_pond','嘉義東石','rural',120.160,23.468,'calibration'],
+  ['beimen','臺南北門','rural',120.126,23.258,'calibration'],
+  ['fangyuan','彰化芳苑','rural',120.320,23.926,'holdout'],
+  ['yongan','高雄永安','rural',120.220,22.820,'holdout'],
+  ['linbian','屏東林邊','rural',120.505,22.423,'holdout'],
 ];
 
 // Sentinel 僅在參考檔案實際存在時才計分；這份名單只描述可嘗試取得的獨立資料，並非成功宣告。
 export const SENTINEL_CANDIDATES = new Set(['fulong','anping','annan','budai','qigu','kaohsiung_harbor','tamsui','magong',
-  'guishan_island','xiaoliuqiu','penghu_bay','wuci_harbor','zengwen_estuary','dadu_estuary','taijiang_wetland']);
+  'guishan_island','xiaoliuqiu','penghu_bay','wuci_harbor','zengwen_estuary','dadu_estuary','taijiang_wetland',
+  'kouhu','dongshi_pond','beimen','fangyuan','yongan','linbian']);
 
 const VECTOR = { buildings: ['buildings'], osm: ['roads', 'landuse', 'water'] };
 const Z = 14;
-const usage = `P23 fixed Taiwan sample verifier\n\nOptions:\n  --site <id>       repeatable; choose from --list\n  --limit <n>       inspect the first n fixed samples\n  --models <url>    run Chrome model checks against a local site instead of tile checks\n  --base <url>      replace data-sources.json base URL\n  --timeout <ms>    per HTTP range request (default 15000)\n  --report <path>   write JSON report (stdout is always emitted)\n  --dry-run         validate sample coverage/options without network I/O\n  --list            print fixed samples\n  --help            show this text`;
+const usage = `P23 fixed Taiwan sample verifier\n\nOptions:\n  --site <id>       repeatable; choose from --list\n  --limit <n>       inspect the first n fixed samples\n  --multi-scale      add small circles and large squares for each chosen site\n  --models <url>    run Chrome model checks against a local site instead of tile checks\n  --base <url>      replace data-sources.json base URL\n  --timeout <ms>    per HTTP range request (default 15000)\n  --report <path>   write JSON report (stdout is always emitted)\n  --dry-run         validate sample coverage/options without network I/O\n  --list            print fixed samples\n  --help            show this text`;
 
 function parseArgs(args) {
   const out = { sites: [], timeout: 15000, dryRun: false };
@@ -67,6 +74,7 @@ function parseArgs(args) {
     else if (a === '--base') out.base = args[++i];
     else if (a === '--timeout') out.timeout = Number(args[++i]);
     else if (a === '--report') out.report = args[++i];
+    else if (a === '--multi-scale') out.multiScale = true;
     else if (a === '--dry-run') out.dryRun = true;
     else if (a === '--list' || a === '--help') out[a.slice(2)] = true;
     else throw new Error(`未知參數：${a}`);
@@ -170,6 +178,7 @@ function sampleStatus(sample) {
 }
 function variantsFor(site, index) {
   const base = { id: 'square-1.6', size: 1.6, shape: 'square' };
+  if(site.multiScale)return [base,{id:'circle-1.0',size:1,shape:'circle'},{id:'square-2.4',size:2.4,shape:'square'}];
   const extra = [{ id: 'circle-1.0', size: 1.0, shape: 'circle' }, { id: 'circle-2.4', size: 2.4, shape: 'circle' }, { id: 'polygon-1.6', size: 1.6, shape: 'polygon' }][index % 3];
   return [base, ...(index % 5 === 0 ? [extra] : [])];
 }
@@ -247,12 +256,13 @@ async function inspectModels(plan, url) {
           const gl = doc.getElementById('c').getContext('webgl2');
           const info = gl?.getExtension('WEBGL_debug_renderer_info');
           const renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
+          const fieldMatch=farm.match(/田區 (\d+) 筆/);
           const invalidRoads=pack.roads.filter(r=>!r.pts?.length || r.pts.some(p=>!p.every(Number.isFinite))).length;
           return {shape:meta.clip?.kind||'square',size_m:meta.size_m,invalidRoads,renderer,landscape,kinds,invalidLandscape,satellite:meta.satellite,shoreBySatellite:meta.sea?.satellite_shore_cells,shoreCells:meta.sea?.coastline_estimated_cells,
             preview:window.previewTimes,scene:doc.getElementById('sceneLabel').textContent, farm, missing:meta.missing,
             buildings:buildings.length, trees:trees.byteLength/12, water:water.length,
             diagnostics: {basis:'generated counts only',water:water.length,
-              fields:farm.match(/田區 (\d+) 筆/) ? Number(farm.match(/田區 (\d+) 筆/)[1]) : null,
+              fields:fieldMatch ? Number(fieldMatch[1]) : null,
               treePoints:trees.byteLength/12,buildings:buildings.length,roads:pack.roads.length},
             invalid, invalidGrid:bad(height)||bad(trees), contextLost:!gl || gl.isContextLost(),
             frames:win.__diorama.frames(), model_ms:meta.timing_ms.total};
@@ -272,11 +282,11 @@ async function inspectModels(plan, url) {
           solar:details?.panels>0,tamsui:details?.mangroves>0,anping:shore?.structureSurfaces>0,
           songshan:sample.kinds.includes('runway')
         };
-        if (variant.shape==="square" && site.id in checks && !checks[site.id]) errors.push('缺少樣區代表地景');
+        if (variant.id==='square-1.6' && site.id in checks && !checks[site.id]) errors.push('缺少樣區代表地景');
         if (!sample.preview.land || !(sample.preview.detail>=sample.preview.land)) errors.push('生成預覽階段未出現');
         if (sample.invalid || sample.invalidGrid || sample.contextLost || !sample.frames) errors.push('模型幾何或渲染異常');
         if (/未完整|未載入/.test(sample.farm)) errors.push('田園圖資不完整');
-        if(run && variant.shape==='square' && !errors.length){
+        if(run && variant.id==='square-1.6' && !errors.length){
           const masks=await page.evaluate(()=>{
             const w=document.querySelector('#viewer').contentWindow,p=Object.values(window.__dioramaPacks)[0];
             return {mask:w.__diorama.surfaceMask(),base:w.__diorama.surfaceMask(160,true),
@@ -302,7 +312,7 @@ async function main() {
   if (unknown.length) throw new Error(`未知樣區：${unknown.join(', ')}`);
   if (opts.limit) selected = selected.slice(0, opts.limit);
   if (!opts.sites.length && !opts.limit) validateSelection(selected);
-  const plan = selected.map(([id, label, kind, lon, lat, cohort]) => ({ id, label, kind, lon, lat, cohort, sentinel_candidate:SENTINEL_CANDIDATES.has(id), tiles: tilesFor(lon, lat) }));
+  const plan = selected.map(([id, label, kind, lon, lat, cohort]) => ({ id, label, kind, lon, lat, cohort, multiScale:!!opts.multiScale, sentinel_candidate:SENTINEL_CANDIDATES.has(id), tiles: tilesFor(lon, lat) }));
   if (opts.dryRun) return console.log(JSON.stringify({ status: 'dry-run', samples: plan.map((s,i)=>({...s,variants:variantsFor(s,i)})), coverage: [...new Set(selected.map(s => s[2]))], cohorts:{calibration:selected.filter(s=>s[5]==='calibration').length,holdout:selected.filter(s=>s[5]==='holdout').length} }, null, 2));
 
   if (opts.models) {

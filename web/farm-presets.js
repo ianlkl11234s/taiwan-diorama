@@ -9,8 +9,10 @@ export const farmPresets = [
 ];
 
 // 只看已建好的模型，不為決定是否預載而額外抓圖磚。
-export function farmLandscape(water, landuse, size, clipRing, cover) {
+export function farmLandscape(water, landuse, size, clipRing, cover, plainArea=0) {
   const extent = clipRing ? polyArea([clipRing]) : size*size;
+  if (!(extent>0)) return false;
+  if (plainArea>extent*.10) return true;
   let ponds = 0, pondArea = 0, cropArea = 0;
   for (const w of water) {
     if (w.kind !== 'pond' || w.name || w.area < 350 || w.area > 20000) continue;
@@ -21,8 +23,14 @@ export function farmLandscape(water, landuse, size, clipRing, cover) {
   // Water-rich lowlands without individual OSM pond boundaries. This only
   // requests the optional evidence layer, it never changes the flood fill.
   if (cover?.valid && cover.valid*cover.step**2 > extent*.8) {
+    // Satellite crop cover may request FTW, but never serves as a field polygon.
+    if (cover.samples.reduce((a,v)=>a+(v===40),0)>cover.valid*.16 &&
+        cover.cells.reduce((a,v)=>a+(v===40),0)>cover.valid*.25) return true;
     const mapped = water.reduce((a,w)=>a+polyArea(w.rings),0);
     if (mapped < extent*.4 && cover.samples.reduce((a,v)=>a+(v===80),0) > cover.valid*.65) return true;
   }
-  return (ponds >= 10 && pondArea >= extent*0.08) || cropArea >= extent*0.20;
+  // Count density uses the clipped area. Require multiple independent ponds
+  // even in a small circular cutout.
+  const minimum=Math.max(4,Math.min(10,Math.ceil(extent/180000)));
+  return (ponds >= minimum && pondArea >= extent*0.08) || cropArea >= extent*0.20;
 }

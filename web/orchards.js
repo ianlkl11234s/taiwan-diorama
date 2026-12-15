@@ -41,6 +41,10 @@ function hash(value) {
 function clearPoint(x, y, rings, margin, blocked) {
   return inPoly(x, y, rings) && !blocked(x, y, margin) && distRings(x, y, rings) >= margin;
 }
+function plotScale(rect, margin) {
+  // 窄小地塊仍須留下邊界淨空；縮小植株和行距，而不是放寬避障或把植株裁到地塊外。
+  return Math.min(1, Math.max(0.48, Math.min(rect.L, rect.W) / (margin * 2 + 1)));
+}
 export function orchardFrame(f, surf) {
   const rect = minRect(f.rings);
   // 坡地的果樹與茶樹都讓長列貼著局部等高線；藤架等設施仍遵從地塊外框。
@@ -61,11 +65,12 @@ function slopeAt(surf, x, y) {
 }
 
 function lattice(rect, spacing, margin, cap, key, fn, stagger = 0) {
-  // 提高整片行距，讓限額涵蓋地塊兩端。
+  // 薄化會略過六分之一格點，故先保留足夠候選點讓大地塊仍能覆蓋兩端。
+  const candidateCap = Math.ceil((cap * 6) / 5);
   while (
     Math.max(1, Math.floor((rect.L - margin * 2) / spacing) + 1) *
       Math.max(1, Math.floor((rect.W - margin * 2) / spacing) + 1) >
-    cap
+    candidateCap
   )
     spacing += 3.5;
 
@@ -154,24 +159,26 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
     nursery = [],
     greenhouseFrame = [],
     greenhouseRoof = [];
-  const rowsFor = (type, rows, cap, f, rect, spacing, margin, angle, mutate, stagger = 0) => {
+  const rowsFor = (type, rows, cap, f, rect, spacing, margin, angle, mutate, stagger = 0, adapt = true) => {
     let n = 0;
-    lattice(rect, spacing, margin, cap, `${f.id || f.name || type}:${type}`, (x, y) => {
+    const scale = adapt ? plotScale(rect, margin) : 1;
+    const clear = margin * scale;
+    lattice(rect, spacing * scale, clear, cap, `${f.id || f.name || type}:${type}`, (x, y) => {
       if (n >= cap) return false;
-      if (!clearPoint(x, y, f.rings, margin, blocked)) return;
+      if (!clearPoint(x, y, f.rings, clear, blocked)) return;
       const z = sampleE(surf.E, surf.half, surf.N, x, y);
       if (!Number.isFinite(z)) return;
       const row = { x, y, z, angle, sx: 1, sy: 1, sz: 1 };
-      mutate(row, z, x, y);
+      mutate(row, z, x, y, scale);
       if (row.reject) return;
       if (type==='tree' || type==='tea') {
         const evidence=coverAt(cover,x,y);
         const factor = evidence===10 ? 1.12 : [60,50,80].includes(evidence) ? .84 : 1;
-        if(factor!==1)row.sx=Math.min(Math.max(row.sx,margin),row.sx*factor);
-        if(factor!==1)row.sz=Math.min(Math.max(row.sz,margin),row.sz*factor);
+        if(factor!==1)row.sx=Math.min(Math.max(row.sx,clear),row.sx*factor);
+        if(factor!==1)row.sz=Math.min(Math.max(row.sz,clear),row.sz*factor);
       }
       rows.push(row);
-      sites.push({ x, y, z, type, clear: margin, feature: f.id || f.name || type, angle });
+      sites.push({ x, y, z, type, clear, feature: f.id || f.name || type, angle });
       n++;
     }, stagger);
     return n;
@@ -225,67 +232,69 @@ export function createOrchards({ features, surf, cover, lowPower = false, blocke
           row.sz = depth;
           greenhouseRoof.push({ x, y, z: z + 3.2, angle: rect.ang, sx: width * 0.98, sy: 0.18, sz: depth * 0.98 });
         },
+        0,
+        false,
       );
     } else if (nurseryFeature)
-      counts.nursery += rowsFor('nursery', nursery, lowPower ? 18 : 42, f, rect, 4.5, 1.2, rect.ang, (row) => {
-        row.z += 0.2;
-        row.sx = 2.5;
-        row.sy = 0.4;
-        row.sz = 1.15;
+      counts.nursery += rowsFor('nursery', nursery, lowPower ? 18 : 42, f, rect, 4.5, 1.2, rect.ang, (row, z, x, y, scale) => {
+        row.z += 0.2 * scale;
+        row.sx = 2.5 * scale;
+        row.sy = 0.4 * scale;
+        row.sz = 1.15 * scale;
       });
     else if (crop === 'tea') {
       const contour = rect.ang;
-      counts.tea += rowsFor('tea', tea, lowPower ? 32 : 76, f, { ...rect, ang: contour }, 3.5, 1.05, contour, (row, z, x, y) => {
-        row.z += 0.32;
+      counts.tea += rowsFor('tea', tea, lowPower ? 32 : 76, f, { ...rect, ang: contour }, 3.5, 1.05, contour, (row, z, x, y, scale) => {
+        row.z += 0.32 * scale;
         // 小幅且固定的大小差異，保留機械式 instancing 的低成本，避免整片茶園像平面圖樣。
         const tier = 0.92 + hash(`${f.id || f.name || 'tea'}:${Math.round(z * 2)}:${x}:${y}`) * 0.16;
-        row.sx = row.sz = 1.25 * tier;
-        row.sy = 0.64 * tier;
+        row.sx = row.sz = 1.25 * tier * scale;
+        row.sy = 0.64 * tier * scale;
       }, 1.15);
     } else if (grape) {
-      const n = rowsFor('grape', grapePost, lowPower ? 32 : 76, f, rect, 7, 1.8, rect.ang, (row) => {
-        row.z += 1.05;
-        row.sx = 0.16;
-        row.sy = 2.1;
-        row.sz = 0.16;
-        grapeRoof.push({ ...row, z: row.z + 1.05, sx: 3.25, sy: 0.14, sz: 1.05 });
+      const n = rowsFor('grape', grapePost, lowPower ? 32 : 76, f, rect, 7, 1.8, rect.ang, (row, z, x, y, scale) => {
+        row.z += 1.05 * scale;
+        row.sx = 0.16 * scale;
+        row.sy = 2.1 * scale;
+        row.sz = 0.16 * scale;
+        grapeRoof.push({ ...row, z: row.z + 1.05 * scale, sx: 3.25 * scale, sy: 0.14 * scale, sz: 1.05 * scale });
       });
       counts.grape += n;
     } else if (crop === 'betel') {
-      const n = rowsFor('betel', betelLeaf, lowPower ? 32 : 76, f, rect, 6.5, 1.8, rect.ang, (row) => {
-        row.z += 4.2;
-        row.sx = 1.7;
-        row.sy = 1.15;
-        row.sz = 1.7;
-        betelTrunk.push({ ...row, z: row.z - 2.1, sx: 0.17, sy: 4.2, sz: 0.17 });
+      const n = rowsFor('betel', betelLeaf, lowPower ? 32 : 76, f, rect, 6.5, 1.8, rect.ang, (row, z, x, y, scale) => {
+        row.z += 4.2 * scale;
+        row.sx = 1.7 * scale;
+        row.sy = 1.15 * scale;
+        row.sz = 1.7 * scale;
+        betelTrunk.push({ ...row, z: row.z - 2.1 * scale, sx: 0.17 * scale, sy: 4.2 * scale, sz: 0.17 * scale });
       });
       counts.betel += n;
     } else if (crop === 'banana' || crop === 'papaya') {
-      const n = rowsFor('banana', bananaLeaf, lowPower ? 32 : 76, f, rect, 7.5, 2.2, rect.ang, (row) => {
-        const h = crop === 'papaya' ? 4.1 : 3.2;
+      const n = rowsFor('banana', bananaLeaf, lowPower ? 32 : 76, f, rect, 7.5, 2.2, rect.ang, (row, z, x, y, scale) => {
+        const h = (crop === 'papaya' ? 4.1 : 3.2) * scale;
         row.z += h;
-        row.sx = 2.2;
-        row.sy = 1.25;
-        row.sz = 2.2;
-        bananaTrunk.push({ ...row, z: row.z - h / 2, sx: 0.3, sy: h, sz: 0.3 });
+        row.sx = 2.2 * scale;
+        row.sy = 1.25 * scale;
+        row.sz = 2.2 * scale;
+        bananaTrunk.push({ ...row, z: row.z - h / 2, sx: 0.3 * scale, sy: h, sz: 0.3 * scale });
       });
       counts.banana += n;
     } else if (crop === 'pineapple')
-      counts.pineapple += rowsFor('pineapple', pineapple, lowPower ? 32 : 76, f, rect, 3.3, 0.9, rect.ang, (row) => {
-        row.sx = 0.78;
-        row.sy = 0.62;
-        row.sz = 0.78;
+      counts.pineapple += rowsFor('pineapple', pineapple, lowPower ? 32 : 76, f, rect, 3.3, 0.9, rect.ang, (row, z, x, y, scale) => {
+        row.sx = 0.78 * scale;
+        row.sy = 0.62 * scale;
+        row.sz = 0.78 * scale;
       });
     else {
-      const n = rowsFor('tree', trees, lowPower ? 32 : 76, f, rect, 8.5, 2.95, rect.ang, (row) => {
+      const n = rowsFor('tree', trees, lowPower ? 32 : 76, f, rect, 8.5, 2.95, rect.ang, (row, z, x, y, scale) => {
         const [w, r, tint] = crowns[crop] || [2.35, 2.35, 0x4c7b31];
-        const h = 1.8 + hash(`${row.x}:${row.y}`) * 0.8;
-        trunks.push({ ...row, z: row.z + h / 2, sx: 0.26, sy: h, sz: 0.26 });
-        row.z += h + r * 0.65;
+        const h = (1.8 + hash(`${row.x}:${row.y}`) * 0.8) * scale;
+        trunks.push({ ...row, z: row.z + h / 2, sx: 0.26 * scale, sy: h, sz: 0.26 * scale });
+        row.z += h + r * 0.65 * scale;
         const growth = .86 + .14*hash('crown:'+row.x+':'+row.y);
-        row.sx = w*growth;
-        row.sz = w*(crop==='mango' ? .86 : .95)*growth;
-        row.sy = r*growth;
+        row.sx = w*growth*scale;
+        row.sz = w*(crop==='mango' ? .86 : .95)*growth*scale;
+        row.sy = r*growth*scale;
         row.tint = tint;
       }, 2.8);
       counts.trees += n;

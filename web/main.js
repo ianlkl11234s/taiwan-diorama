@@ -4240,7 +4240,7 @@ const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
 if (shared && !momentId) restoreShot();
 else {
   if (farmPreset) $('riceStage').value = String(farmPreset.stage);
-  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && (farmLandscape(water,landuse,meta.size_m,clipRing,roads.length && genPack?.cover) || meta.pondPlain?.area > meta.size_m**2*.10))) farmChk.click();
+  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing,roads.length && genPack?.cover,meta.pondPlain?.area))) farmChk.click();
   if (automatic && profile.kind === 'forest') {
     if (trees.length) $('forestChk').click();
     $('mountainChk').click();

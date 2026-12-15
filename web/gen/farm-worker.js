@@ -78,6 +78,12 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       ctx.stroke();
     }
 
+    const widths = new Map();
+    if (options.natural) options.roads.forEach((pts,i) => {
+      const width = Math.ceil(options.roadWidths?.[i] || 4);
+      if (!widths.has(width)) widths.set(width, []);
+      widths.get(width).push(pts);
+    });
     lines(farm.canals, '#0000fc', 3);
     const pixels = ctx.getImageData(0, 0, size, size).data;
     for (let i=0; i<pixels.length; i+=4) {
@@ -99,7 +105,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         ctx.fill('evenodd');
       }
       ctx.globalCompositeOperation = 'source-over';
-      lines(options.roads, '#fff', 4);
+      for (const [width,list] of widths) lines(list, '#fff', width+1);
       lines(farm.farmRoads, '#fff', 3.5);
       lines(farm.canals, '#000', 3);
       if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#000', 2/k);
@@ -120,12 +126,6 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       for (let i=0; i<pixels.length; i+=4) pixels[i] *= 1 - 0.38 * edges[i+3]/255;
       ctx.clearRect(-half, -half, 2 * half, 2 * half);
     }
-    const widths = new Map();
-    if (options.natural) options.roads.forEach((pts,i) => {
-      const width = Math.ceil(options.roadWidths?.[i] || 4);
-      if (!widths.has(width)) widths.set(width, []);
-      widths.get(width).push(pts);
-    });
     if (surfaces.length && options.natural) {
       // 池面底圖以模型幾何為準；只在兩池靠近的陸帶推估池岸，不以整個養殖區當水面。
       const tones = new Uint8Array(surfaces.length+1);
@@ -171,26 +171,19 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     // 補池不參與鄰池傳播、岸線外推或設備定位。
     if(recovered.length){
       // The same dry bank channel as mapped ponds, beneath the water pass.
-      const banks=farm.mixed.length && recovered.flatMap(rings=>rings.map(r=>[...r,r[0]]));
-      if(banks) {
-        ctx.filter='blur('+Math.min(18,14*k)+'px)';
-        lines(banks,'#00ed00',68);
-        ctx.filter='none';
-        lines(banks,'#00bc00',10);
-      }
+      const banks=recovered.flatMap(rings=>rings.map(r=>[...r,r[0]]));
+      ctx.filter='blur('+Math.min(18,14*k)+'px)';
+      lines(banks,'#00ed00',68);
+      ctx.filter='none';
+      lines(banks,'#00bc00',10);
       for(const rings of recovered){
         const [x,y]=rings[0][0];
-        // Blue also controls shoreline coverage at antialiased edges. Keep
-        // ordinary detections unchanged when there is no mixed district.
+        const [lon,lat]=P.inv(x,y);
         const seed=fnv1a(x+','+y);
-        let tone=180+seed%72;
-        if(farm.mixed.length){
-          const [lon,lat]=P.inv(x,y);
-          tone=Math.round(202+10*Math.sin(lon*650)+8*Math.cos(lat*880)+seed%26);
-        }
+        const tone=Math.round(202+10*Math.sin(lon*650)+8*Math.cos(lat*880)+seed%26);
         area(rings,'rgb(0,0,'+tone+')',0);
       }
-      if(banks) lines(banks,'#00eb00',5);
+      lines(banks,'#00eb00',5);
       const extra=ctx.getImageData(0,0,size,size).data;
       for(let i=0;i<extra.length;i+=4)if(extra[i+3] && !pixels[i] && !pixels[i+2]){
         pixels[i+1]=Math.max(pixels[i+1],Math.round(extra[i+1]*extra[i+3]/255));

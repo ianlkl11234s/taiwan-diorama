@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { clusteredBasins, eligibleWater, mixedWater, divideBlocks, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
+import { clusteredBasins, eligibleWater, mixedWater, divideBlocks, pondContext, recoverBasins } from '../../web/gen/pond-recovery.js';
 import { inPoly, polyArea } from '../../web/gen/geom.js';
 import { protectLowlands } from '../../web/gen/landscapes.js';
 
@@ -31,16 +31,13 @@ for(let i=0;i<mask.length;i++){
   const hits=ponds.filter(p=>inPoly(x,y,p)).length;
   assert.ok(hits<=mask[i],'shared partitions must not overlap or fill a hole');
 }
-const boxes=fitBasins(mask.slice(),n);
-assert.ok(boxes.length>4);
-assert.equal(fitBasins(mask.slice(),n,2).length,2);
-for(const [x,y,w,h] of boxes){
-  assert.ok(w>=7 && w<=26 && h>=7 && h<=20);
-  for(let r=y;r<y+h;r++)for(let c=x;c<x+w;c++){
-    assert.equal(mask[r*n+c],1,'no overlapping basins or blocked cells');
-    mask[r*n+c]=0;
-  }
-}
+const nearby=[40,100,150,210].map(x=>[[[x,80],[x+30,80],[x+30,140],[x,140]]]);
+const context=pondContext(nearby);
+assert.equal(context(100,100).target,4400);
+assert.ok(Math.abs(context(100,100).axis)<.0001);
+assert.equal(context(500,700),null);
+assert.equal(pondContext(nearby.slice(1))(100,100),null);
+assert.ok(divideBlocks(mask,n,project,360,context).length>ponds.length);
 const rect=(x,y,s)=>[[[x-s,y-s],[x+s,y-s],[x+s,y+s],[x-s,y+s]]];
 const group=[0,65,130,350].map(x=>rect(x,0,14));
 assert.deepEqual(clusteredBasins(group,[]),group.slice(0,3));
@@ -54,4 +51,17 @@ dem[17]=4;
 assert.equal(protectLowlands(dem,5,10,features,[rect(10,0,3)],.3),5);
 assert.ok(dem[12]>.3);
 assert.deepEqual([dem[0],dem[11],dem[13],dem[7],dem[17]],[-1,-1,-1,-8,4]);
+
+// Only bridge one low bank between two supported footprints on classified land.
+const sample={half:25,step:10,n:5,samples:new Uint8Array(25).fill(40)};
+const local=[];
+local.inland=[rect(-10,0,4),rect(10,0,4)];
+for(const [category,expected] of [[40,3],[80,2],[0,2]]){
+  sample.samples[12]=category;
+  const grid=new Float32Array(25).fill(-.5);
+  assert.equal(protectLowlands(grid,5,10,local,[],.3,sample),expected);
+  assert.equal(grid[0],-.5);
+}
+sample.samples[12]=40;
+assert.equal(protectLowlands(new Float32Array(25).fill(-.5),5,10,local,[rect(0,0,4)],.3,sample),2);
 console.log('Pond recovery, bounds and lowland exclusions passed');

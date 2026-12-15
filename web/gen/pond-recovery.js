@@ -1,7 +1,7 @@
 // Satellite detections are often whole clusters. Fit small separate illustrative
 // basins only inside the supported gaps. These are never equipment sites.
 import pc from 'polygon-clipping';
-import { centroid, minRect, polyArea, simplifyRing, fnv1a } from './geom.js';
+import { centroid, minRect, polyArea, simplifyRing, fnv1a, Grid } from './geom.js';
 
 export function eligibleWater(p) {
   return p?.nlsc_code === '0102' && (p.solar_symbiotic === false || p.solar_symbiotic === 0) &&
@@ -30,32 +30,37 @@ function districtAngle(roads, basins, local=false) {
   return Math.atan2(dy,dx)/4;
 }
 
-// 4 m cells, 4 m shared dikes. Test whole rectangles including their interiors.
-// The limited search prevents a single detection becoming an oversized lake.
-export function fitBasins(cells,n,cap=180){
-  const boxes=[];
-  for(let y=0;y<=n-7 && boxes.length<cap;y++) for(let x=0;x<=n-7 && boxes.length<cap;x++){
-    if(!cells[y*n+x])continue;
-    let w=Math.min(26,n-x),best=0,width=0,height=0;
-    for(let h=1;h<=Math.min(20,n-y) && w>=7;h++){
-      let j=0;
-      while(j<w && cells[(y+h-1)*n+x+j])j++;
-      w=j;
-      if(h>=7 && w>=7 && w*h>=84 && w*h>best){
-        best=w*h;width=w;height=h;
-      }
-    }
-    if(!best)continue;
-    boxes.push([x,y,width,height]);
-    for(let i=y;i<y+height;i++)cells.fill(0,i*n+x,i*n+x+width);
-    x+=width-1;
+// Learn only from compact mapped ponds, never from generated neighbours.
+// Fourfold angles treat parallel and perpendicular dikes as a single axis.
+export function pondContext(basins) {
+  const grid=new Grid(250);
+  for(const rings of basins){
+    const area=polyArea(rings);
+    if(area<900 || area>20000 || rings.length>1)continue;
+    const {cx,cy,L,W,ang}=minRect(rings);
+    if(W<18 || L>220 || area<L*W*.65)continue;
+    grid.insert([cx,cy,cx,cy],{cx,cy,area,ang,elongated:L>1.25*W});
   }
-  return boxes;
+  return (x,y)=>{
+    const areas=[];
+    let u=0,v=0,votes=0;
+    for(const p of grid.query([x-300,y-300,x+300,y+300])){
+      if((x-p.cx)**2+(y-p.cy)**2>300**2)continue;
+      areas.push(p.area);
+      if(!p.elongated)continue;
+      u+=Math.cos(4*p.ang);v+=Math.sin(4*p.ang);votes++;
+    }
+    if(areas.length<4)return null;
+    areas.sort((a,b)=>a-b);
+    const median=areas[areas.length>>1];
+    return {target:Math.max(4400,Math.min(14500,median*1.45)),
+      axis:votes>=4 && Math.hypot(u,v)>.65*votes ? Math.atan2(v,u)/4 : null};
+  };
 }
 
 // Merge identical scanline runs before tracing water blocks. Roads, holes and
 // canals are already cut from this grid. No rectangle may bridge a dry cell.
-export function divideBlocks(cells,n,xy,cap=360) {
+export function divideBlocks(cells,n,xy,cap=360,context=null) {
   // Smooth the 20 m evidence staircase inward only. Thin spurs and narrow
   // necks cannot carry a pond. Never grow into an excluded cell.
   const interior=new Uint8Array(cells.length);
@@ -97,13 +102,18 @@ export function divideBlocks(cells,n,xy,cap=360) {
     const {cx,cy,L,W,ang}=minRect(rings);
     if(W<26)return;
     const seed=fnv1a(Math.round(cx)+','+Math.round(cy));
-    if(area<9000+seed%6200 && L<195){
+    const local=context?.(cx,cy);
+    const limit=local ? local.target*(.87+(seed%261)/1000) : 9000+seed%6200;
+    if(area<limit && L<195){
       if(L<4.5*W && area>.44*L*W)out.push(rings);
       return;
     }
     // Subdivide along this block's own long axis. Each cut is shared by
     // both banks. Slightly skew secondary dikes to avoid a repeating grid.
-    const a=ang+((seed%101)/100-.5)*.19, c=Math.cos(a),s=Math.sin(a);
+    const offset=local?.axis==null ? 0 : Math.atan2(Math.sin(4*(local.axis-ang)),Math.cos(4*(local.axis-ang)))/4;
+    const aligned=Math.abs(offset)<.32 ? ang+.75*offset : ang;
+    const a=aligned+((seed%101)/100-.5)*(local?.axis!=null ? .08 : .19);
+    const c=Math.cos(a),s=Math.sin(a);
     const d=((seed>>>10)%101/100-.5)*.25*L;
     const point=(u,v)=>[cx+(u+d)*c-v*s,cy+(u+d)*s+v*c];
     for(const side of [-1,1]){
@@ -154,10 +164,9 @@ export function clusteredBasins(proposals, basins, reach=85) {
 export function recoverBasins(farm,basins,opts,half,clipRing) {
   const {cover,terrain,roads,roadWidths}=opts;
   if((!farm.candidates.length && !farm.mixed?.length) || !cover || !terrain || !cover.cells.includes(80))return [];
-  const mixed=!!farm.mixed?.length;
   // Prefer long local access roads over regional highways and village streets.
-  const axes=mixed ? roads.filter((pts,i)=>roadWidths[i]<=6 &&
-    Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])>half*.6) : [];
+  const axes=roads.filter((pts,i)=>roadWidths[i]<=6 &&
+    Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])>480);
   const angle=districtAngle(axes.length ? axes : roads,basins,axes.length>0), c=Math.cos(angle), s=Math.sin(angle);
   const n=Math.ceil(half*Math.SQRT2/2), mid=n/2;
   const ctx=new OffscreenCanvas(n,n).getContext('2d',{willReadFrequently:true});
@@ -198,12 +207,12 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
     const h=terrain.data[Math.round((terrain.ext-y)/terrain.res)*terrain.n+Math.round((terrain.ext+x)/terrain.res)];
     if(h>0 && h<(pixels[i*4+1] ? 100 : 10))cells[i]=1;
   }
-  if(mixed){
-    try { return clusteredBasins(divideBlocks(cells,n,xy),basins,132); }
-    catch { return []; }
+  // Detection type controls evidence eligibility above, never the layout
+  // of other blocks in the same viewport.
+  try {
+    const proposals=divideBlocks(cells,n,xy,360,pondContext(basins));
+    return clusteredBasins(proposals,basins,132);
+  } catch {
+    return [];
   }
-  const proposals=fitBasins(cells,n).map(([x,y,w,h])=>[
-    [xy(x+.5,y+.5),xy(x+w-.5,y+.5),xy(x+w-.5,y+h-.5),xy(x+.5,y+h-.5)]
-  ]);
-  return clusteredBasins(proposals,basins);
 }

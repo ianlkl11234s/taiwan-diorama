@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { waterGeometry } from '../../web/geometry.js';
+import { smoothWaterColourDepth, waterGeometry } from '../../web/geometry.js';
 import { inlandWater } from '../../web/inland-water.js';
 
 const shader = { fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
@@ -15,6 +15,33 @@ assert.equal(Math.max(...g.attributes.aDepth.array), 4);
 assert.equal(Math.min(...g.attributes.aShore.array), 0);
 assert.equal(Math.max(...g.attributes.aShore.array), 1);
 assert.equal(waterGeometry([{...lake,kind:'pond'}],surf).attributes.position.count, 6);
+
+// P67 色彩水深只在建模時平滑：使用公尺距離權重，不能跨乾格，選框邊界也可用
+// 合法鄰格平滑。原海床／coverage 的 raw 值沒有被改動。
+const colourDepth = new Float32Array([
+  0, 0, 0, 0, 0,
+  0, 1, 4, 0, 0,
+  0, 4, 8, 4, 0,
+  0, 0, 4, 50, 0,
+  0, 0, 0, 0, 0,
+]);
+const originalColourDepth = colourDepth.slice();
+smoothWaterColourDepth(colourDepth, 5, 20);
+assert.equal(colourDepth[0], 0, '乾格必須維持乾格');
+assert.equal(colourDepth[18], 50, '超深樣本不應被色彩平滑改寫');
+assert.ok(colourDepth[6] > 1 && colourDepth[6] < 4, '近岸只可混入濕鄰格');
+assert.notEqual(colourDepth[6], originalColourDepth[6], '近岸濕格應能平滑');
+const smallScene = new Float32Array([0, 0, 0, 1, 4, 1, 0, 0, 0]);
+const largeScene = new Float32Array(smallScene);
+smoothWaterColourDepth(smallScene, 3, 20);
+smoothWaterColourDepth(largeScene, 3, 400);
+assert.ok(Math.abs(smallScene[4] - 4) > Math.abs(largeScene[4] - 4), '放大選框時平滑需隨實體距離衰減');
+const divided = new Float32Array([1,0,35,0,0,0,0,0,0]);
+smoothWaterColourDepth(divided,3,20);
+assert.equal(divided[0],1,'不可隔著陸地混色');
+const edge = new Float32Array([1, 4, 1, 0, 0, 0, 0, 0, 0]);
+smoothWaterColourDepth(edge, 3, 20);
+assert.ok(edge[0] > 1 && edge[0] < 4, '選框邊界可用可達濕鄰格平滑');
 console.log('verify_inland_water: ok');
 
 // The same shoreline texture carries optional sheltered-water masks.

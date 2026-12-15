@@ -36,7 +36,6 @@ assert.ok(ao[50*101+50]<255);
 assert.equal(ao[50*101+30],255);
 assert.equal(ridgeMist(surf,null,{value:0},{value:0}),null);
 dispose();
-console.log('verify_vegetation: ok');
 
 const edge={...options,types:null,trees:new Float32Array([0,0,4,60,0,9])};
 const cover={half:100,n:10,step:20,samples:new Uint8Array(100).fill(80)};
@@ -44,3 +43,15 @@ assert.equal(plantingSites(edge).length,2);
 assert.deepEqual(plantingSites({...edge,cover}).map(t=>t.x),[60]);
 cover.samples.fill(10);
 assert.ok(plantingSites({...edge,cover})[0].radius>plantingSites(edge)[0].radius);
+
+const mature={...edge,cover,trees:new Float32Array([0,0,18]),types:new Uint8Array([2])};
+const dense=plantingSites(mature)[0];
+cover.samples[54]=cover.samples[56]=0;
+cover.samples[53]=40;
+cover.samples[57]=50;
+const fringe=plantingSites(mature)[0];
+assert.ok(fringe.radius<dense.radius);
+assert.equal(fringe.h,dense.h);
+cover.samples[53]=cover.samples[57]=0;
+assert.equal(plantingSites(mature)[0].radius,dense.radius,'unknown neighbours are not openings');
+console.log('verify_vegetation: ok');

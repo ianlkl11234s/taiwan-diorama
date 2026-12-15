@@ -106,7 +106,20 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const tone=0.89+0.24*v+0.12*Math.sin(x/69+Math.sin(y/45))+(field ? 0.10 : 0);
     // 同一林班以低頻色帶收斂；仍保留每棵樹的測高與類型差異。
     const canopyTone = forest ? tone * (0.88 + 0.20*canopyPatch) : tone;
-    const spread=1 + mature*(pine ? .44 : .12)*(.35+.65*canopyPatch);
+    // Use the neighbouring canopy samples to taper the outer edge of a stand.
+    // A missing cover cell is neutral; a mapped clearing limits crown spread.
+    let spread=1 + mature*(pine ? .44 : .12)*(.35+.65*canopyPatch);
+    // The 7-of-9 filter leaves a neutral strip between different classes.
+    // Look two samples out, so a coherent opening can actually be seen.
+    if(mature && cover && (observed===10 || (!observed && (type || use==='forest' || use==='wood')))){
+      const c=Math.floor((x+cover.half)/cover.step), r=Math.floor((cover.half-y)/cover.step);
+      let openings=0;
+      for(const j of [c>=2?-2:0,c+2<cover.n?2:0,-2*cover.n,2*cover.n]){
+        const neighbour=cover.samples[r*cover.n+c+j];
+        if(neighbour && neighbour!==10)openings++;
+      }
+      spread=1+(spread-1)*Math.max(0,1-openings*.5);
+    }
     sites.push({x,y,g,h,radius:radius*spread,trunk,kind:pine?1:0,angle:u*6.28,aspect:0.76+0.27*random(seed+5),
       color:new THREE.Color(canopyTone*(pine?0.64:0.81+0.39*u),canopyTone*(pine?0.80:1),canopyTone*(coast?1.05:0.67+v*0.35))});
   }
