@@ -1442,7 +1442,7 @@ function getWorker() {
   return worker;
 }
 function viewerURL(p) {
-  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}`;
+  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${p.shot ? '#' + p.shot : ''}`;
 }
 // 直接沿用建包資料，在 WebGL 初始化前顯示可轉動的地形草圖。
 const relief = $('relief');
@@ -1546,17 +1546,25 @@ async function generate(p) {
     else { showProgress(label, GEN_STAGES, GEN_LABEL); $('err').style.display = 'block'; $('err').textContent = `生成失敗：${e.message || e}`; console.warn(e.stack || e); setTimeout(() => $('progress').classList.remove('on'), 6000); }
   } finally { clearInterval(tick); $('go').disabled = false; }
 }
-function shareURL(p, style) {
+function shareURL(p, style, shot = p.shot) {
   const u = new URL(location.href.split('?')[0].split('#')[0]);
   u.search = new URLSearchParams({ lon: p.center.lon.toFixed(5), lat: p.center.lat.toFixed(5), size: (p.size_m / 1000).toFixed(1), ...(style ? { style } : {}) });
+  if (shot) u.hash = shot;
+  if (p.shape) {
+    const hash = new URLSearchParams(u.hash.slice(1));
+    hash.set('shape', p.shape.kind);
+    if (p.shape.ring_ll) hash.set('ring', JSON.stringify(p.shape.ring_ll.map(pt => pt.map(x => +x.toFixed(7)))));
+    u.hash = hash.toString();
+  }
   return u.toString();
 }
 $('share').onclick = async () => {
   const p = state.current;
   if (!p) return;
-  let style = null; try { style = $('viewer').contentWindow.__diorama?.style?.(); } catch { /* 跨來源讀不到就不帶 */ }
-  const url = shareURL(p, style && style !== 'white' ? style : null);
-  try { await navigator.clipboard.writeText(url); hint('已複製分享連結：打開就會在對方的瀏覽器生成同一塊模型。'); }
+  const viewer = $('viewer').contentWindow.__diorama;
+  if (!viewer?.ready) return hint('模型就緒後即可分享畫面。');
+  const url = shareURL(p, viewer.style(), viewer.snapshot());
+  try { await navigator.clipboard.writeText(url); hint('已複製分享連結：已包含構圖、光影與地景設定。'); }
   catch { prompt('複製這個連結：', url); }
 };
 // 分享連結進站：?lon=&lat=&size=(km)&style=
@@ -1572,9 +1580,23 @@ function fromShareLink() {
   if (clamped !== km) setTimeout(() => hint(`邊長只能 ${SIZE_MIN}–${max} km，已改成 ${clamped.toFixed(1)} km。`, 4200), 300);
   Object.assign(state, { lon, lat, size: clamped, title: null });
   state.style = q.get('style') || null;
-  const hit = packFor(state);
-  if (hit) openPack(hit);
-  else generate({ name: placeKey(lon, lat, clamped), title: '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const kind = hash.get('shape');
+  let shape = kind === 'circle' ? { kind } : null;
+  if (['polygon','freehand'].includes(kind)) {
+    try {
+      const ring = JSON.parse(hash.get('ring'));
+      if (!Array.isArray(ring) || ring.length < 3 || ring.length > 1024 ||
+          !ring.every(pt => Array.isArray(pt) && pt.length === 2 && pt.every(Number.isFinite) &&
+            Math.abs(pt[0]-lon)<0.05 && Math.abs(pt[1]-lat)<0.05)) throw Error();
+      shape = { kind, ring_ll:ring, optimized:true };
+    } catch { hint('分享的裁切範圍無效，改用方形選區。', 5000); }
+  }
+  hash.delete('shape'); hash.delete('ring');
+  const shot = hash.get('v') === '1' && hash.toString().length < 2048 ? hash.toString() : '';
+  const hit = !shape && packFor(state);
+  if (hit) openPack({ ...hit, shot });
+  else generate({ name: placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll), shape, shot, title: '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
   return true;
 }
 

@@ -32,6 +32,21 @@ import { createTrafficOverlay, outsideFestival } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
 
 const qParams = new URLSearchParams(location.search);
+// 分享僅還原展示設定，資料來源、效能偏好、下載與權限均不由網址控制。
+const shot = new URLSearchParams(location.hash.slice(1));
+const shared = shot.get('v') === '1';
+const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk',
+  'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk'];
+if (shared) {
+  for (const [key, choices] of Object.entries({
+    weather:['clear','cloudy','drizzle','rain'], dof:['off','lens','tilt'], glass:['0','1'],
+    studio:['oak','walnut','black'], lens:['0','35','50','85'], light:['soft','side','sun'],
+  })) if (choices.includes(shot.get(key))) qParams.set(key,shot.get(key));
+  for (const [key,min,max] of [['time',0,1],['exag',1,3]]) {
+    const n = Number(shot.get(key));
+    if (shot.has(key) && n >= min && n <= max) qParams.set(key,String(n));
+  }
+}
 const PACK_NAME = qParams.get('pack') || 'xiangshan-xinyi';
 const PACK = `../data/packs/${encodeURIComponent(PACK_NAME)}/`;
 const TERRAIN_SEG = 512;
@@ -3780,7 +3795,44 @@ function frame(now) {
 }
 
 // ---------- 截圖／自動化 API ----------
+function snapshot() {
+  const cameraValues = [...camera.position.toArray(), ...controls.target.toArray()].map(n => +n.toFixed(6));
+  const params = new URLSearchParams({
+    v:'1', cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : weather.mode(),
+    dof:focusMode, glass:+$('glass').checked, studio:frameType, lens:focal, light:lightMode,
+    layers:shareLayers.filter(id => $(id).checked).join(','),
+  });
+  for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
+  return params.toString();
+}
+function restoreShot() {
+  for (const id of ['riceStage','farmMode']) {
+    if ([...$(id).options].some(o => o.value === shot.get(id))) $(id).value = shot.get(id);
+  }
+  if (SEA !== null) for (const id of ['seaClear','seaScale']) {
+    const input = $(id), n = Number(shot.get(id));
+    if (shot.has(id) && n >= +input.min && n <= +input.max) {
+      input.value = n;
+      if (id === 'seaScale') input.onchange(); else input.oninput();
+    }
+  }
+  const enabled = new Set((shot.get('layers') || '').split(','));
+  if (shot.has('layers')) for (const id of shareLayers) {
+    const input = $(id);
+    if (id === 'riceWind') input.checked = enabled.has(id);
+    else if (input.checked !== enabled.has(id) && !input.disabled) input.click();
+  }
+  const cam = shot.get('cam')?.split(',').map(Number);
+  if (cam?.length === 6 && cam.every(n => Number.isFinite(n) && Math.abs(n) <= 80) &&
+      Math.hypot(...cam.slice(3)) <= controls.maxTargetRadius + .001) {
+    camera.position.fromArray(cam);
+    controls.target.fromArray(cam,3);
+    controls.update();
+    dirty = true;
+  }
+}
 window.__diorama = {
+  snapshot,
   ready: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,
@@ -3994,11 +4046,14 @@ $('loading').remove();
 // 展示點及農田、池塘密集的模型自動讀取一次。其餘場景維持按需載入。
 const farmPreset = farmPresets.find(p => meta.size_m === p.size * 1000 &&
   Math.hypot(meta.center.lon-p.lon,meta.center.lat-p.lat) < 0.00001);
-if (farmPreset) $('riceStage').value = String(farmPreset.stage);
-if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing))) farmChk.click();
-if (automatic && profile.kind === 'forest') {
-  if (trees.length) $('forestChk').click();
-  $('mountainChk').click();
+if (shared && !momentId) restoreShot();
+else {
+  if (farmPreset) $('riceStage').value = String(farmPreset.stage);
+  if (farmPreset || (automatic && ['farm', 'pond'].includes(profile.kind)) || (!momentId && farmLandscape(water,landuse,meta.size_m,clipRing))) farmChk.click();
+  if (automatic && profile.kind === 'forest') {
+    if (trees.length) $('forestChk').click();
+    $('mountainChk').click();
+  }
+  if (automatic && ['coast', 'island'].includes(profile.kind)) coastChk.click();
 }
-if (automatic && ['coast', 'island'].includes(profile.kind)) coastChk.click();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; warmLighting(); });
