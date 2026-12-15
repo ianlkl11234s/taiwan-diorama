@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PMTiles} from 'pmtiles';
 import {tmerc} from '../../web/gen/geom.js';
-import {localCover,coverAt,auditSites,COVER_Z} from '../../web/gen/worldcover.js';
+import {farmEvidence,localCover,coverAt,auditSites,COVER_Z} from '../../web/gen/worldcover.js';
 
 const data=await readFile(new URL('../../data/worldcover.pmtiles',import.meta.url));
 const pm=new PMTiles({getKey:()=> 'worldcover', async getBytes(i,n){
@@ -35,4 +35,7 @@ for(const [x,y,k] of [[120.12068,23.0231,80],[121.213,23.111,40],[121.565,25.033
  const grid=await sample(x,y);
  assert.ok(grid.valid>6000 && grid.cells.includes(k),x+' missing '+k);
 }
+const coarse={n:2,samples:Uint8Array.of(80,10,40,50)};
+assert.deepEqual([...farmEvidence(coarse,2)],[40,50,80,10]);
+assert.equal(farmEvidence(null,2),null);
 console.log('verify_worldcover: ok');

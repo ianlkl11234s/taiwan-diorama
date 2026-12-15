@@ -1,5 +1,6 @@
 // 樹冠高度取自資料包。樹形與葉色是示意，林型資料未覆蓋時依地貌選形。
 import * as THREE from 'three';
+import { coverAt } from './gen/worldcover.js';
 import { S, sampleE } from './geometry.js';
 import { Grid, bbox, distSeg, inPoly } from './gen/geom.js';
 
@@ -52,7 +53,7 @@ function clearIndex(paths) {
   return grid;
 }
 
-export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[],farm,cleared}) {
+export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[],farm,cleared,cover}) {
   const {half,N,E,WL,seaLevel} = surf;
   const land = new Grid(80), paths = clearIndex(clearings), occupied = new Grid(10);
   for (const polygon of landuse) if (polygon.k) land.insert(bbox(polygon.rings),polygon);
@@ -80,7 +81,9 @@ export function plantingSites({trees,surf,ground,landuse,base,types,clearings=[]
     const type=types?.[i/3];
     const coast=seaLevel!==null && alt<10;
     const shrub=type===5 || use==='scrub' || (coast && height<4.5);
-    const forest=type || use==='forest' || use==='wood' || alt>650;
+    const observed=coverAt(cover,x,y);
+    if(!type && !use && (observed===80 || observed===60) && height<5)continue;
+    const forest=type || use==='forest' || use==='wood' || (!use && observed===10) || alt>650;
     const pine=type ? type===2 || (type===3 && u<0.46) : forest && alt>1150 && u<Math.min(0.9,(alt-950)/1300);
     const slender=pine || type===4 || (coast && height>7 && use!=='park');
     const field=use==='farmland' || use==='orchard' || (farm && farm.data[f]>50);

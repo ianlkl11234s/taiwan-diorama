@@ -1,4 +1,5 @@
 // 果園與設施農業近景：已裁切地塊內的規則行列，不補畫到孔洞、道路、水面或建築。
+import { coverAt } from './gen/worldcover.js';
 import * as THREE from 'three';
 import { S, sampleE } from './geometry.js';
 import { minRect, polyArea, inPoly, distRings } from './gen/geom.js';
@@ -116,7 +117,7 @@ function makeBatch(group, name, geometry, material, rows) {
   group.add(mesh);
 }
 
-export function createOrchards({ features, surf, lowPower = false, blocked = () => false } = {}) {
+export function createOrchards({ features, surf, cover, lowPower = false, blocked = () => false } = {}) {
   const group = new THREE.Group();
   group.name = 'orchards';
   const counts = {
@@ -158,6 +159,12 @@ export function createOrchards({ features, surf, lowPower = false, blocked = () 
       const row = { x, y, z, angle, sx: 1, sy: 1, sz: 1 };
       mutate(row, z, x, y);
       if (row.reject) return;
+      if (type==='tree' || type==='tea') {
+        const evidence=coverAt(cover,x,y);
+        const factor = evidence===10 ? 1.12 : [60,50,80].includes(evidence) ? .84 : 1;
+        if(factor!==1)row.sx=Math.min(Math.max(row.sx,margin),row.sx*factor);
+        if(factor!==1)row.sz=Math.min(Math.max(row.sz,margin),row.sz*factor);
+      }
       rows.push(row);
       sites.push({ x, y, z, type, clear: margin, feature: f.id || f.name || type });
       n++;

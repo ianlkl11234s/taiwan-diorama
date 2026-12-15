@@ -68,3 +68,16 @@ export function auditSites(grid,buildings,features) {
   }
   return review;
 }
+
+// Expand the north-up reference to the south-up farm texture once in its worker.
+export function farmEvidence(grid,size){
+  if(!grid)return null;
+  const {n,samples}=grid;
+  const map=new Uint8Array(size*size), column=new Uint16Array(size);
+  for(let x=0;x<size;x++)column[x]=Math.floor((x+.5)*n/size);
+  for(let y=0;y<size;y++){
+    const row=(n-1-column[y])*n;
+    for(let x=0;x<size;x++)map[y*size+x]=samples[row+column[x]];
+  }
+  return map;
+}

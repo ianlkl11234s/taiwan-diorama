@@ -1,6 +1,7 @@
 // 只有開啟田園圖層時才載入。一次烘成地表貼圖，避免每塊田各自一個 mesh。
 import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
 import { bridgeFields, buildFarmland, pondSurfaces } from './farmland.js';
+import { farmEvidence } from './worldcover.js';
 import { pondBanks } from './pond-banks.js';
 import { readFarmland } from './farm-sources.js';
 
@@ -23,6 +24,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     // R 田塊色差，G 長軸（半圈），B 魚塭或水渠，A 農路。
     const ctx = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
     const k = size / (2 * half);
+    const evidence = options.natural && farmEvidence(options.cover,size);
     ctx.setTransform(k, 0, 0, k, size / 2, size / 2);
     ctx.lineJoin = ctx.lineCap = 'round';
     // 透明底保留抗鋸齒邊緣的原始田色和田向，避免將半透明邊緣拉成長條。
@@ -101,6 +103,11 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       const barriers = ctx.getImageData(0,0,size,size).data;
       for (let i=0; i<barriers.length; i+=4) {
         if (!barriers[i] && barriers[i+1] === 255) barriers[i+3] = 0;
+        // 只約束推估空隙。明確田區、道路及水路優先，衛星分類不單獨生成田地。
+        if(!evidence || barriers[i+3] || barriers[i+1] || pixels[i] || pixels[i+2])continue;
+        const value=evidence[i>>2];
+        if(value===40)barriers[i+1]=255;
+        if(value===50 || value===80 || value===10 || value===95)barriers[i+3]=255;
       }
       bridgeFields(pixels,barriers,size,k);
       ctx.clearRect(-half,-half,2*half,2*half);
@@ -141,7 +148,7 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       lines(farm.farmRoads,'#000',3.5);
       lines(farm.canals,'#000',3);
       if (clipRing?.length) lines([[...clipRing,clipRing[0]]], '#000', 2/k);
-      counts.fillM2 = pondBanks(ctx.getImageData(0,0,size,size).data,pixels,size,k,tones);
+      counts.fillM2 = pondBanks(ctx.getImageData(0,0,size,size).data,pixels,size,k,tones,evidence);
       ctx.clearRect(-half,-half,2*half,2*half);
     } else if (surfaces.length) {
       ctx.fillStyle = '#000';

@@ -445,7 +445,7 @@ function refreshTrees() {
     treeInst.removeFromParent();
     treeInst.userData.dispose();
   }
-  treeInst = vegetation({ trees, surf, ground:groundTex.userData.image, landuse, base:BASE, cleared:landscapeLayer?.cleared,
+  treeInst = vegetation({ trees, surf, cover:landscapeMode.value==='natural' ? genPack?.cover : null, ground:groundTex.userData.image, landuse, base:BASE, cleared:landscapeLayer?.cleared,
     types:$('forestChk').checked ? forestClasses : null,
     clearings:$('mountainChk').checked ? mountainFeatures?.clearings : [], farm:farmEnabled.value ? farmMap.value.image : null },
     treeMat,barkMat,lowPower);
@@ -3376,7 +3376,7 @@ farmChk.onchange = () => {
   const groundRoads = natural ? roads.filter(r => !r.b) : [];
   const options = natural ? {
     protectedLand: water.filter(w => w.kind !== 'pond' || w.name || w.area > 20000).map(w => w.rings).concat(excluded),
-    natural, roads: groundRoads.map(r => r.pts),
+    cover:genPack?.cover, natural, roads: groundRoads.map(r => r.pts),
     cropland: landuse.filter(l => l.k === 'farmland').map(l => l.rings),
     roadWidths: groundRoads.map(r => r.w || 4),
     buildings: blds.filter(b => b.on === undefined && b.rings).map(b => b.rings),

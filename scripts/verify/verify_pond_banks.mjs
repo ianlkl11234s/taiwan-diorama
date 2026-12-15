@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { pondBanks } from '../../web/gen/pond-banks.js';
 
-function run(k, obstacle, other = true) {
+function run(k, obstacle, other = true, satellite = null) {
   const size = 128*k;
   const labels = new Uint8ClampedArray(size*size*4);
   const farm = new Uint8ClampedArray(labels.length);
@@ -14,7 +14,7 @@ function run(k, obstacle, other = true) {
     if (x>=10*k && x<=50*k) { labels[i]=8; labels[i+3]=255; }
     if (other && x>=70*k && x<=110*k) { labels[i]=16; labels[i+3]=255; }
   }
-  const added = pondBanks(labels,farm,size,k,[0,190,240]);
+  const added = pondBanks(labels,farm,size,k,[0,190,240],satellite);
   const at = (x,y=60) => farm[4*(y*k*size+x*k)+2];
   assert.equal(at(4,4),0);
   assert.equal(at(30),190);
@@ -33,6 +33,9 @@ function run(k, obstacle, other = true) {
 for (const k of [0.5,1,2]) {
   run(k,null);
   run(k,null,false);
+  const water=new Uint8Array((128*k)**2).fill(80);
+  run(k,null,false,water);
+  run(k,'road',true,water);
   for(const obstacle of ['road','field','canal']) run(k,obstacle);
 }
 console.log('verify_pond_banks: ok');
