@@ -80,3 +80,11 @@ COVER_BASELINE=checked node scripts/verify/compare_cover.mjs http://127.0.0.1:44
 ```
 
 報告使用 `s2/` 內的 NDWI 做主要回歸檢查，`diagnostic/` 內的 MNDWI 僅供複查，兩者須有相同的影像 ID。每份模型輸出中 `n` 為 WorldCover 參考陣列邊長，1.6 km 樣區為 80。模型含田園的 `mask` 與基礎水體 `base` 均為 160 × 160，北起算。分項計數只代表與指定水體指數的差異。
+
+### P55–P57 沿海低地、聚落與區域色彩
+
+- `scripts/p1/build_landscapes.py` 另讀 `../taipei-gis-analytics/data/intermediate/fishery/aquaculture_water_satellite/aquaculture_water_satellite_pmtiles_input.geojson`。採用 Mini Taiwan Pulse 衛星養殖水體與國土利用 0102 共同支持、排除光電等疑慮的範圍，簡化後外擴 0.0008 度，與本島海岸內縮範圍相交。另將較大的群組向周圍延伸 0.009 度，再扣除海岸外側。兩種輪廓只供判別地景，不代表實際池界或產權。
+- 有 WorldCover 且第一種範圍超過選框面積 10% 時，在第二種範圍內將 −3 m 至海面判別門檻的低地抬至門檻上方 0.35 m。避開非池塘的已知水體、濕地、港區和沙灘。這是生成地形的示意修正，會影響模型地表與海面判斷。保留修正前 DEM 供水位估算。範圍超過 10% 可自動啟用田園圖層。
+- 自然地景模式在農漁圖層齊全時，僅在 0102 非光電候選區和 WorldCover 水體交集內，按周邊道路與池群主軸配置分池。4 m 格網扣除水路、房屋、既有水面、農地和道路等障礙，留出 4 m 池埂。85 m 中心距內相連至少三口或鄰接既有小池才保留。每次上限 180 面，僅作貼圖，無養殖設備或量測用途。
+- 200 m 內只有 4–7 棟鄰居時，弱來源高度須達 45 m、至少四倍鄰棟中位數，且農池占比超過 60% 才標記。保留原值。城市風格依周邊 7 × 7 格分類與鄰池位置調整低樓材質，不代表調查過的屋頂或用途。
+- `python3 scripts/p1/build_landscape_tints.py` 讀取 [ESA WorldCover S2 RGBNIR 2021](https://esa-worldcover.org/en/data-access) 的 12 份合成影像縮圖，取 RGB 反射率區域平均，轉換為 0.05 度格網。© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。網址與授權保存在 `data/landscape-tints.json`。地景面板有可用圖資且選自然地景時，城市風格取中心周圍四格做雙線性內插。依有效覆蓋率、日夜減弱，單色通道乘數限定 0.9–1.1。近海可能混入海色，無法反映即時作物或水質。

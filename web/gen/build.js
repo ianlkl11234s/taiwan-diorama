@@ -155,7 +155,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const demRaw = demA.slice();
   const landscape = extra ? localLandscapes(extra.landscape, P, half, clipRing) : [];
   const plainArea = landscape.plains?.reduce((sum,r)=>sum+polyArea(r),0) || 0;
-  const lowlandCells = plainArea > size**2*.02 && landscape.inland && cover ? protectLowlands(demA,n,res,landscape,
+  const lowlandCells = plainArea > size**2*.10 && landscape.inland && cover ? protectLowlands(demA,n,res,landscape,
     [...osm.water.values()].flatMap(pieces=>pieces.flatMap(f=>f.properties.water==='pond' ? [] : geoPolys(f.geometry,P))),o.sea_level_m) : 0;
   delete landscape.plains;
   delete landscape.inland;

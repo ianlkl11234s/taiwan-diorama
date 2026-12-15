@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { eligibleWater, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
+import { clusteredBasins, eligibleWater, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
 import { protectLowlands } from '../../web/gen/landscapes.js';
 
 const detection={nlsc_code:'0102',solar_symbiotic:false};
@@ -22,6 +22,10 @@ for(const [x,y,w,h] of boxes){
   }
 }
 const rect=(x,y,s)=>[[[x-s,y-s],[x+s,y-s],[x+s,y+s],[x-s,y+s]]];
+const group=[0,65,130,350].map(x=>rect(x,0,14));
+assert.deepEqual(clusteredBasins(group,[]),group.slice(0,3));
+assert.deepEqual(clusteredBasins(group,[rect(350,70,20)]),group);
+assert.deepEqual(clusteredBasins(group.slice(0,2),[]),[]);
 const features=[{kind:'wetland',rings:rect(-10,0,3)}];
 features.inland=[rect(0,0,16)];
 const dem=new Float32Array(25).fill(-1);

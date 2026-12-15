@@ -1,6 +1,6 @@
 // Satellite detections are often whole clusters. Fit small separate illustrative
 // basins only inside the supported gaps. These are never equipment sites.
-import { minRect } from './geom.js';
+import { centroid, minRect } from './geom.js';
 
 export function eligibleWater(p) {
   return p?.nlsc_code === '0102' && (p.solar_symbiotic === false || p.solar_symbiotic === 0) &&
@@ -44,6 +44,31 @@ export function fitBasins(cells,n,cap=180){
   return boxes;
 }
 
+// A lone patch of dark pixels may be shade or seasonally wet ground.
+// Accept groups of three or more, or a gap beside an existing basin.
+export function clusteredBasins(proposals, basins) {
+  if (!proposals.length) return [];
+  const mapped = basins.map(centroid);
+  const centers = proposals.map(centroid);
+  const near = ([x,y],[u,v]) => (x-u)**2+(y-v)**2 <= 85**2;
+  const keep = new Set(), seen = new Set();
+  for (let i=0; i<centers.length; i++) {
+    if (seen.has(i)) continue;
+    const group = [i];
+    seen.add(i);
+    for (const a of group) {
+      for (let b=0; b<centers.length; b++) {
+        if (seen.has(b) || !near(centers[a],centers[b])) continue;
+        seen.add(b);
+        group.push(b);
+      }
+    }
+    if (group.length>=3 || group.some(j=>mapped.some(c=>near(c,centers[j]))))
+      for (const j of group) keep.add(j);
+  }
+  return proposals.filter((_,i)=>keep.has(i));
+}
+
 export function recoverBasins(farm,basins,opts,half,clipRing) {
   const {cover,terrain,roads,roadWidths}=opts;
   if(!farm.candidates.length || !cover || !terrain || !cover.cells.includes(80))return [];
@@ -85,7 +110,8 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
     const h=terrain.data[Math.round((terrain.ext-y)/terrain.res)*terrain.n+Math.round((terrain.ext+x)/terrain.res)];
     if(h>0 && h<100)cells[i]=1;
   }
-  return fitBasins(cells,n).map(([x,y,w,h])=>[
+  const proposals=fitBasins(cells,n).map(([x,y,w,h])=>[
     [xy(x+.5,y+.5),xy(x+w-.5,y+.5),xy(x+w-.5,y+h-.5),xy(x+.5,y+h-.5)]
   ]);
+  return clusteredBasins(proposals,basins);
 }
