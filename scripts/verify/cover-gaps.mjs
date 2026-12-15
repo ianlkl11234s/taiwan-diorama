@@ -30,3 +30,19 @@ export function largestGaps(mask, reference, width=160) {
   }
   return result;
 }
+
+// Separate gross corrections from new errors. A net score can hide a shift
+// to different cells. No-data and non-water class changes are not evidence.
+export function waterChanges(previous,current,reference) {
+  if(previous.length!==current.length || current.length!==reference.length)
+    throw Error('Misaligned change grids');
+  const counts={recovered:0,removedExtra:0,newMiss:0,newExtra:0,unobserved:0};
+  for(let i=0;i<current.length;i++){
+    const wet=current[i]===80;
+    if(wet===(previous[i]===80))continue;
+    if(!reference[i]){counts.unobserved++;continue}
+    if(reference[i]===80)counts[wet?'recovered':'newMiss']++;
+    else counts[wet?'newExtra':'removedExtra']++;
+  }
+  return counts;
+}

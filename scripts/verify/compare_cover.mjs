@@ -2,7 +2,7 @@
 // node scripts/verify/compare_cover.mjs <preview URL> <run name> [site ...]
 // node scripts/verify/compare_cover.mjs --score <run name> [site ...]
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { largestGaps } from './cover-gaps.mjs';
+import { largestGaps, waterChanges } from './cover-gaps.mjs';
 import { SITES, SENTINEL_CANDIDATES } from './verify_taiwan_samples.mjs';
 
 const [url,run,...ids]=process.argv.slice(2);
@@ -39,7 +39,7 @@ async function sentinelGrid(path,site) {
 }
 async function sentinelReference(id,site) {
  // Keep historical references in place. Explicit overrides win.
- for(const folder of new Set([referenceRoot,root+'/s2',root+'/p69-reference',root+'/ref72'])){
+ for(const folder of new Set([referenceRoot,root+'/s2',root+'/p69-reference',root+'/ref72',root+'/ref73'])){
    const grid=await sentinelGrid(folder+'/'+id,site);
    if(grid)return {...grid,source:folder.slice(root.length+1)};
  }
@@ -134,6 +134,7 @@ try{
      if(!row.mndwi.valid)throw Error('No clear MNDWI observations');
    }
    if(previous){
+     if(independent)row.changes=waterChanges(previous,mask,independent);
      if(!row.fields && previous.includes(40))row.fields=score(mask,classes,40);
      row.before={water:score(previous,classes,80),fields:row.fields?score(previous,classes,40):null,
        sentinel:independent?score(previous,independent,80):null,

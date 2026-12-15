@@ -2,7 +2,7 @@
 import { tmerc, fnv1a, minRect, Grid, bbox, inPoly } from './geom.js';
 import { bridgeFields, buildFarmland, pondSurfaces } from './farmland.js';
 import { farmEvidence } from './worldcover.js';
-import { recoverBasins } from './pond-recovery.js';
+import { bankWidth, recoverBasins } from './pond-recovery.js';
 import { pondBanks } from './pond-banks.js';
 import { readFarmland } from './farm-sources.js';
 
@@ -183,7 +183,13 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         const tone=Math.round(202+10*Math.sin(lon*650)+8*Math.cos(lat*880)+seed%26);
         area(rings,'rgb(0,0,'+tone+')',0);
       }
-      lines(banks,'#00eb00',5);
+      const edges=new Map();
+      for(const rings of recovered){
+        const width=bankWidth(rings,k);
+        if(!edges.has(width))edges.set(width,[]);
+        for(const ring of rings)edges.get(width).push([...ring,ring[0]]);
+      }
+      for(const [width,paths] of edges)lines(paths,'#00eb00',width);
       const extra=ctx.getImageData(0,0,size,size).data;
       for(let i=0;i<extra.length;i+=4)if(extra[i+3] && !pixels[i] && !pixels[i+2]){
         pixels[i+1]=Math.max(pixels[i+1],Math.round(extra[i+1]*extra[i+3]/255));

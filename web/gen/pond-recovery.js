@@ -104,7 +104,10 @@ export function divideBlocks(cells,n,xy,cap=360,context=null) {
     const seed=fnv1a(Math.round(cx)+','+Math.round(cy));
     const local=context?.(cx,cy);
     const limit=local ? local.target*(.87+(seed%261)/1000) : 9000+seed%6200;
-    if(area<limit && L<195){
+    // Only split a viable pond when the smaller child can still meet the
+    // minimum area. Otherwise the cut would delete an entire end of the pond.
+    const keepWhole=area*.375<2200 && L<4.5*W && area>.65*L*W;
+    if((keepWhole || area<limit) && L<195){
       if(L<4.5*W && area>.44*L*W)out.push(rings);
       return;
     }
@@ -134,6 +137,13 @@ export function divideBlocks(cells,n,xy,cap=360,context=null) {
     }
   }
   return out;
+}
+
+// Bound the visible width in metres. A fixed five-metre bank consumes
+// an excessive fraction of a narrow pond. Keep shared edges visible at LOD.
+export function bankWidth(rings,pixelsPerMetre){
+  const {W}=minRect(rings);
+  return Math.min(5,Math.max(3,Math.round(W*.065),1.5/pixelsPerMetre));
 }
 
 // A lone patch of dark pixels may be shade or seasonally wet ground.

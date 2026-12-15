@@ -51,14 +51,17 @@ export const SITES = [
   ['dongshi_pond','嘉義東石','rural',120.160,23.468,'calibration'],
   ['beimen','臺南北門','rural',120.126,23.258,'calibration'],
   ['fangyuan','彰化芳苑','rural',120.320,23.926,'holdout'],
-  ['yongan','高雄永安','rural',120.220,22.820,'holdout'],
-  ['linbian','屏東林邊','rural',120.505,22.423,'holdout'],
+  ['yongan','高雄永安','rural',120.220,22.820,'calibration'],
+  ['linbian','屏東林邊','rural',120.505,22.423,'calibration'],
+  ['jiadong','屏東佳冬','rural',120.546,22.417,'holdout'],
+  ['xuejia','臺南學甲','rural',120.158,23.239,'holdout'],
+  ['sihu','雲林四湖','rural',120.165,23.636,'holdout'],
 ];
 
 // Sentinel 僅在參考檔案實際存在時才計分；這份名單只描述可嘗試取得的獨立資料，並非成功宣告。
 export const SENTINEL_CANDIDATES = new Set(['fulong','anping','annan','budai','qigu','kaohsiung_harbor','tamsui','magong',
   'guishan_island','xiaoliuqiu','penghu_bay','wuci_harbor','zengwen_estuary','dadu_estuary','taijiang_wetland',
-  'kouhu','dongshi_pond','beimen','fangyuan','yongan','linbian']);
+  'kouhu','dongshi_pond','beimen','fangyuan','yongan','linbian','jiadong','xuejia','sihu']);
 
 const VECTOR = { buildings: ['buildings'], osm: ['roads', 'landuse', 'water'] };
 const Z = 14;

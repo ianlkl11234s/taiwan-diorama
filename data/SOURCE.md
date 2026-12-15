@@ -149,3 +149,19 @@ COVER_BASELINE=pre72 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --
 ```
 
 重算只選該批實際有遮罩的樣區。參考依 COVER_REFERENCE、s2、p69-reference、ref72 順序讀取，缺檔才使用下一份。精確重建日期可逐區指定原始 JSON 作為 --source-metadata。
+
+### P73 沿海低地和窄池埂
+
+- 延續 P72 的 OSM 無名池界與 ESA WorldCover 2021。僅在沒有大片內陸提示、至少 12 個來源且覆蓋超過選框 12% 的低地保護分支，使用每口池最大裁切片段的中心投票。180 m 內至少三個來源才形成延伸起點。原本兩池正中一格的判斷可獨立使用，但該格不會自行變成延伸起點。
+- 候選格在 −1 m 至模型海平面門檻之間。WorldCover 中心及 3×3 至少七格須為森林、灌木、草地、農田或建成區，可混合類別。只沿四向連通的合格格點延伸最多 160 m，阻斷於缺值、濕地、明示水體及深水。只調整生成網格以限制海面漫入，沒有改動來源 DEM。分類日期和實際利用可能不同，不能推論排水或淹水風險。
+- 補池沿短邊調節池埂寬度，示意寬度 3–5 m，優先保留約 1.5 個貼圖像素。若截短的一側可能低於 2,200 m² 且原池輪廓規整，保留整口，避免下一步刪掉過小碎片。
+- 新保留區佳冬、學甲、四湖沿用 P54 的 Sentinel-2 L2A NDWI 規則，各三個不同日期。Contains modified Copernicus Sentinel data (2026)。來源清單與網格在 `work/landscape/satellite/ref73/`，未參與生成。重建單區可用 --source-metadata 指定原 JSON。新增的前後變化圖只統計有效觀測內水／非水狀態的改變，缺值另計，不把田地和其他陸地之間的變動算成水面差異。
+
+```sh
+python3 scripts/verify/verify_sentinel_water.py --dates 3 --end 2026-12-15 --output work/landscape/satellite/new73 \
+  --site jiadong 120.546 22.417 --site xuejia 120.158 23.239 --site sihu 120.165 23.636
+node scripts/verify/verify_pond_recovery.mjs
+node scripts/verify/verify_cover_gaps.mjs
+COVER_RUN=next73 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --report work/landscape/p73/next73.json
+COVER_BASELINE=paired73 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next73
+```

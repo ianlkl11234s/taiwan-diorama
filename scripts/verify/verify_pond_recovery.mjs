@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { clusteredBasins, eligibleWater, mixedWater, divideBlocks, pondContext, recoverBasins } from '../../web/gen/pond-recovery.js';
+import { bankWidth, clusteredBasins, eligibleWater, mixedWater, divideBlocks, pondContext, recoverBasins } from '../../web/gen/pond-recovery.js';
 import { inPoly, polyArea } from '../../web/gen/geom.js';
 import { protectLowlands } from '../../web/gen/landscapes.js';
 
@@ -64,4 +64,34 @@ for(const [category,expected] of [[40,3],[80,2],[0,2]]){
 }
 sample.samples[12]=40;
 assert.equal(protectLowlands(new Float32Array(25).fill(-.5),5,10,local,[rect(0,0,4)],.3,sample),2);
+assert.equal(bankWidth(rect(0,0,15),1),3);
+assert.equal(bankWidth(rect(0,0,50),1),5);
+assert.equal(bankWidth(rect(0,0,15),.375),4);
+const smallBlock=new Uint8Array(32*32);
+for(let i=6;i<26;i++)smallBlock.fill(1,i*32+6,i*32+26);
+const intact=divideBlocks(smallBlock,32,project,20,()=>({target:4400,axis:0}));
+assert.equal(intact.length,1,'avoid a cut that can erase the smaller pond');
+
+// A continuous, mixed dry strip may extend 160 m from a dense cluster.
+// A dry classification alone cannot cross an observed water pixel.
+const pitch=51,mid=25,at=(x,y)=>mid*pitch+mid+x-y*pitch;
+const patch=[];
+patch.inland=[rect(0,0,8),rect(0,20,8),rect(0,-20,8)];
+const centres=[[0,0],[0,20],[0,-20]];
+const land={n:pitch,half:510,step:20,cells:new Uint8Array(pitch*pitch).fill(30),
+  samples:new Uint8Array(pitch*pitch)};
+for(let i=0;i<land.cells.length;i+=2)land.cells[i]=50;
+function strip(points){
+  const dem=new Float32Array(pitch*pitch).fill(-2);
+  for(let x=0;x<=20;x++)dem[at(x,0)]=0;
+  protectLowlands(dem,pitch,20,patch,[],.3,land,points);
+  return dem;
+}
+assert.ok(strip(centres)[at(16,0)]>.3);
+assert.equal(strip(centres)[at(17,0)],0);
+assert.equal(strip(centres.slice(1))[at(2,0)],0);
+for(const kind of [0,80,90,95]){
+  land.cells[at(10,0)]=kind;
+  assert.equal(strip(centres)[at(11,0)],0);
+}
 console.log('Pond recovery, bounds and lowland exclusions passed');

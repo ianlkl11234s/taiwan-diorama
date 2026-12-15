@@ -17,10 +17,16 @@ details{margin:20px 0;overflow:auto}summary{cursor:pointer;font-weight:600}table
 <small>僅以獨立 Sentinel 觀測的最大連續差異排名；低於五成有效觀測者列於末尾。其餘未驗證樣區可從選單或下方總表查看。</small>
 <div id="queue"></div></nav>
 <p id="score"></p><label id="switch"><input type="checkbox" id="before"> 對照調整前的模型</label>
+<label id="deltaSwitch" hidden>　<input type="checkbox" id="delta"> 顯示前後水面變化</label>
 <section><figure><canvas></canvas><figcaption id="ref"></figcaption></figure>
 <figure><canvas></canvas><figcaption id="phase">模型地表</figcaption></figure>
-<figure><canvas></canvas><figcaption>位置差異</figcaption></figure></section>
-<div><i style="background:#197c79"></i>兩者都有　<i style="background:#f39750"></i>僅衛星　<i style="background:#8452a7"></i>僅模型　<i style="background:#adb4b6"></i>無資料</div>
+<figure><canvas></canvas><figcaption id="compareLabel">位置差異</figcaption></figure></section>
+<div id="legend"><i style="background:#197c79"></i>兩者都有　<i style="background:#f39750"></i>僅衛星　<i style="background:#8452a7"></i>僅模型　<i style="background:#adb4b6"></i>無資料</div>
+<div id="changeLegend" hidden>
+<i style="background:#197c79"></i>補回漏判　<i style="background:#4476ae"></i>移除誤判　
+<i style="background:#f39750"></i>新增漏判　<i style="background:#8452a7"></i>新增誤判　
+<i style="background:#adb4b6"></i>無資料
+<p id="changeText"></p></div>
 <p id="review"></p><small id="gap"></small>
 <details><summary>全部樣區 · 前後分數與生成數量</summary>
 <small>IoU 依調整前 → 目前排列。未驗證代表缺少獨立水面參考，— 代表無分數或未載入。樹點、建物與路段為資料包計數，未獨立驗證。田區以載入後的來源筆數計。</small>
@@ -63,12 +69,24 @@ function render(){
  const old=before && document.getElementById('before').checked;
  const s=old?before:r[key];
  document.querySelectorAll('#queue button').forEach(b=>b.setAttribute('aria-pressed',String(b.value===sites.value)));
- const showGaps=!old && key==='sentinel' && r.gaps;
+ const canCompare=key==='sentinel' && !!r.changes;
+ const delta=canCompare && document.getElementById('delta').checked;
+ document.getElementById('deltaSwitch').hidden=!canCompare;
+ document.getElementById('legend').hidden=delta;
+ document.getElementById('changeLegend').hidden=!delta;
+ document.getElementById('compareLabel').textContent=delta?'前版 → 新版 · 水面變化':'位置差異';
+ if(delta){
+   const c=r.changes;
+   document.getElementById('changeText').textContent='補回 '+c.recovered+' 格，移除誤判 '+c.removedExtra+
+     ' 格。新增漏判 '+c.newMiss+' 格、誤判 '+c.newExtra+' 格。另有 '+c.unobserved+' 格變動缺乏有效觀測。';
+ }
+ const showGaps=!delta && !old && key==='sentinel' && r.gaps;
  document.getElementById('gap').textContent=showGaps?
    '框線標出兩類最大連續差異，面積只計算相鄰的差異格。僅衛星 '+((r.gaps.miss?.cells||0)/100).toFixed(2)+' 公頃，僅模型 '+((r.gaps.extra?.cells||0)/100).toFixed(2)+' 公頃。':'';
 
  document.getElementById('phase').textContent=old?'調整前 · 模型地表':'目前 · 模型地表';
  const kind=key==='fields'?40:80,ref=atob(key==='sentinel'?m.s2:key==='mndwi'?m.mndwi:m.wc),model=atob(old?m.prior:m.current);
+ const prior=delta?atob(m.prior):null,current=delta?atob(m.current):null;
  const pct=v=>v==null?'無此類別':(v*100).toFixed(2)+'%';
  document.getElementById('score').textContent='重疊率　'+(before?'調整前 '+pct(before.iou)+'　→　':'')+'目前 '+pct(r[key].iou)+'　｜　有效格 '+s.valid.toLocaleString()+' / 25,600（'+pct(s.valid/25600)+'）　｜　'+(r.cohort==='holdout'?'保留組':'調參組')+'　｜　'+(r.independent_reference.status==='verified'?'獨立水體已驗證':'水體未驗證');
  document.getElementById('ref').textContent=['sentinel','mndwi'].includes(key)?m.dates.join('、'):'ESA WorldCover 2021';
@@ -80,6 +98,10 @@ function render(){
      const a=ref.charCodeAt(i)===kind,b=model.charCodeAt(i)===kind;
      const col=kind===40?'#89963d':'#197c79';
      ctx.fillStyle=(!ref.charCodeAt(i)&&j!==1)?'#adb4b6':j===2?(a&&b?'#197c79':a?'#f39750':b?'#8452a7':'#e2e2d7'):(j===0?a:b)?col:'#e2e2d7';
+     if(delta && j===2 && ref.charCodeAt(i)){
+       const wet=current.charCodeAt(i)===80,wasWet=prior.charCodeAt(i)===80;
+       ctx.fillStyle=wet===wasWet?'#e2e2d7':a?(wet?'#197c79':'#f39750'):(wet?'#8452a7':'#4476ae');
+     }
      ctx.fillRect(i%160,Math.floor(i/160),1,1);
    }
    if(showGaps && j===2)for(const [type,g] of Object.entries(r.gaps)){
@@ -91,5 +113,5 @@ function render(){
    }
  });
 }
-document.getElementById('before').onchange=render;sites.onchange=choose;layer.onchange=render;choose();
+document.getElementById('delta').onchange=render;document.getElementById('before').onchange=render;sites.onchange=choose;layer.onchange=render;choose();
 </script></html>

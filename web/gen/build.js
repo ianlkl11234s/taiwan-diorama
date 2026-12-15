@@ -160,7 +160,7 @@ export async function build(params, progress = () => {}, env = {}) {
   let lowlandCells=0;
   if(cover && (broadPlain || demA.some(h=>h<=o.sea_level_m && h>=-3))){
     const protectedWater=[], ponds=[];
-    let pondCount=0;
+    const pondCentres=[];
     for(const f of byId(osm.water,'poly')){
       const parts=(f.merge || [f.geometry]).flatMap(g=>geoPolys(g,P));
       if(f.properties.water!=='pond' || f.properties.name){
@@ -176,14 +176,15 @@ export async function build(params, progress = () => {}, env = {}) {
       const clipped=!clipRing && Math.max(-x0,-y0,x1,y1)<=half ? parts : intersect(parts,clipPoly);
       if(!clipped.length)continue;
       ponds.push(...clipped);
-      pondCount++;
+      const largest=clipped.reduce((a,b)=>polyArea(a)>=polyArea(b)?a:b);
+      pondCentres.push(centroid(largest));
     }
     if(broadPlain)lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m);
-    else if(pondCount>=12 && ponds.reduce((s,r)=>s+polyArea(r),0)>extentArea*.12){
-      // Outside the broad inland hint, only protect mapped ponds and narrow
-      // intervening strips supported by independent land-cover evidence.
+    else if(pondCentres.length>=12 && ponds.reduce((s,r)=>s+polyArea(r),0)>extentArea*.12){
+      // A clipped source pond contributes one centre even across tile seams.
+      // Only coherent land near the pond cluster may interrupt sea flooding.
       landscape.inland=ponds;
-      lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m,cover);
+      lowlandCells=protectLowlands(demA,n,res,landscape,protectedWater,o.sea_level_m,cover,pondCentres);
     }
   }
   delete landscape.plains;

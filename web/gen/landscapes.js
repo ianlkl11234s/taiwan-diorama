@@ -76,7 +76,7 @@ export function extendBeachSea(sea,dem,n,res,offshore,reference=null) {
 
 // In reclaimed aquaculture districts a low DEM cell can connect dry ground to
 // the edge flood fill. Leave mapped rivers, wetlands and deep cells untouched.
-export function protectLowlands(dem,n,res,landscape,water,level,bankCover=null) {
+export function protectLowlands(dem,n,res,landscape,water,level,bankCover=null,pondCentres=[]) {
   const mid=(n-1)/2;
   const protectedAreas=landscape.filter(f=>f.rings &&
     ['marina','harbour','beach','sand','wetland','mangrove','mud','salt_pond'].includes(f.kind)).map(f=>f.rings);
@@ -97,16 +97,55 @@ export function protectLowlands(dem,n,res,landscape,water,level,bankCover=null) 
   for(const rings of [...protectedAreas,...water])visit(rings,true);
   for(const rings of landscape.inland||[])visit(rings,false);
   if(bankCover && raised){
-    // One DEM step only. Do not propagate from inferred banks or touch dry
-    // holes, deep water, mapped waterways or pixels without land evidence.
-    const banks=[];
+    // Count local pond centres, not the area of a single large water body.
+    // The inset grid contains only source footprints; new banks never vote.
+    const nearby=new Uint8Array(n*n);
+    const reach=180/res;
+    for(const [x,y] of pondCentres){
+      const col=mid+x/res, row=mid-y/res;
+      for(let r=Math.max(0,Math.ceil(row-reach));r<=Math.min(n-1,row+reach);r++)
+        for(let c=Math.max(0,Math.ceil(col-reach));c<=Math.min(n-1,col+reach);c++){
+          const i=r*n+c;
+          if(nearby[i]<3 && (r-row)**2+(c-col)**2<=reach**2)nearby[i]++;
+        }
+    }
+    // A road through grass can break a single-class consensus while still
+    // being coherent land. Never bridge across unknown, water or wetland cells.
+    const dry=v=>v===10 || v===20 || v===30 || v===40 || v===50;
+    const {cells,step,half,n:width}=bankCover;
+    function landAt(x,y){
+      if(dry(coverAt(bankCover,x,y)))return true;
+      if(!cells)return false;
+      const col=Math.floor((x+half)/step),row=Math.floor((half-y)/step);
+      if(col<1 || row<1 || col>=width-1 || row>=width-1)return false;
+      const i=row*width+col;
+      if(!dry(cells[i]))return false;
+      let count=0;
+      for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++)if(dry(cells[i+j*width+k]))count++;
+      return count>=7;
+    }
+    const banks=[], eligible=new Uint8Array(n*n);
     for(let r=1;r<n-1;r++)for(let c=1;c<n-1;c++){
       const i=r*n+c;
       if(blocked[i] || !(dem[i]>=-1 && dem[i]<=level))continue;
+      if(!landAt((c-mid)*res,(mid-r)*res))continue;
       const across=(mapped[i-1] && mapped[i+1]) || (mapped[i-n] && mapped[i+n]);
-      if(!across)continue;
-      const land=coverAt(bankCover,(c-mid)*res,(mid-r)*res);
-      if(land===10 || land===40 || land===50 || land===30)banks.push(i);
+      if(nearby[i]>=3)banks.push(i);
+      else if(across){ dem[i]=level+.35; raised++; }
+      else eligible[i]=1;
+    }
+    // Stop at gaps in the observed land strip and at a physical distance
+    // from the original anchors. No inferred cell increases the search radius.
+    let start=0;
+    for(let d=res;d<=160 && start<banks.length;d+=res){
+      const end=banks.length;
+      for(;start<end;start++){
+        const i=banks[start];
+        for(const j of [i-1,i+1,i-n,i+n])if(eligible[j]){
+          eligible[j]=0;
+          banks.push(j);
+        }
+      }
     }
     for(const i of banks)dem[i]=level+.35;
     raised+=banks.length;
