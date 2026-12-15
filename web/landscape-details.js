@@ -299,6 +299,8 @@ const FILLS = {
   grassland: '#87a66d',
   quarry: '#a39a8d',
   dam: '#898986',
+  runway: '#646d71',
+  taxiway: '#858a86',
   apron: '#9a9b98',
 };
 const DRAW_KINDS = new Set([
@@ -370,8 +372,8 @@ export function drawLandscape(ctx, feature) {
           pathRings(ctx, feature.rings);
           ctx.clip('evenodd');
           ctx.strokeStyle = kind === 'runway' ? 'rgba(250,250,245,.78)' : 'rgba(239,231,191,.7)';
-          ctx.lineWidth = kind === 'runway' ? 0.8 : 0.55;
-          ctx.setLineDash(kind === 'runway' ? [7, 7] : [4, 4]);
+          ctx.lineWidth = kind === 'runway' ? 1.5 : 0.75;
+          ctx.setLineDash(kind === 'runway' ? [18, 12] : [4, 4]);
           lineAcross(ctx, feature.rings[0], longAxis(feature.rings[0]));
           ctx.restore();
         }
@@ -383,6 +385,12 @@ export function drawLandscape(ctx, feature) {
         ctx.lineWidth = kind === 'runway' ? 18 : kind === 'taxiway' ? 9 : 4;
         ctx.lineCap = 'butt';
         ctx.stroke();
+        if (kind==='runway' || kind==='taxiway') {
+          ctx.strokeStyle=kind==='runway' ? '#fafaf5' : '#efd681';
+          ctx.lineWidth=kind==='runway' ? 1.5 : .75;
+          ctx.setLineDash(kind==='runway' ? [18,12] : [4,4]);
+          ctx.stroke();
+        }
       }
       return;
     }
@@ -391,6 +399,20 @@ export function drawLandscape(ctx, feature) {
     ctx.fillStyle = FILLS[kind] || '#9da491';
     ctx.globalAlpha = 0.7;
     ctx.fill('evenodd');
+    if (kind === 'solar') {
+      // Bake representative rows within the mapped plant, including holes.
+      const ring=feature.rings[0], angle=longAxis(ring);
+      const {x0,x1,y0,y1}=bounds(ring);
+      const radius=Math.hypot(x1-x0,y1-y0)/2;
+      const spacing=Math.max(6,radius/80);
+      ctx.clip('evenodd');
+      ctx.globalAlpha=.85;
+      ctx.strokeStyle='#304d5b';
+      ctx.lineWidth=spacing*.68;
+      ctx.setLineDash([16,1.2,16,1.2,16,4]);
+      for(let j=-Math.floor(radius/spacing);j<=radius/spacing;j++)
+        lineAcross(ctx,ring,angle,j*spacing);
+    }
     if (kind === 'pitch' || kind === 'track') {
       ctx.save();
       pathRings(ctx, feature.rings);

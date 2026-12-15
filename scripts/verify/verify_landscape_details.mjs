@@ -80,7 +80,7 @@ const ctx = new Proxy(
     fill() {
       calls.push('fill');
     },
-    stroke() {},
+    stroke() {calls.push('stroke')},
     clip() {
       calls.push('clip');
     },
@@ -95,12 +95,16 @@ const ctx = new Proxy(
 );
 drawLandscape(ctx, { kind: 'pitch', sport: 'soccer', rings: [square(0, 0)] });
 drawLandscape(ctx, { kind: 'runway', rings: [square(0, 0, 120)] });
+assert.equal(ctx.fillStyle,'#646d71');
+const prior=calls.length;
+drawLandscape(ctx,{kind:'solar',rings:[square(0,0,120),square(0,0,20)]});
+assert.ok(calls.slice(prior).includes('clip') && calls.slice(prior).filter(x=>x==='stroke').length>1);
 drawLandscape(ctx, { kind: 'not-a-source-kind', rings: [square(0, 0)] });
 assert.equal(
   calls.filter((v) => v === 'save').length,
   calls.filter((v) => v === 'restore').length,
   'Canvas state 必須隔離',
 );
-assert.equal(calls.filter((v) => v === 'fill').length, 2, '球場與跑道面必須用 fill 繪製');
+assert.equal(calls.filter((v) => v === 'fill').length, 3, '光電場、球場與跑道面必須用 fill 繪製');
 assert.ok(calls.includes('clip'), '球場與跑道標線必須裁切在原始範圍內');
 console.log('verify_landscape_details: ok', group.userData.counts);
