@@ -49,6 +49,26 @@ assert.equal(square.canals.length, 1);
 assert.deepEqual(square.canals[0][0], [-75, 10]);
 assert.equal(square.farmRoads.length, 1);
 
+// 同一口池被衛星水面切為多塊時，以聯集覆蓋確認；每一塊各自未達門檻不可造成漏判。
+const splitSatellite = buildFarmland({
+  aquaculture_ponds_osm: map(['pond', [feature('Polygon', [[[0,0],[20,0],[20,20],[0,20],[0,0]]], { osm_id: 'pond' })]]),
+  aquaculture_water_satellite: map(
+    ['west', [feature('Polygon', [[[0,0],[8,0],[8,20],[0,20],[0,0]]], { detect_id: 'west' })]],
+    ['east', [feature('Polygon', [[[12,0],[20,0],[20,20],[12,20],[12,0]]], { detect_id: 'east' })]],
+  ),
+}, P, 80, null, { natural: false });
+assert.equal(splitSatellite.ponds.length, 1, '分割衛星水面合計覆蓋達 50% 時應確認 OSM 池');
+
+// 重疊的偵測面必須聯集，不能以面積相加越過確認門檻。
+const duplicatedSatellite = buildFarmland({
+  aquaculture_ponds_osm: map(['pond', [feature('Polygon', [[[0,0],[20,0],[20,20],[0,20],[0,0]]], { osm_id: 'pond' })]]),
+  aquaculture_water_satellite: map(
+    ['a', [feature('Polygon', [[[0,0],[8,0],[8,20],[0,20],[0,0]]], { detect_id: 'a' })]],
+    ['b', [feature('Polygon', [[[4,0],[9,0],[9,20],[4,20],[4,0]]], { detect_id: 'b' })]],
+  ),
+}, P, 80, null, { natural: false });
+assert.equal(duplicatedSatellite.ponds.length, 0, '重疊衛星面不得重複加總成已確認魚塭');
+
 const triangle = [[-20, -20], [30, -20], [-20, 30]];
 const clipped = buildFarmland(raw, P, 75, triangle, { natural: false });
 assert.equal(clipped.ponds.length, 0, '任意裁切環外的池面不得殘留');
