@@ -71,7 +71,7 @@
   #bar .drawer .sep { margin:8px 0 }
   #bar .drawer + .drawer { margin-top:-6px }
   #bar select { font:inherit; color:var(--ink); background:transparent; padding:4px; border:1px solid var(--line); border-radius:var(--r); max-width:100% }
-  #reviewRow small { display:block; color:var(--ink-soft); line-height:1.6; font-size:10px; margin-top:4px }
+  #qualityHint, #reviewRow small { display:block; color:var(--ink-soft); line-height:1.6; font-size:10px; margin-top:4px }
   #looks > * { min-height:32px; flex:1; font-size:11px }
   #looks #bestView { background:var(--ink); color:var(--chip-on-ink); letter-spacing:.08em }
   #sceneLabel { color:var(--ink); font-weight:500 }
@@ -356,92 +356,97 @@
     <button id="barMoreBtn" type="button"><span>更多地景與設定</span><span>全 ▾</span></button>
 
     <details class="drawer bar-full" id="terrainPanel"><summary>地形與水域</summary>
-<div class="grp">
-      <div class="row"><span class="lbl">垂直比例</span><span id="exagLabel">1.0×</span></div>
-      <input type="range" id="exag" min="1" max="3" step="0.1" value="1.0">
-    </div>
-    <div class="grp" id="seaPanel" hidden>
-      <div class="row"><label class="lbl" for="seaClear">海水透明度</label><output id="seaClearLabel" for="seaClear"></output></div>
-      <div class="seg" id="seaPresets" role="group" aria-label="海水透明度預設">
-        <button type="button" data-clarity="40">自然</button>
-        <button type="button" data-clarity="85">清透</button>
-        <button type="button" data-clarity="100">裸海床</button>
+      <div class="grp">
+        <div class="row"><span class="lbl">垂直比例</span><span id="exagLabel">1.0×</span></div>
+        <input type="range" id="exag" min="1" max="3" step="0.1" value="1.0">
       </div>
-      <input type="range" id="seaClear" min="0" max="100" step="1" value="40">
-      <div class="row"><label class="lbl" for="seaScale">水下垂直倍率</label><output id="seaScaleLabel" for="seaScale">1.0×</output></div>
-      <input type="range" id="seaScale" min="0.5" max="3" step="0.1" value="1">
-      <label class="chk"><input type="checkbox" id="seaContours"><span id="contourLabel">海床等深線</span></label>
-      <label class="chk"><input type="checkbox" id="seaMotion"><span>海面微波</span></label>
-      <span id="seaNote">海床為概略地形，透明度調至 100% 可查看裸露海床。</span>
-    </div>
+      <div class="grp" id="seaPanel" hidden>
+        <div class="row"><label class="lbl" for="seaClear">海水透明度</label><output id="seaClearLabel" for="seaClear"></output></div>
+        <div class="seg" id="seaPresets" role="group" aria-label="海水透明度預設">
+          <button type="button" data-clarity="40">自然</button>
+          <button type="button" data-clarity="85">清透</button>
+          <button type="button" data-clarity="100">裸海床</button>
+        </div>
+        <input type="range" id="seaClear" min="0" max="100" step="1" value="40">
+        <div class="row"><label class="lbl" for="seaScale">水下垂直倍率</label><output id="seaScaleLabel" for="seaScale">1.0×</output></div>
+        <input type="range" id="seaScale" min="0.5" max="3" step="0.1" value="1">
+        <label class="chk"><input type="checkbox" id="seaContours"><span id="contourLabel">海床等深線</span></label>
+        <label class="chk"><input type="checkbox" id="seaMotion"><span>海面微波</span></label>
+        <span id="seaNote">海床為概略地形，透明度調至 100% 可查看裸露海床。</span>
+      </div>
+      <div class="grp layer-settings">
+        <label class="chk"><input type="checkbox" id="coastChk"><span>燈塔、風機與箱網</span></label>
+        <label class="chk" id="coastMotionLabel" hidden><input type="checkbox" id="coastMotion"><span>風機、夜間掃光與浮筏微動</span></label>
+        <span id="coastStatus" role="status" hidden></span>
+      </div>
     </details>
     <details class="drawer bar-full" id="cityPanel"><summary>街區與圖層</summary>
-<div class="grp layer-settings">
-
-      <div class="toggles">
-        <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
-        <label class="chk"><input type="checkbox" id="hoverInfo" checked><span>游標提示</span></label>
-        <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>軌道光帶</span></label>
-        <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
+      <div class="grp layer-settings">
+        <div class="toggles">
+          <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
+          <label class="chk"><input type="checkbox" id="hoverInfo" checked><span>游標提示</span></label>
+          <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>軌道光帶</span></label>
+          <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="walkChk"><span>街區人流（示意）</span></label>
+        <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
+        <span id="walkStatus" role="status" hidden></span>
+        <div id="railLegend"></div>
       </div>
-      <label class="chk"><input type="checkbox" id="walkChk"><span>街區人流（示意）</span></label>
-      <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
-      <span id="walkStatus" role="status" hidden></span>
-      <div id="railLegend"></div>
-      <label class="chk"><input type="checkbox" id="coastChk"><span>燈塔、風機與箱網</span></label>
-      <label class="chk" id="coastMotionLabel" hidden><input type="checkbox" id="coastMotion"><span>風機、夜間掃光與浮筏微動</span></label>
-      <span id="coastStatus" role="status" hidden></span>
-    </div>
     </details>
     <details class="drawer bar-full" id="forestPanel"><summary>森林與山林景物</summary>
-<div class="grp layer-settings">
-
-      <label class="chk"><input type="checkbox" id="forestChk"><span>依調查林型調整樹形</span></label>
-      <span id="forestStatus" role="status" hidden></span>
-      <label class="chk"><input type="checkbox" id="mountainChk"><span>林道、山屋、路標與三角點</span></label>
-      <span id="mountainStatus" role="status" hidden></span>
-      <label class="chk"><input type="checkbox" id="mistChk"><span>山稜薄霧</span></label>
-      <span id="mistStatus" role="status" hidden></span>
-      <label class="chk"><input type="checkbox" id="treeBreeze"><span>樹梢微風</span></label>
-    </div>
+      <div class="grp layer-settings">
+        <label class="chk"><input type="checkbox" id="forestChk"><span>依調查林型調整樹形</span></label>
+        <span id="forestStatus" role="status" hidden></span>
+        <label class="chk"><input type="checkbox" id="mountainChk"><span>林道、山屋、路標與三角點</span></label>
+        <span id="mountainStatus" role="status" hidden></span>
+        <label class="chk"><input type="checkbox" id="mistChk"><span>山稜薄霧</span></label>
+        <span id="mistStatus" role="status" hidden></span>
+        <label class="chk"><input type="checkbox" id="treeBreeze"><span>樹梢微風</span></label>
+      </div>
     </details>
     <details class="drawer bar-full" id="farmPanel"><summary>田園與魚塭</summary>
-<div class="grp layer-settings">
-
-      <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
-      <div class="row" id="farmModeRow" hidden>
-        <label class="lbl" for="farmMode">田園範圍</label>
-        <select id="farmMode"><option value="natural">自然地景（模擬）</option><option value="source">圖資輪廓</option></select>
-      </div>
-      <label class="chk" id="pondMotionRow" hidden><input type="checkbox" id="pondMotion"><span>池面微波與打水機水花</span></label>
-      <div id="riceTools" class="grp layer-settings" hidden>
-        <div class="row">
-          <label for="riceStage" class="lbl">稻田示意</label>
-          <select id="riceStage"><option value="0">混合作物</option><option value="4">整地</option><option value="5">注水</option><option value="1">插秧</option><option value="2">盛綠</option><option value="6">結穗</option><option value="3">金黃</option><option value="7">收割</option></select>
+      <div class="grp layer-settings">
+        <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
+        <div class="row" id="farmModeRow" hidden>
+          <label class="lbl" for="farmMode">田園範圍</label>
+          <select id="farmMode"><option value="natural">自然地景（模擬）</option><option value="source">圖資輪廓</option></select>
         </div>
-        <label class="chk"><input id="riceWind" type="checkbox" disabled><span>稻田微風</span></label>
+        <label class="chk" id="pondMotionRow" hidden><input type="checkbox" id="pondMotion"><span>池面微波與打水機水花</span></label>
+        <div id="riceTools" class="grp layer-settings" hidden>
+          <div class="row">
+            <label for="riceStage" class="lbl">稻田示意</label>
+            <select id="riceStage"><option value="0">混合作物</option><option value="4">整地</option><option value="5">注水</option><option value="1">插秧</option><option value="2">盛綠</option><option value="6">結穗</option><option value="3">金黃</option><option value="7">收割</option></select>
+          </div>
+          <label class="chk"><input id="riceWind" type="checkbox" disabled><span>稻田微風</span></label>
+        </div>
+        <span id="farmStatus" role="status" hidden></span>
       </div>
-      <span id="farmStatus" role="status" hidden></span>
-    </div>
+    </details>
+    <details class="drawer bar-full" id="qualityPanel">
+      <summary>效能設定 <strong id="qualityLabel"></strong></summary>
+      <div class="row"><label for="quality">顯示品質</label>
+        <select id="quality"><option value="auto">自動</option><option value="eco">節能</option><option value="fine">精緻</option></select>
+      </div>
+      <p id="qualityHint" role="status"></p>
     </details>
     <details class="drawer" id="exportPanel"><summary>儲存與匯出</summary>
-<div class="grp">
-
-      <div class="export-list" id="exportList">
-        <button class="exp-item" id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">
-          <span class="exp-info"><span class="exp-title">展覽海報</span><span class="exp-sub">高解析白邊截圖</span></span>
-          <span class="exp-tag">PNG</span>
-        </button>
-        <button class="exp-item" id="expStl" title="匯出 150 mm 水密實心 3D 列印 STL（支援所有切型）">
-          <span class="exp-info"><span class="exp-title">3D 列印模型</span><span class="exp-sub">150 mm 水密實心</span></span>
-          <span class="exp-tag">STL</span>
-        </button>
-        <button class="exp-item" id="expGlb" title="匯出通用 3D 場景檔 GLB（Blender / AR）">
-          <span class="exp-info"><span class="exp-title">3D 場景檔</span><span class="exp-sub">Blender ／ AR 通用</span></span>
-          <span class="exp-tag">GLB</span>
-        </button>
+      <div class="grp">
+        <div class="export-list" id="exportList">
+          <button class="exp-item" id="expPoster" title="匯出 2400×1740 美術館白邊展覽海報 PNG">
+            <span class="exp-info"><span class="exp-title">展覽海報</span><span class="exp-sub">高解析白邊截圖</span></span>
+            <span class="exp-tag">PNG</span>
+          </button>
+          <button class="exp-item" id="expStl" title="匯出 150 mm 水密實心 3D 列印 STL（支援所有切型）">
+            <span class="exp-info"><span class="exp-title">3D 列印模型</span><span class="exp-sub">150 mm 水密實心</span></span>
+            <span class="exp-tag">STL</span>
+          </button>
+          <button class="exp-item" id="expGlb" title="匯出通用 3D 場景檔 GLB（Blender / AR）">
+            <span class="exp-info"><span class="exp-title">3D 場景檔</span><span class="exp-sub">Blender ／ AR 通用</span></span>
+            <span class="exp-tag">GLB</span>
+          </button>
+        </div>
       </div>
-    </div>
     </details>
     <div class="cam-foot bar-full">
       <div class="row"><span>視角操作</span><button class="mini-btn" id="resetViewBtn" title="回到預設視角（快速鍵 R）">重設視角</button></div>

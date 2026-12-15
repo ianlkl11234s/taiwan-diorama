@@ -168,10 +168,20 @@ const momentId = !GEN && PACK_NAME === 'xiangshan-xinyi' && tower101 &&
 const crowdMode = momentId === 'nye';
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !crowdMode, preserveDrawingBuffer: false });
 // 以畫布總像素限制 HDR、MSAA 與景深緩衝，避免大螢幕按 DPR² 放大。
-const lowPower = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4;
+const quality = $('quality');
+try {
+  const saved = localStorage.getItem('diorama.quality');
+  if (['eco','fine'].includes(saved)) quality.value = saved;
+} catch { /* 私密瀏覽仍可在本次使用 */ }
+const constrained = navigator.deviceMemory <= 4 || navigator.hardwareConcurrency <= 4 ||
+  matchMedia('(max-width: 700px)').matches || navigator.connection?.saveData;
+function economical() {
+  return quality.value === 'eco' || (quality.value === 'auto' && !!constrained);
+}
+let lowPower = economical();
 function displayDpr() {
   const pixels = lowPower ? 1800000 : 4000000;
-  return Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(pixels / Math.max(1, innerWidth * innerHeight)));
+  return Math.min(window.devicePixelRatio || 1, lowPower ? 1.25 : 2, Math.sqrt(pixels / Math.max(1, innerWidth * innerHeight)));
 }
 let currentDpr = displayDpr();
 renderer.setPixelRatio(currentDpr);
@@ -238,8 +248,10 @@ function setView(name) {
 const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
 const key = new THREE.DirectionalLight(0xffffff, 2);
 key.castShadow = true;
-const shadowSize = lowPower ? 2048 : 4096;
-key.shadow.mapSize.set(shadowSize, shadowSize);
+function shadowResolution() {
+  return Math.min(renderer.capabilities.maxTextureSize, lowPower ? 2048 : 4096);
+}
+key.shadow.mapSize.setScalar(shadowResolution());
 Object.assign(key.shadow.camera, { left: -2.0 * KS, right: 2.0 * KS, top: 2.0 * KS, bottom: -2.0 * KS, near: 0.1, far: 20 });
 key.shadow.bias = -0.0003;
 key.shadow.normalBias = 0.0025;
@@ -815,13 +827,16 @@ const dofFinalMat = new THREE.ShaderMaterial({
   depthTest: false, depthWrite: false, toneMapped: false,
 });
 
+function disposePostTargets() {
+  rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
+  rtScene = rtBloomA = rtBloomB = rtDofA = rtDofB = null;
+}
 function ensurePostTargets() {
   const w = canvas.width, h = canvas.height;
   const photo = focusMode === 'lens';
   const keepDepth = photo || !!crowdCache;
   if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === keepDepth) return;
-  rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
-  rtDofA = null;
+  disposePostTargets();
   rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: lowPower ? 0 : 4 });
   if (keepDepth) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
@@ -836,6 +851,7 @@ function renderMain(poster = false, ambient = false) {
   const useBloom = bloomStrength > 0.015;
   const photo = focusMode === 'lens';
   if (focusMode === 'off' && !useBloom && !crowdMode) {
+    if (rtScene && !poster) disposePostTargets();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
@@ -2491,7 +2507,12 @@ canvas.addEventListener('pointerup', (e) => {
   const dist = Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]);
   downXY = null;
   if (dist > 5) return;
-  const bid = pickBuildingAtClient(e.clientX, e.clientY);
+  // 點擊時以實際屋頂和牆面為準，避免斜視高樓選到後方鄰棟。移動仍使用輕量格網。
+  ptrNdc.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+  raycaster.setFromCamera(ptrNdc, camera);
+  const hit = raycaster.intersectObject(buildings, false)[0];
+  const id = hit ? bldGeo.attributes.aBid.getX(hit.face.a) : -1;
+  const bid = blds[id] ? (blds[id].on ?? id) : exprMode === 'home' ? pickBuildingAtClient(e.clientX, e.clientY) : -1;
   if (exprMode === 'home' && bid >= 0) {
     setHomeBuilding(bid, true);
   } else if (bid >= 0) {
@@ -3304,14 +3325,18 @@ $('walkChk').onchange = async e => {
 };
 $('trafficChk').onchange = (e) => { trafficPreference = e.target.checked; syncTraffic(); };
 function bestView() {
-  if (frameType !== 'off') return $('standView').click();
+  if (frameType !== 'off') return standView();
   const { az, el, dist, target } = profile.view;
   const y = target[1] * exag;
   const relief = Math.max(0, maxTopM * S * exag - y - half * S * 0.22);
   // 保留全貌，僅小幅偏向地物中心。窄螢幕預留模型對角線空間。
-  const fit = Math.max(1, 1.06 / Math.max(camera.aspect, 0.85));
-  VIEWS.recommended = { az, el, dist: (dist + relief * 1.7) * fit,
-    target: [target[0] * 0.22, y, target[2] * 0.22] };
+  const dockWidth = innerWidth > 700 && $('dock').dataset.stage !== '1' ? $('dock').offsetWidth + 18 : 0;
+  const fit = Math.max(1, 1.04 * innerHeight / (innerWidth - dockWidth)) / Math.max(1, 0.85 / camera.aspect);
+  const distance = (dist + relief * 1.7) * Math.max(1, fit);
+  const shift = distance * Math.tan(THREE.MathUtils.degToRad(16)) * dockWidth / innerHeight;
+  const angle = THREE.MathUtils.degToRad(az);
+  VIEWS.recommended = { az, el, dist: distance,
+    target: [target[0] * 0.22 + Math.cos(angle)*shift, y, target[2] * 0.22 + Math.sin(angle)*shift] };
   setView('recommended');
 }
 $('bestView').onclick = bestView;
@@ -3411,6 +3436,29 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', syncPanCursor);
 addEventListener('blur', () => canvas.classList.remove('pan-ready'));
 
+function updateQuality() {
+  const next = economical();
+  const label = next ? '節能' : '精緻';
+  $('qualityLabel').textContent = quality.value === 'auto' ? '自動 · ' + label : label;
+  $('qualityHint').textContent = next ? '限制畫面像素、陰影和動態更新頻率。' : '提高畫面與陰影解析度，耗電量較高。';
+  if (next === lowPower) return;
+  lowPower = next;
+  crowdCache?.invalidate();
+  disposePostTargets();
+  key.shadow.map?.dispose();
+  key.shadow.map = null;
+  key.shadow.mapSize.setScalar(shadowResolution());
+  currentDpr = displayDpr();
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, currentDpr);
+  refreshTrees();
+  dirty = true;
+  wakeFrame();
+}
+quality.onchange = () => {
+  try { localStorage.setItem('diorama.quality', quality.value); } catch { /* 本次有效 */ }
+  updateQuality();
+};
+updateQuality();
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -3439,6 +3487,7 @@ addEventListener('pagehide', event => {
   satelliteRequest?.abort();
   farmWorker?.terminate();
   aoWorker?.terminate();
+  disposePostTargets();
   renderer.dispose();
   renderer.forceContextLoss();
 });
@@ -3488,6 +3537,10 @@ let perfRec = null;
 function frame(now) {
   if (document.hidden) {
     document.addEventListener('visibilitychange', () => requestAnimationFrame(frame), { once: true });
+    return;
+  }
+  if (lowPower && !dirty && !viewChanged && !perfRec && now - lastDraw < 1000 / 30 - 1) {
+    requestAnimationFrame(frame);
     return;
   }
   // 固定鏡位時配合人車時鐘休眠，預留一個螢幕更新週期。拖曳或編輯立即喚醒。
