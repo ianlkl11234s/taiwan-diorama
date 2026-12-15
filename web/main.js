@@ -26,6 +26,8 @@ import { riceClumps } from './rice.js';
 import { createWeather } from './weather.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
 import { createHikingOverlay } from './hiking.js';
+import { stationFootprints } from './gen/transit.js';
+import { measure } from './analytics.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
@@ -35,7 +37,7 @@ const qParams = new URLSearchParams(location.search);
 // 分享僅還原展示設定，資料來源、效能偏好、下載與權限均不由網址控制。
 const shot = new URLSearchParams(location.hash.slice(1));
 const shared = shot.get('v') === '1';
-const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk',
+const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk','tracksChk','detailsChk',
   'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk'];
 if (shared) {
   for (const [key, choices] of Object.entries({
@@ -299,6 +301,7 @@ for (const b of reviewed) {
   b.rawH = b.h;
   b.h = b.review.height;
 }
+stationFootprints(blds,feats,P_PROJ);
 let bldGeo = buildingGeometry(blds, surf, feats);
 const buildings = new THREE.Mesh(bldGeo);
 buildings.castShadow = true; buildings.receiveShadow = true;
@@ -2934,6 +2937,7 @@ function setStyle(id) {
   const next = STYLES.find(s => s.id === themeId(id)) || STYLES[0];
   if (next !== current) setGlass(next.id === 'fog', true);
   current = next;
+  transitLayer?.style(current);
   $('streetNote').hidden = current.id !== 'city';
   syncLandmarkColor();
   const M = materialsFor(current);
@@ -3005,7 +3009,7 @@ function updateCredits() {
     src.sea ? `海底：${src.sea.label}` : null,
     '海岸景物：交通部航港局燈塔、農業部漁業署海上箱網範圍（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors 風機（ODbL）。造型、燈光、轉速與浮環排列為示意。',
     '田園圖層：Mini Taiwan Pulse／Fields of The World 2025（CC BY 4.0）、© OpenStreetMap contributors（ODbL）、衛星養殖水體（contains modified Copernicus Sentinel data）、宜蘭農田水利管理處與農村水保署農路。田界依主軸整形，分塊、田色、水色及線寬為示意。',
-    '樹形、立面配色、屋頂、陽台、店面、機車、夜間燈光與車流為模擬效果。',
+    '樹形、立面、店面及車流為模擬效果。交通設施依 © OpenStreetMap contributors（ODbL，2026-06）圖資生成，橋高、車站、列車與停車數為示意。',
     `推估與示意：${est.join('、')}；路面下切 ${CURB_M} m；隧道不畫。`,
     `垂直比例 ${exag.toFixed(1)}×${SEA !== null ? `，海床另乘 ${$('seaScale').value}×` : ''}${BASE ? `；模型底部從海拔 ${BASE} m 起算` : ''}。`,
     reviewed.length ? `農田與魚塭周邊 ${reviewed.length} 棟推估值可切換。下載模型採用目前顯示的樓高。` : null,
@@ -3045,13 +3049,13 @@ for (const [group, ids] of Object.entries(THEME_GROUPS)) {
     swatch.setAttribute('aria-hidden', 'true');
     swatch.style.cssText = `--b:${st.building.color};--land:${st.terrain.low};--trees:${st.tree.color};--water:${st.water.color}`;
     b.append(swatch, st.name);
-    b.onclick = () => setStyle(id);
+    b.onclick = () => { setStyle(id); measure('change_theme', id); };
     picker.appendChild(b);
   }
 }
 for (const b of $('focusPicker').children) b.onclick = () => setFocus(b.dataset.focus);
 $('hoverInfo').onchange = hideTooltip;
-document.querySelectorAll('#modePicker button').forEach((b) => (b.onclick = () => setMode(b.dataset.m)));
+document.querySelectorAll('#modePicker button').forEach((b) => (b.onclick = () => { if (exprMode==='poi' || b.dataset.m==='poi') measure('toggle_poi',b.dataset.m==='poi'); setMode(b.dataset.m); }));
 document.querySelectorAll('#timeQuick button').forEach((b) => (b.onclick = () => setTime(+b.dataset.t)));
 // 勾選時只取一次觀測。手動切換立即取消，以免慢回應蓋掉新的天氣。
 const satCheck = $('satelliteChk'), satPreview = $('satellitePreview'), satStatus = $('satelliteStatus');
@@ -3103,6 +3107,7 @@ satCheck.onchange = async () => {
 document.querySelectorAll('#weatherPicker button').forEach(b => b.onclick = () => {
   closeSatellite();
   setWeather(b.dataset.w);
+  measure('change_weather', b.dataset.w);
 });
 $('autoRot').onchange = (e) => { controls.autoRotate = e.target.checked; dirty = true; };
 $('exag').value = exag;
@@ -3384,7 +3389,55 @@ $('floatChk').onchange = (e) => {
   dirty = true;
 };
 $('lmColorChk').onchange = (e) => { landmarkChoice = e.target.checked; syncLandmarkColor(); };
-$('railChk').onchange = e => setRail(e.target.checked);
+$('railChk').onchange = e => { if (e.isTrusted) measure('toggle_rail', e.target.checked); setRail(e.target.checked); };
+let transitLayer, loadingTransit, readyPois;
+async function syncTransit() {
+  const status = $('transitStatus'), select = $('facilityView');
+  select.hidden = true;
+  renderer.shadowMap.needsUpdate = true;
+  if (!$('tracksChk').checked && !$('detailsChk').checked) {
+    if (transitLayer) transitLayer.group.visible = false;
+    status.textContent = '';
+    dirty = true;
+    return;
+  }
+  if (!transitLayer) {
+    status.textContent = '讀取交通設施…';
+    if (loadingTransit) return;
+    loadingTransit = true;
+    try {
+      const { makeTransit } = await import('./transit.js');
+      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, picker:picker2D, tops, readyPois });
+      model.add(transitLayer.group);
+      renderer.shadowMap.needsUpdate = true;
+      if (transitLayer.views.length) controls.minDistance = Math.min(controls.minDistance,.019);
+      transitLayer.style(current);
+    } catch (err) {
+      status.textContent = '交通圖資未載入，可重新勾選再試。';
+      console.warn('交通設施',err);
+      return;
+    } finally { loadingTransit = false; }
+  }
+  const rail=$('tracksChk').checked, detail=$('detailsChk').checked;
+  status.textContent = transitLayer.show(rail,detail);
+  const views=transitLayer.views.filter(v=>v.rail?rail:detail);
+  select.hidden=!views.length;
+  select.replaceChildren(new Option('近看設施…',''), ...views.map((v,i)=>new Option(v.label,String(i))));
+  select.onchange=()=>{
+    const v=views[select.value];
+    if (!v) return;
+    if (floatOn) $('floatChk').click();
+    if (controls.autoRotate) $('autoRot').click();
+    VIEWS.facility=transitLayer.cameraFor(v,lensScale()*Math.max(1,.85/camera.aspect),exag);
+    setView('facility');
+    select.value='';
+  };
+  dirty = true;
+}
+for (const id of ['tracksChk','detailsChk']) $(id).onchange = e => {
+  if (e.isTrusted) measure(id==='tracksChk'?'toggle_transport':'toggle_details',$(id).checked);
+  if (readyPois) syncTransit();
+};
 $('walkChk').parentElement.hidden = crowdMode;
 $('walkChk').onchange = async e => {
   const input = e.target, status = $('walkStatus');
@@ -3450,6 +3503,7 @@ const withExportBusy = (btn, fn) => async () => {
   if (tagEl) tagEl.textContent = '…'; else btn.textContent = '匯出中…';
   try {
     await fn();
+    measure(({expPoster:'export_png',expStl:'export_stl',expGlb:'export_glb'})[btn.id]);
     if (tagEl) tagEl.textContent = '完成'; else btn.textContent = '已匯出';
     setTimeout(() => { if (tagEl) tagEl.textContent = orig; else btn.textContent = orig; btn.disabled = false; }, 1200);
   } catch (e) {
@@ -3787,6 +3841,7 @@ function frame(now) {
     if (closeRice) riceMesh.userData.place(controls.target);
   }
   const streetDist = camera.position.distanceTo(controls.target) / exag;
+  transitLayer?.update(streetDist,nightK);
   if (!facades && current.id === 'city' && streetDist < 1.65 && blds.length) {
     const district = districtDetails(blds, surf, null, clipRing, lowPower);
     facades = new THREE.Mesh(district.geometry, buildings.material);
@@ -3794,10 +3849,13 @@ function frame(now) {
     facades.receiveShadow = true;
     model.add(facades);
   }
-  if (facades && (!resting || dirty)) {
+  if ((facades || transitLayer) && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
     const near = Math.min(0.02, dist * 0.038);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
+  }
+  if (facades && (!resting || dirty)) {
+    const dist = camera.position.distanceTo(controls.target);
     facades.visible = tower101 ? dist < 2.9 * exag : current.id === 'city' && exprMode === 'style' && streetDist < 1.8;
     const active = exprMode === 'style' && detailLayers.get(detailStyle());
     if (dirty) {
@@ -3874,6 +3932,7 @@ function restoreShot() {
 }
 window.__diorama = {
   snapshot,
+  transit: () => transitLayer?.counts,
   ready: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,
@@ -4057,7 +4116,7 @@ if (qParams.get('home')) {
 }
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 updateDockSummary();
-enrichCuratedPois();
+readyPois = enrichCuratedPois();
 if (momentId) {
   const { createMoment } = await import('./moments.js');
   setTime(momentId === 'nye' ? 0.98 : 0.36, true);
@@ -4097,4 +4156,5 @@ else {
   }
   if (automatic && ['coast', 'island'].includes(profile.kind)) coastChk.click();
 }
+if (!momentId) syncTransit();
 requestAnimationFrame((t) => { frame(t); T_READY = performance.now(); window.__diorama.ready = true; warmLighting(); });
