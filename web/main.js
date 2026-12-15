@@ -1227,7 +1227,10 @@ function terrainMaterial(st) {
           float angle = 3.141593 * farm.g;
           float phase = dot(vXZ * 1000.0, vec2(sin(angle),cos(angle))) * 1.45;
           float rows = cos(phase) * (1.0 - smoothstep(1.0, 3.1, fwidth(phase)));
-          vec3 crop = mix(vec3(0.12,0.23,0.064), vec3(0.68,0.56,0.19), maturity * maturity);
+          // Keep adjacent mixed fields related while breaking up flat interiors.
+          float ripeness = maturity;
+          if (field > 0.0 && uRiceStage < 0.5) ripeness = clamp(maturity + 0.16*(vnoise2(vXZ*31.0)-0.5),0.0,1.0);
+          vec3 crop = mix(vec3(0.12,0.23,0.064), vec3(0.66,0.53,0.17), ripeness * ripeness);
           if (uRiceStage > 0.5 && field > 0.0) {
             // 以模型公尺為基準，風帶跨越田界，細部的反光沿田行偏轉。
             vec2 metres = vXZ * 1000.0;
@@ -1235,11 +1238,12 @@ function terrainMaterial(st) {
             vec2 grainDir = vec2(cos(angle), -sin(angle));
             float along = dot(metres, wind);
             float across = dot(metres, vec2(-wind.y,wind.x));
-            float gust = vnoise2(vec2((along - 14.0*uRiceTime)*0.016, across*0.008));
-            float wave = sin(along * 0.084 - uRiceTime * 1.32 + 4.8 * gust);
+            float gust = vnoise2(vec2((along - 10.0*uRiceTime)*0.016, across*0.008));
+            float wave = sin(along * 0.070 - uRiceTime * 0.70 + 3.2 * gust);
             float bend = uRiceWind * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65*gust);
-            float tips = sin(dot(metres,grainDir) * 2.1 + phase * 0.3 + 3.5*bend);
-            float glint = 0.30 * bend + 0.09 * uRiceWind * (gust - 0.5);
+            float tipPhase = dot(metres,grainDir) * 2.1 + phase * 0.3;
+            float tips = sin(tipPhase + 3.5*bend);
+            float glint = 0.21 * bend + 0.06 * uRiceWind * (gust - 0.5);
             float cropNoise = vnoise2(metres * 0.04) - 0.5;
             float m = clamp(maturity + 0.14 * cropNoise, 0.0, 1.0);
             vec3 green = mix(vec3(0.082,0.236,0.023),vec3(0.31,0.49,0.055), m);
@@ -1254,7 +1258,7 @@ function terrainMaterial(st) {
             else if (uRiceStage == 6.0) crop = mix(green,gold,0.23 + 0.52*m);
             else crop = uRiceStage == 2.0 ? green : gold;
             crop = mix(crop * (0.91 + 0.12*m + 0.12*cropNoise), vec3(0.96,0.89,0.49), glint);
-            rows += 0.35 * tips * (1.0 - smoothstep(0.5, 2.0, fwidth(along)));
+            rows += 0.28 * tips * (1.0 - smoothstep(1.0, 3.1, fwidth(tipPhase)));
           }
           // 草帶依離岸距離淡出，在既有材質內完成，不新增網格或貼圖。
           if (uPondDistrict && farm.g>0.0 && farm.r<0.015) {
