@@ -180,6 +180,10 @@
 
   /* 生成中 */
   #progress { inset: 0; display: none; align-items: center; justify-content: center; background: rgba(244, 243, 240, .72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 20; }
+  #relief { width: 174px; height: 174px; cursor: ew-resize; touch-action: none; transform: scaleY(.64) rotate(var(--turn, -28deg)); filter: drop-shadow(0 7px 0 #bcb4a4); }
+  #relief:not([hidden]) { display: block; margin: -4px auto; }
+  #progress:has(#relief:not([hidden])) #steps li:not(.cur) { display: none; }
+  #progress:has(#relief:not([hidden])) #steps { margin: 6px 0; }
   #progress.on { display: flex; }
   #progress .box { width: 320px; padding: 30px 32px 26px; text-align: center; --panel: rgba(250,249,246,.94); }
   #progress h2 { margin: 0; font: 500 22px var(--display); letter-spacing: .14em; }
@@ -201,6 +205,7 @@
   body.viewing.loaded #viewer { opacity: 1; }
   #curtain { inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 8px; pointer-events: none; z-index: 4; }
   body.viewing:not(.loaded) #curtain { display: flex; }
+  #curtain #relief { pointer-events: auto; }
   #curtain b { font: 500 24px var(--display); letter-spacing: .18em; }
   #curtain small { font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
   #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
@@ -344,6 +349,7 @@
   <div class="box glass">
     <h2 id="pTitle"></h2>
     <div class="meta" id="pMeta"></div>
+    <canvas id="relief" width="320" height="320" hidden title="地形預覽 · 左右拖曳旋轉" aria-label="地形預覽"></canvas>
     <ul id="steps"></ul>
     <div id="bar"><i style="width:0"></i></div>
     <div id="elapsed"></div>

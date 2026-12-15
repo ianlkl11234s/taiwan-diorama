@@ -1396,6 +1396,8 @@ $('go').onclick = async () => {
   } finally { $('go').disabled = false; }
 };
 function showProgress(title, stages = STAGES, labels = STAGE_LABEL) {
+  $('steps').before(relief);
+  relief.hidden = true;
   $('pTitle').textContent = title;
   $('pMeta').textContent = `${state.lat.toFixed(4)}°N ${state.lon.toFixed(4)}°E・${state.size.toFixed(1)} km 見方`;
   $('steps').innerHTML = stages.map((s) => `<li data-s="${s}">${labels[s]}</li>`).join('');
@@ -1442,6 +1444,55 @@ function getWorker() {
 function viewerURL(p) {
   return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}`;
 }
+// 直接沿用建包資料，在 WebGL 初始化前顯示可轉動的地形草圖。
+const relief = $('relief');
+relief.onpointerdown = e => {
+  relief.setPointerCapture(e.pointerId);
+  const start = e.clientX, angle = parseFloat(relief.style.getPropertyValue('--turn')) || 0;
+  relief.onpointermove = move => {
+    if (relief.hasPointerCapture(move.pointerId)) relief.style.setProperty('--turn', (angle + move.clientX - start) + 'deg');
+  };
+};
+function previewTerrain({ heights, clipRing, size }) {
+  const g = relief.getContext('2d');
+  if (!g) return;
+  relief.style.setProperty('--turn', '-28deg');
+  relief.hidden = false;
+  g.resetTransform();
+  g.clearRect(0, 0, 320, 320);
+  g.save();
+  g.setTransform(320 / size, 0, 0, -320 / size, 160, 160);
+  if (clipRing) {
+    g.beginPath();
+    for (const [x,y] of clipRing) g.lineTo(x,y);
+    g.clip();
+  }
+  g.resetTransform();
+  heights.forEach((h, i) => {
+    const slope = (i % 64 ? heights[i-1] - h : 0) + (i >= 64 ? heights[i-64] - h : 0);
+    const light = Math.max(42, Math.min(88, 76 + (slope || 0) * 350 / size));
+    g.fillStyle = !Number.isFinite(h) ? '#ddd9ce' : h <= 0 ? '#86b6bd' : 'hsl(82 23% ' + light + '%)';
+    g.fillRect(i % 64 * 5, Math.floor(i / 64) * 5, 5, 5);
+  });
+  g.restore();
+}
+function previewFeatures(pack) {
+  if (relief.hidden) return;
+  const g = relief.getContext('2d'), scale = 320 / pack.meta.size_m;
+  g.setTransform(scale, 0, 0, -scale, 160, 160);
+  for (const [items, color] of [[pack.water, '#679ca5'], [pack.roads, '#ede7d8'], [pack.buildings, '#fffaf1']]) {
+    g.strokeStyle = g.fillStyle = color;
+    for (const item of items.slice(0, 1800)) {
+      g.beginPath();
+      for (const ring of item.rings || [item.pts]) {
+        for (let i = 0; i < ring.length; i++) {
+          if (i) g.lineTo(...ring[i]); else g.moveTo(...ring[i]);
+        }
+      }
+      if (item.pts) { g.lineWidth = item.w; g.stroke(); } else g.fill('evenodd');
+    }
+  }
+}
 async function generate(p) {
   if (window.__viewerPending) return;
   if (window.__dioramaPacks[p.name]) return showPack(p);
@@ -1462,6 +1513,7 @@ async function generate(p) {
     const m = await new Promise((resolve) => {
       genWait.set(id, (m) => {
         if (m.type !== 'progress') { genWait.delete(id); resolve(m); return; }
+        if (m.preview) previewTerrain(m.preview);
         const idx = GEN_STAGES.indexOf(m.stage);
         document.querySelectorAll('#steps li').forEach((li, i) => (li.className = i < idx || m.stage === '完成' ? 'done' : i === idx ? 'cur' : ''));
         $('bar').firstElementChild.style.width = `${Math.max(4, m.frac * 100)}%`;
@@ -1469,6 +1521,7 @@ async function generate(p) {
       getWorker().postMessage({ id, params: { lon: p.center.lon, lat: p.center.lat, size_m: p.size_m, name: p.name, title: label, shape: p.shape || null } });
     });
     if (m.type === 'error') throw m;
+    previewFeatures(m.pack);
     p.title = await title;
     if (p.title) m.pack.meta.title = p.title;
     const keep = Object.keys(window.__dioramaPacks).slice(-1);
@@ -1538,6 +1591,8 @@ function showPack(p, release) {
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });
   $('switcher').classList.remove('on');
   $('cTitle').textContent = p.title || p.name;
+  if (release && !relief.hidden) $('curtain').prepend(relief);
+  else relief.hidden = true;
   document.body.classList.add('viewing');
   document.body.classList.remove('loaded');
   // 地圖整個拿掉之後才載入模型：兩個 WebGL 同時建立，軟體繪圖環境下模型那個會建不起來
@@ -1551,7 +1606,7 @@ function showPack(p, release) {
       release();
     } else f.src = viewerURL(p);
     state.style = null;
-  }, map ? 650 : 0);
+  }, map ? 120 : 0);
   clearInterval(openPack.wait);
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;

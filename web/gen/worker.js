@@ -11,7 +11,9 @@ const ctx = { landmarks, coverage, rules };
 self.onmessage = async (e) => {
   const { id, params } = e.data;
   try {
-    const pack = await build(params, (stage, frac) => self.postMessage({ id, type: 'progress', stage, frac }), ctx);
+    const pack = await build(params, (stage, frac) => self.postMessage({ id, type: 'progress', stage, frac }), {
+      ...ctx, preview: preview => self.postMessage({ id, type: 'progress', stage: '下載圖磚', frac: .2, preview }, [preview.heights.buffer]),
+    });
     self.postMessage({ id, type: 'done', pack }, [pack.height, pack.trees]);
   } catch (err) {
     const code = err instanceof BuildError ? err.code : err instanceof NetError ? 'network' : 'internal';

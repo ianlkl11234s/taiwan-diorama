@@ -119,7 +119,18 @@ export async function build(params, progress = () => {}, env = {}) {
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
   const [dem, osm, bv, can, poiRaw, rawTrails] = await Promise.all([
-    readDEM(bb),
+    readDEM(bb).then(data => {
+      // 在其他圖層仍下載時，僅取 64² 點，避免複製整份高程。
+      if (env.preview) {
+        const heights = new Float32Array(64 * 64);
+        for (let i = 0; i < heights.length; i++) {
+          const [lng, lat] = P.inv(((i % 64 + .5) / 64 - .5) * size, (.5 - (Math.floor(i / 64) + .5) / 64) * size);
+          heights[i] = sampleDEM(data, lng, lat);
+        }
+        env.preview({ heights, size, clipRing });
+      }
+      return data;
+    }),
     readVector('osm', ['roads', 'landuse', 'water', 'temples', 'building_part'], contextBB),
     readVector('buildings', ['buildings'], contextBB),
     covered ? readCanopy(bb) : Promise.resolve(null),
