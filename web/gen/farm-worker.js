@@ -217,7 +217,9 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
       const t=options.terrain,dry=options.drySurface;
       ctx.fillStyle=ctx.strokeStyle='#000';
       ctx.lineWidth=3;
-      for(const rings of options.shoreBarriers){
+      // The optical water class includes offshore shallows. It gives
+      // no evidence for a pond outside a closed coastline.
+      for(const rings of [...options.shoreBarriers,...(options.marine||[])]){
         ctx.beginPath();
         for(const ring of rings)draw(ring,true);
         ctx.fill('evenodd');ctx.stroke();

@@ -78,4 +78,19 @@ const dem = { z: 13, tiles };
 assert.equal(sampleDEM(dem, 0, -0.01), 255.5);
 assert.ok(sampleDEM(dem, -0.00001, -0.01) < 255.5);
 assert.ok(sampleDEM(dem, 0.00001, -0.01) > 255.5);
+
+
+// Exercise the packaged island header, including non-4-byte-aligned records.
+const reliefBytes=readFileSync(new URL('../../web/gen/island-relief.bin',import.meta.url));
+const readPatch=Function('loadTile',part('async function readRelief','export async function readDEM').replace('import.meta.url','null')+';return readRelief;')(
+  async()=>({data:reliefBytes.buffer.slice(reliefBytes.byteOffset,reliefBytes.byteOffset+reliefBytes.byteLength)}));
+const nangan=await readPatch([119.94,26.143,119.958,26.159]);
+const green=await readPatch([121.484,22.659,121.50,22.675]);
+assert.ok(nangan && green);
+assert.equal(await readPatch([119.5,26.143,119.958,26.159]),null);
+assert.equal(await readPatch([121.55,25.02,121.57,25.04]),null);
+assert.equal(sampleDEM({...dem,relief:nangan},0,-.01),255.5);
+const sample=(relief,x,y)=>sampleDEM({...dem,relief},(relief.x+x)/3600,(relief.y-y)/3600);
+assert.ok(Math.abs(sample({...green,z:new Int16Array([10,20,30,40]),w:2,h:2},.5,.5)-2.5)<1e-7);
+assert.ok(sampleDEM({...dem,relief:green},121.492,22.667)>0);
 console.log('verify_tile_budget: ok');

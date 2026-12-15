@@ -203,7 +203,7 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
   ctx.fillStyle=ctx.strokeStyle='#000';
   ctx.lineWidth=7;
   ctx.lineJoin=ctx.lineCap='round';
-  for(const rings of [...opts.buildings,...opts.water,...opts.cropland,...farm.fields.map(f=>f.rings),...farm.ponds.map(f=>f.rings)]){
+  for(const rings of [...opts.buildings,...opts.water,...(opts.marine||[]),...opts.cropland,...farm.fields.map(f=>f.rings),...farm.ponds.map(f=>f.rings)]){
     path(rings);ctx.fill('evenodd');ctx.stroke();
   }
   for(const [i,line] of roads.entries()){path([line],false);ctx.lineWidth=(roadWidths[i]||4)+5;ctx.stroke()}

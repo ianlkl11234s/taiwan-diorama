@@ -39,7 +39,7 @@ async function sentinelGrid(path,site) {
 }
 async function sentinelReference(id,site) {
  // Keep historical references in place. Explicit overrides win.
- for(const folder of new Set([referenceRoot,root+'/s2',root+'/p69-reference',root+'/ref72',root+'/ref73'])){
+ for(const folder of new Set([referenceRoot,root+'/s2',root+'/p69-reference',root+'/ref72',root+'/ref73',root+'/blind76'])){
    const grid=await sentinelGrid(folder+'/'+id,site);
    if(grid)return {...grid,source:folder.slice(root.length+1)};
  }

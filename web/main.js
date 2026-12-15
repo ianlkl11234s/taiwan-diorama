@@ -2,7 +2,7 @@ import { landscapeLabels } from './landscape-labels.js';
 import lmCfg from './landmarks.json';
 import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
 import { localLandscapes } from './gen/landscapes.js';
-import { inlandWater } from './inland-water.js';
+import { inlandWater, lakeDistance } from './inland-water.js';
 import { sceneProfile } from './scene-profile.js';
 import { farmLandscape, farmPresets } from './farm-presets.js';
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
@@ -163,7 +163,7 @@ if (BASE) for (let k = 0; k < grid.data.length; k++) grid.data[k] -= BASE;
 for (const w of water) { if (w.level !== undefined) { w.level -= BASE; w.bottom -= BASE; } }
 const SEA = meta.sea ? (meta.sea.level_m || 0) - BASE : null;
 const shore = !BASE && genPack?.cover?.water;
-const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA, shore, roads, blds);
+const surf = buildSurface(grid, half, TERRAIN_SEG, water, SEA, shore, roads, blds, genPack?.marine);
 // Request the optional texture only where coherent, unmodelled low water
 // occupies a meaningful area. Never turn deep ocean into an inland basin.
 let gaps=0;
@@ -377,6 +377,12 @@ function prepareShops() {
 }
 
 const waterMesh = new THREE.Mesh(waterGeometry(water, surf, clipRing));
+const lakeMap=waterMesh.geometry.hasAttribute('aInland') ?
+  new THREE.DataTexture(lakeDistance(surf),surf.M,surf.M,THREE.RedFormat) : null;
+if(lakeMap){
+  lakeMap.minFilter=lakeMap.magFilter=THREE.LinearFilter;
+  lakeMap.needsUpdate=true;
+}
 waterMesh.receiveShadow = true;
 model.add(waterMesh);
 
@@ -1816,11 +1822,19 @@ function waterMaterial(st) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, weather.uniforms, { uNight: windowUniforms.uNight });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vDepth; varying float vShore; varying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vDepth = aDepth; vShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vMeshDepth = aDepth; vMeshShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vDepth; varying float vShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
+        float vDepth=vMeshDepth, vShore=vMeshShore;
+        ${lakeMap ? `
+        if(vInland>0.5){
+          vec2 uv=((vWPos.xz/uSeaSpan+0.5)*${surf.N.toFixed(1)}+0.5)/${surf.M.toFixed(1)};
+          float metres=texture2D(uLakeDistance,uv).r*64.0;
+          vDepth=mix(0.6,10.0,smoothstep(0.0,60.0,metres));
+          vShore=1.0-smoothstep(0.0,14.0,metres);
+        }` : ''}
         float dt = smoothstep(0.2, 12.0, vDepth);
         vec3 wc = mix(uShallow, uDeep, dt);
         ${SEA === null ? '' : `
@@ -1926,8 +1940,15 @@ function waterMaterial(st) {
           }
         }`);
     inlandWater(sh);
+    if(lakeMap){
+      sh.uniforms.uLakeDistance={value:lakeMap};
+      sh.vertexShader='attribute float aInland; varying float vInland;\n'+sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInland=aInland;');
+      // The optical gradient follows the shoreline, not the earcut triangles.
+      sh.fragmentShader='uniform sampler2D uLakeDistance; varying float vInland;\n'+sh.fragmentShader;
+    }
   };
-  m.customProgramCacheKey = () => 'water-v5-' + st.id;
+  m.customProgramCacheKey = () => 'water-v6-' + (lakeMap ? 'inland-' : '') + st.id;
   return m;
 }
 
@@ -3129,12 +3150,13 @@ function updateCredits() {
   const est = (meta.estimates || []).map((e) => e.replace(/，見 water\.json 各塊 est/, '')).concat(meta.estimates ? [] : ['主幹道路幅、高架高度、地標比例、水塔與加蓋（示意）']);
   $('credits').innerHTML = [
     meta.generator !== 'browser' ? `地形：內政部 20 m 數值地形模型（${src.dem?.label.match(/\d{4}/)?.[0] || ''}）`
+      : meta.height.source?.startsWith('Skadi') ? '地形：Mapzen Skadi（USGS、NOAA）約 30 m、© OpenStreetMap contributors 島界（ODbL）、GEBCO 2025 海床，近岸推估'
       : meta.height.source?.startsWith('龜山島') ? '地形：龜山島 SRTM 30 m、© OpenStreetMap contributors 島界（ODbL）、GEBCO 2025 海床（約 450 m 一格，近岸推估）'
       : /只有 GEBCO/.test(meta.height?.source || '') ? '地形：GEBCO 2025 全球海底地形（此處沒有 20 m 數值地形）'
       : '地形：內政部 20 m 數值地形模型（2024）＋GEBCO 2025 海底地形',
     ...Object.keys(src).filter((k) => k.startsWith('buildings_') && src[k]).map((k) => `建物：${src[k].label}，${src[k].license}`),
     src.buildings ? `建物${Object.keys(src).some((k) => k.startsWith('buildings_') && src[k]) ? '（高度／補底）' : ''}：${src.buildings.label}，${src.buildings.license}` : null,
-    '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
+    meta.trees?.estimated ? '林地：ESA WorldCover 2021（CC BY 4.0）推估樹群，無實測樹高。' : '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
@@ -3480,6 +3502,7 @@ farmChk.onchange = () => {
   } : { natural };
   options.rivers=water.filter(w=>['river','riverbank','stream','tidal','canal'].includes(w.kind)).map(w=>w.rings);
   options.tidalMargin=surf.tidalMargin;
+  options.marine=genPack?.marine;
   worker.postMessage({ center: meta.center, half, clipRing, basins, options, size: lowPower ? 1024 : 1536 });
 };
 if (SEA !== null) {

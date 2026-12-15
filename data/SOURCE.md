@@ -196,3 +196,24 @@ COVER_BASELINE=patrol73 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs
   budai kaohsiung_harbor anping fulong magong guishan_island wuci_harbor penghu_bay xiaoliuqiu \
   dadu_estuary jiadong fangyuan xuejia sihu
 ```
+
+### P76 全臺視覺巡檢與離島地形
+
+- 沿用同一份 OSM 閉合海岸線（© OpenStreetMap contributors，ODbL），依島嶼外框打包 [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) Skadi 一角秒資料。來源為 N26E119、N26E120、N25E119、N22E121，涵蓋馬祖部分島嶼、綠島、蘭嶼等地。資料格式與[署名要求](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)依上游說明。Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. 此處另使用 GEBCO 2025 既有海床。Skadi 是綜合高程產品，非最新測量的裸地或海圖。
+- 只在既有檢測判定缺乏精細陸地高程、完整取樣範圍位於補片內時改用。8 組緩衝區共用約 814 KiB 的 island-relief.bin，北起逐列，以小端序分米儲存。岸線附近以離岸距離補坡，逐漸混合海床，無法推論真實水深；超出範圍或補片讀取失敗時沿用原始圖磚。龜山島既有資料優先。
+- 樹冠資料完全未涵蓋的選框，才使用 ESA WorldCover 2021 v200（CC BY 4.0）3 × 3 格至少七格一致的林地。位置與 5–14 m 樹高是模型推估，經建物、道路、步道、水體和部分土地用途排除，再依地表和田園遮罩過濾。來源圖磚在涵蓋區內失敗時不以此機制補樹。
+- 大於或等於 1 公頃的湖庫、大河等水面，以岸距控制光學深淺和高光，不改原始水位或水域形狀。混合地景在具有分類與足夠建物、耕地或養殖區證據時，自動套用有地表分色的主題。分享設定及指定主題仍優先。海岸線外不再從光學水體自行推估池塘；已連海、有 2025 年晴空支持的低地才參與海面延伸。
+- 新增四處跨期對照，生成輸入與 2026 年參考影像分離。Contains modified Copernicus Sentinel data (2021, 2025, 2026)。第一個候選點 120.527, 24.353 在有效觀測中全為海水，保留 dajia76 原檔，另取海陸交界 dajiashore76。這次新增樣區供沿海測試，不能代表所有台灣地景。水體 IoU 不衡量林地、建築、色彩或魚塭語意。
+
+在專案根目錄準備好原有 shore.jsonl 後，可重建補片及另存新一輪對照。正式巡檢時確認四組參考檔在 blind76，或以 COVER_REFERENCE 指向新資料夾。
+
+```sh
+python3 scripts/p1/build_island_relief.py --fetch
+python3 scripts/verify/verify_sentinel_water.py --dates 3 --start 2026-01-01 --end 2026-12-15 \
+  --output work/landscape/satellite/new76 --site dajiashore76 120.574 24.36 \
+  --site donggang76 120.451 22.459 --site eluanbi76 120.853 21.908 --site yonganport76 121.014 24.988
+npm run build
+# 另一終端機以 npm run preview -- --host 127.0.0.1 --port 4417 啟動本機預覽
+COVER_RUN=next76 COVER_VIEWS=1 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --report work/landscape/next76.json
+COVER_BASELINE=base76 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next76
+```

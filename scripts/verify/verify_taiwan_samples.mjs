@@ -56,12 +56,17 @@ export const SITES = [
   ['jiadong','屏東佳冬','rural',120.546,22.417,'holdout'],
   ['xuejia','臺南學甲','rural',120.158,23.239,'holdout'],
   ['sihu','雲林四湖','rural',120.165,23.636,'holdout'],
+  // P76 independent locations. Keep prior site order and crop variants intact.
+  ['dajiashore76','臺中大安海岸','coast',120.574,24.36,'holdout'],
+  ['donggang76','東港沿海','coast',120.451,22.459,'holdout'],
+  ['eluanbi76','鵝鑾鼻','coast',120.853,21.908,'holdout'],
+  ['yonganport76','桃園永安漁港','coast',121.014,24.988,'holdout'],
 ];
 
 // Sentinel 僅在參考檔案實際存在時才計分；這份名單只描述可嘗試取得的獨立資料，並非成功宣告。
 export const SENTINEL_CANDIDATES = new Set(['fulong','anping','annan','budai','qigu','kaohsiung_harbor','tamsui','magong',
   'guishan_island','xiaoliuqiu','penghu_bay','wuci_harbor','zengwen_estuary','dadu_estuary','taijiang_wetland',
-  'kouhu','dongshi_pond','beimen','fangyuan','yongan','linbian','jiadong','xuejia','sihu']);
+  'kouhu','dongshi_pond','beimen','fangyuan','yongan','linbian','jiadong','xuejia','sihu','dajiashore76','donggang76','eluanbi76','yonganport76']);
 
 const VECTOR = { buildings: ['buildings'], osm: ['roads', 'landuse', 'water'] };
 const Z = 14;
@@ -200,6 +205,7 @@ function validateSelection(selected) {
   }
 }
 
+// COVER_RUN=<新目錄> COVER_VIEWS=1 同時保存每處方框的日間斜視及北向俯視。
 // 同一批選區另跑實際瀏覽器生成，與原始圖磚的檢查分開計時和報告。
 async function inspectModels(plan, url) {
   const run=process.env.COVER_RUN;
@@ -290,6 +296,22 @@ async function inspectModels(plan, url) {
         if (sample.invalid || sample.invalidGrid || sample.contextLost || !sample.frames) errors.push('模型幾何或渲染異常');
         if (/未完整|未載入/.test(sample.farm)) errors.push('田園圖資不完整');
         if(run && variant.id==='square-1.6' && !errors.length){
+          if(process.env.COVER_VIEWS==='1'){
+            const frame=await (await page.$('#viewer')).contentFrame();
+            await page.addStyleTag({content:'body > :not(#viewer){visibility:hidden!important}'});
+            await frame.addStyleTag({content:'.ui{display:none!important}'});
+            await frame.evaluate(()=>{__ui.setStage(1);__diorama.clean()});
+            for(const [suffix,az,el,zoom] of [['-full',142,45,4.4],['',180,89.9,3.5]]){
+              const frames=await frame.evaluate(([a,e,z])=>{
+                __diorama.setCamera(a,e,z,[0,0,0]);
+                return __diorama.frames();
+              },[az,el,zoom]);
+              await frame.waitForFunction(n=>__diorama.frames()>n,frames,{timeout:5000});
+              await page.waitForTimeout(650);
+              const image=await page.screenshot({clip:{x:240,y:0,width:800,height:800}});
+              await writeFile(out+'/'+site.id+suffix+'.png',image,{flag:'wx'});
+            }
+          }
           const masks=await page.evaluate(()=>{
             const w=document.querySelector('#viewer').contentWindow,p=Object.values(window.__dioramaPacks)[0];
             return {mask:w.__diorama.surfaceMask(),base:w.__diorama.surfaceMask(160,true),

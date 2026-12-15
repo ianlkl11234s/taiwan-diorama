@@ -132,6 +132,10 @@ export function sceneProfile({ meta = {}, blds = [], landuse = [], water = [], t
     }
   }
   const targetHeight = Math.max(terrain.heightAt(x, y), surf?.seaLevel ?? -Infinity) / 1000;
-  const [label, style] = kindInfo[kind];
+  // Keep the mixed label. Where several mapped layers are present, a
+  // white study model hides field edges, runways and industrial roofs.
+  const [label, defaultStyle] = kindInfo[kind];
+  const style = kind==='mixed' && meta.satellite?.valid &&
+    (density>=30 || farmArea>extent*.03 || meta.pondPlain?.area>extent*.1) ? 'city' : defaultStyle;
   return { kind, label, style, view: { az, el, dist: distance * scale, target: [x / 1000, targetHeight, -y / 1000] } };
 }

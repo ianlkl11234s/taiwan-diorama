@@ -17,6 +17,12 @@ const pond = profile({ water: Array.from({ length: 12 }, (_, i) => ({ kind: 'pon
 assert.deepEqual(pond.view.target.slice(0, 3).map(v => Number(v.toFixed(3))), [0.315, 0.04, -0.405]);
 assert.ok(pond.view.dist > 0 && pond.view.target.every(Number.isFinite), 'view 必須是可用 km 座標');
 assert.equal(profile({}).kind, 'mixed');
+const mixedBlocks=Array.from({length:200},()=>({h:10,rings:ring(0,0,4,4)}));
+assert.equal(profile({blds:mixedBlocks}).style,'white');
+const mapped=profile({meta:{...base,satellite:{valid:3200}},blds:mixedBlocks});
+assert.equal(mapped.kind,'mixed');
+assert.equal(mapped.style,'city');
+assert.equal(profile({meta:{...base,satellite:{valid:3200}}}).style,'white');
 const eastSea = {...surf(0), WL: new Float32Array([NaN,NaN,0,NaN,NaN,0,NaN,NaN,0])};
 assert.equal(profile({surf:eastSea}).view.az,90);
 assert.equal(profile({water:[{kind:'river',rings:ring(-1100,-60,2200,120)}]}).view.az,102);

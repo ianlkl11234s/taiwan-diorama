@@ -267,6 +267,32 @@ async function readIsland() {
   return { island: new Int16Array(buf), coarse: false, missing: 0 };
 }
 
+// Use only complete island patches in frames without detailed local terrain.
+// The header holds west and north in arcseconds and the grid dimensions.
+async function readRelief([west,south,east,north]){
+  const {data}=await loadTile('dem:island-relief',async()=>{
+    const response=await timed(fetch(new URL('./island-relief.bin',import.meta.url)));
+    if(!response.ok)throw new NetError('離島地形補片未載入');
+    const data=await response.arrayBuffer();
+    stats.bytes+=data.byteLength;
+    return {data};
+  },true);
+  const view=new DataView(data);
+  const count=view.getInt32(0,true);
+  let i=4;
+  for(let k=0;k<count;k++){
+    const x=view.getInt32(i,true),y=view.getInt32(i+4,true);
+    const w=view.getInt32(i+8,true),h=view.getInt32(i+12,true);
+    i+=16;
+    if(w<2 || h<2 || i+2*w*h>data.byteLength)return null;
+    if(west*3600>x && east*3600<x+w-1 && north*3600<y && south*3600>y-h+1){
+      return {x,y,w,h,z:new Int16Array(data,i,w*h)};
+    }
+    i+=2*w*h;
+  }
+  return null;
+}
+
 export async function readDEM(bb, z = 13) {
   const [west, south, east, north] = bb;
   if (west > 121 + 3292 / 3600 && east < 121 + 3548 / 3600 &&
@@ -288,7 +314,9 @@ export async function readDEM(bb, z = 13) {
   // 陸地像素幾乎全是整數公尺＝只有 GEBCO（20 m DTM 解出來帶小數）
   let land = 0, frac = 0;
   for (const t of tiles.values()) for (const v of t.d) if (v > 0) { land++; if (v !== Math.round(v)) frac++; }
-  return { z, tiles, missing: missing.length, land_px: land, coarse: land > 200 && frac < 0.02 * land };
+  const coarse=land>200 && frac<.02*land;
+  const relief=coarse ? await readRelief(bb).catch(()=>null) : null;
+  return { z, tiles, missing:missing.length, land_px:land, coarse, relief };
 }
 // 在 (lon, lat) 取高程（雙線性；跨圖磚時逐點各自取）
 export function sampleDEM(dem, lon, lat) {
@@ -331,5 +359,16 @@ export function sampleDEM(dem, lon, lat) {
   };
   const x0 = Math.floor(X), y0 = Math.floor(Y), fx = X - x0, fy = Y - y0;
   const a = px(x0, y0), b = px(x0 + 1, y0), c = px(x0, y0 + 1), d = px(x0 + 1, y0 + 1);
-  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  const original=(a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy;
+  if(!dem.relief)return original;
+  const {x,y,w,h,z:heights}=dem.relief;
+  const col=lon*3600-x,row=y-lat*3600;
+  if(col<0 || row<0 || col>=w-1 || row>=h-1)return original;
+  const j=Math.floor(col),i=Math.floor(row),u=col-j,v=row-i,k=i*w+j;
+  const height=((heights[k]*(1-u)+heights[k+1]*u)*(1-v)+
+    (heights[k+w]*(1-u)+heights[k+w+1]*u)*v)/10;
+  // Preserve the regional seabed away from the shoreline.
+  if(height>=0 || !Number.isFinite(original))return height;
+  const blend=Math.min(1,Math.max(0,(-height-2)/22));
+  return height+(Math.min(height*.55,original)-height)*blend;
 }

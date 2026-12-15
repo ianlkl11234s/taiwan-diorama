@@ -20,3 +20,20 @@ export function inlandWater(shader) {
     }
     #include <opaque_fragment>`);
 }
+
+// Distance to the nearest dry grid cell in metres. The frame itself is not
+// a shoreline. Only colour is interpolated, not lake extent or elevation.
+export function lakeDistance({M,WL,step,seaLevel}) {
+  const d=Float32Array.from(WL,v=>Number.isFinite(v) && v!==seaLevel ? 64 : 0);
+  const diagonal=Math.SQRT2*step;
+  for(const dir of [1,-1]){
+    for(let i=dir>0?0:d.length-1;i>=0 && i<d.length;i+=dir){
+      if(!d[i])continue;
+      const x=i%M,prev=i-dir*M;
+      if(x-dir>=0 && x-dir<M)d[i]=Math.min(d[i],d[i-dir]+step);
+      if(prev<0 || prev>=d.length)continue;
+      d[i]=Math.min(d[i],d[prev]+step,x?d[prev-1]+diagonal:64,x<M-1?d[prev+1]+diagonal:64);
+    }
+  }
+  return Uint8Array.from(d,v=>Math.round(255*v/64));
+}

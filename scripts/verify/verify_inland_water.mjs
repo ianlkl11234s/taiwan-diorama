@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { smoothWaterColourDepth, waterGeometry, connectTidalMargin } from '../../web/geometry.js';
-import { inlandWater } from '../../web/inland-water.js';
+import { inlandWater, lakeDistance } from '../../web/inland-water.js';
 
 const shader = { fragmentShader: 'void main() {\n#include <opaque_fragment>\n}' };
 inlandWater(shader);
@@ -84,4 +84,35 @@ delete globalThis.document;
   assert.equal(WL[22],1);
   for(const i of [13,18,21,23,7,8,9])assert.ok(Number.isNaN(WL[i]));
   assert.deepEqual([...margin.keys()].filter(i=>margin[i]),[14,15,16]);
+}
+
+const inland=waterGeometry([{...lake,kind:'reservoir'}],surf);
+assert.ok(inland.attributes.aInland.array.every(v=>v===1));
+assert.equal(waterGeometry([{...lake,kind:'pond'}],surf).attributes.aInland,undefined);
+const levels=new Float32Array(25).fill(3);
+levels[12]=NaN;
+levels[24]=0;
+const ds=lakeDistance({M:5,WL:levels,step:5,seaLevel:0});
+assert.equal(ds[12],0);
+assert.equal(ds[24],0);
+assert.ok(ds[0]>ds[6] && ds[6]>ds[7]);
+assert.equal(ds[7],ds[11]);
+assert.equal(ds[7],ds[13]);
+assert.ok(Number.isNaN(levels[12]));
+assert.equal(lakeDistance({M:5,WL:new Float32Array(25).fill(1),step:5,seaLevel:null})[0],255);
+
+// Open sea may reach a low gap but never an isolated patch or a high wall.
+{
+  const M=5,E=new Float32Array(25).fill(3),WL=new Float32Array(25).fill(NaN);
+  const shore={n:M,values:new Uint8Array(25).fill(255),clear:new Uint8Array(25).fill(1)};
+  const margin=new Uint8Array(25);
+  WL[10]=0;
+  for(const i of [10,11,12,13,14,15,16])margin[i]=3;
+  E[12]=8;
+  shore.clear[15]=0;
+  WL[16]=2;
+  assert.equal(connectTidalMargin(E,WL,M,0,margin,shore),1);
+  assert.equal(WL[11],0);
+  assert.equal(WL[16],2);
+  for(const i of [12,13,14,15])assert.ok(Number.isNaN(WL[i]));
 }

@@ -71,7 +71,7 @@ export function pointInPoly(x, y, rings) {
 }
 
 // ---------- 顯示用的表面網格 E（公尺，未誇大） ----------
-export function buildSurface(grid, half, N, water, seaLevel = null, shore = null, roads = [], buildings = []) {
+export function buildSurface(grid, half, N, water, seaLevel = null, shore = null, roads = [], buildings = [], marine = []) {
   const M = N + 1, step = (2 * half) / N;
   const E = new Float32Array(M * M);
   const base = new Float32Array(M * M);
@@ -145,7 +145,7 @@ export function buildSurface(grid, half, N, water, seaLevel = null, shore = null
     WL[k]=seaLevel;
   }
   const surface={ E, N, M, step, half, waterLevels, WL, seaLevel };
-  tidalBanks(cg,water,roads,buildings,surface,shore);
+  tidalBanks(cg,water,roads,buildings,surface,shore,marine);
   return surface;
 }
 
@@ -155,16 +155,20 @@ export function connectTidalMargin(E,WL,M,level,margin,shore) {
   const queue=new Int32Array(margin.length);
   let head=0,tail=0;
   for(let i=0;i<margin.length;i++){
-    if(margin[i]===2 && WL[i]===level)queue[tail++]=i;
+    if((margin[i]===2 || margin[i]===3) && WL[i]===level){
+      margin[i]=0;
+      queue[tail++]=i;
+    }
   }
   let added=0;
   while(head<tail){
     const i=queue[head++],c=i%M;
     for(const j of [i-M,i+M,c?i-1:-1,c<M-1?i+1:-1]){
-      if(margin[j]!==1)continue;
+      const outside=margin[j]===3;
+      if(!outside && margin[j]!==1)continue;
       margin[j]=0;
       if(WL[j]===level){queue[tail++]=j;continue}
-      if(Number.isFinite(WL[j]) || !(E[j]>=level && E[j]<=level+1.5))continue;
+      if(Number.isFinite(WL[j]) || !(E[j]>=level && E[j]<=level+(outside?5:1.5)))continue;
       const u=(j%M)/(M-1),v=Math.floor(j/M)/(M-1);
       const col=Math.min(shore.n-1,Math.floor(u*shore.n)),row=Math.min(shore.n-1,Math.floor(v*shore.n));
       if(!shore.clear[row*shore.n+col] || waterSupport(shore,u,v)<.91)continue;
@@ -179,11 +183,11 @@ export function connectTidalMargin(E,WL,M,level,margin,shore) {
   return added;
 }
 
-function tidalBanks(cg,water,roads,buildings,surf,shore) {
+function tidalBanks(cg,water,roads,buildings,surf,shore,marine) {
   const {E,WL,M,half,step,seaLevel}=surf;
   if(!shore?.recent || !shore.clear || seaLevel===null)return;
   const rivers=water.filter(w=>w.level===seaLevel && ['river','riverbank','tidal'].includes(w.kind));
-  if(!rivers.length)return;
+  if(!rivers.length && !marine.length)return;
   const path=(points,closed)=>{
     for(const [i,[x,y]] of points.entries()){
       const u=(half+x)/step,v=(half-y)/step;
@@ -199,6 +203,9 @@ function tidalBanks(cg,water,roads,buildings,surf,shore) {
   cg.clearRect(0,0,M,M);
   cg.lineJoin='round';
   cg.lineWidth=80/step;
+  // Blue marks only the seaward side of a closed OSM coastline.
+  cg.fillStyle='#00f';
+  for(const rings of marine)shape(rings);
   cg.strokeStyle='#800000';
   cg.fillStyle='#fff';
   for(const w of rivers){
@@ -214,7 +221,7 @@ function tidalBanks(cg,water,roads,buildings,surf,shore) {
     cg.lineWidth=(r.w||4)/step+1;cg.stroke();
   }
   const data=cg.getImageData(0,0,M,M).data,margin=new Uint8Array(M*M);
-  for(let i=0;i<margin.length;i++)if(data[i*4+3]>=128)margin[i]=data[i*4+1]>=128?2:data[i*4]>=120?1:0;
+  for(let i=0;i<margin.length;i++)if(data[i*4+3]>=128)margin[i]=data[i*4+1]>=128?2:data[i*4]>=120?1:data[i*4+2]>=128?3:0;
   connectTidalMargin(E,WL,M,seaLevel,margin,shore);
   surf.tidalMargin={n:M,cells:margin};
 }
@@ -1217,9 +1224,11 @@ export function waterGeometry(water, surf, clipRing = null) {
   }
 
   const seaVertices = D.length;
+  const lakeRanges=[];
   water.forEach((w, wi) => {
     if (surf.seaLevel !== null && Math.abs(surf.waterLevels[wi] - surf.seaLevel) < 0.05) return;
     const lvl = surf.waterLevels[wi];
+    const first=D.length;
     const contour = w.rings[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = w.rings.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
@@ -1241,12 +1250,20 @@ export function waterGeometry(water, surf, clipRing = null) {
         [A,ab,ca, ab,u,bc, ca,bc,v, ab,bc,ca].forEach(vertex);
       } else [A,u,v].forEach(vertex);
     }
+    if(w.area>=10000 && ['lake','reservoir','basin','river','water'].includes(w.kind)){
+      lakeRanges.push([first,D.length]);
+    }
   });
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   g.setAttribute('aDepth', new THREE.Float32BufferAttribute(D, 1));
   g.setAttribute('aShore', new THREE.Float32BufferAttribute(SH, 1));
+  if(lakeRanges.length){
+    const lake=new Uint8Array(D.length);
+    for(const [a,b] of lakeRanges)lake.fill(1,a,b);
+    g.setAttribute('aInland',new THREE.BufferAttribute(lake,1));
+  }
   g.userData.seaVertices = seaVertices;
   g.computeVertexNormals();
   return g;

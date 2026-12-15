@@ -55,3 +55,27 @@ assert.equal(fringe.h,dense.h);
 cover.samples[53]=cover.samples[57]=0;
 assert.equal(plantingSites(mature)[0].radius,dense.radius,'unknown neighbours are not openings');
 console.log('verify_vegetation: ok');
+
+// Same worker sampling function, without importing browser-only PMTiles URLs.
+{
+  const {readFile}=await import('node:fs/promises');
+  const {Grid,bbox,inPoly,mulberry32}=await import('../../web/gen/geom.js');
+  const {coverAt}=await import('../../web/gen/worldcover.js');
+  const source=await readFile(new URL('../../web/gen/build.js',import.meta.url),'utf8');
+  const buildTrees=Function('Grid','bbox','inPoly','mulberry32','coverAt','TRAIL',
+    source.slice(source.indexOf('function buildTrees('))+';return buildTrees;')(Grid,bbox,inPoly,mulberry32,coverAt,new Set());
+  const forest={n:20,half:200,step:20,samples:new Uint8Array(400).fill(10)};
+  const rect=(left,right)=>[[[left,-200],[right,-200],[right,200],[left,200]]];
+  const make=()=>buildTrees({seed:1,canopy_res:10,tree_keep:1,tree_min_h_urban:3},null,200,null,
+    [{_g:rect(-180,-145)}],[{_g:[[0,-200],[0,200]],w:10}],[],null,forest,
+    [{rings:rect(-120,-60)}],[{kind:'runway',rings:rect(50,125)}]).trees;
+  const trees=make();
+  assert.deepEqual(trees,make());
+  assert.ok(trees.length>100);
+  for(let i=0;i<trees.length;i+=3){
+    const x=trees[i];
+    assert.ok(Math.abs(x)>=6 && (x<50 || x>125) && (x< -180 || x> -145) && (x< -120 || x> -60));
+  }
+  forest.samples.fill(0);
+  assert.equal(make().length,0);
+}

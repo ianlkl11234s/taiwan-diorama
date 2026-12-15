@@ -1,7 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
-import { auditSites } from './worldcover.js';
+import { auditSites, coverAt } from './worldcover.js';
 import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from './landscapes.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
@@ -249,7 +249,10 @@ export async function build(params, progress = () => {}, env = {}) {
 
   // 6) 樹
   progress('樹', 0.85);
-  const { trees: rawTrees, stats: treeStats } = can ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing) : { trees: new Float32Array(0), stats: {} };
+  // Outside canopy coverage only. Missing tiles inside the measured region
+  // must not silently turn into synthetic trees.
+  const forestCover=!covered && cover?.samples.includes(10) ? cover : null;
+  const { trees: rawTrees, stats: treeStats } = can || forestCover ? buildTrees(o, P, half, can, blds, os.roads, os.land, clipRing, forestCover, water, landscape) : { trees: new Float32Array(0), stats: {} };
   const trees = clearTrailTrees(rawTrees, trails);
   treeStats.dropped_on_trails = (rawTrees.length - trees.length) / 3;
   mark('trees');
@@ -280,10 +283,15 @@ export async function build(params, progress = () => {}, env = {}) {
   if (landscape.skipped) missing.push('部分地景輪廓無法裁切');
   if (!trails) missing.push('步道圖磚載入失敗，未生成步道');
   // 高程幾乎全是整數＝這裡只有 GEBCO（全球海底地形，約 450 m 一格），不是 20 m DTM（例如馬祖）
-  const coarse = dem.coarse;
+  const coarse = dem.coarse && !dem.relief;
+  if(dem.relief)estimates.push('離島地形以約 30 m 高程和 OSM 岸線補足，近岸水深為推估');
   if (dem.island) estimates.push('龜山島近岸缺深度處以離岸緩坡補足，海床僅供視覺參考');
   if (coarse) missing.push('這裡沒有 20 m 數值地形，地形只有全球海底地形 GEBCO 的粗略高度（約 450 m 一格），山形會很平滑');
-  if (!coveredAll) {
+  if(forestCover && trees.length){
+    estimates.push('無樹冠實測的區域依 ESA WorldCover 2021 連續林地推估樹群，位置與樹高為示意');
+    missing.push('此處沒有本島樹冠高度資料，林相為推估');
+    treeStats.estimated=true;
+  }else if (!coveredAll) {
     if (blds.length) missing.push('這裡不在本島樹冠資料範圍內（沒有樹冠；建物由 Overture 開放圖資／官方門牌坐標整合生成）');
     else missing.push(covered ? '方框有一部分在建物與樹冠資料範圍外，那部分沒有畫建物和樹，不代表沒有' : '這裡不在建物與樹冠資料範圍內，模型只有地形、道路與水體');
   }
@@ -302,7 +310,7 @@ export async function build(params, progress = () => {}, env = {}) {
       min_m: round(mn[0], 2), max_m: round(mx[0], 2),
       peak: { x: round(-half + mx[2] * res), y: round(half - mx[1] * res), z: round(mx[0], 2) },
       low: { x: round(-half + mn[2] * res), y: round(half - mn[1] * res), z: round(mn[0], 2) }, nodata_filled_cells: nodata,
-      source: dem.island ? '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : coarse ? '只有 GEBCO' : '內政部 20 m DTM＋GEBCO',
+      source: dem.relief ? 'Skadi 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : dem.island ? '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025（近岸推估）' : coarse ? '只有 GEBCO' : '內政部 20 m DTM＋GEBCO',
     },
     buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, part_splits: partSplits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
@@ -326,13 +334,13 @@ export async function build(params, progress = () => {}, env = {}) {
     water: { file: water.length ? 'water.json' : null, count: water.length, names: [...new Set(water.map((w) => w.name).filter(Boolean))].sort() },
     checks: [],
     sources: {
-      dem: dem.island ? { label: '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025', license: 'USGS SRTM／© OpenStreetMap contributors（ODbL）／GEBCO' } : { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025', license: '政府資料開放授權條款第 1 版／GEBCO' },
+      dem: dem.relief ? {label:'Mapzen Skadi 30 m、OSM 島界、GEBCO 2025',license:'Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. © OpenStreetMap contributors (ODbL) / GEBCO'} : dem.island ? { label: '龜山島 SRTM 30 m＋OSM 島界＋GEBCO 2025', license: 'USGS SRTM／© OpenStreetMap contributors（ODbL）／GEBCO' } : { label: '內政部 20 m 數值地形模型（DTM）2024＋GEBCO 2025', license: '政府資料開放授權條款第 1 版／GEBCO' },
       buildings: bsrc.hasGba ? { label: 'GlobalBuildingAtlas（TUM）建物高度與補底', license: 'CC BY-NC 4.0（GBA，非商用）' } : null,
       ...(bsrc.hasOverture ? { buildings_overture: { label: 'Overture Maps Buildings 2026-11（OSM＋Shi et al. 精細輪廓）', license: 'ODbL（© OpenStreetMap contributors）／CC BY 4.0（Shi et al. 2023）' } } : {}),
       ...(bsrc.hasPermit ? { buildings_permit: { label: '臺北市建築執照套繪圖（樓層校準）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...(bsrc.hasAddr ? { buildings_addr: { label: '各縣市政府門牌位置坐標開放資料（樓層校準、糊塊切分與空白聚落補齊）', license: '政府資料開放授權條款第 1 版' } } : {}),
       ...Object.fromEntries(Object.entries(bsrc.official).map(([k, v]) => [`buildings_${k}`, v])),
-      canopy: { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
+      canopy: treeStats.estimated ? {label:'ESA WorldCover 2021 林地示意，無實測樹高',license:'CC BY 4.0'} : { label: 'Meta × WRI Global Canopy Height Map v2', license: 'CC BY 4.0（Tolan et al. 2024）' },
       ...(cover?.water?.recent ? { optical: {label:'Sentinel-2 L2A · 西部部分地區水岸推估',license:'Contains modified Copernicus Sentinel data (2025)'} } : {}),
       ...(cover ? { worldcover: {label:'ESA WorldCover 2021 v200 · 約 23 m 分類輔助，非即時影像',license:'CC BY 4.0 · Contains modified Copernicus Sentinel data (2021)'} } : {}),
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
@@ -347,7 +355,7 @@ export async function build(params, progress = () => {}, env = {}) {
   meta.build_seconds = round(meta.timing_ms.total / 1000, 1);
   progress('完成', 1);
   return {
-    meta, trails, landscape, cover, height: demA.buffer, buildings: bld, trees: trees.buffer,
+    meta, trails, landscape, marine:reference?.marine, cover, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
     features: { elevated, tanks, bridges: landmarkBridges },
     pois,
@@ -1107,11 +1115,18 @@ function buildRoofs(o, blds) {
 }
 
 // ---------- 樹 ----------
-function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
-  const res = o.canopy_res, ext = half, n = Math.round((2 * ext + res) / res), z = can.z;
+function buildTrees(o, P, half, can, blds, roads, land, clipRing, forestCover, water, landscape) {
+  const res = o.canopy_res, ext = half, n = Math.round((2 * ext + res) / res), z = can?.z;
   const rng = mulberry32(o.seed);
   const cand = [];
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if(forestCover){
+      const x=c*res-ext,y=ext-r*res;
+      if(coverAt(forestCover,x,y)!==10)continue;
+      const stand=.5+.3*Math.sin(x/67+Math.sin(y/93))+.2*Math.cos(y/45-x/78);
+      if(rng()<.5+.48*stand)cand.push([c,r,5+stand*6+3*rng()]);
+      continue;
+    }
     const [lo, la] = P.inv(-ext + c * res, ext - r * res);
     const X = lon2x(lo, z) * 256, Y = lat2y(la, z) * 256;
     const tx = Math.floor(X / 256), ty = Math.floor(Y / 256);
@@ -1125,6 +1140,11 @@ function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
   for (const r of roads) if (!TRAIL.has(r.c)) { const rad = r.w / 2 + 1, b = bbox([r._g]); rg.insert([b[0] - rad, b[1] - rad, b[2] + rad, b[3] + rad], [r._g, rad]); }
   const pg = new Grid(40), gg = new Grid(40);
   for (const l of land) (l.c === 'paved' ? pg : gg).insert(bbox(l._g), l._g);
+  if(forestCover){
+    for(const l of land)if(['farmland','orchard','vineyard','pitch','cemetery'].includes(l.k))pg.insert(bbox(l._g),l._g);
+    for(const w of water)pg.insert(bbox(w.rings),w.rings);
+    for(const f of landscape)if(f.rings && ['solar','runway','taxiway','apron','industrial','orchard','pitch','beach','sand'].includes(f.kind))pg.insert(bbox(f.rings),f.rings);
+  }
   const inAny = (grid, x, y) => { for (const g of grid.query([x, y, x, y])) if (inPoly(x, y, g)) return true; return false; };
   const onRoad = (x, y) => {
     for (const [ln, rad] of rg.query([x, y, x, y])) {
@@ -1175,7 +1195,8 @@ function buildTrees(o, P, half, can, blds, roads, land, clipRing = null) {
   for (const [c, r, h] of cand) {
     const px=-ext+c*res+(rng()-0.5)*res, py=ext-r*res+(rng()-0.5)*res;
     if (Math.max(Math.abs(px),Math.abs(py))>=half-2) continue;
-    const [x,y] = align(px,py);
+    const [x,y] = forestCover ? [px,py] : align(px,py);
+    if(forestCover && coverAt(forestCover,x,y)!==10)continue;
     const inBounds = clipRing
       ? (inRing(x, y, clipRing) && distToRing(x, y, clipRing) >= 3.2)
       : (Math.abs(x) < half - 2 && Math.abs(y) < half - 2);
