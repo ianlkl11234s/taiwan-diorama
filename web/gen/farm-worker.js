@@ -171,7 +171,13 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
     // 補池不參與鄰池傳播、岸線外推或設備定位。
     if(recovered.length){
       // The same dry bank channel as mapped ponds, beneath the water pass.
-      if(farm.mixed.length) lines(recovered.map(([ring])=>[...ring,ring[0]]),'#00bc00',8);
+      const banks=farm.mixed.length && recovered.flatMap(rings=>rings.map(r=>[...r,r[0]]));
+      if(banks) {
+        ctx.filter='blur('+Math.min(18,14*k)+'px)';
+        lines(banks,'#00ed00',68);
+        ctx.filter='none';
+        lines(banks,'#00bc00',10);
+      }
       for(const rings of recovered){
         const [x,y]=rings[0][0];
         // Blue also controls shoreline coverage at antialiased edges. Keep
@@ -180,10 +186,11 @@ const handleMessage = async ({ data: { center, half, clipRing, size, basins, opt
         let tone=180+seed%72;
         if(farm.mixed.length){
           const [lon,lat]=P.inv(x,y);
-          tone=Math.round(196+12*Math.sin(lon*650)+10*Math.cos(lat*880)+seed%36);
+          tone=Math.round(202+10*Math.sin(lon*650)+8*Math.cos(lat*880)+seed%26);
         }
         area(rings,'rgb(0,0,'+tone+')',0);
       }
+      if(banks) lines(banks,'#00eb00',5);
       const extra=ctx.getImageData(0,0,size,size).data;
       for(let i=0;i<extra.length;i+=4)if(extra[i+3] && !pixels[i] && !pixels[i+2]){
         pixels[i+1]=Math.max(pixels[i+1],Math.round(extra[i+1]*extra[i+3]/255));

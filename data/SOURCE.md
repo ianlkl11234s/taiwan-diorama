@@ -127,3 +127,7 @@ COVER_REFERENCE=p69-reference COVER_BASELINE=extended60 REQUIRE_SENTINEL=1 node 
 ```sh
 PERF_LONG=1 PERF_RANGE_ORIGIN=http://127.0.0.1:4385 PERF_RANGE_USERS=6 node scripts/verify/verify_perf70.mjs http://127.0.0.1:4417 next71
 ```
+
+### P71 漁電混合區分池
+
+沿用 P61 的來源和排除條件。混合候選批次先在 4 m 網格內縮狹長邊角，合併連續水格，簡化輪廓後再與原區塊相交。依各塊長軸分割，共用約 5 m 示意池埂；面積低於 2,200 m²、寬不足 26 m 或過細長的候選排除。較大分池的群聚中心距改用 132 m，非混合批次維持原規則。這些池界、水色及草帶均為示意，未新增水域界址或設施資料。

@@ -1,6 +1,7 @@
 // Satellite detections are often whole clusters. Fit small separate illustrative
 // basins only inside the supported gaps. These are never equipment sites.
-import { centroid, minRect } from './geom.js';
+import pc from 'polygon-clipping';
+import { centroid, minRect, polyArea, simplifyRing, fnv1a } from './geom.js';
 
 export function eligibleWater(p) {
   return p?.nlsc_code === '0102' && (p.solar_symbiotic === false || p.solar_symbiotic === 0) &&
@@ -31,39 +32,107 @@ function districtAngle(roads, basins, local=false) {
 
 // 4 m cells, 4 m shared dikes. Test whole rectangles including their interiors.
 // The limited search prevents a single detection becoming an oversized lake.
-export function fitBasins(cells,n,cap=180,interior=false){
+export function fitBasins(cells,n,cap=180){
   const boxes=[];
-  // Reserve the broad interiors first. Otherwise the first diagonal edge
-  // consumes the budget as a staircase of narrow ponds on one side only.
-  for(const minArea of interior ? [270,84] : [84]) {
-    for(let y=0;y<=n-7 && boxes.length<cap;y++) for(let x=0;x<=n-7 && boxes.length<cap;x++){
-      if(!cells[y*n+x])continue;
-      const depth=interior ? 14+Math.floor(y/35)%4 : 20;
-      let w=Math.min(interior ? 22 : 26,n-x),best=0,width=0,height=0;
-      for(let h=1;h<=Math.min(depth,n-y) && w>=7;h++){
-        let j=0;
-        while(j<w && cells[(y+h-1)*n+x+j])j++;
-        w=j;
-        if(h>=7 && w>=7 && w*h>=minArea && w*h>best){
-          best=w*h;width=w;height=h;
-        }
+  for(let y=0;y<=n-7 && boxes.length<cap;y++) for(let x=0;x<=n-7 && boxes.length<cap;x++){
+    if(!cells[y*n+x])continue;
+    let w=Math.min(26,n-x),best=0,width=0,height=0;
+    for(let h=1;h<=Math.min(20,n-y) && w>=7;h++){
+      let j=0;
+      while(j<w && cells[(y+h-1)*n+x+j])j++;
+      w=j;
+      if(h>=7 && w>=7 && w*h>=84 && w*h>best){
+        best=w*h;width=w;height=h;
       }
-      if(!best)continue;
-      boxes.push([x,y,width,height]);
-      for(let i=y;i<y+height;i++)cells.fill(0,i*n+x,i*n+x+width);
-      x+=width-1;
     }
+    if(!best)continue;
+    boxes.push([x,y,width,height]);
+    for(let i=y;i<y+height;i++)cells.fill(0,i*n+x,i*n+x+width);
+    x+=width-1;
   }
   return boxes;
 }
 
+// Merge identical scanline runs before tracing water blocks. Roads, holes and
+// canals are already cut from this grid. No rectangle may bridge a dry cell.
+export function divideBlocks(cells,n,xy,cap=360) {
+  // Smooth the 20 m evidence staircase inward only. Thin spurs and narrow
+  // necks cannot carry a pond. Never grow into an excluded cell.
+  const interior=new Uint8Array(cells.length);
+  for(let y=3;y<n-3;y++)for(let x=3;x<n-3;x++){
+    const i=y*n+x;
+    if(!cells[i])continue;
+    let count=0;
+    for(let j=-3;j<=3;j++)for(let k=-3;k<=3;k++) count+=cells[i+j*n+k];
+    if(count>=32)interior[i]=1;
+  }
+  cells=interior;
+  const strips=[];
+  let prev=new Map();
+  for(let y=0;y<n;y++){
+    const next=new Map();
+    for(let x=0;x<n;){
+      if(!cells[y*n+x]){x++;continue}
+      const left=x;
+      while(x<n && cells[y*n+x])x++;
+      const key=left*(n+1)+x;
+      let strip=prev.get(key);
+      if(strip)strip[3]=y+1;
+      else {
+        strip=[left,y,x,y+1];
+        strips.push(strip);
+        if(strips.length>6000)return [];
+      }
+      next.set(key,strip);
+    }
+    prev=next;
+  }
+  if(!strips.length)return [];
+  const blocks=pc.union(...strips.map(([x,y,u,v])=>[[[x,y],[u,y],[u,v],[x,v],[x,y]]]));
+  const out=[];
+  function split(rings,level){
+    if(out.length>=cap || level>14)return;
+    const area=polyArea(rings);
+    if(area<2200)return;
+    const {cx,cy,L,W,ang}=minRect(rings);
+    if(W<26)return;
+    const seed=fnv1a(Math.round(cx)+','+Math.round(cy));
+    if(area<9000+seed%6200 && L<195){
+      if(L<4.5*W && area>.44*L*W)out.push(rings);
+      return;
+    }
+    // Subdivide along this block's own long axis. Each cut is shared by
+    // both banks. Slightly skew secondary dikes to avoid a repeating grid.
+    const a=ang+((seed%101)/100-.5)*.19, c=Math.cos(a),s=Math.sin(a);
+    const d=((seed>>>10)%101/100-.5)*.25*L;
+    const point=(u,v)=>[cx+(u+d)*c-v*s,cy+(u+d)*s+v*c];
+    for(const side of [-1,1]){
+      const w=side*2*L;
+      const clip=[point(0,-L),point(w,-L),point(w,L),point(0,L),point(0,-L)];
+      for(const part of pc.intersection(rings,[clip]))
+        split(part.map(r=>r.slice(0,-1)),level+1);
+    }
+  }
+  for(const block of blocks.sort((a,b)=>polyArea(b)-polyArea(a))){
+    if(polyArea(block)<138 || out.length>=cap)break;
+    // A simplified chord can cut across an inlet or a building hole.
+    // Intersect again before projection so simplification only removes water.
+    const smooth=block.map(r=>simplifyRing(r,2.2) || r);
+    for(const piece of pc.intersection(block,smooth)){
+      if(polyArea(piece)<138)continue;
+      split(piece.map(r=>r.slice(0,-1).map(([x,y])=>xy(x,y))),0);
+    }
+  }
+  return out;
+}
+
 // A lone patch of dark pixels may be shade or seasonally wet ground.
 // Accept groups of three or more, or a gap beside an existing basin.
-export function clusteredBasins(proposals, basins) {
+export function clusteredBasins(proposals, basins, reach=85) {
   if (!proposals.length) return [];
   const mapped = basins.map(centroid);
   const centers = proposals.map(centroid);
-  const near = ([x,y],[u,v]) => (x-u)**2+(y-v)**2 <= 85**2;
+  const near = ([x,y],[u,v]) => (x-u)**2+(y-v)**2 <= reach**2;
   const keep = new Set(), seen = new Set();
   for (let i=0; i<centers.length; i++) {
     if (seen.has(i)) continue;
@@ -129,7 +198,11 @@ export function recoverBasins(farm,basins,opts,half,clipRing) {
     const h=terrain.data[Math.round((terrain.ext-y)/terrain.res)*terrain.n+Math.round((terrain.ext+x)/terrain.res)];
     if(h>0 && h<(pixels[i*4+1] ? 100 : 10))cells[i]=1;
   }
-  const proposals=fitBasins(cells,n,mixed ? 360 : 180,mixed).map(([x,y,w,h])=>[
+  if(mixed){
+    try { return clusteredBasins(divideBlocks(cells,n,xy),basins,132); }
+    catch { return []; }
+  }
+  const proposals=fitBasins(cells,n).map(([x,y,w,h])=>[
     [xy(x+.5,y+.5),xy(x+w-.5,y+.5),xy(x+w-.5,y+h-.5),xy(x+.5,y+h-.5)]
   ]);
   return clusteredBasins(proposals,basins);

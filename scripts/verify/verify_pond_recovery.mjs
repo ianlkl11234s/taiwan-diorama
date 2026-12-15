@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { clusteredBasins, eligibleWater, mixedWater, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
+import { clusteredBasins, eligibleWater, mixedWater, divideBlocks, fitBasins, recoverBasins } from '../../web/gen/pond-recovery.js';
+import { inPoly, polyArea } from '../../web/gen/geom.js';
 import { protectLowlands } from '../../web/gen/landscapes.js';
 
 const detection={nlsc_code:'0102',solar_symbiotic:false};
@@ -15,9 +16,21 @@ assert.deepEqual(recoverBasins({candidates:[[]]},[],{cover:null},80),[]);
 const n=80, mask=new Uint8Array(n*n).fill(1);
 for(let i=0;i<n;i++)mask[i*n+35]=0;
 mask[19*n+10]=0;
-const interiors=fitBasins(mask.slice(),n,5,true);
-assert.equal(interiors.length,5);
-assert.ok(interiors.every(([x,y,w,h])=>w*h>=270 && (x>35 || x+w<=35)));
+const project=(x,y)=>[4*x,4*y];
+const ponds=divideBlocks(mask,n,project);
+assert.ok(ponds.length>=4);
+assert.ok(ponds.some(([ring])=>ring.some(([x,y],i)=>{
+  const [u,v]=ring[(i+1)%ring.length];
+  return Math.abs(x-u)>3 && Math.abs(y-v)>3;
+})), 'secondary banks should follow skew cuts');
+assert.equal(divideBlocks(mask,n,project,2).length,2);
+assert.deepEqual(divideBlocks(mask,n,project),ponds);
+assert.ok(ponds.every(p=>polyArea(p)>=2200 && polyArea(p)<15200));
+for(let i=0;i<mask.length;i++){
+  const [x,y]=project(i%n+.5,Math.floor(i/n)+.5);
+  const hits=ponds.filter(p=>inPoly(x,y,p)).length;
+  assert.ok(hits<=mask[i],'shared partitions must not overlap or fill a hole');
+}
 const boxes=fitBasins(mask.slice(),n);
 assert.ok(boxes.length>4);
 assert.equal(fitBasins(mask.slice(),n,2).length,2);
