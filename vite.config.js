@@ -94,7 +94,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      input: { app: resolve(ROOT, 'web/index.html'), viewer: resolve(ROOT, 'web/viewer.html') },
+      input: { app: resolve(ROOT, 'web/index.html'), viewer: resolve(ROOT, 'web/viewer.html'), glass: resolve(ROOT, 'web/glass.html') },
     },
   },
   worker: { format: 'es' },

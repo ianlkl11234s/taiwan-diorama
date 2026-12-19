@@ -19,6 +19,8 @@ body.light{background:#fafaf9;color:#223e46}
 .light button:hover{border-color:#304c52}
 .light input{accent-color:#43666c}
 @media(max-width:760px){header section{justify-content:space-between;gap:4px}output{font-size:10px}nav button{padding:7px 9px}small{font-size:10px}}
+aside{position:absolute;bottom:.6%;width:100%;text-align:center;font-size:10px}
+aside a{color:inherit}
 </style>
 <body class="light">
 <canvas aria-label="信義區玻璃切片模型，拖曳旋轉"></canvas>
@@ -26,6 +28,7 @@ body.light{background:#fafaf9;color:#223e46}
 <footer><div><button class="scene" aria-pressed="true">山城全景</button><button class="scene" aria-pressed="false">街區近景</button><button id="play">暫停</button></div>
 <label>合攏<input id="spread" type="range" min="0" max="1000" value="0">展開</label>
 <label>玻璃片數<input id="count" type="range" min="15" max="65" step="2" value="35"><b>35</b></label><span>拖曳旋轉視角</span></footer>
+<aside><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://github.com/ianlkl11234s/taiwan-diorama#資料來源與授權">資料來源與授權</a></aside>
 <script type="module">
 import { T101 } from './landmarks-geo.js';
 const [buildings, roads, dem] = await Promise.all([
