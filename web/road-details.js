@@ -1,7 +1,7 @@
 // Source-led road fittings; input coordinates are local east/north metres.
 import * as THREE from 'three';
 import { laneLayout, roadProfile, signalOffset, signalColor } from './vehicles.js';
-import { S, surfaceHeight } from './geometry.js';
+import { S, surfaceHeight, pointInPoly } from './geometry.js';
 import { Grid } from './gen/geom.js';
 
 const DRIVE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service']);
@@ -39,7 +39,7 @@ function nearestRoad(index, x, y, limit = 18) {
   return found;
 }
 
-export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, picker, points = [] } = {}) {
+export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, picker, points = [], water = [], lines = [] } = {}) {
   const group = new THREE.Group();
   group.name = 'road-details';
   const counts = { lanes: 0, curbs: 0, sidewalks: 0, medians: 0, guardrails: 0, crossings: 0, signals: 0, lamps: 0, railCrossings: 0 };
@@ -47,6 +47,8 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
   const elevated = (feats.elevated || []).filter(r => DRIVE.has(r?.c) && r.w >= 5 && r.pts?.length > 1).map(r => ({ ...r, b: 1, elevated: true }));
   const usable = [...roads, ...elevated].filter(r => DRIVE.has(r?.c) && r.w >= 5 && r.pts?.length > 1);
   const ground = (x, y) => surfaceHeight(surf,x,y);
+  const obstacles=[...lines,...elevated];
+  const inWater = (x, y) => water.some(({rings}) => pointInPoly(x, y, rings));
   const valid = (x, y, margin = 1) => (!inside || inside(x, y, margin)) && !(picker?.pick && picker.pick(x, y, margin + 1) >= 0);
   const layerOf=road=>String(road.layer??0);
   const roadIndex = new Grid(36), nodeIndex = new Grid(18), nodes = [];
@@ -79,7 +81,7 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     if (arms.length >= 3) junctionIndex.insert([p[0], p[1], p[0], p[1]], {p,layer});
   }
   const clear = (road, x, y, radius) => ![...junctionIndex.query([x - radius, y - radius, x + radius, y + radius])].some(({p,layer}) => layer===layerOf(road) && Math.hypot(p[0] - x, p[1] - y) < radius);
-  const signals=new Map(), cases=[], lenses=[[],[],[]], lanes = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
+  const signals=new Map(), crossingMarks=[], cases=[], lenses=[[],[],[]], lanes = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
 
   // The base bridge generator already supplies guardrails. Draw only deck markings on those spans.
   for (const road of usable) {
@@ -157,6 +159,25 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
         const x=p[0]+nx*off,y=p[1]+ny*off;
         if(valid(x,y,.3)) zebra.push({x,y,z:ground(x,y)+.06,angle,w:3.1,d:.42,h:.028});
       }
+      // The marked road surface, rather than a nearest-light guess, defines
+      // the walking endpoints. Broad roads need a separately proven refuge.
+      const half = Math.max(0, road.w / 2 + .48);
+      const from = { x: p[0] - nx * half, y: p[1] - ny * half };
+      const to = { x: p[0] + nx * half, y: p[1] + ny * half };
+      const h0 = ground(from.x, from.y), h1 = ground(to.x, to.y);
+      if (!road.b && layerOf(road)==='0' && road.w <= 8 && [-1,-.5,0,.5,1].every(k=>{
+          const x=p[0]+nx*half*k,y=p[1]+ny*half*k;
+          return valid(x,y,.65) && !inWater(x,y);
+        })
+        && !obstacles.some(r=>r.pts?.some((b,i)=>{
+          if (!i) return false;
+          const a=r.pts[i-1],dx=b[0]-a[0],dy=b[1]-a[1];
+          const t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+          return Math.hypot(p[0]-a[0]-dx*t,p[1]-a[1]-dy*t)<half+(r.w||5)/2;
+        })) && valid(from.x, from.y, .35) && valid(to.x, to.y, .35)
+        && Math.abs(h1 - h0) <= .35) {
+        crossingMarks.push({ road, x: p[0], y: p[1], angle, from: { ...from, h: h0 }, to: { ...to, h: h1 }, length: 2 * half });
+      }
       counts.crossings++;
     } else if (point.kind === 'crossing') {
       railCrossings.push({ x: p[0], y: p[1], z: base + .06, angle, w: .16, d: Math.min(road.w, 10), h: .04 }); counts.railCrossings++;
@@ -178,6 +199,16 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
       stops.push({ x: stopP[0], y: stopP[1], z: ground(...stopP) + .045, angle, w: .34, d: Math.min(road.w * .9, 12), h: .025 }); counts.signals++;
     }
   }
+  // Only signal-protected, short crossings proceed. Red is nine seconds; keep
+  // a staggered start and clearance rather than accelerating pedestrians.
+  const crossings = crossingMarks.flatMap(mark => {
+    const nearby = (signals.get(mark.road) || []).map(signal => ({ signal, d: Math.hypot(signal.x - mark.x, signal.y - mark.y) }))
+      .filter(({ d }) => d <= 32).sort((a, b) => a.d - b.d)[0];
+    if (!nearby) return [];
+    const duration = mark.length / 1.3;
+    if (duration + 2.1 > 9) return [];
+    return [{ ...mark, signalOffset: nearby.signal.offset, duration }];
+  });
   const white = new THREE.MeshStandardMaterial({ color: 0xf4f1df, roughness: .72, transparent: true });
   const grey = new THREE.MeshStandardMaterial({ color: 0xb8b5ab, roughness: .9, transparent: true });
   const side = new THREE.MeshStandardMaterial({ color: 0x99978e, roughness: .95, transparent: true });
@@ -204,5 +235,5 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     }
   }
   update();
-  return { group, counts, update, signals, animate };
+  return { group, counts, update, signals, crossings, animate };
 }

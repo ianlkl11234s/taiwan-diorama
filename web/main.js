@@ -32,6 +32,7 @@ import { createHikingOverlay } from './hiking.js';
 import { stationFootprints } from './gen/transit.js';
 import { measure } from './analytics.js';
 import { loadRailForBox, createRailOverlay } from './rail.js';
+import { createCityGrowth } from './growth.js';
 import tintGrid from '../data/landscape-tints.json';
 import { landscapeTint } from './gen/landscape-tints.js';
 import { ruralFinishes } from './gen/height-review.js';
@@ -271,6 +272,7 @@ const frameColors = { oak: '#d5ac77', walnut: '#88512e', black: '#322d2b' };
 let frameType = 'off', lightMode = 'soft', focal = 0, stand;
 const lensScale = () => Math.tan(THREE.MathUtils.degToRad(16)) / Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
 function setView(name) {
+  if (name!=='film' && $('cameraFilm').checked) releaseCamera();
   const v = VIEWS[name];
   const az = THREE.MathUtils.degToRad(v.az), el = THREE.MathUtils.degToRad(v.el);
   const dist = v.dist * lensScale() * Math.max(1, 0.85 / camera.aspect);
@@ -1194,7 +1196,7 @@ const farmReveal = { value: 1 };
 let farmStart = 0;
 const groundUniforms = {
   ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
-  uGround: { value: groundTex }, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
+  uDistrictAO:{value:1}, uPaving:{value:1}, uGround: { value: groundTex }, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
 };
@@ -1229,7 +1231,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1238,7 +1240,9 @@ function terrainMaterial(st) {
         tc *= 0.96 + 0.08 * gr;
         vec2 guv = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
         vec4 gm = texture2D(uGround, guv);
-        vec3 ltex = texture2D(uLights, guv).rgb;
+        float front = (guv.x + guv.y)*.49;
+        float paved = smoothstep(front, front+.02, uPaving);
+        vec3 ltex = texture2D(uLights, guv).rgb * paved;
         vec3 greenCol = mix(uGreenC, vec3(0.49, 0.67, 0.52), step(2.5, uMode) * 0.7);
         tc = mix(tc, greenCol * (0.95 + 0.09 * gr), gm.g * 0.85);
         tc = mix(tc, uPavedC, gm.b * 0.88);
@@ -1314,13 +1318,13 @@ function terrainMaterial(st) {
           rc *= 1.0 - (0.30 + 0.16 * puddleN) * uRain * isCarRoad;
         }
         float roadMix = min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail) * mix(1.0, 0.28, uEtch);
-        tc = mix(tc, rc, roadMix);
+        tc = mix(tc, rc, roadMix*paved);
         tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92));
         float px = 1.5 / 2048.0;
         float rAvg = 0.25 * (texture2D(uGround, guv + vec2(px, 0.0)).r + texture2D(uGround, guv - vec2(px, 0.0)).r
                            + texture2D(uGround, guv + vec2(0.0, px)).r + texture2D(uGround, guv - vec2(0.0, px)).r);
         float edge = clamp(abs(gm.r - rAvg) * 4.0, 0.0, 1.0) * (1.0 - isTrail);
-        tc *= 1.0 - uCurb * edge;
+        tc *= 1.0 - uCurb * edge*paved;
         // 步道是地表材質的一部分，與車道、路燈分開，隨主題和光影變化。
         vec3 pathColor = mix(uTrailC, vec3(0.56, 0.42, 0.26), 0.46);
         tc = mix(tc, pathColor * (0.83 + 0.28 * grain), gm.a * 0.84);
@@ -1340,7 +1344,7 @@ function terrainMaterial(st) {
             tc = mix(tc, vec3(0.83, 0.99, 0.96), ink * 0.66 * (1.0 - smoothstep(0.25, 0.7, px)));
           }
         }`}
-        tc *= texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r;
+        tc *= mix(1.0, texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r, uDistrictAO);
         // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
         if (uCloud > 0.01) {
           float cm = cloudMask(vXZ, uWeatherTime);
@@ -2607,7 +2611,7 @@ const WEATHER_NAMES = { satellite:'衛星雲影', clear: '晴朗', cloudy: '多�
 function updateDockSummary() {
   const el = $('dockSummaryText');
   if (!el) return;
-  el.textContent = `${current.name}·${MODE_NAMES[exprMode] || '原色'}·${clockLabel(tTimeTarget)}·${WEATHER_NAMES[weather.mode()] || '晴朗'}·${exag.toFixed(1)}×`;
+  el.textContent = `${current.name}·${MODE_NAMES[exprMode] || '原色'}·${$('timeLabel').textContent || clockLabel(tTimeTarget)}·${WEATHER_NAMES[weather.mode()] || '晴朗'}·${exag.toFixed(1)}×`;
 }
 
 function setMode(m) {
@@ -2858,6 +2862,11 @@ const lerpN = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function lerpAngle(a, b, t) { const d = ((b - a + 540) % 360) - 180; return a + d * t; }
 
+// The time slider spans 06:00–24:00. Before 06:00 keep the sun in
+// the east and fade out the same night palette used after sunset.
+function nightAmount(t) {
+  return $('dayFilm').checked && cityTime<12 ? 1-sstep(6,12,cityTime) : sstep(.76,.93,t);
+}
 function sunAt(T) {
   const s = Math.min(1, T / 0.8);
   return { az: 75 + 210 * s, el: Math.max(1.5, Math.min(62 * Math.sin(Math.PI * s), 36 + 14 * Math.sin(Math.PI * s))) };
@@ -2869,7 +2878,7 @@ function timeLook(st, T) {
   const studio = st.id === 'ink' || (st.id === 'white' && tower101);
   const duskK = d.duskWarm ?? 0.55;
   const warm = (1 - sstep(4, 34, el)) * duskK;
-  const nk = sstep(0.76, 0.93, T);
+  const nk = nightAmount(T);
   const isWarmStyle = st.id === 'warm';
   const isPaperStyle = st.id === 'paper';
   const sunC = lerpC(d.sun || '#fff7ec', isWarmStyle ? '#ff9e52' : '#ffad6b', warm);
@@ -2913,7 +2922,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
       env: soft ? 0.27 : 0.16, exposure: 0.92, floorK: 1, bg: '#bcb5ab', fogD: 0,
     });
   }
-  const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
+  const nightK = nightAmount(tTime);
   const cloudK = weather.uniforms.uCloud.value;
   const rainK = weather.uniforms.uRain.value;
 
@@ -3091,6 +3100,7 @@ function setFocus(mode) {
 }
 
 function setStyle(id) {
+  finishGrowth(false);
   const next = STYLES.find(s => s.id === themeId(id)) || STYLES[0];
   if (next !== current) setGlass(next.id === 'fog', true);
   current = next;
@@ -3134,6 +3144,7 @@ function syncTimeQuick(T) {
   document.querySelectorAll('#timeQuick button').forEach(b => markSelected(b, b.dataset.t === k));
 }
 function setTime(T, instant = false) {
+  $('dayFilm').checked=false;
   tTimeTarget = T;
   syncTraffic();
   $('time').value = T;
@@ -3573,11 +3584,181 @@ let transitLayer, loadingTransit, readyPois;
 // a frame, independent of requestAnimationFrame cadence, loading time or tab focus.
 const cityMotion=$('cityMotion');
 let cityTime=0, lastCityTick=null, filmFrame=null;
+// Session B owns placement and disposal. The viewer owns the only clock.
+const cityLayers=new Set();
+function attachCityLayer(layer,anchor) {
+  let holder;
+  if (anchor) {
+    if (!Number.isFinite(anchor.height) || !anchor.center?.every(Number.isFinite) ||
+        anchor.center.length!==2 || !Number.isFinite(anchor.yaw ?? 0)) throw new RangeError('city anchor');
+    const [x,y]=P_PROJ.fwd(...anchor.center);
+    holder=new THREE.Group();
+    holder.position.set(x*S,anchor.height*S,-y*S);
+    holder.scale.setScalar(S);
+    holder.rotation.y=anchor.yaw ?? 0;
+    holder.add(layer.group);
+    model.add(holder);
+  }
+  layer.seek(cityTime,nightAmount(tTime));
+  cityLayers.add(layer);
+  dirty=true;
+  wakeFrame();
+  return ()=>{ cityLayers.delete(layer); holder?.removeFromParent(); dirty=true; wakeFrame(); };
+}
+const dayFilm=$('dayFilm'), filmLoop=$('filmLoop');
+const cameraFilm=$('cameraFilm');
+let savedFocus, shotView;
+function directing() { return dayFilm.checked || cameraFilm.checked; }
+function releaseCamera() {
+  if (!cameraFilm.checked && !shotView) return;
+  cameraFilm.checked=false;
+  shotView=null;
+  for (const pass of [dofHMat,dofFinalMat]) {
+    pass.uniforms.uStrength.value=1.75;
+    pass.uniforms.uBand.value=.17;
+  }
+  setFocus(savedFocus ?? 'off');
+}
+controls.addEventListener('start',releaseCamera);
+$('focusPicker').addEventListener('click',releaseCamera,true);
+cameraFilm.onchange=()=>{
+  if (!cameraFilm.checked) return releaseCamera();
+  if (floatOn) $('floatChk').click();
+  if (controls.autoRotate) $('autoRot').click();
+  savedFocus=focusMode;
+  setFocus('tilt');
+  shotView={...profile.view,target:[...profile.view.target]};
+  playFilm();
+};
+function cameraPass(seconds) {
+  // Ease to a complete stop before pulling back. Reverse the arc only
+  // on the way out so the cut at midnight has zero angular velocity.
+  const near=sstep(3,21,seconds)*(1-sstep(28,46,seconds));
+  const arc=sstep(5,23,seconds)*(1-sstep(26,45,seconds));
+  const {az,dist,target}=shotView;
+  const y=target[1]*exag;
+  const el=44-9*near;
+  const clearance=(maxTopM*S*exag-y+.05)/Math.sin(el*Math.PI/180);
+  const framed=dist*(1.08-.59*near);
+  const scale=lensScale()*Math.max(1,.85/camera.aspect);
+  VIEWS.film={az:az+arc*18,el,dist:Math.max(clearance/scale,framed),
+    target:[target[0]*(.22+.78*near),y,target[2]*(.22+.78*near)]};
+  for (const pass of [dofHMat,dofFinalMat]) {
+    pass.uniforms.uStrength.value=1.25+.6*near;
+    pass.uniforms.uBand.value=.22-.07*near;
+  }
+  setView('film');
+}
+let fireworks;
+$('fireOn').onchange=async()=>{
+  const toggle=$('fireOn');
+  if (toggle.checked) {
+    finishGrowth(false);
+    releaseCamera();
+    setTime(.98,true);
+    if (!fireworks) {
+      toggle.disabled=true;
+      try {
+        const {createFireworks}=await import('./fireworks.js');
+        fireworks=createFireworks({model,camera,renderer,terrain,buildings,lowPower,
+          reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}});
+      } catch(error) {
+        toggle.checked=false;
+        console.warn('煙火載入失敗',error);
+      } finally { toggle.disabled=false; }
+    }
+  }
+  $('fireworksPanel').hidden=!toggle.checked;
+  fireworks?.setEnabled(toggle.checked);
+};
+let opening=null, openingSeconds=0;
+function finishGrowth(resume=true) {
+  if (!opening) return;
+  opening.dispose();
+  opening=null;
+  $('skipGrowth').hidden=true;
+  groundUniforms.uPaving.value=groundUniforms.uDistrictAO.value=1;
+  renderer.shadowMap.needsUpdate=true;
+  syncTraffic();
+  lastCityTick=null;
+  if (resume) { setCityFrame(0); playFilm(); }
+  dirty=true;
+  wakeFrame();
+}
+$('grow').onclick=()=>{
+  if ($('fireOn').checked) $('fireOn').click();
+  finishGrowth(false);
+  if (floatOn) $('floatChk').click();
+  opening=createCityGrowth({terrain,buildings,vegetation:treeInst,rail:railHolder,transit:transitLayer?.group});
+  $('skipGrowth').hidden=false;
+  openingSeconds=0;
+  playFilm();
+};
+$('skipGrowth').onclick=()=>finishGrowth();
+function playFilm() {
+  cityMotion.checked=true;
+  cityMotion.onchange();
+}
+$('filmPlay').onclick=()=>filmFrame===null ? cityMotion.click() : playFilm();
+$('filmStart').onclick=()=>{ setCityFrame(0); playFilm(); };
+dayFilm.onchange=()=>{
+  if (dayFilm.checked) {
+    if ($('fireOn').checked) $('fireOn').click();
+    // Start from the selected sun position instead of cutting to midnight.
+    if (filmFrame===null && !opening) {
+      cityTime=(tTime<=.8 ? 12+30*tTime : 36+60*(tTime-.8))%48;
+    }
+    playFilm();
+  }
+  else {
+    // The manual dial has no pre-dawn hours. Match its evening brightness.
+    const manual=cityTime<12 ? .76+.17*(1-THREE.MathUtils.clamp((cityTime-6)/6,0,1)) : tTime;
+    setTime(manual,true);
+  }
+};
+function directFrame() {
+  if (shotView) cameraPass(cityTime);
+  if (dayFilm.checked) {
+    const hour=cityTime/2;
+    tTime=tTimeTarget=hour<6?0:hour<18?(hour-6)/15:.8+(hour-18)/30;
+    $('time').value=tTime;
+    const label=new Date(Math.floor(hour*60)*60000).toISOString().slice(11,16);
+    if ($('timeLabel').textContent!==label) {
+      $('timeLabel').textContent=label;
+      syncTimeQuick(hour<5?1:tTime);
+      updateDockSummary();
+    }
+    applyLook(filmFrame===null);
+    syncTraffic();
+    if (trafficPreference===null) {
+      // Dusk traffic builds, then subsides after the evening rush.
+      const rush=sstep(15,19,hour)*(1-sstep(20,24,hour));
+      const opacity=.44*rush*nightAmount(tTime);
+      trafficOverlay.group.visible=trafficOn=trafficOverlay.count>0 && opacity>0;
+      trafficOverlay.uniforms.uOpacity.value=opacity;
+      $('trafficChk').checked=trafficOn;
+    }
+  }
+}
 function tickCity(now,night) {
+  if (opening) {
+    if (lastCityTick!==null) openingSeconds+=Math.max(0,now-lastCityTick)*.001;
+    lastCityTick=now;
+    if (openingSeconds>=opening.duration) finishGrowth();
+    return;
+  }
   const playing=cityMotion.checked && filmFrame===null;
-  if (playing && lastCityTick!==null) cityTime=(cityTime+Math.max(0,now-lastCityTick)*.001)%48;
+  if (playing && lastCityTick!==null) {
+    cityTime+=Math.max(0,now-lastCityTick)*.001;
+    if (cityTime>=48 && directing() && !filmLoop.checked) {
+      cityTime=1151/24;
+      cityMotion.checked=false;
+    } else cityTime%=48;
+  }
   lastCityTick=playing?now:null;
-  transitLayer?.animate(cityTime,night);
+  directFrame();
+  for (const layer of cityLayers) layer.seek(cityTime,nightAmount(tTime));
+  transitLayer?.animate(cityTime,dayFilm.checked?nightAmount(tTime):night);
 }
 document.addEventListener('visibilitychange',()=>{ lastCityTick=null; });
 cityMotion.onchange=()=>{
@@ -3590,8 +3771,9 @@ function setCityFrame(index) {
   if(index!==null && (!Number.isSafeInteger(index) || index<0)) throw new RangeError('city frame');
   filmFrame=index;
   lastCityTick=null;
-  if(index!==null) cityTime=(index%1152)/24;
-  tickCity(performance.now(),windowUniforms.uNight.value);
+  if (opening && index!==null) openingSeconds=index/24;
+  else if(index!==null) cityTime=(index%1152)/24;
+  if (!opening) tickCity(performance.now(),windowUniforms.uNight.value);
   walkers?.userData.update?.(cityTime,true);
   dirty=true;
   wakeFrame();
@@ -3613,7 +3795,7 @@ async function syncTransit() {
     loadingTransit = true;
     try {
       const { makeTransit } = await import('./transit.js');
-      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, lowPower, picker:picker2D, tops, readyPois });
+      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, lowPower, picker:picker2D, tops, readyPois });
       model.add(transitLayer.group);
       renderer.shadowMap.needsUpdate = true;
       if (transitLayer.views.length) controls.minDistance = Math.min(controls.minDistance,.019);
@@ -3629,6 +3811,11 @@ async function syncTransit() {
   if (transitLayer.moving()) lastCityTick=null;
   transitLayer.animate(cityTime,windowUniforms.uNight.value);
   const views=transitLayer.views.filter(v=>v.rail?rail:detail);
+  const batch=transitLayer.crossings?.plan[0];
+  if (batch && $('roadChk').checked && !lowPower) {
+    const {x,y,h}=batch.center;
+    views.unshift({label:'行穿線 · 等候過街',x,y,z:h,angle:batch.angle,dist:.083,batch});
+  }
   select.hidden=!views.length;
   select.replaceChildren(new Option('近看設施…',''), ...views.map((v,i)=>new Option(v.label,String(i))));
   select.onchange=()=>{
@@ -3636,6 +3823,11 @@ async function syncTransit() {
     if (!v) return;
     if (floatOn) $('floatChk').click();
     if (controls.autoRotate) $('autoRot').click();
+    if (v.batch) {
+      if (!$('walkChk').checked) $('walkChk').click();
+      setCityFrame(Math.round((v.batch.start-1)*24));
+      if (!reduceMotion) { cityMotion.checked=true; cityMotion.onchange(); }
+    }
     if(v.train) {
       cityTime=0;
       lastCityTick=null;
@@ -3783,6 +3975,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') { $('resetViewBtn').click(); return; }
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
+    releaseCamera();
     const step = camera.position.distanceTo(controls.target) * 0.045;
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -3808,6 +4001,7 @@ function updateQuality() {
   $('qualityHint').textContent = next ? '限制畫面像素、陰影和動態更新頻率。' : '提高畫面與陰影解析度，耗電量較高。';
   if (next === lowPower) return;
   slowFrames = 0;
+  finishGrowth(false);
   lowPower = next;
   setLandscape();
   crowdCache?.invalidate();
@@ -3963,7 +4157,13 @@ function frame(now) {
     }
     dirty = true;
   }
-  const nightK = Math.max(0, Math.min(1, sstep(0.76, 0.93, tTime)));
+  const cityRunning=cityMotion.checked && filmFrame===null;
+  const playLabel=cityRunning?'暫停':'播放';
+  if ($('filmPlay').textContent!==playLabel) $('filmPlay').textContent=playLabel;
+  const advancing=cityRunning && (opening || directing() || cityLayers.size || transitLayer?.moving() || walkers?.visible);
+  if (advancing) tickCity(now,nightAmount(tTime));
+  else lastCityTick=null;
+  const nightK = nightAmount(tTime);
   const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value;
   const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
   if (weather.uniforms.uCloud.value !== wPrevC || weather.uniforms.uRain.value !== wPrevR) {
@@ -3971,13 +4171,19 @@ function frame(now) {
   }
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
-  const cityRunning=cityMotion.checked && filmFrame===null;
-  if (cityRunning && (transitLayer?.moving() || walkers?.visible)) {
-    tickCity(now,nightK);
-    if (transitLayer?.moving()) overlayAnim=true;
-  } else {
-    lastCityTick=null;
-    if (dirty) transitLayer?.animate(cityTime,nightK);
+  if (fireworks?.update(now)) overlayAnim=true;
+  if (advancing) overlayAnim=true;
+  else if (dirty) transitLayer?.animate(cityTime,nightK);
+  const crossing=transitLayer?.crossings;
+  if (crossing) {
+    const distance=camera.position.distanceTo(controls.target);
+    const pixels=1.75*S*exag*canvas.clientHeight/(2*distance*Math.tan(camera.fov*Math.PI/360));
+    crossing.group.visible=!lowPower && $('walkChk').checked && $('roadChk').checked &&
+      exprMode==='style' && pixels>=1.6;
+    if (crossing.group.visible) {
+      for (const part of crossing.group.children) part.material.opacity=sstep(1.6,3,pixels);
+      crossing.update(cityTime);
+    }
   }
   if (walkers?.children.length && $('walkChk').checked) {
     walkers.visible = camera.position.distanceTo(controls.target) < 1.35*exag && exprMode === 'style';
@@ -4027,7 +4233,7 @@ function frame(now) {
   }
   if (trafficOn && trafficOverlay.group.visible && (!momentId || overlayAnim)) {
     trafficOverlay.uniforms.uNight.value = nightK;
-    trafficOverlay.uniforms.uTime.value = crowdMode ? updateMoment.clock : tSec;
+    trafficOverlay.uniforms.uTime.value = crowdMode ? updateMoment.clock : dayFilm.checked ? cityTime : tSec;
     overlayAnim = true;
   }
   // 統一全風格浮動效果：任何風格開啟「浮動」皆會柔和懸浮上下律動
@@ -4041,6 +4247,14 @@ function frame(now) {
       ground.position.y = 0;
       model.position.y = solid.position.y = 0.045 + wave;
     }
+  }
+  if (opening) {
+    const progress=opening.setTime(openingSeconds);
+    groundUniforms.uPaving.value=sstep(.18,.52,progress);
+    groundUniforms.uDistrictAO.value=sstep(.26,.7,progress);
+    trafficOverlay.group.visible=false;
+    if (walkers) walkers.visible=false;
+    if (advancing || dirty) renderer.shadowMap.needsUpdate=true;
   }
   const moved = !resting && controls.update();
   if (!perfRec) updateResolution(now);
@@ -4080,7 +4294,7 @@ function frame(now) {
   }
   if (facades && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
-    facades.visible = tower101 ? dist < 2.9 * exag : current.id === 'city' && exprMode === 'style' && streetDist < 1.8;
+    facades.visible = !opening && (tower101 ? dist < 2.9 * exag : current.id === 'city' && exprMode === 'style' && streetDist < 1.8);
     const active = exprMode === 'style' && detailLayers.get(detailStyle());
     if (dirty) {
       $('shopView').hidden = $('blockView').hidden = !active || !sites.blocks.length;
@@ -4158,7 +4372,11 @@ function restoreShot() {
 window.__diorama = {
   snapshot,
   transit: () => transitLayer?.counts,
-  setCityFrame,
+  bursts: () => fireworks?.queue.length,
+  opening: () => opening ? openingSeconds : null,
+  crossing: () => transitLayer?.crossings?.plan,
+  camera: () => [...camera.position.toArray(),...controls.target.toArray()],
+  setCityFrame, attachCityLayer,
   cityTime: () => cityTime,
   landscape: () => landscapeLayer?.counts || {},
   // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
@@ -4338,6 +4556,7 @@ const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));
 tTime = tTimeTarget;
 setStyle(initStyle);
+$('direction').hidden=!!momentId;
 cityMotion.checked=!momentId && !reduceMotion && !lowPower && current.id==='city';
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
