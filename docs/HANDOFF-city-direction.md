@@ -132,3 +132,10 @@ A 的 `web/places-adapter.js` 啟動時只查選框，工具 → 世界 → 顯�
 整合由 web/wonders.js 管理互動與預設時間，main.js 接電影機位、熄燈、交通及收放，movie.js 以鏡頭局部進度重建。web/wonder-lights.js、wonder-sky.js、wonder-clouds.js 分別管理實例與材質。不要在每次重播新增 renderer 或額外 RAF。
 
 本機 Chrome 驗收檔在 work/city-direction/wonders/，不入版控。woqa.mjs 與 mobile 參數測七種奇景、播放控制、加入分鏡與滑桿。live.mjs 用台中市政府附近 2 km 跑完整無人機秀、月光及煙火重播。alt.mjs mobile 測台南 1.4 km、390×844 觸控模擬、兩次天燈、定鏡複製復原和極光。film.mjs 透過電影分鏡抽樣台北七段，wonders.mp4 是 420 張、15 fps、六倍速無聲內部試映，showcase.jpg 為抽幀圖。未在 Safari 或實體手機跑測試。
+
+## 奇景重修 · 模型空間與天燈飛行（取代前版奇景的天空與天燈行為）
+
+- 本機 4621，使用 [大安站](http://localhost:4621/web/?lon=121.54355&lat=25.03333&size=1.6&style=city&ui=b)。工具 → 奇景 → 天燈節。「放一盞」從中心放飛，或直接點模型指定位置。單盞 18 秒，最後約 6 秒一邊上升一邊淡出；最多保留 64 次個人放飛。燈海從 27 個散布區域陸續起飛，最多 480 盞（降級 170），可在表演中點模型加放單盞，表演自然結束後仍會飛完。手動停止或退出才清除。電影存的是預設編排，不錄製個人點擊。
+- web/wonders.js 將點擊射線轉成模型局部座標，捕捉一次朝向並存入分鏡。月亮是球體，流星和星點有三維位置，極光為多張曲面。無人機分列起飛、聚合、變形、返航，手動只組指定造型。從側邊或背後看文字會縮窄或反向。雲海沿取樣地面鋪設多層半透明霧，低處亮度與霧頂高度受雲量影響。表演為藝術模擬，不含機隊避碰、逐棟航路規劃、真實氣象或天體計算。
+- npm run build、node scripts/verify/verify_wonders.mjs、verify_movie.mjs、verify_city_motion.mjs、verify_crossings.mjs。新驗證檢查兩檔效能、天燈上升及退場、倒帶、固定空間座標、霧高與資源釋放。
+- 本機 Chrome 驗收在 work/city-direction/rework/。retest.mjs 比較同一秒不同鏡位。rwmanual.mjs mobile 為大安站 390×844 觸控模擬。rwlive.mjs 為台中市政府 2 km，燈海中途點放、手動拖曳轉角和切換。turn.jpg 是實際旋轉前後。rwmovie.mjs 在電影編輯器抽取 672 格，orbit.mp4 為 16 fps、四倍速、42 秒無聲試映，overview.jpg 為摘要。single.mjs 以瀏覽器原速錄製個人天燈，lantern.mp4 為 24 fps。未在實體手機或 Safari 驗收。

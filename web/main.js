@@ -1205,10 +1205,9 @@ const groundUniforms = {
 const cityPower = {value:1};
 const litNight = {value:0};
 let moonLevel=0, moonAz=215;
-function setMoonlight(dark, level=.65, x=.5) {
+function setMoonlight(dark, level=.65, az=215) {
   const power=1-dark;
   const moon=level*dark;
-  const az=150+130*x;
   if (cityPower.value===power && moonLevel===moon && (!dark || moonAz===az)) return;
   const relight=moonAz!==az || !dark || cityPower.value===1;
   cityPower.value=power;
@@ -3816,7 +3815,7 @@ function directFestival({items, finale, pushUntil, sweep, turn, kind}) {
   const origin=new THREE.Vector3(last.x*S,last.floor*exag,-last.y*S);
   const focus=origin.clone();
   const sky=kind && !['cloud','lantern','drone'].includes(kind);
-  focus.y+=exag*(sky ? .19*radius : kind==='cloud' ? .035 : kind ? .39*radius : .17);
+  focus.y+=exag*(sky ? .35*radius : kind==='cloud' ? .035 : kind==='lantern' ? .43*radius : kind ? .51*radius : .17);
   const end=new THREE.Vector3(0,Math.max(.08*radius,roof*.32),0);
   const target=new THREE.Vector3();
   const azEnd=az0+THREE.MathUtils.degToRad(turn);
@@ -3865,7 +3864,7 @@ function directFestival({items, finale, pushUntil, sweep, turn, kind}) {
     target.z+=.32*(z/weight-focus.z);
     target.lerp(start,1-push).lerp(end,pull);
     const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-    const composition=kind ? (sky ? 4.9 : kind==='cloud' ? 3.1 : 4.05) : 2.85;
+    const composition=kind ? (sky ? 5.05 : kind==='cloud' ? 3.65 : 4.65) : 2.85;
     const near=Math.max(radius*composition*lensScale(),(kind ? radius*(sky?1.35:.93) : spread+.19)/(.91*camera.aspect*tan),
       .36*exag/tan,(roof-focus.y+.08)/Math.sin(.38));
     const wide=Math.max(wideDistance(tan),near*1.22);
@@ -3891,7 +3890,14 @@ async function ensureFireworks() {
     reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}};
   fireworks=createFireworks({...context,panel:firePanel});
   firePanel.hidden=true;
-  wonders=createWonders({...context,panel,firePanel,fireworks,ground,span:meta.size_m*S,
+  // Effects use the same local kilometres as model geometry, before vertical exaggeration.
+  const terrainAt=(x,z)=>S*surfaceHeight(surf,THREE.MathUtils.clamp(x/S,-half,half),THREE.MathUtils.clamp(-z/S,-half,half));
+  const surfaceAt=(x,z)=>{
+    const bid=picker2D.pick(x/S,-z/S,1);
+    return Math.max(terrainAt(x,z),bid>=0 ? tops[bid]*S : 0);
+  };
+  const bearing=()=>Math.atan2(camera.position.x-controls.target.x,camera.position.z-controls.target.z);
+  wonders=createWonders({...context,panel,firePanel,fireworks,terrainAt,surfaceAt,bearing,span:meta.size_m*S,
     pointAtEvent:fireworks.pointAtEvent,setMoonlight,record:movie?.recordWonder});
   return fireworks;
 }

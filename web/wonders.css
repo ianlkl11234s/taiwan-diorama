@@ -29,3 +29,5 @@
   #dock #bar #fireworksPanel .wonder-list button { min-height:51px; padding:7px 10px }
   #dock #bar #fireworksPanel [data-library] { min-height:37px }
 }
+#dock #bar #fireworksPanel [data-release] { flex:0 0 28%; color:var(--ink); border-color:#efd69888 }
+#dock #bar #fireworksPanel .wonder-row [data-param] { white-space:nowrap }

@@ -1,378 +1,218 @@
 import * as THREE from 'three';
 
-const TAU = Math.PI * 2;
-const FREE_RELEASE_LIMIT = 8;
-const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1));
-const hash = (n) => {
-  const x = Math.sin(n * 91.817) * 43758.5453;
-  return x - Math.floor(x);
-};
-const PALETTES = [
-  [0xff9d36, 0xffb649, 0xffdf88],
-  [0xde3033, 0x8d151d, 0xff7550],
-  [0x45c9bc, 0xe85f7b, 0xffcc4f],
+const colors = [
+  [0xff6520, 0xff9131, 0xffbe55],
+  [0xe82316, 0xff4921, 0xe5441c],
+  [0x56c6b8, 0xf55768, 0xffbd53],
 ];
-const ease = (t) => t * t * (3 - 2 * t);
+const rand = (n) => THREE.MathUtils.euclideanModulo(Math.sin(n * 83.219 + 3.56) * 43758.545, 1);
+const smooth = THREE.MathUtils.smoothstep;
 
-function glowTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 96;
-  const ctx = canvas.getContext('2d'),
-    gradient = ctx.createRadialGradient(48, 48, 1, 48, 48, 48);
-  gradient.addColorStop(0, 'rgba(255,255,235,1)');
-  gradient.addColorStop(0.12, 'rgba(255,246,214,.9)');
-  gradient.addColorStop(0.42, 'rgba(255,219,190,.20)');
-  gradient.addColorStop(1, 'rgba(255,94,25,0)');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 96, 96);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-function textDots(text, count) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1200;
-  canvas.height = 320;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 ${Math.min(250, 930 / Math.max(1, text.length))}px sans-serif`;
-  ctx.fillText(text || '台灣', 600, 164);
-  // Sample the glyphs on an even lattice. Distribute spare drones across
-  // the whole phrase, so narrow strokes survive reduced particle budgets.
-  const pixels = ctx.getImageData(0, 0, 1200, 320).data;
-  let dots = [];
-  for (let pitch = 18; pitch >= 3; pitch--) {
-    dots = [];
-    for (let y = pitch; y < 320; y += pitch)
-      for (let x = pitch; x < 1200; x += pitch) {
-        if (pixels[(y * 1200 + x) * 4 + 3] > 94) dots.push([x - 600, 160 - y]);
-      }
-    if (dots.length >= count * 0.82) break;
-  }
-  if (!dots.length) return [[0, 0]];
-  const extent = Math.max(190, ...dots.map(([x]) => Math.abs(x)));
-  return Array.from({ length: count }, (_, i) => {
-    const [x, y] = dots[Math.floor((i * dots.length) / count)];
-    return [x / extent, y / extent];
-  });
-}
-
-function heart(i, total) {
-  const a = (TAU * i) / total;
-  return [
-    (16 * Math.sin(a) ** 3) / 18,
-    (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 18,
+// A soft square paper envelope, narrow at the open end. The seam and burner
+// are shaded in local coordinates and travel with each lantern.
+function envelope() {
+  const profile = [
+    [0.32, -0.64],
+    [0.36, -0.58],
+    [0.51, -0.06],
+    [0.5, 0.46],
+    [0.43, 0.59],
+    [0.24, 0.65],
+    [0, 0.66],
   ];
-}
-function star(i, total) {
-  const edge = (i * 10) / total,
-    n = Math.floor(edge),
-    f = edge - n;
-  const a = Math.PI / 2 + (n * TAU) / 10,
-    b = a + TAU / 10;
-  const r = n % 2 ? 0.42 : 1,
-    s = n % 2 ? 1 : 0.42;
-  return [Math.cos(a) * r * (1 - f) + Math.cos(b) * s * f, Math.sin(a) * r * (1 - f) + Math.sin(b) * s * f];
+  const g = new THREE.LatheGeometry(
+    profile.map(([x, y]) => new THREE.Vector2(x, y)),
+    16,
+  );
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      z = p.getZ(i),
+      r = Math.hypot(x, z);
+    const k = r / Math.max(0.00001, Math.pow(x ** 4 + z ** 4, 0.25));
+    p.setXYZ(i, x * k, p.getY(i), z * k);
+  }
+  return g;
 }
 
-/** variant: lantern 0暖金、1朱紅、2彩燈；drone 0愛心、1五角星、2自訂文字。 */
-export function createLights({ model, scene, camera, lowPower = false, span = 1 } = {}) {
-  if (!model || !camera) throw new Error('createLights requires model and camera');
-  const root = new THREE.Group();
-  root.name = 'wonder-lights';
-  (model || scene).add(root);
-  const lanterns = new THREE.Group(),
-    drones = new THREE.Group();
-  root.add(lanterns, drones);
-  const worldSpan = Math.max(0.01, Math.abs(span) || 1),
-    lanternMax = lowPower ? 48 : 128,
-    droneMax = lowPower ? 650 : 1500;
-  const glow = glowTexture(),
-    bodyGeometry = new THREE.SphereGeometry(1, 12, 8),
-    trimGeometry = new THREE.CylinderGeometry(0.61, 0.61, 0.13, 10),
-    ribGeometry = new THREE.CylinderGeometry(0.032, 0.032, 1.66, 5);
-  const paperMaterial = new THREE.MeshBasicMaterial({ toneMapped: false });
-  const trimMaterial = new THREE.MeshBasicMaterial({ color: 0x6f2416, toneMapped: false }),
-    ribMaterial = new THREE.MeshBasicMaterial({ color: 0x662013, toneMapped: false });
-  // Fixed instanced batches: every lantern is rendered in four geometry calls plus a single glow field.
-  const bodies = new THREE.InstancedMesh(bodyGeometry, paperMaterial, lanternMax),
-    trims = new THREE.InstancedMesh(trimGeometry, trimMaterial, lanternMax * 2),
-    ribs = new THREE.InstancedMesh(ribGeometry, ribMaterial, lanternMax * 4);
-  const glowGeometry = new THREE.BufferGeometry(),
-    glowPositions = new Float32Array(lanternMax * 3),
-    glowColors = new Float32Array(lanternMax * 3);
-  glowGeometry.setAttribute('position', new THREE.BufferAttribute(glowPositions, 3));
-  glowGeometry.setAttribute('color', new THREE.BufferAttribute(glowColors, 3));
-  const glowMaterial = new THREE.PointsMaterial({
-    size: worldSpan * 0.115,
-    map: glow,
-    vertexColors: true,
+export function createLights({ model, span, lowPower, surfaceAt }) {
+  const max = lowPower ? 170 : 480,
+    capacity = max + 64;
+  const g = envelope();
+  const info = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+  g.setAttribute('tint', info);
+  const paper = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.82,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
+    vertexShader: `
+      attribute vec4 tint;
+      varying vec4 vTint;
+      varying vec3 p;
+      void main(){
+        p=position;
+        vTint=tint;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
+      }`,
+    fragmentShader: `
+      varying vec4 vTint;
+      varying vec3 p;
+      void main(){
+        float seam=smoothstep(.77,.98,min(abs(p.x),abs(p.z))/max(.001,max(abs(p.x),abs(p.z))));
+        float fire=exp(-5.*abs(p.y+.45));
+        float edge=1.-smoothstep(-.616,-.57,p.y);
+        float wrinkles=.92+.08*cos(p.y*37.+sin(p.z*21.)+p.x*7.);
+        vec3 c=vTint.rgb*(1.1-.92*p.y)*wrinkles*(1.-.6*seam);
+        c+=vec3(2.5,1.34,.32)*fire;
+        gl_FragColor=vec4(mix(c,vec3(.11,.032,.009),edge),vTint.a);
+      }`,
+  });
+  const bodies = new THREE.InstancedMesh(g, paper, capacity);
+  const halos = new THREE.BufferGeometry();
+  const centers = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3);
+  const radiance = new THREE.BufferAttribute(new Float32Array(capacity * 4), 4);
+  halos.setAttribute('position', centers);
+  halos.setAttribute('radiance', radiance);
+  const light = new THREE.ShaderMaterial({
+    transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    sizeAttenuation: true,
-    toneMapped: false,
+    uniforms: { pixels: { value: 800 } },
+    vertexShader: `
+      attribute vec4 radiance;
+      uniform float pixels;
+      varying vec3 heat;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp(radiance.w*pixels*projectionMatrix[1][1]/max(.02,-mv.z),4.,132.);
+        heat=radiance.rgb;
+      }`,
+    fragmentShader: `
+      varying vec3 heat;
+      void main(){
+        float r=length(gl_PointCoord-.5);
+        gl_FragColor=vec4(heat,(exp(-16.*r)*1.6+exp(-8.*r)*.29)*(1.-smoothstep(.34,.5,r)));
+      }`,
   });
-  const glowPoints = new THREE.Points(glowGeometry, glowMaterial);
-  [bodies, trims, ribs, glowPoints].forEach((item) => {
-    item.frustumCulled = false;
-    lanterns.add(item);
-  });
-  const droneGeometry = new THREE.BufferGeometry(),
-    dronePositions = new Float32Array(droneMax * 3),
-    droneColors = new Float32Array(droneMax * 3);
-  droneGeometry.setAttribute('position', new THREE.BufferAttribute(dronePositions, 3));
-  droneGeometry.setAttribute('color', new THREE.BufferAttribute(droneColors, 3));
-  const droneMaterial = new THREE.PointsMaterial({
-    size: worldSpan * 0.041,
-    map: glow,
-    transparent: true,
-    opacity: 1,
-    depthWrite: false,
-    vertexColors: true,
-    blending: THREE.AdditiveBlending,
-    sizeAttenuation: true,
-    toneMapped: false,
-  });
-  const dronePoints = new THREE.Points(droneGeometry, droneMaterial);
-  dronePoints.frustumCulled = false;
-  drones.add(dronePoints);
-  let disposed = false,
-    activeKind = null,
-    lastPoint = null,
-    lastInputT = 0,
-    lanternClock = 0,
-    nextSeed = 1,
-    releases = [],
-    cachedText = '',
-    cachedTextDots = [];
-  const localCamera = new THREE.Vector3(),
-    temporary = new THREE.Vector3(),
+  const glow = new THREE.Points(halos, light);
+  glow.onBeforeRender = (renderer) => {
+    light.uniforms.pixels.value = renderer.domElement.height;
+  };
+  glow.frustumCulled = bodies.frustumCulled = false;
+  glow.renderOrder = 7;
+  bodies.renderOrder = 6;
+  model.add(bodies, glow);
+  const color = new THREE.Color(),
     matrix = new THREE.Matrix4(),
-    quaternion = new THREE.Quaternion(),
-    vector = new THREE.Vector3(),
-    scale3 = new THREE.Vector3(),
-    color = new THREE.Color();
+    tilt = new THREE.Euler(),
+    scale = new THREE.Vector3();
+  const field = [],
+    personal = [];
+  let serial = 0;
 
-  function addRelease(point, start, amount, preset, variant) {
-    if (!preset && releases.filter((release) => !release.preset).length >= FREE_RELEASE_LIMIT)
-      releases.splice(
-        releases.findIndex((release) => !release.preset),
-        1,
-      );
-    const count = Math.max(1, Math.round((preset ? lanternMax : Math.min(13, lanternMax * 0.13)) * amount));
-    releases.push({
-      point: point.clone(),
+  function spawn(x, y, z, seed, start, variant, personalSize, life) {
+    return {
+      x,
+      y,
+      z,
+      seed,
       start,
-      count,
-      preset,
-      variant: Math.max(0, Math.min(2, Math.round(variant || 0))),
-      seed: nextSeed++,
-    });
+      life,
+      variant,
+      size: span * personalSize * (0.79 + 0.42 * rand(seed + 1)),
+      speed: span * (0.019 + 0.011 * rand(seed + 2)),
+      phase: rand(seed + 3) * Math.PI * 2,
+    };
   }
-  function updateLanterns(t, soft) {
-    const data = [];
-    releases.forEach((release) => {
-      for (let i = 0; i < release.count && data.length < lanternMax; i++) {
-        const seed = release.seed * 997 + i,
-          launch = release.start + (release.preset ? hash(seed + 1) * 8.8 : hash(seed + 1) * 0.55),
-          age = t - launch;
-        if (age < 0 || age > 38) continue;
-        const rise = release.preset
-            ? Math.min(1, age / 21)
-            : Math.min(1, age / 22 + 0.13 * (1 - Math.exp(-age * 0.8))),
-          top = worldSpan * (0.32 + hash(seed + 2) * 0.2),
-          angle = hash(seed + 3) * TAU,
-          spread = worldSpan * (release.preset ? 0.035 + hash(seed + 4) * 0.29 : hash(seed + 4) * 0.083);
-        data.push({
-          x: release.point.x + Math.cos(angle) * spread + Math.sin(age * 0.34 + seed) * worldSpan * 0.002,
-          y: release.point.y + worldSpan * 0.008 + top * rise,
-          z: release.point.z + Math.sin(angle) * spread + Math.cos(age * 0.27 + seed) * worldSpan * 0.002,
-          age,
+
+  function populate(opts) {
+    const count = Math.round(max * (0.27 + opts.amount * 0.73));
+    // Stagger neighbouring clusters across the full footprint, not one rooftop.
+    for (let i = 0; i < count; i++) {
+      const seed = 19 * i + 411,
+        district = i % 27;
+      const scatter = (n) => (rand(n) + rand(n + 1) - 1) * 0.18;
+      const x = span * THREE.MathUtils.clamp((rand(district * 6) - 0.5) * 0.85 + scatter(seed + 5), -0.46, 0.46);
+      const z =
+        span * THREE.MathUtils.clamp((rand(district * 6 + 1) - 0.5) * 0.85 + scatter(seed + 7), -0.46, 0.46);
+      const start = i === 0 ? 0 : rand(2 + district * 6) * 9 + rand(seed + 9) * 5;
+      field.push(
+        spawn(
+          x,
+          surfaceAt(x, z),
+          z,
           seed,
-          variant: release.variant,
-          manual: !release.preset,
-          fade: Math.min(1, age * 2) * Math.max(0, 1 - Math.max(0, age - 34) / 4),
-        });
-      }
-    });
-    glowMaterial.size = worldSpan * (camera.aspect < 0.85 ? 0.19 : 0.115);
-    bodies.count = data.length;
-    trims.count = data.length * 2;
-    ribs.count = data.length * 4;
-    glowGeometry.setDrawRange(0, data.length);
-    data.forEach((item, index) => {
-      const size =
-        worldSpan *
-        (0.006 + hash(item.seed + 5) * 0.0035) *
-        item.fade *
-        (item.manual ? 1.45 : 1) *
-        (camera.aspect < 0.85 ? 1.35 : 1);
-      quaternion.setFromAxisAngle(vector.set(0, 1, 0), item.age * (0.16 + hash(item.seed) * 0.18));
-      matrix.compose(vector.set(item.x, item.y, item.z), quaternion, scale3.set(size * 0.72, size, size * 0.72));
+          start,
+          opts.variant,
+          0.008,
+          Math.min(24 - start, 15 + rand(seed + 12) * 6),
+        ),
+      );
+    }
+  }
+  function release(point, t, opts) {
+    if (personal.length >= 64) personal.shift();
+    personal.push(spawn(point.x, point.y, point.z, ++serial * 23, t, opts.variant, 0.024, 18));
+  }
+  function render(kind, t, opts) {
+    if (opts.preset && !field.length) populate(opts);
+    let index = 0;
+    function draw(l) {
+      const age = t - l.start;
+      if (age < 0 || age >= l.life) return;
+      const f = age / l.life;
+      const fade = smooth(age, 0, 0.48) * (1 - smooth(f, 0.66, 1));
+      const sway = opts.soft ? 0.42 : 1;
+      // The buoyant climb never levels off. A slow gust and a shorter bob
+      // temporarily oppose the lift, including on a single personal flight.
+      const wave = age * 1.53 + l.phase;
+      const bob = l.size > span * 0.014 ? 0.024 : 0.012;
+      const lift =
+        l.speed * age + span * sway * (bob * (Math.sin(wave) - Math.sin(l.phase)) + 0.004 * Math.sin(age * 2.8));
+      const breeze = smooth(age, 0, 4);
+      const x = l.x + span * breeze * (0.004 * age + sway * 0.021 * Math.sin(age * 0.56 + l.phase));
+      const z = l.z + span * breeze * (-0.002 * age + sway * 0.017 * Math.cos(age * 0.74 + l.phase));
+      const y = l.y + l.size * 0.82 + Math.max(0, lift);
+      const s = l.size;
+      tilt.set(0.16 * sway * Math.sin(wave), l.phase + age * 0.13, 0.22 * sway * Math.sin(age * 0.9 + l.phase));
+      matrix.makeRotationFromEuler(tilt).scale(scale.setScalar(s));
+      matrix.setPosition(x, y, z);
       bodies.setMatrixAt(index, matrix);
-      color.setHex(PALETTES[item.variant][Math.floor(hash(item.seed + 9) * 3)]);
-      bodies.setColorAt(index, color.multiplyScalar(2.5));
-      for (let cap = 0; cap < 2; cap++) {
-        matrix.compose(
-          vector.set(item.x, item.y + (cap ? 1 : -1) * size, item.z),
-          quaternion,
-          scale3.set(size, size, size),
-        );
-        trims.setMatrixAt(index * 2 + cap, matrix);
-      }
-      for (let rib = 0; rib < 4; rib++) {
-        const a = (rib * Math.PI) / 2;
-        matrix.compose(
-          vector.set(item.x + Math.cos(a) * size * 0.46, item.y, item.z + Math.sin(a) * size * 0.46),
-          quaternion,
-          scale3.set(size, size, size),
-        );
-        ribs.setMatrixAt(index * 4 + rib, matrix);
-      }
-      glowPositions[index * 3] = item.x;
-      glowPositions[index * 3 + 1] = item.y;
-      glowPositions[index * 3 + 2] = item.z;
-      color.setHex(PALETTES[item.variant][0]);
-      const pulse = soft ? 0.94 : 0.83 + 0.17 * Math.sin(item.age * 4 + item.seed);
-      glowColors[index * 3] = color.r * pulse * item.fade;
-      glowColors[index * 3 + 1] = color.g * pulse * item.fade;
-      glowColors[index * 3 + 2] = color.b * pulse * item.fade;
-    });
-    bodies.instanceMatrix.needsUpdate = trims.instanceMatrix.needsUpdate = ribs.instanceMatrix.needsUpdate = true;
-    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
-    glowGeometry.attributes.position.needsUpdate = glowGeometry.attributes.color.needsUpdate = true;
-  }
-  function form(kind, i, count, dots) {
-    if (kind === 2) return dots[i % dots.length];
-    const slots = kind === 0 ? 120 : 100;
-    const p = Math.floor((i * slots) / count);
-    return kind === 0 ? heart(p, slots) : star(p, slots);
-  }
-  function updateDrones(t, point, amount, variant, preset, duration, soft, text) {
-    model.updateWorldMatrix(true, false);
-    camera.getWorldPosition(localCamera);
-    model.worldToLocal(localCamera);
-    const program = Math.min(1, t / Math.max(3, duration)),
-      sectionProgress = program * 3,
-      phase = preset ? Math.min(2, Math.floor(sectionProgress)) : variant,
-      localTime = preset ? sectionProgress - Math.floor(sectionProgress) : Math.min(1, t / 2),
-      enter = preset ? ease(Math.min(1, program / 0.12)) : ease(Math.min(1, localTime / 0.28)),
-      exit = preset ? 1 - ease(Math.max(0, (program - 0.86) / 0.14)) : 1,
-      next = preset ? Math.min(2, phase + 1) : phase,
-      morph = preset ? ease(Math.max(0, (localTime - 0.7) / 0.3)) : 0;
-    drones.position.copy(point);
-    drones.position.y += worldSpan * 0.34 * (preset ? enter * exit : 1);
-    drones.lookAt(localCamera);
-    const count = Math.round(droneMax * (0.56 + 0.44 * amount)),
-      width = worldSpan * (0.4 + amount * 0.2),
-      words = String(text || '台灣').slice(0, 6);
-    droneMaterial.size = worldSpan * (phase === 2 ? 0.034 : 0.026);
-    if (words !== cachedText || count !== cachedTextDots.length) {
-      cachedText = words;
-      cachedTextDots = textDots(words, count);
+      const flicker = opts.soft ? 1 : 1 + 0.082 * Math.sin(age * 4.3 + l.phase);
+      color.setHex(colors[l.variant][Math.floor(rand(l.seed + 6) * 3)]).multiplyScalar(flicker);
+      info.setXYZW(index, color.r, color.g, color.b, fade);
+      centers.setXYZ(index, x, y - s * 0.21, z);
+      radiance.setXYZW(index, color.r * fade, color.g * fade, color.b * fade, s * 3.65);
+      index++;
     }
-    for (let i = 0; i < droneMax; i++) {
-      if (i >= count) break;
-      const from = form(phase, i, count, cachedTextDots),
-        to = form(next, i, count, cachedTextDots),
-        scatter = (1 - enter) * (hash(i + 51) - 0.5) * 1.4;
-      dronePositions[i * 3] = (from[0] * (1 - morph) + to[0] * morph + scatter) * width * 0.5;
-      dronePositions[i * 3 + 1] = (from[1] * (1 - morph) + to[1] * morph + scatter) * width * 0.5;
-      dronePositions[i * 3 + 2] = (hash(i + 93) - 0.5) * worldSpan * 0.002;
-      color.setHex(phase === 0 ? 0xff6077 : phase === 1 ? 0x78b8ff : 0xffd88a);
-      const pulse = (phase === 2 ? 4.5 : 0.72) * (soft ? 0.72 : 0.9 + 0.1 * Math.sin(t * 4 + i));
-      droneColors[i * 3] = color.r * pulse;
-      droneColors[i * 3 + 1] = color.g * pulse;
-      droneColors[i * 3 + 2] = color.b * pulse;
-    }
-    droneGeometry.setDrawRange(0, count);
-    droneGeometry.attributes.position.needsUpdate = droneGeometry.attributes.color.needsUpdate = true;
-    droneMaterial.opacity = Math.min(1, enter * exit * 1.25);
+    field.forEach(draw);
+    personal.forEach(draw);
+    bodies.count = index;
+    halos.setDrawRange(0, index);
+    glow.visible = bodies.visible = index > 0;
+    bodies.instanceMatrix.needsUpdate = info.needsUpdate = centers.needsUpdate = radiance.needsUpdate = true;
   }
   function clear() {
-    releases = [];
-    nextSeed = 1;
-    lastPoint = null;
-    lastInputT = 0;
-    lanternClock = 0;
-    lanterns.visible = false;
-    drones.visible = false;
-    bodies.count = trims.count = ribs.count = 0;
-    glowGeometry.setDrawRange(0, 0);
-    droneGeometry.setDrawRange(0, 0);
+    field.length = personal.length = serial = 0;
+    glow.visible = bodies.visible = false;
   }
-  function render(kind, t, options = {}) {
-    if (disposed) return;
-    const time = Math.max(0, Number(t) || 0),
-      point = options.point instanceof THREE.Vector3 ? options.point : temporary.set(0, 0, 0),
-      amount = clamp01(options.amount ?? 1),
-      preset = !!options.preset,
-      duration = Math.max(1, Number(options.duration) || 24);
-    if (kind !== activeKind) {
-      clear();
-      activeKind = kind;
-    }
-    if (kind === 'lantern') {
-      drones.visible = false;
-      lanterns.visible = true;
-      if (preset) {
-        if (!releases.length) addRelease(point, 0, amount, true, options.variant);
-        lanternClock = time;
-      } else if (point !== lastPoint) {
-        // Each UI click supplies a distinct Vector3 and can arrive after t=0.  Preserve the
-        // accumulated flight clock so older lanterns never jump back to their launch height.
-        addRelease(point, lanternClock, amount, preset, options.variant);
-        lastPoint = point;
-        lastInputT = time;
-      } else if (time < lastInputT - 0.01) {
-        clear();
-        lanterns.visible = true;
-        addRelease(point, 0, amount, preset, options.variant);
-        lastPoint = point;
-        lastInputT = time;
-      } else {
-        lanternClock += time - lastInputT;
-        lastInputT = time;
-      }
-      updateLanterns(lanternClock, !!options.soft);
-    } else if (kind === 'drone') {
-      lanterns.visible = false;
-      drones.visible = true;
-      updateDrones(
-        time,
-        point,
-        amount,
-        Math.max(0, Math.min(2, Math.round(options.variant || 0))),
-        preset,
-        duration,
-        !!options.soft,
-        options.text,
-      );
-    }
-  }
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    clear();
-    root.removeFromParent();
-    bodies.dispose();
-    trims.dispose();
-    ribs.dispose();
-    bodyGeometry.dispose();
-    trimGeometry.dispose();
-    ribGeometry.dispose();
-    paperMaterial.dispose();
-    trimMaterial.dispose();
-    ribMaterial.dispose();
-    glowGeometry.dispose();
-    glowMaterial.dispose();
-    droneGeometry.dispose();
-    droneMaterial.dispose();
-    glow.dispose();
-  }
-  return { render, clear, dispose };
+  clear();
+  return {
+    render,
+    release,
+    clear,
+    endShow() {
+      field.length = 0;
+    },
+    dispose() {
+      model.remove(glow, bodies);
+      bodies.dispose();
+      g.dispose();
+      paper.dispose();
+      halos.dispose();
+      light.dispose();
+    },
+  };
 }

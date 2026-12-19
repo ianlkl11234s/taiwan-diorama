@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createSky } from './wonder-sky.js';
 import { createLights } from './wonder-lights.js';
+import { createDrones } from './wonder-drones.js';
 import { createClouds } from './wonder-clouds.js';
 import './wonders.css';
 
@@ -11,8 +12,8 @@ const scenes = {
     '天燈節',
     '萬家燈海',
     'M6 4Q12 1 18 4L16 17Q12 19 8 17ZM8 15h8M12 10q-3 4 0 5 3-1 0-5M12 18v4',
-    '點屋頂或街道，讓天燈從那裡升起。',
-    '燈數',
+    '點街道或屋頂放一盞，燈海演出時也能加入。',
+    '燈海密度',
     ['暖金', '朱紅', '彩燈'],
     15,
   ],
@@ -56,7 +57,7 @@ const scenes = {
     '雲海',
     '霧漫街區',
     'M4 15a4 4 0 0 1 2-8 6 6 0 0 1 12 1 4 4 0 0 1 1 7ZM2 19h13m3 0h4',
-    '點街區引入雲霧，調整籠罩範圍。',
+    '點街區引入低霧，讓高樓露出雲面。',
     '雲量',
     ['銀霧', '靛紫', '暮金'],
     -26,
@@ -98,7 +99,7 @@ export function createWonders(context) {
       .join('')}</div>
     <button data-library hidden>‹　全部奇景</button>
     <section class="wonder-controls" hidden>
-      <div class="wonder-play"><button data-wplay>▶ 播放</button><button data-wstop hidden>停止</button></div>
+      <div class="wonder-play"><button data-release hidden>放一盞</button><button data-wplay>▶ 播放</button><button data-wstop hidden>停止</button></div>
       <output data-whint></output>
       <div class="wonder-config">
         <label class="wonder-text">文字<input data-words maxlength="6" value="某處" placeholder="最多六字" autocomplete="off"></label>
@@ -123,7 +124,8 @@ export function createWonders(context) {
     soft = get('[data-soft]'),
     add = get('[data-record]');
   const layers = new Map();
-  let floorVisible;
+  const release = get('[data-release]');
+  const { model, camera, span, bearing } = context;
   let kind = null,
     enabled = false,
     down = null,
@@ -137,27 +139,57 @@ export function createWonders(context) {
     return pick(0.5, 0.5) || pick(0.5, 0.56) || pick(0.5, 0.43) || new THREE.Vector3(0, 0.025, 0);
   }
   function layer(id) {
-    const create = skyKinds.has(id) ? createSky : id === 'cloud' ? createClouds : createLights;
+    const create = skyKinds.has(id)
+      ? createSky
+      : id === 'cloud'
+        ? createClouds
+        : id === 'drone'
+          ? createDrones
+          : createLights;
     if (!layers.has(create)) layers.set(create, create(context));
     return layers.get(create);
   }
   function clear() {
     if (current) layer(current.id).clear();
-    if (floorVisible !== undefined) {
-      context.ground.visible = floorVisible;
-      floorVisible = undefined;
-    }
     current = null;
     movieScene = null;
     setMoonlight(0);
     down = null;
     redraw();
   }
-  function settings(point = center(), x = 0.5, y = 0.21) {
+  // Resolve one point on a vertical plane behind the city. Store it once,
+  // never recompute it from the camera while orbiting or scrubbing a shot.
+  function skyAnchor(yaw, event) {
+    const rear = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const base = rear.clone().multiplyScalar(-span * (kind === 'meteor' ? 0.07 : 0.23));
+    const surface = context.terrainAt(base.x, base.z);
+    const min = kind === 'aurora' ? 0.26 : 0.16;
+    base.y = surface + span * (kind === 'moonlight' ? 0.29 : 0.365);
+    if (!event) return base;
+    const rect = canvas.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(
+      {
+        x: (2 * (event.clientX - rect.left)) / rect.width - 1,
+        y: 1 - (2 * (event.clientY - rect.top)) / rect.height,
+      },
+      camera,
+    );
+    ray.ray.applyMatrix4(model.matrixWorld.clone().invert());
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(rear, base);
+    const hit = ray.ray.intersectPlane(plane, new THREE.Vector3());
+    if (!hit) return base;
+    const right = new THREE.Vector3(rear.z, 0, -rear.x);
+    base.addScaledVector(right, THREE.MathUtils.clamp(hit.dot(right), -0.48 * span, 0.48 * span));
+    base.y = THREE.MathUtils.clamp(hit.y, surface + min * span, surface + 0.58 * span);
+    return base;
+  }
+  function settings(point = center(), previous, event) {
+    const yaw = previous?.yaw ?? bearing();
     return {
       point,
-      x,
-      y,
+      yaw,
+      anchor: previous?.anchor ?? (skyKinds.has(kind) ? skyAnchor(yaw, event) : null),
       amount: +amount.value / 100,
       variant: +variant.value,
       soft: soft.checked,
@@ -166,24 +198,22 @@ export function createWonders(context) {
     };
   }
   function draw(id, t, opts) {
-    if (skyKinds.has(id) && floorVisible === undefined) {
-      floorVisible = context.ground.visible;
-      context.ground.visible = false;
-    }
     const fade = THREE.MathUtils.smoothstep;
     const dark =
       id === 'moonlight' ? 1 : id === 'meteor' && opts.preset ? fade(t, 1, 6) * (1 - fade(t, 19, 24)) : 0;
-    setMoonlight(dark, opts.amount, opts.x);
+    const lightAz = opts.anchor ? THREE.MathUtils.radToDeg(Math.atan2(opts.anchor.x, -opts.anchor.z)) : 215;
+    setMoonlight(dark, opts.amount, lightAz);
     layer(id).render(id, t, opts);
   }
   function setPlaying(on) {
     controls.classList.toggle('performing', on);
     stop.hidden = !on;
+    release.hidden = kind !== 'lantern' || on;
     play.textContent = on ? '暫停' : `▶　${scenes[kind][1]}　·　24 秒`;
     back.hidden = on;
     if (!on) hint.textContent = scenes[kind][3];
   }
-  function start(preset, opts = settings(current?.opts.point, current?.opts.x, current?.opts.y)) {
+  function start(preset, opts = settings(current?.opts.point, current?.opts)) {
     if (preset || current?.opts.preset) clear();
     opts.preset = preset;
     const { point } = opts;
@@ -260,7 +290,7 @@ export function createWonders(context) {
   function change() {
     const old = current?.opts;
     if (!old && kind === 'lantern') return;
-    const opts = settings(old?.point, old?.x, old?.y);
+    const opts = settings(old?.point, old);
     if (!current) start(false, opts);
     else {
       Object.assign(current.opts, opts);
@@ -272,21 +302,36 @@ export function createWonders(context) {
     variant.value = '2';
     change();
   };
+  function letGo(point) {
+    const opts = settings(point);
+    if (!current) start(false, opts);
+    else if (!current.opts.preset) current.opts = opts;
+    const elapsed = Math.max(0, (performance.now() - current.start) / 1000);
+    layer('lantern').release(point, elapsed, opts);
+    if (!current.opts.preset) hint.textContent = '你的天燈正隨風升起。再點一次可放下一盞。';
+    redraw();
+  }
+  release.onclick = () => letGo(center());
   function onDown(e) {
-    if (enabled && !controls.hidden && !current?.opts.preset && e.button === 0) down = [e.clientX, e.clientY];
+    if (
+      enabled &&
+      !controls.hidden &&
+      (!current?.opts.preset || (kind === 'lantern' && current.paused === null)) &&
+      e.button === 0
+    )
+      down = [e.clientX, e.clientY];
   }
   function onUp(e) {
     const press = down;
     down = null;
     if (!press || Math.hypot(press[0] - e.clientX, press[1] - e.clientY) > 6) return;
-    const r = canvas.getBoundingClientRect();
     const point = skyKinds.has(kind) ? center() : pointAtEvent(e);
     if (!point) {
       hint.textContent = '請點選模型上的街道或屋頂。';
       return;
     }
-    start(false, settings(point, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height));
-    if (kind === 'lantern') hint.textContent = '天燈正在升空，繼續點選就能再放一批。';
+    if (kind === 'lantern') letGo(point);
+    else start(false, settings(point, null, e));
   }
   canvas.addEventListener('pointerdown', onDown, true);
   canvas.addEventListener('pointerup', onUp, true);
@@ -305,7 +350,11 @@ export function createWonders(context) {
         movieScene = clip;
         current = {
           id: clip.kind,
-          opts: { ...clip.options, point: new THREE.Vector3().copy(clip.options.point) },
+          opts: {
+            ...clip.options,
+            point: new THREE.Vector3().copy(clip.options.point),
+            anchor: clip.options.anchor && new THREE.Vector3().copy(clip.options.anchor),
+          },
         };
       }
       if (clip) draw(clip.kind, Math.min(duration - 0.001, t), current.opts);
@@ -320,7 +369,15 @@ export function createWonders(context) {
         const label = scenes[id][1] + '　' + Math.floor(elapsed) + ' / ' + duration + ' 秒';
         if (hint.textContent !== label) hint.textContent = label;
         if (t >= duration) {
-          finish();
+          if (id === 'lantern') {
+            // Personal lanterns released near the finale keep their own flight time.
+            current.shot = null;
+            opts.preset = false;
+            layer(id).endShow();
+            setPlaying(false);
+            canvas.style.cursor = 'crosshair';
+            draw(id, t, opts);
+          } else finish();
           hint.textContent = '演出結束，可重播或點選畫面。';
           return true;
         }

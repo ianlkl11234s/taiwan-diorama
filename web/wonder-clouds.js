@@ -1,46 +1,59 @@
-// 夜景用的輕量雲海：單一 Points draw call，以 shader 畫出分層的柔霧球。
-// 座標與 span 均為 model local 的公里單位；不讀寫地景、水體或 scene fog。
+// 連續、貼地的薄霧海。座標與 span 都是 model local 公里，不改動地景或 scene fog。
 import * as THREE from 'three';
 
 const PALETTES = [
-  // 0: 月白藍灰，適合一般夜景；1: 靛紫霓虹反射；2: 暖琥珀的街燈低雲。
-  ['#b9d2ed', '#526986'],
-  ['#a9a6ef', '#514477'],
-  ['#f0c39c', '#735c69'],
+  ['#c5d9e8', '#60758c'],
+  ['#c7c2f1', '#665783'],
+  ['#f0cba8', '#806775'],
 ];
 
-function hash(n) {
-  const x = Math.sin(n * 127.1 + 91.7) * 43758.5453123;
-  return x - Math.floor(x);
-}
-
-function pointsGeometry(count, span) {
-  const position = new Float32Array(count * 3);
-  const seed = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    // 低頻分布加上少量帶狀方向性，避免均勻的棉花糖格網。
-    const a = hash(i * 7 + 1) * Math.PI * 2;
-    const r = Math.pow(hash(i * 7 + 2), 0.56) * span * 0.68;
-    position[i * 3] = Math.cos(a) * r + (hash(i * 7 + 3) - 0.5) * span * 0.16;
-    position[i * 3 + 1] = (hash(i * 7 + 4) - 0.5) * 0.026;
-    position[i * 3 + 2] = Math.sin(a) * r * 0.63 + (hash(i * 7 + 5) - 0.5) * span * 0.11;
-    seed[i * 4] = hash(i * 11 + 1); // phase
-    seed[i * 4 + 1] = hash(i * 11 + 2); // size
-    seed[i * 4 + 2] = hash(i * 11 + 3); // depth / reveal order
-    seed[i * 4 + 3] = hash(i * 11 + 4);
+function fogGeometry(span, terrainAt, lowPower) {
+  const cells = lowPower ? 34 : 58;
+  const layers = lowPower ? 3 : 5;
+  const side = span * 0.503;
+  const perLayer = (cells + 1) * (cells + 1);
+  const positions = new Float32Array(perLayer * layers * 3);
+  const local = new Float32Array(perLayer * layers * 3);
+  const layer = new Float32Array(perLayer * layers);
+  const indices = [];
+  let at = 0;
+  for (let k = 0; k < layers; k++) {
+    for (let z = 0; z <= cells; z++)
+      for (let x = 0; x <= cells; x++, at++) {
+        const px = (x / cells - 0.5) * side * 2;
+        const pz = (z / cells - 0.5) * side * 2;
+        const sampled = Number(terrainAt?.(px, pz));
+        const ground = Number.isFinite(sampled) ? sampled : 0;
+        positions[at * 3] = px;
+        positions[at * 3 + 1] = ground + 0.006 + (0.033 * k) / (layers - 1);
+        positions[at * 3 + 2] = pz;
+        local[at * 3] = px;
+        local[at * 3 + 1] = ground;
+        local[at * 3 + 2] = pz;
+        layer[at] = k / Math.max(1, layers - 1);
+      }
+    const offset = k * perLayer;
+    for (let z = 0; z < cells; z++)
+      for (let x = 0; x < cells; x++) {
+        const a = offset + z * (cells + 1) + x;
+        indices.push(a, a + cells + 1, a + 1, a + 1, a + cells + 1, a + cells + 2);
+      }
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-  geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), span * 1.3);
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('aLocal', new THREE.BufferAttribute(local, 3));
+  geometry.setAttribute('aLayer', new THREE.BufferAttribute(layer, 1));
+  geometry.setIndex(indices);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), side * 1.7);
   return geometry;
 }
 
-function cloudMaterial() {
+function fogMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     depthTest: true,
+    side: THREE.DoubleSide,
     blending: THREE.NormalBlending,
     toneMapped: false,
     uniforms: {
@@ -49,76 +62,80 @@ function cloudMaterial() {
       uSoft: { value: 0 },
       uPreset: { value: 0 },
       uSpan: { value: 1 },
-      uPoint: { value: new THREE.Vector3() },
+      uPoint: { value: new THREE.Vector2() },
       uHigh: { value: new THREE.Color(PALETTES[0][0]) },
       uLow: { value: new THREE.Color(PALETTES[0][1]) },
-      uPixels: { value: 900 },
     },
     vertexShader: /* glsl */ `
-      attribute vec4 aSeed;
-      uniform float uTime, uAmount, uSoft, uPreset, uSpan, uPixels;
-      uniform vec3 uPoint;
-      varying float vAlpha, vLight, vGrain;
+      attribute vec3 aLocal;
+      attribute float aLayer;
+      uniform float uTime, uAmount;
+      varying vec2 vXZ;
+      varying float vLayer;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1.)), f.x), f.y);
+      }
       void main() {
-        float cycle = mod(uTime, 24.0) / 24.0;
-        float drift = uTime * mix(.0025, .006, aSeed.x) * uSpan;
-        vec3 p = position + uPoint;
-        // 手動雲從選點冒出；預設則是一道橫越街區、逐步抬高的雲潮。
-        float arrival;
-        if (uPreset > .5) {
-          float front = mix(-.52, .42, smoothstep(.03, .98, cycle)) * uSpan;
-          p.x += front + (aSeed.x - .5) * uSpan * .26;
-          p.z += sin(uTime * .22 + aSeed.w * 8.) * uSpan * .045;
-          p.y += mix(.008, .10, aSeed.z) * uAmount;
-          arrival = smoothstep(aSeed.z * .46, aSeed.z * .46 + .23, cycle)
-            * (1. - smoothstep(.72 + aSeed.z * .20, .99, cycle));
-        } else {
-          float burst = smoothstep(.0, .22, uTime) * (1. - smoothstep(9.0, 18.0, uTime));
-          p.xz -= position.xz * (1. - mix(.065, .62, smoothstep(0., 10., uTime)));
-          p.x += drift + (aSeed.x - .5) * uTime * .006;
-          p.z += sin(uTime * .45 + aSeed.w * 9.) * .012;
-          p.y += (.006 + aSeed.z * .05) * smoothstep(0., 3.4, uTime);
-          arrival = burst * smoothstep(aSeed.z * .18, aSeed.z * .18 + .22, uTime);
-        }
-        float size = uSpan * mix(.033, .102, aSeed.y) * mix(.62, 1.12, uAmount) * mix(1., .78, uSoft);
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = clamp(size * uPixels * projectionMatrix[1][1] / max(.10, -mv.z), 2.0, 180.0);
-        vAlpha = arrival * uAmount * mix(.9, .58, uSoft) * mix(.38, 1., aSeed.z);
-        vLight = aSeed.y * .65 + aSeed.w * .35;
-        vGrain = aSeed.x;
+        vec3 p = position;
+        vec2 wind = vec2(uTime * .004, -uTime * .0025) * (1. + aLayer * .35);
+        p.y += aLayer*(uAmount-.52)*.017;
+        p.y += (noise(aLocal.xz * 6. + wind * 2.) - .5) * .009 + sin(uTime * .28 + aLocal.x * 8. + aLocal.z * 5.) * .002;
+        vXZ = aLocal.xz; vLayer = aLayer;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */ `
+      uniform float uTime, uAmount, uSoft, uPreset, uSpan;
+      uniform vec2 uPoint;
       uniform vec3 uHigh, uLow;
-      varying float vAlpha, vLight, vGrain;
+      varying vec2 vXZ;
+      varying float vLayer;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1.)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float n = noise(p) * .54; p = p * 2.03 + 17.1;
+        n += noise(p) * .27; p = p * 2.01 + 9.2;
+        n += noise(p) * .13; return n + noise(p * 2.04 + 4.7) * .06;
+      }
       void main() {
-        vec2 q = gl_PointCoord - .5;
-        float r = dot(q, q) * 4.0;
-        float body = exp(-r * mix(2.5, 5.5, vGrain));
-        float halo = exp(-r * .92) * .25;
-        float a = (body + halo) * vAlpha * (1. - smoothstep(.42,1.,r));
-        if (a < .012) discard;
-        vec3 col = mix(uLow, uHigh, smoothstep(.08, .95, vLight + q.y * .30));
-        gl_FragColor = vec4(col, a);
+        float cycle = mod(uTime, 24.) / 24.;
+        vec2 wind = vec2(uTime * .018, -uTime * .011) * (1. + vLayer * .24);
+        float broad = fbm(vXZ * 1.8 + wind);
+        float detail = fbm(vXZ * 8.5 - wind * 2.4);
+        float edge = 1. - smoothstep(.395,.50,max(abs(vXZ.x),abs(vXZ.y))/uSpan);
+        float body = (.27+.73*smoothstep(.21,.74,broad)) * mix(.65, 1.08, detail);
+        float timeMask;
+        if (uPreset > .5) {
+          float front = uSpan * mix(-.76, .92, smoothstep(.48,.99, cycle));
+          float arrival = smoothstep(front - uSpan * .50, front + uSpan * .12, vXZ.x);
+          timeMask = arrival * smoothstep(.02, .16, cycle) * (1. - smoothstep(.78, .99, cycle));
+        } else {
+          float nearPoint = 1. - smoothstep(uSpan * .21, uSpan * .81, length(vXZ - uPoint));
+          timeMask = nearPoint * smoothstep(0., 2.4, uTime);
+        }
+        float alpha = body * edge * timeMask * uAmount * mix(.36,.195,vLayer) * mix(1., .7, uSoft);
+        if (alpha < .008) discard;
+        vec3 color = mix(uLow, uHigh, clamp(.28 + broad * .65 + vLayer * .13, 0., 1.));
+        gl_FragColor = vec4(color, alpha);
       }`,
   });
 }
 
-export function createClouds({ model, scene, camera, lowPower = false, span = 1.6 } = {}) {
+export function createClouds({ model, scene, camera, lowPower = false, span = 1.6, terrainAt } = {}) {
   if (!model || !camera) throw new Error('createClouds requires model and camera');
   const width = Math.max(0.1, Number(span) || 1.6);
-  const count = lowPower ? 150 : 340;
-  const geometry = pointsGeometry(count, width);
-  const material = cloudMaterial();
-  const center = new THREE.Vector3(0, 0.025, 0);
-  const cloud = new THREE.Points(geometry, material);
+  const geometry = fogGeometry(width, terrainAt, lowPower);
+  const material = fogMaterial();
+  material.uniforms.uSpan.value = width;
+  const cloud = new THREE.Mesh(geometry, material);
   cloud.name = 'wonder-clouds';
   cloud.frustumCulled = false;
   cloud.renderOrder = 5;
   cloud.visible = false;
-  cloud.onBeforeRender = (renderer) => {
-    material.uniforms.uPixels.value = renderer.domElement.height;
-  };
   model.add(cloud);
 
   const selected = new THREE.Vector3();
@@ -126,42 +143,37 @@ export function createClouds({ model, scene, camera, lowPower = false, span = 1.
   let cueStart = 0;
   let lastManualTime = -Infinity;
   let disposed = false;
-
   function render(kind, t, options = {}) {
     if (disposed || kind !== 'cloud') return;
     const now = Number.isFinite(t) ? t : 0;
     const preset = !!options.preset;
     const amount = THREE.MathUtils.clamp(Number(options.amount ?? 1), 0, 1);
     const variant = THREE.MathUtils.clamp(Math.round(Number(options.variant ?? 0)), 0, 2);
-    const soft = options.soft ? 1 : 0;
-    const duration = Math.max(1, Number(options.duration) || 24);
-    const requested = options.point && options.point.isVector3 ? options.point : center;
-    // UI 點擊會把傳入 t 歸零；即使重點同一座屋頂，也必須重新開始冒煙段。
+    const requested = options.point?.isVector3 ? options.point : selected.set(0, 0, 0);
     if (!preset && (!lastPoint || now < lastManualTime || lastPoint.distanceToSquared(requested) > 1e-10)) {
       lastPoint = requested.clone();
-      cueStart = now; // 新的手動選點必然從 t=0 的冒煙段開始。
+      cueStart = now;
     }
     if (!preset) lastManualTime = now;
     selected.copy(requested);
+    const duration = Math.max(1, Number(options.duration) || 24);
     const localTime = preset ? ((now % duration) / duration) * 24 : Math.max(0, now - cueStart);
     const colors = PALETTES[variant];
     material.uniforms.uTime.value = localTime;
     material.uniforms.uAmount.value = amount;
     material.uniforms.uPreset.value = preset ? 1 : 0;
-    material.uniforms.uSoft.value = soft;
-    material.uniforms.uPoint.value.copy(selected);
+    material.uniforms.uSoft.value = options.soft ? 1 : 0;
+    material.uniforms.uPoint.value.set(selected.x, selected.z);
     material.uniforms.uHigh.value.set(colors[0]);
     material.uniforms.uLow.value.set(colors[1]);
     cloud.visible = amount > 0;
   }
-
   function clear() {
     cloud.visible = false;
     material.uniforms.uAmount.value = 0;
     lastPoint = null;
     lastManualTime = -Infinity;
   }
-
   function dispose() {
     if (disposed) return;
     clear();
@@ -170,8 +182,6 @@ export function createClouds({ model, scene, camera, lowPower = false, span = 1.
     material.dispose();
     disposed = true;
   }
-
-  // scene 保留在契約中供呼叫端一致傳入；本效果刻意不改變全域 scene 狀態。
   void scene;
   return { render, clear, dispose };
 }
