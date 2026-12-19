@@ -21,7 +21,7 @@ body[data-study] #label .sub { font-size:11px; letter-spacing:.03em; font-weight
 #dock #rail button { min-width:43px; min-height:43px }
 #dock #rail :is(span,[data-open=menu]),#dock #rail small { display:none }
 #dock #rail [data-open=save] { margin-top:8px }
-[data-study=b] #watch { display:flex; align-items:center; bottom:var(--bottom); left:50%; transform:translateX(-50%); gap:4px; padding:6px; background:rgba(29,34,34,.93);color:#fffaf2; --chip:#fff2; --chip-on:#ffda9f; --chip-on-ink:#292a26; --ink:#fff; --ink-soft:#fff9 }
+[data-study=b] #watch { display:flex; align-items:center; bottom:var(--bottom); left:50%; transform:translateX(-50%); gap:3px; padding:5px }
 #dock #watch button { min-width:43px; min-height:43px; padding:0 10px; white-space:nowrap }
 #dock #watch #runCity { background:#ffda9f; color:#282b2c; border-radius:11px }
 #watchTime { font:13px ui-monospace,monospace }
@@ -131,4 +131,37 @@ body[data-study=b] #toolPanel.compact header { border:0 }
  body[data-study=a] #dock #toolPanel { bottom:80px; left:12px }
  body[data-study=c] #dock:not([data-active=""],[data-active=menu]) #toolPanel { left:12px }
  body[data-study=b] #dock #toolPanel { right:12px }
+}
+
+/* B keeps the city fixed behind the glass in both lighting modes. */
+body[data-study=b] { --r:3px; --panel:rgba(14,14,16,.72); --ink:#fafafa; --ink-soft:#ffffffb8 }
+body.light[data-study=b] { --panel:rgba(253,253,253,.73); --ink:#181818; --ink-soft:#111111ba }
+body[data-study=b] #dock #watch button,body[data-study=b] #dock #bar #fireworksPanel :is(button,.fireworks-editor) { border-radius:3px }
+body[data-study=b] #dock #watch [data-open=menu] { border-left-color:var(--line); border-radius:3px }
+body[data-study=b] #dock #bar #fireworksPanel .fireworks-tabs button[aria-selected=true] { background:var(--chip-on);color:var(--chip-on-ink) }
+body[data-study=b] #watch {
+  color:var(--ink); border:1px solid var(--edge); border-top-color:var(--edge-top); border-radius:7px;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--panel) 94%,#fff 6%),color-mix(in srgb,var(--panel) 98%,#000 2%));
+  box-shadow:0 12px 32px #0002,0 1px 0 #fff2 inset; backdrop-filter:blur(16px) saturate(1.05); -webkit-backdrop-filter:blur(16px) saturate(1.05);
+}
+body[data-study=b] #watch button:hover { background:var(--chip) }
+body[data-study=b] #dock #watch #runCity { border-radius:4px; background:#efd698; color:#1a1916; box-shadow:0 1px 0 #fff8 inset }
+body[data-study=b] #toolPanel {
+  border:1px solid var(--edge); border-top-color:var(--edge-top); border-radius:7px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 95%,#fff 5%),var(--panel));
+  box-shadow:0 18px 44px #0003,0 1px 0 #fff2 inset; backdrop-filter:blur(18px) saturate(1.06); -webkit-backdrop-filter:blur(18px) saturate(1.06);
+}
+body[data-study=b] #toolPanel header { background:linear-gradient(90deg,#fff1,transparent 42%) }
+body[data-study=b] #toolPanel h2 { font-size:15px; letter-spacing:.12em }
+body[data-study=b] #toolGrid { gap:5px; padding:8px }
+body[data-study=b] #dock #toolGrid button { min-height:64px; padding:12px 10px; border:1px solid transparent; border-radius:4px; background:color-mix(in srgb,var(--chip) 80%,transparent) }
+body[data-study=b] #toolGrid button:hover,body[data-study=b] #toolGrid button:focus-visible { border-color:var(--line); background:var(--chip); outline:0 }
+body[data-study=b] #toolGrid button[aria-expanded=true] { background:var(--chip-on); color:var(--chip-on-ink) }
+body[data-study=b] #bar { padding:12px 14px 16px }
+body[data-study=b] #bar :is(.seg,select,.chk,#picker button,.time-quick button),body[data-study=b] #bar #filmPlay { border-radius:4px }
+body[data-study=b] #bar #filmPlay { box-shadow:0 1px 0 #fff8 inset }
+body[data-study=b] #dock #bar :is(#movieEditor button,#captureLens,#shotStrip button) { border-radius:3px }
+@media(max-width:700px) {
+  body[data-study=b] #dock #toolGrid button { min-height:52px; padding:6px 7px }
+  body[data-study=b] #dock #toolGrid { padding:6px; gap:4px }
 }

@@ -100,3 +100,9 @@ A 的 `web/places-adapter.js` 啟動時只查選框，工具 → 世界 → 顯�
 - `node scripts/verify/verify_movie.mjs`、`verify_city_motion.mjs`、`verify_crossings.mjs`。純函式測試採 64 秒、24 fps、1,536 格。建置包中六個範本接續 114 秒，電影第 52 秒對到交通第 4 秒，拖曳接管通過。
 - 工作目錄 `work/city-direction/final/`。qa.mjs 驗收完整城市頁，buildqa.mjs 驗收獨立檢視器，film.mjs 擷取固定時間樣本。Chrome 桌機 1120×760 與 390×844 觸控模擬，無實體低階機或 Safari 證據。每次切換場景需重新載入資料。內部影片每秒 12 張取樣，無聲，未在網站新增影片輸出功能。
 - 桌機與手機各連點 22 發，保留最近 16 發，清單三種造型均出現；兩邊均驗證收小、重新選點、刪除復原、電影暫停、跳過生長接續播放、從攝影新增鏡頭。參見 validated.log、preset.log。places-final.log 記錄五個選框載入、亮度到夜間 1、換白模、卸載。工作目錄的 [試映頁](http://localhost:4621/work/city-direction/final/index.html) 可開實際模型。
+
+## B 版玻璃介面與花火
+
+- [大安站 1.6 km](http://localhost:4621/web/?lon=121.54355&lat=25.03333&size=1.6&style=city&ui=b) 使用預設鏡位，工具 → 煙火 → 自由點放。選四尺玉再點模型中間偏下。這是微縮演出，預設高度 480 m、下一發間隔 3.8 秒。電影鏡頭留 5 秒能看到完整餘光。密集點放超過 3,200 個粒子會優先替換舊粒子。
+- 保留 ui=b 入口與固定底欄，日間白玻璃、夜間黑玻璃。煙火新增垂柳、雙環、螺旋與四尺玉，支援自動輪替、指定、加入編排與電影時間軸。
+- npm run build 通過。work/city-direction/fireworks/ 下以 Chrome 執行 all.mjs 驗證七款依序點放、加入編排與播畢。movie.mjs 在 1250×810 取樣電影時間軸，giant.mp4 為 5 秒無聲 15 fps 驗收片。qa.mjs mobile 使用 390×844 觸控和減少動態模擬驗證點放及重播。未驗實體手機或 Safari。

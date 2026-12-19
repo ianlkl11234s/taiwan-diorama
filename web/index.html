@@ -255,7 +255,9 @@
   #curtain small { font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
   #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
   body.viewing #nav { display: flex; }
-  .layout-study #nav .pill { border-radius:10px; min-height:36px }
+  .layout-study #nav { gap:6px; }
+  .layout-study #nav .pill { min-height:36px; border-radius:5px; background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 94%,#fff 6%),var(--panel)); border-color:var(--edge); border-top-color:var(--edge-top); box-shadow:0 9px 24px #0002,0 1px 0 #fff2 inset; }
+  .layout-study #nav .pill:hover { background:var(--chip); border-color:var(--ink-soft); }
   @media(max-width:700px) {
     .layout-study #nav { flex-direction:column; align-items:flex-end; top:12px; right:12px; gap:4px }
     .layout-study #nav .fold { display:none }
