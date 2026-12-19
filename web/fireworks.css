@@ -1,0 +1,81 @@
+#fireworksPanel .fireworks-controls {
+  margin: 6px 0;
+  border: 1px solid #8886;
+  padding: 8px;
+  min-width: 0;
+  font-size: 11px;
+}
+#fireworksPanel .fireworks-tabs,
+#fireworksPanel .fireworks-actions {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0;
+}
+#fireworksPanel .fireworks-tabs button,
+#fireworksPanel .fireworks-actions button { flex: 1; }
+#fireworksPanel .fireworks-tabs [aria-selected="true"] {
+  color: #20160c;
+  background: #ffe0a0;
+  border-color: #d29c48;
+  font-weight: 700;
+}
+#fireworksPanel .fireworks-controls label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0;
+}
+#fireworksPanel .fireworks-controls input[type=range] {
+  flex: 1;
+  min-width: 0;
+  width: 60%;
+}
+#fireworksPanel .fireworks-hint { margin: 7px 0; color: #ddd; }
+#fireworksPanel .fireworks-cue {
+  max-height: 190px;
+  margin: 8px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border-top: 1px solid #8885;
+}
+#fireworksPanel .fireworks-cue li { border-bottom: 1px solid #8883; }
+#fireworksPanel .fireworks-cue li button {
+  display: grid;
+  grid-template-columns: 23px 1fr;
+  width: 100%;
+  padding: 6px 3px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+#fireworksPanel .fireworks-cue li.is-selected button { background: #ffe0a024; }
+#fireworksPanel .fireworks-cue li b { grid-row: span 2; color: #ffe0a0; }
+#fireworksPanel .fireworks-cue li small { color: #cfc9bd; }
+#fireworksPanel .fireworks-editor {
+  margin: 8px 0;
+  padding: 7px;
+  border: 1px solid #8886;
+  border-radius: 5px;
+}
+#fireworksPanel .fireworks-editor h3 { margin: 0 0 4px; font-size: 12px; }
+#fireworksPanel .fireworks-editor select,
+#fireworksPanel .fireworks-editor input[type=number] { flex: 1; min-width: 0; }
+#dock #bar #fireworksPanel .fireworks-controls { padding:0; border:0; margin:0; min-width:0 }
+#dock #bar #fireworksPanel .fireworks-tabs button[aria-selected=true] { background:#ffda9f; color:#23282b }
+#dock #bar #fireworksPanel .fireworks-tabs button { flex:1; font-size:13px }
+#dock #bar #fireworksPanel .fireworks-hint { color:var(--ink-soft); line-height:1.6 }
+#dock #bar #fireworksPanel [data-status] { margin:10px 0 3px }
+#dock #bar #fireworksPanel .fireworks-cue { max-height:144px }
+#dock #bar #fireworksPanel li button { grid-template-columns:26px 1fr auto; align-items:center; padding:4px 8px; border:none }
+#dock #bar #fireworksPanel li.is-selected button { background:#ffda9f30 }
+#dock #bar #fireworksPanel li small { color:var(--ink-soft) }
+#dock #bar #fireworksPanel li b { grid-row:auto }
+#dock #bar #fireworksPanel input[type=number] { color:var(--ink); background:var(--chip); border:1px solid var(--line); padding:7px }
+#dock #bar #fireworksPanel small { display:block; margin-top:6px }
+@media(max-width:700px) {
+  #dock[data-active=spark] #toolPanel { max-height:39dvh }
+  #dock[data-active=spark] #bar { padding:5px 14px 10px }
+  #dock #bar #fireworksPanel :is(.fireworks-hint, [data-free-count]) { display:none }
+}

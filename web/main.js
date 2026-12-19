@@ -13,7 +13,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
-  waterGeometry, waterWallGeometry, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
+  surfaceHeight, waterGeometry, waterWallGeometry, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
   shapePrismGeometry, shapeEdgesGeometry,
 } from './geometry.js';
 import { towerFrame, T101 } from './landmarks-geo.js';
@@ -1240,8 +1240,20 @@ function terrainMaterial(st) {
         tc *= 0.96 + 0.08 * gr;
         vec2 guv = vec2(vXZ.x * 1000.0 + uHalf, -vXZ.y * 1000.0 + uHalf) / (2.0 * uHalf);
         vec4 gm = texture2D(uGround, guv);
-        float front = (guv.x + guv.y)*.49;
-        float paved = smoothstep(front, front+.02, uPaving);
+        float paved = 1.0;
+        if (uPaving < 1.0) {
+          // A few off-centre origins spread through the grid and meet.
+          vec2 p=guv*3.5;
+          p+=.14*vec2(sin(p.y*5.1),sin(p.x*4.2));
+          float arrival=1.;
+          for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) {
+            vec2 cell=floor(p)+vec2(float(i),float(j));
+            vec2 seed=cell+.2+.6*vec2(hsh(vec3(cell,3.)),hsh(vec3(cell,5.)));
+            vec2 d=abs(p-seed);
+            arrival=min(arrival,.54*(d.x+d.y)+.17*hsh(vec3(cell,1.)));
+          }
+          paved=smoothstep(arrival*.88,arrival*.88+.115,uPaving);
+        }
         vec3 ltex = texture2D(uLights, guv).rgb * paved;
         vec3 greenCol = mix(uGreenC, vec3(0.49, 0.67, 0.52), step(2.5, uMode) * 0.7);
         tc = mix(tc, greenCol * (0.95 + 0.09 * gr), gm.g * 0.85);
@@ -2747,7 +2759,7 @@ canvas.addEventListener('pointermove', (e) => {
   });
 });
 canvas.addEventListener('pointerup', (e) => {
-  if (!downXY) return;
+  if ($('fireOn').checked || !downXY) return;
   const dist = Math.hypot(e.clientX - downXY[0], e.clientY - downXY[1]);
   downXY = null;
   if (dist > 5) return;
@@ -3105,6 +3117,7 @@ function setStyle(id) {
   if (next !== current) setGlass(next.id === 'fog', true);
   current = next;
   transitLayer?.style(current);
+  places?.restyle();
   $('streetNote').hidden = current.id !== 'city';
   syncLandmarkColor();
   const M = materialsFor(current);
@@ -3649,43 +3662,152 @@ function cameraPass(seconds) {
   }
   setView('film');
 }
+let movie, places, cueShowing=false;
+function exitMovie() {
+  movie?.stop();
+  if (cueShowing) fireworks?.seekCue(null);
+  cueShowing=false;
+}
+
+function installMovie(showTool,createMovie) {
+  const editor=document.createElement('section');
+  editor.id='movieEditor';
+  const auto=document.createElement('details');
+  auto.id='autoFilm';
+  auto.innerHTML='<summary>自動運鏡與日夜縮時</summary>';
+  const direction=$('direction');
+  const growthRow=$('grow').parentElement;
+  auto.append(...direction.children);
+  direction.append(editor,growthRow,auto);
+  const shotButton=document.createElement('button');
+  shotButton.id='captureLens';
+  shotButton.textContent='＋ 記錄目前鏡位到電影';
+  $('composition').before(shotButton);
+  function capture(thumbnail) {
+    const delta=camera.position.clone().sub(controls.target);
+    const pose={az:Math.atan2(delta.x,-delta.z),el:Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),
+      distance:delta.length(),target:controls.target.toArray(),focus:focusMode,lens:focal,light:tTimeTarget};
+    if (thumbnail) {
+      const preview=document.createElement('canvas');
+      preview.width=188;
+      preview.height=128;
+      renderMain();
+      const ratio=Math.max(188/canvas.width,128/canvas.height);
+      const w=canvas.width*ratio,h=canvas.height*ratio;
+      preview.getContext('2d').drawImage(canvas,(188-w)/2,(128-h)/2,w,h);
+      pose.img=preview.toDataURL('image/jpeg',.75);
+      dirty=true;
+      wakeFrame();
+    }
+    return pose;
+  }
+  function apply({pose,cue}) {
+    if (pose.focus!==focusMode) setFocus(pose.focus);
+    if (pose.lens!==focal) setLens(pose.lens);
+    controls.target.fromArray(pose.target);
+    const d=pose.distance*Math.cos(pose.el);
+    camera.position.set(d*Math.sin(pose.az),pose.distance*Math.sin(pose.el),-d*Math.cos(pose.az)).add(controls.target);
+    // Lift an obstructed camera above the local roof or terrain.
+    const x=camera.position.x/S, y=-camera.position.z/S;
+    if(Math.max(Math.abs(x),Math.abs(y))<half) {
+      const id=picker2D.pick(x,y,1);
+      const ground=surfaceHeight(surf,x,y);
+      const top=id>=0?Math.max(ground,tops[id]):ground;
+      if(Number.isFinite(top)) camera.position.y=Math.max(camera.position.y,(top+3)*S*exag);
+    }
+    controls.update();
+    if (Math.abs(tTime-pose.light)>.00001 || tTimeTarget!==tTime) {
+      setTime(pose.light);
+      tTime=pose.light;
+      applyLook(true);
+    }
+    if (cue!==null || cueShowing) fireworks?.seekCue(cue);
+    cueShowing=cue!==null;
+    dirty=true;
+  }
+  movie=createMovie({
+    root:editor,capture,apply,open:()=>showTool('film'),
+    playing:()=>cityMotion.checked && filmFrame===null,
+    fireCount:()=>fireworks?.count ?? 0,
+    async seedFireworks() {
+      const layer=await ensureFireworks();
+      layer.seedSequence();
+    },
+    prepare() {
+      finishGrowth(false);
+      releaseCamera();
+      if ($('fireOn').checked) $('fireOn').click();
+      if (floatOn) $('floatChk').click();
+      if (controls.autoRotate) $('autoRot').click();
+      dayFilm.checked=false;
+    },
+    clock(play,seconds,intro) {
+      cityMotion.checked=play;
+      cityMotion.onchange();
+      cityTime=seconds%48;
+      if(intro) startGrowth();
+    },
+  });
+  shotButton.onclick=movie.record;
+  controls.addEventListener('start',exitMovie);
+  for (const id of ['time','timeQuick','focusPicker','lensPicker','composition','resetViewBtn','cameraFilm','dayFilm','grow','fireOn']) {
+    $(id).addEventListener('click',exitMovie,true);
+  }
+  $('time').addEventListener('input',exitMovie);
+
+}
 let fireworks;
+async function ensureFireworks() {
+  const {createFireworks}=await import('./fireworks.js');
+  fireworks ??= createFireworks({model,camera,renderer,terrain,buildings,lowPower,
+    reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}});
+  return fireworks;
+}
 $('fireOn').onchange=async()=>{
   const toggle=$('fireOn');
   if (toggle.checked) {
     finishGrowth(false);
     releaseCamera();
-    setTime(.98,true);
+    if (tTime<.9) setTime(.98,true);
     if (!fireworks) {
-      toggle.disabled=true;
       try {
-        const {createFireworks}=await import('./fireworks.js');
-        fireworks=createFireworks({model,camera,renderer,terrain,buildings,lowPower,
-          reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}});
+        await ensureFireworks();
       } catch(error) {
         toggle.checked=false;
         console.warn('煙火載入失敗',error);
-      } finally { toggle.disabled=false; }
+      }
     }
   }
   $('fireworksPanel').hidden=!toggle.checked;
   fireworks?.setEnabled(toggle.checked);
 };
+// All parts share one pivot on the floor. Never move the terrain on its own.
+function seatCity(k) {
+  const scale=reduceMotion ? 1 : 1-.18*(1-k)**3*Math.cos(k*5.4);
+  model.scale.set(scale,scale*exag,scale);
+  solid.scale.setScalar(scale);
+  model.position.y=solid.position.y=floorY*(1-scale);
+}
 let opening=null, openingSeconds=0;
 function finishGrowth(resume=true) {
   if (!opening) return;
   opening.dispose();
+  seatCity(1);
   opening=null;
   $('skipGrowth').hidden=true;
   groundUniforms.uPaving.value=groundUniforms.uDistrictAO.value=1;
   renderer.shadowMap.needsUpdate=true;
   syncTraffic();
   lastCityTick=null;
-  if (resume) { setCityFrame(0); playFilm(); }
+  if (resume) {
+    if (movie?.active) { cityTime=0; playFilm(); }
+    else { setCityFrame(0); playFilm(); }
+  }
   dirty=true;
   wakeFrame();
 }
-$('grow').onclick=()=>{
+$('grow').onclick=startGrowth;
+function startGrowth() {
   if ($('fireOn').checked) $('fireOn').click();
   finishGrowth(false);
   if (floatOn) $('floatChk').click();
@@ -3693,14 +3815,14 @@ $('grow').onclick=()=>{
   $('skipGrowth').hidden=false;
   openingSeconds=0;
   playFilm();
-};
+}
 $('skipGrowth').onclick=()=>finishGrowth();
 function playFilm() {
   cityMotion.checked=true;
   cityMotion.onchange();
 }
 $('filmPlay').onclick=()=>filmFrame===null ? cityMotion.click() : playFilm();
-$('filmStart').onclick=()=>{ setCityFrame(0); playFilm(); };
+$('filmStart').onclick=()=>{ exitMovie(); setCityFrame(0); playFilm(); };
 dayFilm.onchange=()=>{
   if (dayFilm.checked) {
     if ($('fireOn').checked) $('fireOn').click();
@@ -3748,7 +3870,9 @@ function tickCity(now,night) {
     return;
   }
   const playing=cityMotion.checked && filmFrame===null;
-  if (playing && lastCityTick!==null) {
+  if (movie?.active) {
+    if (playing && lastCityTick!==null) cityTime=movie.advance(Math.max(0,now-lastCityTick)*.001)%48;
+  } else if (playing && lastCityTick!==null) {
     cityTime+=Math.max(0,now-lastCityTick)*.001;
     if (cityTime>=48 && directing() && !filmLoop.checked) {
       cityTime=1151/24;
@@ -3758,7 +3882,7 @@ function tickCity(now,night) {
   lastCityTick=playing?now:null;
   directFrame();
   for (const layer of cityLayers) layer.seek(cityTime,nightAmount(tTime));
-  transitLayer?.animate(cityTime,dayFilm.checked?nightAmount(tTime):night);
+  transitLayer?.animate(cityTime,dayFilm.checked || movie?.active ? nightAmount(tTime) : night);
 }
 document.addEventListener('visibilitychange',()=>{ lastCityTick=null; });
 cityMotion.onchange=()=>{
@@ -4160,10 +4284,16 @@ function frame(now) {
   }
   const cityRunning=cityMotion.checked && filmFrame===null;
   const playLabel=cityRunning?'暫停':'播放';
-  if ($('filmPlay').textContent!==playLabel) $('filmPlay').textContent=playLabel;
-  const advancing=cityRunning && (opening || directing() || cityLayers.size || transitLayer?.moving() || walkers?.visible);
+  if ($('filmPlay').textContent!==playLabel) {
+    $('filmPlay').textContent=playLabel;
+    if (movie?.active) movie.refreshTime();
+  }
+  const advancing=cityRunning && (opening || movie?.active || directing() || cityLayers.size || transitLayer?.moving() || walkers?.visible);
   if (advancing) tickCity(now,nightAmount(tTime));
-  else lastCityTick=null;
+  else {
+    lastCityTick=null;
+    if (dirty && !opening) for (const layer of cityLayers) layer.seek(cityTime,nightAmount(tTime));
+  }
   const nightK = nightAmount(tTime);
   const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value;
   const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
@@ -4251,12 +4381,14 @@ function frame(now) {
   }
   if (opening) {
     const progress=opening.setTime(openingSeconds);
-    groundUniforms.uPaving.value=sstep(.18,.52,progress);
+    seatCity(Math.min(1,progress/.19));
+    groundUniforms.uPaving.value=sstep(.08,.53,progress);
     groundUniforms.uDistrictAO.value=sstep(.26,.7,progress);
     trafficOverlay.group.visible=false;
     if (walkers) walkers.visible=false;
     if (advancing || dirty) renderer.shadowMap.needsUpdate=true;
   }
+  if (places) places.setProgress(opening ? openingSeconds/opening.duration : 1);
   const moved = !resting && controls.update();
   if (!perfRec) updateResolution(now);
   viewChanged=false;
@@ -4307,7 +4439,7 @@ function frame(now) {
       if (layer.visible) layer.userData.update(dist / exag, controls.target);
     }
   }
-  treeInst.userData.update(camera.position.distanceTo(controls.target), controls.target);
+  treeInst.userData.update(opening ? Infinity : camera.position.distanceTo(controls.target), controls.target);
   if (crowdMode && !perfRec) {
     // 120 Hz 下合併緊鄰的相機更新。保留 dirty，最後一次操作仍會畫出。
     if (motionFrames>=3 && now-lastCrowdDraw<10) { dirty=true; return; }
@@ -4375,6 +4507,9 @@ window.__diorama = {
   transit: () => transitLayer?.counts,
   bursts: () => fireworks?.queue.length,
   opening: () => opening ? openingSeconds : null,
+  movie: () => movie && {active:movie.active,time:movie.time,duration:movie.length},
+  places: () => places?.state(),
+  fireQueue: () => fireworks?.queue,
   crossing: () => transitLayer?.crossings?.plan,
   camera: () => [...camera.position.toArray(),...controls.target.toArray()],
   setCityFrame, attachCityLayer,
@@ -4562,15 +4697,28 @@ cityMotion.checked=!momentId && !reduceMotion && !lowPower && current.id==='city
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
 if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);
-if (import.meta.env.DEV && !momentId) {
+if (!momentId) {
   const layout=new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('ui');
-  if (/^[abc]$/.test(layout)) (await import('./layout-study.js')).mountStudy(layout,(x,y)=>{
-    // Shift the projection only. The user's orbit, target and zoom stay intact.
-    if (x || y) camera.setViewOffset(innerWidth,innerHeight,x,y,innerWidth,innerHeight);
-    else camera.clearViewOffset();
-    dirty=true;
-    wakeFrame();
-  });
+  if (layout==='b' || (import.meta.env.DEV && /^[ac]$/.test(layout))) {
+    const showTool=(await import('./layout-study.js')).mountStudy(layout,(x,y)=>{
+      // The comparison variants alone need projection offsets.
+      if (x || y) camera.setViewOffset(innerWidth,innerHeight,x,y,innerWidth,innerHeight);
+      else camera.clearViewOffset();
+      dirty=true;
+      wakeFrame();
+    });
+    const {createMovie}=await import('./movie.js');
+    await import('./movie.css');
+    installMovie(showTool,createMovie);
+    const {mountPlaces}=await import('./places-adapter.js');
+    const panel=document.createElement('div');
+    panel.id='placePanel';
+    $('cityPanel').before(panel);
+    places=mountPlaces({model,project:(lon,lat)=>P_PROJ.fwd(lon,lat),half,clipRing,
+      ground:(x,y)=>surfaceHeight(surf,x,y),sea:SEA,theme:()=>current,attachCityLayer,
+      redraw:()=>{dirty=true;wakeFrame();},panel});
+    addEventListener('pagehide',e=>{if(!e.persisted) places.dispose();});
+  }
 }
 if (automatic && !qParams.has('view') && !qParams.has('studio')) bestView();
 else setView('float');

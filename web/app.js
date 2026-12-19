@@ -1502,7 +1502,8 @@ function getWorker() {
   worker.onerror = (e) => { e.preventDefault?.(); for (const w of genWait.values()) w({ type: 'error', code: 'worker', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
 }
-const study=import.meta.env.DEV && /^[abc]$/.test(new URLSearchParams(location.search).get('ui'));
+const toolLayout=new URLSearchParams(location.search).get('ui');
+const study=toolLayout==='b' || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
 if (study) document.body.classList.add('layout-study');
 function viewerURL(p) {
   return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${p.shot ? '#' + p.shot : ''}`;
@@ -1700,7 +1701,11 @@ function showPack(p, release, started) {
   state.current = p;
   if (STATIC) {
     const url=new URL(shareURL(p,state.style));
-    if (study) url.searchParams.set('ui',new URLSearchParams(location.search).get('ui') || 'a');
+    if (study) {
+      const params=new URLSearchParams(location.search);
+      url.searchParams.set('ui',params.get('ui') || toolLayout);
+      if(params.has('compare')) url.searchParams.set('compare','1');
+    }
     history.replaceState(null,'',url);
   }
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });

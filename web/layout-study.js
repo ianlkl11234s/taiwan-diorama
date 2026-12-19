@@ -41,7 +41,7 @@ export function mountStudy(initial,shift) {
   panel.id='toolPanel';
   panel.className='glass';
   panel.setAttribute('aria-labelledby','toolName');
-  panel.innerHTML=`<header><button id="backTools" aria-label="所有工具">${grid}</button><h2 id="toolName"></h2><button id="closeTools" aria-label="收起工具">${close}</button></header>
+  panel.innerHTML=`<header><button id="backTools" aria-label="所有工具">${grid}</button><h2 id="toolName"></h2><button id="foldTools" aria-expanded="true" title="收小面板">收小</button><button id="closeTools" aria-label="收起工具">${close}</button></header>
     <div id="toolGrid">${tools.map(toolButton).join('')}</div>`;
   dock.append(panel);
   panel.append(bar);
@@ -65,7 +65,13 @@ export function mountStudy(initial,shift) {
   }
   $('cityPanel').open=true;
   function show(key) {
+    if (current==='spark' && key!=='spark' && $('fireOn').checked) $('fireOn').click();
     current=key;
+    panel.classList.remove('compact');
+    $('foldTools').hidden=!key || key==='menu';
+    $('foldTools').textContent='收小';
+    $('foldTools').setAttribute('aria-expanded','true');
+    if (key==='spark' && !$('fireOn').checked) $('fireOn').click();
     dock.dataset.active=key;
     panel.hidden=!key;
     $('toolGrid').hidden=key!=='menu';
@@ -80,6 +86,7 @@ export function mountStudy(initial,shift) {
     fitPanel();
   }
   function select(value) {
+    if (body.dataset.study && body.dataset.study!==value) shift(0,0);
     body.dataset.study=value;
     const url=new URL(host.location.href);
     url.searchParams.set('ui',value);
@@ -92,6 +99,11 @@ export function mountStudy(initial,shift) {
     if(opener?.getClientRects().length) opener.focus({preventScroll:true});
   }
   $('closeTools').onclick=dismiss;
+  $('foldTools').onclick=()=>{
+    const compact=panel.classList.toggle('compact');
+    $('foldTools').textContent=compact?'展開':'收小';
+    $('foldTools').setAttribute('aria-expanded',String(!compact));
+  };
   $('backTools').onclick=()=>{
     show('menu');
     $('toolGrid').firstElementChild.focus({preventScroll:true});
@@ -127,6 +139,7 @@ export function mountStudy(initial,shift) {
   for (const node of [$('timeLabel'),$('filmPlay')]) observer.observe(node,{childList:true});
   refresh();
   function fitPanel() {
+    if (body.dataset.study==='b') return;
     const rect=panel.getBoundingClientRect();
     if (!current || body.classList.contains('clean')) return shift(0,0);
     if (mobile.matches) {
@@ -140,5 +153,10 @@ export function mountStudy(initial,shift) {
   }
   new ResizeObserver(fitPanel).observe(panel);
   addEventListener('resize',fitPanel);
+  if(initial==='b' && !new URLSearchParams(host.location.search).has('compare')) {
+    $('compare').hidden=true;
+    body.classList.add('cinema');
+  }
   select(initial);
+  return show;
 }

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {duration,sampleMovie} from '../../web/movie.js';
+const pose={az:179*Math.PI/180,el:.5,target:[1,2,3],light:.4,distance:3,focus:'tilt',lens:50};
+const a={pose,move:'next',seconds:10,wait:2,curve:'film'};
+const b={...a,seconds:50,move:'orbit',degrees:-90,cue:true,pose:{...pose,az:-pose.az,light:.98,distance:1}};
+const shots=[a,b];
+assert.equal(duration(shots),64);
+assert.equal(sampleMovie(shots,5).pose.distance,2);
+assert.equal(sampleMovie(shots,5).pose.az,Math.PI);
+assert.equal(sampleMovie(shots,11).pose.distance,1);
+assert.equal(sampleMovie(shots,12).cue,0);
+assert.equal(sampleMovie(shots,60).cue,48);
+assert.equal(sampleMovie(shots,64).pose.az,b.pose.az-Math.PI/2);
+for(let i=0;i<64*24;i++) assert.deepEqual(sampleMovie(shots,i/24),sampleMovie(shots,i/24));
+assert.equal(sampleMovie([],0),null);
+console.log('Movie timing OK: 64s, 1536 frames, shortest arc, hold, cue');

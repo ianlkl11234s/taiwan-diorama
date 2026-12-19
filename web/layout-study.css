@@ -67,6 +67,18 @@ body[data-study=c] #dock #create { display:flex; bottom:var(--bottom); left:var(
 #dock #bar .cam-foot button { min-height:32px }
 #dock #bar details:not(.drawer) summary { cursor:pointer }
 #dock #bar .layer-settings { gap:3px }
+#dock #compare[hidden],#dock #foldTools[hidden],#dock #toolPanel.compact #bar { display:none!important }
+#dock #toolPanel #foldTools { width:auto; padding:0 9px; font-size:12px }
+body.cinema #label { top:var(--pad); max-width:calc(100vw - 84px) }
+body.cinema #label h1 { font-size:17px }
+body[data-study=b] #toolPanel.compact { height:auto; top:auto; bottom:calc(var(--bottom) + 68px) }
+body[data-study=b] #toolPanel.compact header { border:0 }
+@media (max-width:700px) {
+  body[data-study=b] #dock #toolPanel:not(.compact) { max-height:36dvh }
+  body[data-study=b] #dock #toolPanel.compact { top:auto; bottom:calc(var(--bottom) + 68px) }
+  body[data-study=b] #dock #bar { padding:8px 12px 16px }
+  body[data-study=b] #dock #toolPanel header { padding:1px 10px }
+}
 #dock #bar #direction .seg { margin-bottom:4px }
 #dock #bar #direction .chk { margin:0 }
 #dock #bar #direction .lbl { display:block; margin:0 0 5px }
