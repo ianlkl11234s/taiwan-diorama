@@ -27,7 +27,7 @@ export function sampleMovie(shots,seconds) {
     pose.target[0]+=Math.cos(a.az)*a.distance*.15*t;
     pose.target[2]+=Math.sin(a.az)*a.distance*.15*t;
   }
-  return {pose,i,local,cue:shot.cue?local:null};
+  return {pose,i,local,cue:shot.cue?local:null,wonder:shot.wonder,progress:clamp(local/(shot.seconds+shot.wait),0,1)};
 }
 
 const $=id=>document.getElementById(id);
@@ -100,7 +100,7 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     if (btn && (btn.offsetLeft<strip.scrollLeft || btn.offsetLeft+btn.offsetWidth>strip.scrollLeft+strip.clientWidth)) {
       strip.scrollLeft=btn.offsetLeft-10;
     }
-    $('shotTitle').textContent='鏡頭 '+indexName(i);
+    $('shotTitle').textContent='鏡頭 '+indexName(i)+(shot.wonder?' · '+shot.wonder.name:'');
     $('shotLeft').disabled=!i;
     $('shotRight').disabled=i===shots.length-1;
     $('shotMove').options[0].disabled=i===shots.length-1;
@@ -113,7 +113,7 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     $('shotFocus').value=shot.pose.focus;
     $('shotLight').value=['.04','.4','.74','.98'].find(v=>+v===shot.pose.light) || '';
     $('shotCue').checked=shot.cue;
-    note.textContent=shot.cue && !fireCount()?'先到「煙火 → 編排」加入施放位置。':
+    note.textContent=shot.cue && !fireCount()?'先到「奇景 → 煙火 → 編排」加入施放位置。':
       shot.move==='next'?'由此鏡移到下一鏡，再停留指定秒數。':'本鏡結束後直接切至下一鏡。';
   }
   function render() {
@@ -176,10 +176,17 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     shots.splice(to,0,shots.splice(from,1)[0]);
     commit(to);
   }
-  function record() {
+  function record(wonder=null) {
     stop();
     const pose=capture(true);
     const s=defaults(pose);
+    if (wonder?.kind) {
+      s.wonder=wonder;
+      s.seconds=wonder.options.duration;
+      s.move=wonder.turn?'orbit':'still';
+      s.explicit=true;
+      s.degrees=wonder.turn;
+    }
     s.img=pose.img;
     if (shots.at(-1)?.move==='still' && !shots.at(-1).explicit) shots.at(-1).move='next';
     shots.push(s);
@@ -187,7 +194,7 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     open();
     note.textContent=shots.length===1?'已記錄。移動鏡頭後再按「記錄鏡位」。':'已加入鏡頭 '+indexName(selected)+'，可從頭播放。';
   }
-  $('movieAdd').onclick=record;
+  $('movieAdd').onclick=()=>record();
   $('moviePreset').onchange=async e=>{
     const id=+e.target.value;
     if (!id) return;
@@ -266,5 +273,5 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     return cursor;
   }
   render();
-  return {record,advance,stop,seek,refreshTime,get active(){return active;},get time(){return cursor;},get length(){return duration(shots);}};
+  return {record:()=>record(),recordWonder:record,advance,stop,seek,refreshTime,get active(){return active;},get time(){return cursor;},get length(){return duration(shots);}};
 }

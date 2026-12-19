@@ -220,9 +220,9 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     const mesh=addMesh(group,'signal-'+offset+'-'+i,new THREE.MeshStandardMaterial({color:0x342e2a,emissive:color}),lenses[i].filter(v=>v.offset===offset));
     if(mesh) { meshes.push(mesh); bulbs.push({mesh,offset,i}); }
   });
-  function animate(seconds,night=0) {
+  function animate(seconds,night=0,power=1) {
     for(const {mesh,offset,i} of bulbs) {
-      mesh.material.emissiveIntensity=signalColor(seconds,offset)===i?1+night:0;
+      mesh.material.emissiveIntensity=signalColor(seconds,offset)===i?(1+night)*power:0;
     }
   }
   animate(0);

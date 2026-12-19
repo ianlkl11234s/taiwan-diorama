@@ -180,15 +180,15 @@ export async function makeTransit(ctx) {
     ...details.views.sort(nearFirst).filter((v,i,all)=>all.findIndex(w=>w.label===v.label)===i).slice(0,20),
   ];
   const fine=tracks.group.children.filter(m=>['軌枕','架空電線','文湖線導軌','鋼軌'].includes(m.name));
-  function animate(seconds,night) {
+  function animate(seconds,night,power=1) {
     if (!group.visible) return;
     if(rail.visible) {
       stock.update(seconds);
       tracks.update(seconds);
     }
     if(cars.group.visible) {
-      cars.update(seconds,night);
-      streets.animate?.(seconds,night);
+      cars.update(seconds,night,power);
+      streets.animate?.(seconds,night,power);
     }
   }
   function moving() {

@@ -616,6 +616,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
       if(cue.length) selectedCue=0;
       refresh();
     },
+    pointAtEvent,
     releaseShot() {
       if (activeCue) activeCue.shot = null;
     },

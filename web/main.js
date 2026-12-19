@@ -367,7 +367,7 @@ function prepareShops() {
   if (!tower101 || !facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
   sites ??= streetLayout(facades.userData.fronts, blds, surf, roads, picker2D, clipRing, feats);
   detailLayers.set(id, null);
-  cityParts(sites, windowUniforms.uNight, id === 'white').then(group => {
+  cityParts(sites, litNight, id === 'white').then(group => {
     group.visible = false;
     detailLayers.set(id, group);
     model.add(group);
@@ -616,8 +616,8 @@ function syncTraffic() {
   trafficOn = trafficOverlay.count > 0 && (trafficPreference ?? (tTimeTarget >= 0.85));
   $('trafficChk').checked = trafficOn;
   $('trafficChk').disabled = !trafficOverlay.count;
-  trafficOverlay.group.visible = trafficOn;
-  trafficOverlay.uniforms.uOpacity.value = trafficOn ? 1 : 0;
+  trafficOverlay.group.visible = trafficOn && cityPower.value>0;
+  trafficOverlay.uniforms.uOpacity.value = trafficOn ? cityPower.value : 0;
   dirty = true;
 }
 
@@ -1200,7 +1200,28 @@ const groundUniforms = {
   uLights: { value: streetLightTexture(roads, half) },
   uHalf: { value: half },
 };
+// Artificial light is independent of the time of day. Keep the night palette
+// on the terrain and facades while the last windows fade out.
+const cityPower = {value:1};
+const litNight = {value:0};
+let moonLevel=0, moonAz=215;
+function setMoonlight(dark, level=.65, x=.5) {
+  const power=1-dark;
+  const moon=level*dark;
+  const az=150+130*x;
+  if (cityPower.value===power && moonLevel===moon && (!dark || moonAz===az)) return;
+  const relight=moonAz!==az || !dark || cityPower.value===1;
+  cityPower.value=power;
+  moonLevel=moon;
+  moonAz=az;
+  applyLook(true,true);
+  if (relight) renderer.shadowMap.needsUpdate=true;
+  if (!opening) trafficOverlay.group.visible=trafficOn && power>0;
+  trafficOverlay.uniforms.uOpacity.value=trafficOn ? power : 0;
+  transitLayer?.animate(cityTime,nightAmount(tTime),power);
+}
 const windowUniforms = {
+  uCityPower:cityPower,
   uNight: { value: 0 },
   uWarm: { value: new THREE.Color(WINDOW.warm) },
   uCool: { value: new THREE.Color(WINDOW.cool) },
@@ -1226,12 +1247,12 @@ function terrainMaterial(st) {
     uAO: { value: terrainGeo.userData.aoTex }, uAON: { value: surf.N },
   };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, groundUniforms, weather.uniforms, { uNight: windowUniforms.uNight, uMode: exprUniforms.uMode });
+    Object.assign(sh.uniforms, u, groundUniforms, weather.uniforms, { uCityPower:cityPower, uNight: windowUniforms.uNight, uMode: exprUniforms.uMode });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1407,6 +1428,7 @@ function terrainMaterial(st) {
           float dayWarm = uWarmBase * 0.44 * (1.0 - 0.76 * uNight);
           float nightWash = uNight * (0.79 + 0.21 * uRain * roadM);
           totalEmissiveRadiance += vec3(1.0, 0.38, 0.085) * ltex.b * (dayWarm + nightWash);
+          totalEmissiveRadiance *= uCityPower;
         }`);
   };
   m.customProgramCacheKey = () => 'terrain-v4-' + st.id;
@@ -1462,7 +1484,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
@@ -1798,6 +1820,7 @@ function buildingMaterial(st) {
             totalEmissiveRadiance += uSssC * (rimF * 0.52 + sunWrap * 0.22) * hGlow * uSss * (1.0 - 0.55 * uNight);
           }
 
+          totalEmissiveRadiance *= uCityPower;
           // 我家模式：主角紅建物微光＋擴散波紋前沿亮環
           if (uMode >= 1.5 && uMode < 2.5 && uHomeBid >= 0.0) {
             if (abs(vBid - uHomeBid) < 0.5) {
@@ -1839,7 +1862,7 @@ function waterMaterial(st) {
     uSheenI: { value: w.sheenI ?? 0.0 },
   };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, weather.uniforms, { uNight: windowUniforms.uNight });
+    Object.assign(sh.uniforms, u, weather.uniforms, { uNight: litNight });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vMeshDepth = aDepth; vMeshShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
@@ -2934,6 +2957,15 @@ function applyLook(fastDrag = false, weatherOnly = false) {
       env: soft ? 0.27 : 0.16, exposure: 0.92, floorK: 1, bg: '#bcb5ab', fogD: 0,
     });
   }
+  if (cityPower.value<1) {
+    const dim=1-cityPower.value;
+    const moon={sunAz:moonAz,sunEl:32,sunI:.32+moonLevel*1.12,hemiI:.16+moonLevel*.24,
+      rimI:.14+moonLevel*.27,fillI:0,env:.055,exposure:.88, floorK:.15};
+    for (const [k,v] of Object.entries(moon)) p[k]=lerpN(p[k] ?? 0,v,dim);
+    for (const [k,v] of Object.entries({sun:'#92bbff',sky:'#7795cb',gnd:'#293754',rim:'#96caff',bg:'#071429'})) {
+      p[k]=lerpC(p[k],v,dim);
+    }
+  }
   const nightK = nightAmount(tTime);
   const cloudK = weather.uniforms.uCloud.value;
   const rainK = weather.uniforms.uRain.value;
@@ -2973,6 +3005,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   scene.environmentIntensity = p.env * (1 - 0.2 * rainK);
   renderer.toneMappingExposure = p.exposure;
   windowUniforms.uNight.value = p.win;
+  litNight.value=p.win*cityPower.value;
   windowUniforms.uFrac.value = p.winFrac;
 
   // 樹冠隨夜色沉靜壓暗，保留月光下可辨識的山形層次
@@ -3662,9 +3695,11 @@ function cameraPass(seconds) {
   }
   setView('film');
 }
-let movie, places, cueShowing=false;
+let movie, places, cueShowing=false, wonderShowing=false;
 function exitMovie() {
   movie?.stop();
+  if (wonderShowing) wonders?.seek(null);
+  wonderShowing=false;
   if (cueShowing) fireworks?.seekCue(null);
   cueShowing=false;
 }
@@ -3716,7 +3751,7 @@ function installMovie(showTool,createMovie) {
     }
     return pose;
   }
-  function apply({pose,cue}) {
+  function apply({pose,cue,wonder,progress}) {
     if (pose.focus!==focusMode) setFocus(pose.focus);
     if (pose.lens!==focal) setLens(pose.lens);
     placeMovieCamera(pose);
@@ -3725,6 +3760,8 @@ function installMovie(showTool,createMovie) {
       tTime=pose.light;
       applyLook(true);
     }
+    if (wonder || wonderShowing) wonders?.seek(wonder,progress*24);
+    wonderShowing=!!wonder;
     if (cue!==null || cueShowing) fireworks?.seekCue(cue);
     cueShowing=cue!==null;
     dirty=true;
@@ -3761,7 +3798,7 @@ function installMovie(showTool,createMovie) {
 
 }
 // One continuous shot. The festival clock drives both the camera and particle trails.
-function directFestival({items, finale, pushUntil, sweep, turn}) {
+function directFestival({items, finale, pushUntil, sweep, turn, kind}) {
   exitMovie();
   releaseCamera();
   if (controls.autoRotate) $('autoRot').click();
@@ -3778,11 +3815,12 @@ function directFestival({items, finale, pushUntil, sweep, turn}) {
   const last=items.at(-1);
   const origin=new THREE.Vector3(last.x*S,last.floor*exag,-last.y*S);
   const focus=origin.clone();
-  focus.y+=.17*exag;
+  const sky=kind && !['cloud','lantern','drone'].includes(kind);
+  focus.y+=exag*(sky ? .19*radius : kind==='cloud' ? .035 : kind ? .39*radius : .17);
   const end=new THREE.Vector3(0,Math.max(.08*radius,roof*.32),0);
   const target=new THREE.Vector3();
   const azEnd=az0+THREE.MathUtils.degToRad(turn);
-  const elEnd=THREE.MathUtils.degToRad(29);
+  const elEnd=THREE.MathUtils.degToRad(sky ? 21 : 29);
   const spread=Math.max(...items.map(b=>Math.hypot(b.x-last.x,b.y-last.y)*S));
   const beats=[];
   let time=0;
@@ -3808,7 +3846,8 @@ function directFestival({items, finale, pushUntil, sweep, turn}) {
       include(x,floorY,z);
       include(x,roof,z);
     }
-    include(origin.x,origin.y+last.height*S*exag,origin.z,.48*exag);
+    if (!kind) include(origin.x,origin.y+last.height*S*exag,origin.z,.48*exag);
+    else if (!sky) include(origin.x,origin.y+radius*.8*exag,origin.z,.23*radius);
     return distance;
   }
   return seconds=>{
@@ -3826,22 +3865,34 @@ function directFestival({items, finale, pushUntil, sweep, turn}) {
     target.z+=.32*(z/weight-focus.z);
     target.lerp(start,1-push).lerp(end,pull);
     const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-    const near=Math.max(radius*2.85*lensScale(),(spread+.19)/(.91*camera.aspect*tan),
+    const composition=kind ? (sky ? 4.9 : kind==='cloud' ? 3.1 : 4.05) : 2.85;
+    const near=Math.max(radius*composition*lensScale(),(kind ? radius*(sky?1.35:.93) : spread+.19)/(.91*camera.aspect*tan),
       .36*exag/tan,(roof-focus.y+.08)/Math.sin(.38));
     const wide=Math.max(wideDistance(tan),near*1.22);
     const distance=THREE.MathUtils.lerp(THREE.MathUtils.lerp(offset.length(),near,push),wide,pull);
-    const el=THREE.MathUtils.lerp(THREE.MathUtils.lerp(el0,.38,push),elEnd,pull);
+    const el=THREE.MathUtils.lerp(THREE.MathUtils.lerp(el0,sky ? .25 : kind==='cloud' ? .49 : .38,push),elEnd,pull);
     placeMovieCamera({az:THREE.MathUtils.lerp(az0,azEnd,arc),el,distance,target:target.toArray()});
     dirty=true;
   };
 }
-let fireworks;
-controls.addEventListener('start',()=>fireworks?.releaseShot());
-$('resetViewBtn').addEventListener('click',()=>fireworks?.releaseShot());
+let fireworks, wonders;
+function releaseShowCamera() {
+  fireworks?.releaseShot();
+  wonders?.releaseShot();
+}
+controls.addEventListener('start',releaseShowCamera);
+$('resetViewBtn').addEventListener('click',releaseShowCamera);
 async function ensureFireworks() {
-  const {createFireworks}=await import('./fireworks.js');
-  fireworks ??= createFireworks({model,camera,renderer,terrain,buildings,lowPower,directFestival,
-    reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}});
+  const [{createFireworks},{createWonders}]=await Promise.all([import('./fireworks.js'),import('./wonders.js')]);
+  if (fireworks) return fireworks;
+  const panel=$('fireworksPanel'), firePanel=document.createElement('div');
+  panel.append(firePanel);
+  const context={model,scene,camera,renderer,canvas,terrain,buildings,lowPower,directFestival,
+    reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}};
+  fireworks=createFireworks({...context,panel:firePanel});
+  firePanel.hidden=true;
+  wonders=createWonders({...context,panel,firePanel,fireworks,ground,span:meta.size_m*S,
+    pointAtEvent:fireworks.pointAtEvent,setMoonlight,record:movie?.recordWonder});
   return fireworks;
 }
 $('fireOn').onchange=async()=>{
@@ -3860,7 +3911,7 @@ $('fireOn').onchange=async()=>{
     }
   }
   $('fireworksPanel').hidden=!toggle.checked;
-  fireworks?.setEnabled(toggle.checked);
+  wonders?.setEnabled(toggle.checked);
 };
 // All parts share one pivot on the floor. Never move the terrain on its own.
 function seatCity(k) {
@@ -3963,7 +4014,7 @@ function tickCity(now,night) {
   lastCityTick=playing?now:null;
   directFrame();
   for (const layer of cityLayers) layer.seek(cityTime,nightAmount(tTime));
-  transitLayer?.animate(cityTime,dayFilm.checked || movie?.active ? nightAmount(tTime) : night);
+  transitLayer?.animate(cityTime,dayFilm.checked || movie?.active ? nightAmount(tTime) : night,cityPower.value);
 }
 document.addEventListener('visibilitychange',()=>{ lastCityTick=null; });
 cityMotion.onchange=()=>{
@@ -4014,7 +4065,7 @@ async function syncTransit() {
   const rail=$('tracksChk').checked, detail=$('detailsChk').checked;
   status.textContent = transitLayer.show(rail,detail,$('roadChk').checked);
   if (transitLayer.moving()) lastCityTick=null;
-  transitLayer.animate(cityTime,windowUniforms.uNight.value);
+  transitLayer.animate(cityTime,windowUniforms.uNight.value,cityPower.value);
   const views=transitLayer.views.filter(v=>v.rail?rail:detail);
   const batch=transitLayer.crossings?.plan[0];
   if (batch && $('roadChk').checked && !lowPower) {
@@ -4037,7 +4088,7 @@ async function syncTransit() {
       cityTime=0;
       lastCityTick=null;
       filmFrame=null;
-      transitLayer.animate(0,windowUniforms.uNight.value);
+      transitLayer.animate(0,windowUniforms.uNight.value,cityPower.value);
     }
     VIEWS.facility=transitLayer.cameraFor(v,lensScale()*Math.max(1,.85/camera.aspect),exag);
     setView('facility');
@@ -4182,7 +4233,7 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     releaseCamera();
-    fireworks?.releaseShot();
+    releaseShowCamera();
     const step = camera.position.distanceTo(controls.target) * 0.045;
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -4257,6 +4308,8 @@ addEventListener('pagehide', event => {
   farmWorker?.terminate();
   aoWorker?.terminate();
   disposePostTargets();
+  wonders?.dispose();
+  fireworks?.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
 });
@@ -4385,8 +4438,9 @@ function frame(now) {
   const tSec = now * 0.001;
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
   if (fireworks?.update(now)) overlayAnim=true;
+  if (wonders?.update(now)) overlayAnim=true;
   if (advancing) overlayAnim=true;
-  else if (dirty) transitLayer?.animate(cityTime,nightK);
+  else if (dirty) transitLayer?.animate(cityTime,nightK,cityPower.value);
   const crossing=transitLayer?.crossings;
   if (crossing) {
     const distance=camera.position.distanceTo(controls.target);
@@ -4494,7 +4548,7 @@ function frame(now) {
     if (closeRice) riceMesh.userData.place(controls.target);
   }
   const streetDist = camera.position.distanceTo(controls.target) / exag;
-  transitLayer?.update(streetDist,nightK);
+  transitLayer?.update(streetDist,nightK*cityPower.value);
   if (!facades && current.id === 'city' && streetDist < 1.65 && blds.length) {
     const district = districtDetails(blds, surf, null, clipRing, lowPower);
     facades = new THREE.Mesh(district.geometry, buildings.material);

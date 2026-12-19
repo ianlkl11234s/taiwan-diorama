@@ -221,10 +221,11 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
     }
     return true;
   }
-  function update(seconds,night=0) {
+  function update(seconds,night=0,power=1) {
     if(!fleet.length) return;
     for(const v of fleet) poseAt(v,seconds);
-    lights.material.color.setScalar(.84+night*2.8);
+    lights.visible=power>0;
+    lights.material.color.setScalar((.84+night*2.8)*power);
     for(const [mesh,rows] of [[bodies,parts],[lights,bulbs]]) {
       rows.forEach(({vehicle,local},i)=>mesh.setMatrixAt(i,matrix.multiplyMatrices(vehicle.m,local)));
       mesh.instanceMatrix.needsUpdate=true;
