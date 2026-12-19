@@ -155,7 +155,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     <section data-pane="cue" hidden>
       <div class="fireworks-actions">
         <button type="button" data-action="add-point">新增位置</button>
-        <button type="button" data-action="replay" disabled>重播</button>
+        <button type="button" data-action="replay" disabled>▶ 播放</button>
         <button type="button" data-action="cue-undo" disabled>復原</button>
         <button type="button" data-action="cue-clear" disabled>清空</button>
       </div>
@@ -376,6 +376,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   inputs.height.oninput = () => { if (cue[selectedCue]) { cue[selectedCue].height = Number(inputs.height.value); editHeightOutput.textContent = `${inputs.height.value} m`; renderMarkers(); redraw(); } };
   inputs.gap.onchange = () => { if (cue[selectedCue]) { cue[selectedCue].gap = Math.max(.2, Number(inputs.gap.value) || 1.4); refreshCue(); redraw(); } };
   select('[data-low-flash]').onchange = event => { lowFlash = event.target.checked; };
+  buttons.replay.onclick = () => api.playCue();
   buttons.convert.onclick = () => {
     rememberCue();
     freeHistory.forEach(burst => { if (cue.length === MAX_CUES) cue.shift(); cue.push({ ...burst, gap: 1.4 }); });
@@ -480,6 +481,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
           const burst = activeCue.items[activeCue.index++];
           addParticles(burst, seconds - (elapsed - activeCue.offset));
           activeCue.offset += burst.gap;
+          status.textContent = `播放中 · 第 ${activeCue.index} / ${activeCue.items.length} 發`;
         }
         if (activeCue.index===activeCue.items.length && seconds>=particleEnd) {
           activeCue=null;
