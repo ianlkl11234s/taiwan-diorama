@@ -21,8 +21,8 @@
 #fireworksPanel .wonder-row input[type=checkbox] { margin:0 }
 #fireworksPanel .wonder-text input { padding:6px; min-width:0; flex:1; background:var(--chip); color:var(--ink); border:1px solid var(--line); font:14px var(--sans) }
 #fireworksPanel [data-whint] { display:block; margin:8px 0; color:var(--ink-soft); font-variant-numeric:tabular-nums }
-#fireworksPanel .performing { display:flex; align-items:center; justify-content:space-between; gap:5px }
-#fireworksPanel .performing .wonder-play { order:1; width:46% }
+#fireworksPanel .performing { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:5px }
+#fireworksPanel .performing .wonder-play { order:1; width:auto }
 #fireworksPanel .performing .wonder-config { display:none }
 #fireworksPanel:has(.festival [aria-pressed=true]) [data-library] { display:none }
 @media(max-width:700px) {
@@ -41,11 +41,27 @@
 #fireworksPanel .cloud-tuning label {display:flex;align-items:center;gap:9px}
 #fireworksPanel .cloud-tuning input {flex:1;min-width:0}
 #fireworksPanel .cloud-tuning output {text-align:right;width:42px;font-variant-numeric:tabular-nums}
-#fireworksPanel .performing.is-cloud {display:grid;grid-template-columns:1fr 1fr}
-#fireworksPanel .performing.is-cloud .wonder-play {width:auto}
 #fireworksPanel .performing.is-cloud .wonder-config {display:block;grid-column:1/-1;order:2}
 #fireworksPanel .performing.is-cloud .wonder-row:last-child {display:none}
 @media(max-width:700px) {
   body[data-study=b] #dock[data-active=spark]:has(.is-cloud:not([hidden])) #toolPanel:not(.compact) {max-height:min(51dvh,434px)}
   #dock #bar #fireworksPanel .cloud-tuning label {min-height:32px}
+}
+#fireworksPanel .performing .wonder-advanced {grid-column:1/-1;order:3}
+#fireworksPanel .wonder-controls details {margin-top:8px;border-top:1px solid var(--line)}
+#fireworksPanel .wonder-controls summary {cursor:pointer;padding:9px 0 5px;letter-spacing:.06em}
+#fireworksPanel .wonder-advanced summary::marker {color:#efd698}
+#fireworksPanel .wonder-controls details label {display:flex;align-items:center;gap:9px;min-height:32px}
+#fireworksPanel .wonder-controls details input {min-width:0;flex:1}
+#fireworksPanel .wonder-controls details output {width:42px;text-align:right;font-variant-numeric:tabular-nums}
+#dock #bar #fireworksPanel .wonder-controls details select {flex:1;min-width:0;margin-left:auto;max-width:65%}
+#fireworksPanel [data-order]>div {display:flex;align-items:center;gap:5px;margin:4px 0}
+#fireworksPanel .wonder-advanced strong {display:block;margin:9px 0;color:var(--ink-soft)}
+#dock #bar #fireworksPanel [data-order] button {width:34px;min-height:32px;padding:0;flex:none}
+#dock #bar #fireworksPanel .wonder-controls details>button {margin-top:6px;padding-inline:12px}
+#dock #bar #fireworksPanel [data-formation] {margin-right:6px}
+#dock #bar #fireworksPanel .wonder-controls details[open] {padding-bottom:4px}
+@media(max-width:700px){
+ body[data-study=b] #dock[data-active=spark]:has(.wonder-advanced[open]) #toolPanel:not(.compact) {max-height:min(43dvh,380px)}
+ #fireworksPanel .wonder-controls details label {min-height:38px}
 }

@@ -218,22 +218,27 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
   function render(kind, t, opts) {
     if (opts.preset && !field.length) populate(opts);
     let index = 0;
+    const windAngle = THREE.MathUtils.degToRad(opts.windAngle ?? 335);
+    const drift = 0.00447 * (opts.windSpeed ?? 1);
+    const windX = drift * Math.cos(windAngle),
+      windZ = drift * Math.sin(windAngle);
     function draw(l) {
       const lead = l === hero;
       const age = t - l.start;
       if (age < 0 || age >= l.life) return;
       const f = age / l.life;
       const fade = smooth(age, 0, 0.48) * (1 - smooth(f, 0.66, 1));
-      const sway = opts.soft ? 0.42 : 1;
+      const sway = (opts.soft ? 0.42 : 1) * (opts.sway ?? 1);
       // The buoyant climb never levels off. A slow gust and a shorter bob
       // temporarily oppose the lift, including on a single personal flight.
       const wave = age * 1.53 + l.phase;
       const bob = lead ? 0.009 : l.size > span * 0.014 ? 0.024 : 0.012;
       const lift =
-        l.speed * age + span * sway * (bob * (Math.sin(wave) - Math.sin(l.phase)) + 0.004 * Math.sin(age * 2.8));
+        l.speed * age * (opts.liftSpeed ?? 1) +
+        span * sway * (bob * (Math.sin(wave) - Math.sin(l.phase)) + 0.004 * Math.sin(age * 2.8));
       const breeze = smooth(age, 0, 4);
-      const x = l.x + span * breeze * (0.004 * age + sway * 0.021 * Math.sin(age * 0.56 + l.phase));
-      const z = l.z + span * breeze * (-0.002 * age + sway * 0.017 * Math.cos(age * 0.74 + l.phase));
+      const x = l.x + span * breeze * (windX * age + sway * 0.021 * Math.sin(age * 0.56 + l.phase));
+      const z = l.z + span * breeze * (windZ * age + sway * 0.017 * Math.cos(age * 0.74 + l.phase));
       const y = l.y + l.size * 0.82 + Math.max(0, lift);
       const s = l.size;
       tilt.set(0.16 * sway * Math.sin(wave), l.phase + age * 0.13, 0.22 * sway * Math.sin(age * 0.9 + l.phase));

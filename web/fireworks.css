@@ -78,6 +78,8 @@
   #dock[data-active=spark] #toolPanel { max-height:39dvh }
   #dock[data-active=spark] #bar { padding:5px 14px 10px }
   #dock #bar #fireworksPanel :is(.fireworks-hint, [data-free-count]) { display:none }
+  #dock #bar #fireworksPanel .wonder-advanced { margin-top:5px }
+  #dock #bar #fireworksPanel .wonder-advanced label { margin:5px 0 }
 }
 #fireworksPanel .fireworks-shape { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:10px 0 }
 #dock #bar #fireworksPanel .fireworks-shape button[aria-pressed=true] { background:#f2dba4; color:#181714 }
@@ -100,5 +102,10 @@ body.light #dock #bar #fireworksPanel .festival strong { color:#674500 }
 #dock #bar #fireworksPanel .festival:has([aria-pressed=true]) { margin:0; order:1 }
 #dock #bar #fireworksPanel .festival button[aria-pressed=true] { display:flex; align-items:center; padding-inline:10px }
 #fireworksPanel .festival-options { display:flex; align-items:center; gap:14px }
+#fireworksPanel .wonder-advanced { margin-top:8px; border-top:1px solid #8885; padding-top:6px }
+#fireworksPanel .wonder-advanced summary { cursor:pointer; color:var(--ink-soft, #cfc9bd); font-size:12px }
+#fireworksPanel .wonder-advanced[open] summary { margin-bottom:6px }
+#fireworksPanel .wonder-advanced output { min-width:38px; text-align:right; color:var(--ink-soft, #cfc9bd) }
+#fireworksPanel .wonder-advanced input[type=number] { width:46px }
 #dock #bar #fireworksPanel [data-camera-option][hidden],
 #dock #bar #fireworksPanel .fireworks-controls:has(.festival [aria-pressed=true]) [data-camera-option] { display:none }

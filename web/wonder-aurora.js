@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 
 const clamp01 = (value) => THREE.MathUtils.clamp(Number(value) || 0, 0, 1);
+const optionNumber = (value, fallback) => (value == null || !Number.isFinite(Number(value)) ? fallback : Number(value));
 const palettes = [
   [new THREE.Color('#2467e1'), new THREE.Color('#44e8de'), new THREE.Color('#b18cff')],
   [new THREE.Color('#075a58'), new THREE.Color('#20d58d'), new THREE.Color('#b7f58a')],
@@ -22,22 +23,24 @@ function curtainMaterial(layer, lowPower) {
       uAmount: { value: 0 },
       uSoft: { value: 0 },
       uLayer: { value: layer },
+      uWave: { value: 1 },
+      uFlow: { value: 1 },
       uColorA: { value: palettes[0][0].clone() },
       uColorB: { value: palettes[0][1].clone() },
       uColorC: { value: palettes[0][2].clone() },
     },
     vertexShader: /* glsl */ `
-      uniform float uTime, uAmount, uLayer;
+      uniform float uTime, uAmount, uLayer, uWave, uFlow;
       varying vec2 vUv;
       varying float vFold, vThread, vDepth;
       void main() {
         vUv = uv;
-        float t = uTime * (.16 + uLayer * .019);
+        float t = uTime * uFlow * (.16 + uLayer * .019);
         float x = position.x;
         float phase = x * (5.4 + uLayer * .53) + t + uLayer * 2.17;
-        float broad = sin(phase) * .075 + sin(x * 12.7 - t * .72 + uLayer) * .027;
-        float pleat = sin(x * (30. + uLayer * 3.) + t * 1.55) * .018;
-        float threads = sin(x * (74. + uLayer * 4.) - t * 1.25) * .007;
+        float broad = (sin(phase) * .075 + sin(x * 12.7 - t * .72 + uLayer) * .027) * uWave;
+        float pleat = sin(x * (30. + uLayer * 3.) + t * 1.55) * .018 * uWave;
+        float threads = sin(x * (74. + uLayer * 4.) - t * 1.25) * .007 * uWave;
         // 頂端相對穩定，底端拉成不同長度的細絲與折褶。
         float hanging = pow(1. - vUv.y, 1.6);
         float hem = .13 * (.5 + .5 * sin(x * 9. + t * .72 + uLayer * 4.));
@@ -52,12 +55,12 @@ function curtainMaterial(layer, lowPower) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uAmount, uSoft, uLayer;
+      uniform float uTime, uAmount, uSoft, uLayer, uWave, uFlow;
       uniform vec3 uColorA, uColorB, uColorC;
       varying vec2 vUv;
       varying float vFold, vThread, vDepth;
       void main() {
-        float t = uTime * (.16 + uLayer * .019);
+        float t = uTime * uFlow * (.16 + uLayer * .019);
         float edge = smoothstep(.0, .105, vUv.x) * (1. - smoothstep(.82, 1., vUv.x));
         float yy=vUv.y-.085*sin(vUv.x*10.+t+uLayer*.54)-.024*sin(vUv.x*27.+t*.6);
         float top = smoothstep(.07,.19,yy)*smoothstep(.01,.075,vUv.y);
@@ -138,7 +141,13 @@ export function createAurora({ model, span = 1.6, lowPower = false } = {}) {
     const variant = THREE.MathUtils.clamp(Math.round(Number(options.variant) || 0), 0, 2);
     const colors = palettes[variant];
     const anchor = options.anchor?.isVector3 ? options.anchor : fallbackAnchor;
+    const auroraHeight = THREE.MathUtils.clamp(optionNumber(options.auroraHeight, 0), -0.12, 0.12);
+    const auroraWidth = THREE.MathUtils.clamp(optionNumber(options.auroraWidth, 1), 0.5, 1.4);
+    const wave = THREE.MathUtils.clamp(optionNumber(options.wave, 1), 0.2, 2);
+    const flow = THREE.MathUtils.clamp(optionNumber(options.flow, 1), 0, 2);
     root.position.copy(anchor);
+    root.position.y += width * auroraHeight;
+    root.scale.set(auroraWidth, 1, 1);
     // Rotation is deliberately only driven by caller-provided yaw, never camera pose per frame.
     root.rotation.set(0, Number.isFinite(options.yaw) ? options.yaw : 0, 0);
     for (const mesh of layers) {
@@ -146,6 +155,8 @@ export function createAurora({ model, span = 1.6, lowPower = false } = {}) {
       uniforms.uTime.value = localTime;
       uniforms.uAmount.value = amount * envelope;
       uniforms.uSoft.value = options.soft ? 1 : 0;
+      uniforms.uWave.value = wave;
+      uniforms.uFlow.value = flow;
       uniforms.uColorA.value.copy(colors[0]);
       uniforms.uColorB.value.copy(colors[1]);
       uniforms.uColorC.value.copy(colors[2]);

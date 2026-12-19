@@ -7,6 +7,10 @@ const smooth = (v) => v * v * (3 - 2 * v);
 const mix = (a, b, t) => a + (b - a) * t;
 const saturate = (v) => Math.max(0, Math.min(1, v));
 const ramp = (t, from, to) => smooth(saturate((t - from) / (to - from)));
+const clamp = (value, min, max, fallback) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+};
 const hash = (n) => {
   const v = Math.sin(n * 91.731 + 0.173) * 43758.5453123;
   return v - Math.floor(v);
@@ -76,6 +80,50 @@ function textDots(value, count) {
     const p = candidates[Math.floor((i * candidates.length) / count)];
     return [p[0] / extent, (p[1] * 1.1) / extent];
   });
+}
+
+function normaliseOrder(value) {
+  if (!Array.isArray(value)) return [0, 1, 2];
+  const order = value
+    .slice(0, 6)
+    .map((kind) => Number(kind))
+    .filter((kind) => Number.isInteger(kind) && kind >= 0 && kind <= 2);
+  return order.length ? order : [0, 1, 2];
+}
+
+function showMorph(clock, order, transitionSpeed) {
+  // Keep the complete show in 24 seconds: liftoff occupies the first five
+  // seconds, touchdown begins at 19.1, and all custom formations fit between.
+  const start = 5.15;
+  const end = 18.65;
+  if (order.length === 1 || clock <= start) return { from: order[0], to: order[0], amount: 0 };
+  if (clock >= end) {
+    const last = order[order.length - 1];
+    return { from: last, to: last, amount: 0 };
+  }
+  const segment = (end - start) / order.length;
+  // Keep the same pair until the transition centred on the boundary finishes.
+  const transition = Math.min(segment * 0.72, Math.max(0.22, (segment * 0.42) / transitionSpeed));
+  const local = Math.min(order.length - 1, Math.floor((clock - start - transition * 0.5) / segment));
+  const from = order[local];
+  if (local === order.length - 1) return { from, to: from, amount: 0 };
+  const transitionStart = start + (local + 1) * segment - transition * 0.5;
+  return { from, to: order[local + 1], amount: ramp(clock, transitionStart, transitionStart + transition) };
+}
+
+function palette(choice, heartAmount, starAmount, textAmount) {
+  switch (choice) {
+    case 1: return [1, 0.56, 0.13]; // warm gold
+    case 2: return [0.18, 0.72, 1]; // ice blue
+    case 3: return [1, 0.16, 0.48]; // rose red
+    case 4: return [0.2, 1, 0.57]; // jade green
+    default:
+      return [
+        mix(mix(1, 0.16, starAmount), 1, textAmount),
+        mix(mix(0.12, 0.57, starAmount), 0.76, textAmount),
+        mix(mix(0.21, 1, starAmount), 0.33, textAmount),
+      ];
+  }
 }
 
 /**
@@ -177,7 +225,9 @@ export function createDrones({ model, span = 1, lowPower = false, surfaceAt } = 
   function render(kind, t, options = {}) {
     if (disposed || kind !== 'drone') return;
     const point = options.point instanceof THREE.Vector3 ? options.point : new THREE.Vector3();
-    const yaw = Number.isFinite(options.yaw) ? options.yaw : 0;
+    const baseYaw = Number.isFinite(options.yaw) ? options.yaw : 0;
+    const droneYaw = clamp(options.droneYaw, -180, 180, 0) * (Math.PI / 180);
+    const yaw = baseYaw + droneYaw;
     // A materially moved click creates a new launch field.  The show itself is otherwise
     // a pure function of t, so a caller may seek a movie timeline in either direction.
     const newLaunch =
@@ -198,14 +248,18 @@ export function createDrones({ model, span = 1, lowPower = false, surfaceAt } = 
     }
     const auto = options.preset;
     const choice = options.variant || 0;
-    const starMorph = auto ? ramp(clock, 8, 11) : Number(choice === 1);
-    const textMorph = auto ? ramp(clock, 14, 17) : Number(choice === 2);
+    const order = normaliseOrder(options.order);
+    const transitionSpeed = clamp(options.transitionSpeed, 0.5, 2, 1);
+    const morph = auto ? showMorph(clock, order, transitionSpeed) : null;
+    const manualKind = choice === 1 || choice === 2 ? choice : 0;
+    const heartAmount = auto ? Number(morph.from === 0) * (1 - morph.amount) + Number(morph.to === 0) * morph.amount : Number(manualKind === 0);
+    const starAmount = auto ? Number(morph.from === 1) * (1 - morph.amount) + Number(morph.to === 1) * morph.amount : Number(manualKind === 1);
+    const textAmount = auto ? Number(morph.from === 2) * (1 - morph.amount) + Number(morph.to === 2) * morph.amount : Number(manualKind === 2);
     const width = worldSpan * (0.195 + 0.077 * amount);
-    const height = launch.centerGround + worldSpan * 0.378;
+    const droneHeight = clamp(options.droneHeight, 0.7, 1.45, 1);
+    const height = launch.centerGround + worldSpan * 0.378 * droneHeight;
     const elapsed = auto ? clock : Math.min(8, t * 1.48);
-    const red = mix(mix(1, 0.16, starMorph), 1, textMorph);
-    const green = mix(mix(0.12, 0.57, starMorph), 0.76, textMorph);
-    const blue = mix(mix(0.21, 1, starMorph), 0.33, textMorph);
+    const [red, green, blue] = palette(clamp(options.droneColor, 0, 4, 0), heartAmount, starAmount, textAmount);
     for (let i = 0; i < active; i++) {
       const bi = i * 3;
       const bx = launch.bases[bi];
@@ -226,16 +280,16 @@ export function createDrones({ model, span = 1, lowPower = false, surfaceAt } = 
       const h = formation(0, i, active, cachedTextDots);
       const st = formation(1, i, active, cachedTextDots);
       const tx = formation(2, i, active, cachedTextDots);
-      const shapeX = mix(mix(h[0], st[0], starMorph), tx[0], textMorph);
-      const shapeY = mix(mix(h[1], st[1], starMorph), tx[1], textMorph);
+      const shapeX = h[0] * heartAmount + st[0] * starAmount + tx[0] * textAmount;
+      const shapeY = h[1] * heartAmount + st[1] * starAmount + tx[1] * textAmount;
       // Bow the formation around the launch site. At a grazing angle the
       // rows separate in depth instead of collapsing to one bright column.
       const depth =
-        worldSpan * (0.067 * (shapeX * shapeX - 0.35) + (hash(i + 301) - 0.5) * mix(0.045, 0.009, textMorph));
+        worldSpan * (0.067 * (shapeX * shapeX - 0.35) + (hash(i + 301) - 0.5) * mix(0.045, 0.009, textAmount));
       const radial = width * (shapeX + arc * 0.06 * Math.sin(5 * i));
       const fx = point.x + launch.rightX * radial + launch.forwardX * (depth + path);
       const fz = point.z + launch.rightZ * radial + launch.forwardZ * (depth + path);
-      const fy = height + shapeY * width;
+      const fy = Math.max(launch.centerGround + worldSpan * 0.0018, height + shapeY * width);
       const cruise = Math.max(by, launch.centerGround) + worldSpan * (0.13 + 0.065 * hash(i + 99));
       positions[bi] = mix(bx, fx, spread);
       positions[bi + 1] = mix(mix(by, cruise, up), fy, spread) + arc * worldSpan * 0.046;
@@ -246,8 +300,8 @@ export function createDrones({ model, span = 1, lowPower = false, surfaceAt } = 
       colors[bi + 1] = green * strength;
       colors[bi + 2] = blue * strength;
     }
-    coreMaterial.size = worldSpan * mix(0.008, 0.012, textMorph);
-    haloMaterial.size = worldSpan * mix(0.024, 0.038, textMorph);
+    coreMaterial.size = worldSpan * mix(0.008, 0.012, textAmount);
+    haloMaterial.size = worldSpan * mix(0.024, 0.038, textAmount);
     coreMaterial.opacity = 0.95;
     haloMaterial.opacity = 0.68;
     coreGeometry.setDrawRange(0, active);

@@ -1204,12 +1204,14 @@ const groundUniforms = {
 // on the terrain and facades while the last windows fade out.
 const cityPower = {value:1};
 const litNight = {value:0};
-let moonLevel=0, moonAz=215;
-function setMoonlight(dark, level=.65, az=215) {
-  const power=1-dark;
+let moonLevel=0, moonAz=215, moonMix=0;
+function setMoonlight(dark, level=.65, az=215, shadow=1, blackout=1) {
+  const power=1-dark*blackout;
   const moon=level*dark;
-  if (cityPower.value===power && moonLevel===moon && (!dark || moonAz===az)) return;
-  const relight=moonAz!==az || !dark || cityPower.value===1;
+  if (moonMix===dark && key.shadow.intensity===shadow && cityPower.value===power && moonLevel===moon && (!dark || moonAz===az)) return;
+  const relight=moonAz!==az || !dark || !moonMix;
+  key.shadow.intensity=shadow;
+  moonMix=dark;
   cityPower.value=power;
   moonLevel=moon;
   moonAz=az;
@@ -2956,8 +2958,9 @@ function applyLook(fastDrag = false, weatherOnly = false) {
       env: soft ? 0.27 : 0.16, exposure: 0.92, floorK: 1, bg: '#bcb5ab', fogD: 0,
     });
   }
-  if (cityPower.value<1) {
-    const dim=1-cityPower.value;
+  if (moonMix) {
+    const dim=moonMix;
+    p.shadowK*=key.shadow.intensity;
     const moon={sunAz:moonAz,sunEl:32,sunI:.32+moonLevel*1.12,hemiI:.16+moonLevel*.24,
       rimI:.14+moonLevel*.27,fillI:0,env:.055,exposure:.88, floorK:.15};
     for (const [k,v] of Object.entries(moon)) p[k]=lerpN(p[k] ?? 0,v,dim);
@@ -3694,9 +3697,15 @@ function cameraPass(seconds) {
   }
   setView('film');
 }
-let movie, places, cueShowing=false, wonderShowing=false;
-function exitMovie() {
+let movie, places, cueShowing=false, wonderShowing=false, fireShowing=false;
+let wishEntryPose=null;
+function exitMovie(event) {
   movie?.stop();
+  // Leave a lantern close-up before placing the next wonder. A drag still takes over in place.
+  if (wishEntryPose && event?.target===$('fireOn') && event.target.checked) placeMovieCamera(wishEntryPose);
+  wishEntryPose=null;
+  if (fireShowing) fireworks?.seekShow(null);
+  fireShowing=false;
   if (wonderShowing) wonders?.seek(null);
   wonderShowing=false;
   if (cueShowing) fireworks?.seekCue(null);
@@ -3753,19 +3762,26 @@ function installMovie(showTool,createMovie) {
   function apply({pose,cue,wonder,progress,followWish}) {
     if (pose.focus!==focusMode) setFocus(pose.focus);
     if (pose.lens!==focal) setLens(pose.lens);
+    wishEntryPose=followWish && progress<.72 ? pose : null;
     if (!followWish) placeMovieCamera(pose);
     if (Math.abs(tTime-pose.light)>.00001 || tTimeTarget!==tTime) {
       setTime(pose.light);
       tTime=pose.light;
       applyLook(true);
     }
-    if (wonder || wonderShowing) {
-      const light=wonders?.seek(wonder,progress*24);
+    const fire=wonder?.kind==='fire';
+    const sceneClip=fire?null:wonder;
+    if (sceneClip || wonderShowing) {
+      const light=wonders?.seek(sceneClip,progress*24);
       if (followWish && light) followWishCamera(progress*24,light,pose);
     }
-    wonderShowing=!!wonder;
-    if (cue!==null || cueShowing) fireworks?.seekCue(cue);
-    cueShowing=cue!==null;
+    wonderShowing=!!sceneClip;
+    if (fireShowing && !fire) fireworks?.seekShow(null);
+    if (cueShowing && cue===null) fireworks?.seekCue(null);
+    if (fire) fireworks?.seekShow(wonder.options,progress);
+    else if (cue!==null) fireworks?.seekCue(cue);
+    fireShowing=fire;
+    cueShowing=!fire && cue!==null;
     dirty=true;
   }
   movie=createMovie({
@@ -3913,7 +3929,7 @@ async function ensureFireworks() {
   panel.append(firePanel);
   const context={model,scene,camera,renderer,canvas,terrain,buildings,lowPower,directFestival,
     reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}};
-  fireworks=createFireworks({...context,panel:firePanel});
+  fireworks=createFireworks({...context,panel:firePanel,record:movie?.recordWonder});
   firePanel.hidden=true;
   // Effects use the same local kilometres as model geometry, before vertical exaggeration.
   const terrainAt=(x,z)=>S*surfaceHeight(surf,THREE.MathUtils.clamp(x/S,-half,half),THREE.MathUtils.clamp(-z/S,-half,half));

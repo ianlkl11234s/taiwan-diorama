@@ -113,6 +113,7 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     $('angleRow').hidden=shot.move!=='orbit';
     $('shotFocus').value=shot.pose.focus;
     $('shotLight').value=['.04','.4','.74','.98'].find(v=>+v===shot.pose.light) || '';
+    $('shotCue').closest('label').hidden=shot.wonder?.kind==='fire';
     $('shotCue').checked=shot.cue;
     note.textContent=shot.cue && !fireCount()?'先到「奇景 → 煙火 → 編排」加入施放位置。':
       shot.move==='next'?'由此鏡移到下一鏡，再停留指定秒數。':'本鏡結束後直接切至下一鏡。';

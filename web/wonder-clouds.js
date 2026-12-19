@@ -59,6 +59,8 @@ function fogMaterial() {
     uniforms: {
       uTime: { value: 0 },
       uPhase: { value: 0 },
+      uCoverage: { value: 1 },
+      uDissolve: { value: 1 },
       uAmount: { value: 0 },
       uSoft: { value: 0 },
       uPreset: { value: 0 },
@@ -93,7 +95,7 @@ function fogMaterial() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime, uPhase, uAmount, uSoft, uPreset, uMode, uSpan;
+      uniform float uTime, uPhase, uAmount, uSoft, uPreset, uMode, uSpan, uCoverage, uDissolve;
       uniform vec2 uWind, uPoint;
       uniform vec3 uHigh, uLow;
       varying vec2 vXZ;
@@ -146,13 +148,14 @@ function fogMaterial() {
         body *= mix(1., 1.24, selectedFocus);
         float timeMask;
         if (uPreset > .5) {
-          float front = uSpan * mix(-.76, .92, smoothstep(.48,.99, cycle));
+          float front = uSpan * mix(-.76, .92, smoothstep(.48,.99, .48 + max(0., cycle-.48)*uDissolve));
           float arrival = smoothstep(front - uSpan * .50, front + uSpan * .12, -dot(vXZ,uWind));
           timeMask = arrival * smoothstep(.02, .16, cycle) * (1. - smoothstep(.78, .99, cycle));
         } else {
           float nearPoint = 1. - smoothstep(uSpan * .16, uSpan * .73, length(vXZ - uPoint));
           timeMask = mix(.18, 1., nearPoint) * smoothstep(0., .8, uTime);
         }
+        timeMask *= 1. - smoothstep(.35, .81, length(center) / (uSpan * uCoverage));
         float alpha = body * edge * timeMask * uAmount * mix(.36,.195,vLayer) * mix(1., .7, uSoft);
         if (alpha < .008) discard;
         vec3 color = mix(uLow, uHigh, clamp(.28 + broad * .65 + vLayer * .13, 0., 1.));
@@ -211,6 +214,8 @@ export function createClouds({ model, scene, camera, lowPower = false, span = 1.
     }
     const colors = PALETTES[variant];
     material.uniforms.uTime.value = localTime;
+    material.uniforms.uCoverage.value = options.coverage ?? 1;
+    material.uniforms.uDissolve.value = options.dissolve ?? 1;
     material.uniforms.uPhase.value = localTime * cloudSpeed + phaseOffset;
     material.uniforms.uAmount.value = amount;
     material.uniforms.uPreset.value = preset ? 1 : 0;

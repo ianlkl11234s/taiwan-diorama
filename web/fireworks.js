@@ -160,7 +160,7 @@ function velocityForForm(random, form, angle, speed) {
   return new THREE.Vector3(...shellVector(random, angle, speed, false));
 }
 
-export function createFireworks({ model, camera, renderer, canvas = renderer?.domElement, panel = document.querySelector('#fireworksPanel'), terrain, buildings, ground, redraw = () => {}, reducedMotion = defaultReducedMotion(), lowPower = false, directFestival, onEnable } = {}) {
+export function createFireworks({ model, camera, renderer, canvas = renderer?.domElement, panel = document.querySelector('#fireworksPanel'), terrain, buildings, ground, redraw = () => {}, reducedMotion = defaultReducedMotion(), lowPower = false, directFestival, onEnable, record } = {}) {
   if (!model || !camera || !renderer || !canvas || !panel) {
     throw new Error('createFireworks requires model, camera, renderer, canvas, and #fireworksPanel');
   }
@@ -188,6 +188,8 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   let frozenClock = null;
   let down = null;
   let autoIndex = 0;
+  let selectedShow = -1;
+  const fx = { scale: 1, afterglow: 1, count: 1 };
 
   panel.hidden = false;
   panel.innerHTML = `<fieldset class="fireworks-controls">
@@ -227,7 +229,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
         <label>色系 <select data-edit="palette">${Object.entries(PALETTES).map(([id, p]) => `<option value="${id}">${p.label}</option>`).join('')}</select></label>
         <label>造型 <select data-edit="form">${Object.entries(FORMS).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
         <label>高度 <input data-edit="height" type="range" min="45" max="600" step="5"><output data-edit-height></output></label>
-        <label>與下一發間隔 <input data-edit="gap" type="number" min=".2" max="8" step=".1"> 秒</label>
+        <label>與下一發間隔 <input data-edit="gap" type="number" min="0" max="8" step=".1"> 秒</label>
         <div class="fireworks-actions">
           <button type="button" data-action="reselect">重新選點</button>
           <button type="button" data-action="delete">刪除</button>
@@ -240,6 +242,16 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
       <label data-camera-option><input type="checkbox" data-show-camera${reducedMotion ? '' : ' checked'}> 電影運鏡</label>
       <label><input type="checkbox" data-low-flash${lowFlash ? ' checked' : ''}> 低閃光</label>
     </div>
+    <details class="wonder-advanced">
+      <summary>進階調整</summary>
+      <label>爆炸規模 <input data-fx="scale" type="range" min=".55" max="1.7" step=".05" value="1"><output data-fx-output="scale">100%</output></label>
+      <label>餘光時間 <input data-fx="afterglow" type="range" min=".5" max="2.5" step=".1" value="1"><output data-fx-output="afterglow">正常</output></label>
+      <label>點一次齊發 <input data-fx="count" type="number" min="1" max="5" step="1" value="1"> 發</label>
+      <div class="fireworks-actions">
+        <button type="button" data-action="defaults">恢復預設</button>
+        <button type="button" data-action="record">加入電影</button>
+      </div>
+    </details>
   </fieldset>`;
 
   const select = selector => panel.querySelector(selector);
@@ -252,6 +264,16 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   const editHeightOutput = select('[data-edit-height]');
   const buttons = Object.fromEntries([...panel.querySelectorAll('[data-action]')].map(button => [button.dataset.action, button]));
   const tabs = [...panel.querySelectorAll('[data-tab]')];
+  const fxInputs = Object.fromEntries([...panel.querySelectorAll('[data-fx]')].map(input => [input.dataset.fx, input]));
+  const fxOutput = name => select(`[data-fx-output="${name}"]`);
+  const currentFx = () => ({ ...fx });
+  const updateFxUI = () => {
+    fxInputs.scale.value = fx.scale;
+    fxInputs.afterglow.value = fx.afterglow;
+    fxInputs.count.value = fx.count;
+    fxOutput('scale').textContent = `${Math.round(fx.scale * 100)}%`;
+    fxOutput('afterglow').textContent = fx.afterglow === 1 ? '正常' : `${fx.afterglow.toFixed(1)} 倍`;
+  };
 
   const disposeMarkers = () => {
     while (markers.children.length) {
@@ -315,6 +337,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   };
   const refresh = () => {
     displayShow(-1);
+    fxInputs.count.closest('label').hidden = mode !== 'free';
     select('[data-camera-option]').hidden = mode !== 'show' || !directFestival;
     select('[data-pane="show"]').hidden = mode !== 'show';
     canvas.style.cursor = enabled && mode !== 'show' ? 'crosshair' : '';
@@ -360,7 +383,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     particles.geometry.setDrawRange(0, 1);
     touchAttributes();
   };
-  const addParticles = (burst, at) => {
+  const addParticles = (burst, at, fxOptions = fx) => {
     const sparse = lowFlash || lowPower;
     const random = sparkRandom(burst.seed);
     const swatches = PALETTES[burst.palette].colors;
@@ -369,12 +392,12 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     const emit = (v, tint, delay, life, drag = 0, gravity = .012, tail = 0, y = height) => {
       const index = particleCursor++ % MAX_PARTICLES;
       particles.positions.set([x, burst.floor + y, z], index * 3);
-      v.toArray(particles.velocities, index * 3);
+      v.multiplyScalar(fxOptions.scale).toArray(particles.velocities, index * 3);
       color.setHex(tint).toArray(particles.colors, index * 3);
       particles.paths.set([drag, gravity, tail], index * 3);
       particles.starts[index] = at + delay;
-      particles.lives[index] = life;
-      particleEnd = Math.max(particleEnd, at + delay + life);
+      particles.lives[index] = life * fxOptions.afterglow;
+      particleEnd = Math.max(particleEnd, at + delay + life * fxOptions.afterglow);
     };
     const tau = 2 * Math.PI;
     const giant = burst.form === 'giant';
@@ -420,14 +443,22 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     particles.geometry.instanceCount = Math.min(particleCursor, MAX_PARTICLES);
     touchAttributes();
   };
-  const launchFree = location => {
+  const launchFree = (location, event) => {
     frozenClock = null;
-    const burst = makeBurst({ ...location, form: freeForm });
-    burst.first=particleCursor;
-    freeHistory.push(burst);
-    if (freeHistory.length > MAX_FREE_HISTORY) freeHistory.shift();
-    addParticles(burst, performance.now() * SPARK_CLOCK_SECONDS);
-    burst.end=particleCursor;
+    const at = performance.now() * SPARK_CLOCK_SECONDS;
+    const stride = Math.min(canvas.clientWidth,canvas.clientHeight)*.08;
+    for (let index = 0; index < fx.count; index++) {
+      const lane = Math.ceil(index/2) * (index%2 ? 1 : -1);
+      const hit = lane && pointAtEvent({clientX:event.clientX+lane*stride,clientY:event.clientY});
+      const burst = makeBurst({ ...(hit ? locationFromPoint(hit) : location), form: freeForm });
+      burst.groupStart = index === 0;
+      if (index < fx.count-1) burst.gap = 0;
+      burst.first=particleCursor;
+      freeHistory.push(burst);
+      if (freeHistory.length > MAX_FREE_HISTORY) freeHistory.shift();
+      addParticles(burst, at, currentFx());
+      burst.end=particleCursor;
+    }
     refreshFree();
     redraw();
   };
@@ -510,6 +541,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
         status.textContent = '請把模型移回畫面中央再播放。';
         return;
       }
+      selectedShow = i;
       startPlayback(items, i);
     };
   });
@@ -523,7 +555,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     const location = locationFromPoint(point);
     if (mode === 'free') {
       activeCue=null;
-      launchFree(location);
+      launchFree(location,event);
       return;
     }
     if (pointTarget === 'replace' && cue[selectedCue]) {
@@ -563,8 +595,12 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     redraw();
   };
   inputs.height.oninput = () => { if (cue[selectedCue]) { cue[selectedCue].height = Number(inputs.height.value); editHeightOutput.textContent = `${inputs.height.value} m`; renderMarkers(); redraw(); } };
-  inputs.gap.onchange = () => { if (cue[selectedCue]) { cue[selectedCue].gap = Math.max(.2, Number(inputs.gap.value) || 1.4); refreshCue(); redraw(); } };
+  inputs.gap.onchange = () => { if (cue[selectedCue]) { cue[selectedCue].gap = Math.max(0, Number(inputs.gap.value) || 0); refreshCue(); redraw(); } };
   select('[data-low-flash]').onchange = event => { lowFlash = event.target.checked; };
+  fxInputs.scale.oninput = () => { fx.scale = Number(fxInputs.scale.value); updateFxUI(); };
+  fxInputs.afterglow.oninput = () => { fx.afterglow = Number(fxInputs.afterglow.value); updateFxUI(); };
+  fxInputs.count.oninput = () => { fx.count = Math.max(1, Math.min(5, Math.round(Number(fxInputs.count.value) || 1))); updateFxUI(); };
+  buttons.defaults.onclick = () => { Object.assign(fx, { scale: 1, afterglow: 1, count: 1 }); updateFxUI(); status.textContent = '已恢復煙火預設，保留自由點放與編排內容。'; };
   buttons.replay.onclick = () => api.playCue();
   buttons.convert.onclick = () => {
     rememberCue();
@@ -576,10 +612,11 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     redraw();
   };
   buttons['free-undo'].onclick = () => {
-    const last=freeHistory.pop();
-    if (last) {
+    while (freeHistory.length) {
+      const last=freeHistory.pop();
       for(let n=last.first;n<last.end;n++) particles.lives[n%MAX_PARTICLES]=0;
       particles.geometry.attributes.aLife.needsUpdate=true;
+      if (last.groupStart) break;
     }
     refreshFree(); redraw();
   };
@@ -603,6 +640,34 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     pointTarget = null;
     refresh();
     redraw();
+  };
+
+  const sequenceDuration = (items, playbackFx = fx) => {
+    const launches = items.slice(0, -1).reduce((total, burst) => total + burst.gap, 0);
+    return launches + 5.1 * playbackFx.afterglow;
+  };
+  const snapshot = (items, source, showIndex = -1) => ({
+    source, showIndex, items: structuredClone(items), fx: currentFx(),
+    duration: sequenceDuration(items),
+  });
+  buttons.record.onclick = () => {
+    let shot;
+    if (mode === 'show') {
+      if (selectedShow < 0) { status.textContent = '請先播放一場花火大會，再加入電影。'; return; }
+      const items = activeCue?.showIndex===selectedShow ? activeCue.items : stageShow(SHOWS[selectedShow]);
+      if (!items) { status.textContent = '請把模型移回畫面中央再加入電影。'; return; }
+      shot = snapshot(items, 'show', selectedShow);
+    } else if (mode === 'cue' && cue.length) {
+      shot = snapshot(cue, 'cue');
+    } else if (mode === 'free' && freeHistory.length) {
+      shot = snapshot(freeHistory, 'free');
+    } else {
+      status.textContent = '目前沒有可加入電影的煙火。';
+      return;
+    }
+    if (typeof record !== 'function') { status.textContent = '電影錄製功能尚未啟用。'; return; }
+    record({ kind: 'fire', name: '煙火', turn: mode==='show' && showCamera.checked ? 15 : 0, options: shot });
+    status.textContent = '已將目前煙火快照加入電影。';
   };
 
   const api = {
@@ -651,7 +716,28 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
       particles.material.uniforms.reduced.value=lowFlash?1:0;
       let offset = 0;
       for (const burst of cue) {
-        if (seconds >= offset && seconds - offset <= 5) addParticles(burst, -(seconds - offset));
+        if (seconds >= offset && seconds - offset <= 5.1 * fx.afterglow) addParticles(burst, -(seconds - offset));
+        offset += burst.gap;
+      }
+      particles.material.uniforms.clock.value = frozenClock;
+      redraw();
+      return true;
+    },
+    seekShow(options, progress) {
+      activeCue = null;
+      clearParticles();
+      if (!options?.items || progress == null) {
+        frozenClock = null;
+        redraw();
+        return false;
+      }
+      const playbackFx = { ...fx, ...options.fx };
+      const seconds = Math.max(0, Math.min(1, Number(progress) || 0)) * (options.duration ?? sequenceDuration(options.items, playbackFx));
+      frozenClock = 0;
+      particles.material.uniforms.reduced.value = lowFlash ? 1 : 0;
+      let offset = 0;
+      for (const burst of options.items) {
+        if (seconds >= offset && seconds - offset <= 5.1 * playbackFx.afterglow) addParticles(burst, -(seconds - offset), playbackFx);
         offset += burst.gap;
       }
       particles.material.uniforms.clock.value = frozenClock;
@@ -669,7 +755,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
         activeCue.shot?.(elapsed);
         while (activeCue.index < activeCue.items.length && elapsed >= activeCue.offset) {
           const burst = activeCue.items[activeCue.index++];
-          addParticles(burst, seconds - (elapsed - activeCue.offset));
+          addParticles(burst, seconds - (elapsed - activeCue.offset), fx);
           activeCue.offset += burst.gap;
           const show = SHOWS[activeCue.showIndex];
           const title = show ? show.name : '播放中';

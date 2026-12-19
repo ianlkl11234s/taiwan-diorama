@@ -3,6 +3,7 @@ import { createSky } from './wonder-sky.js';
 import { createLights } from './wonder-lights.js';
 import { createDrones } from './wonder-drones.js';
 import { createClouds } from './wonder-clouds.js';
+import { createAdjustments } from './wonder-controls.js';
 import './wonders.css';
 
 const duration = 24;
@@ -30,7 +31,7 @@ const scenes = {
     '無人機',
     '星點成字',
     'M4 8h.1M8 5h.1M12 8h.1M16 5h.1M20 8h.1M4 12h.1M8 16h.1M12 20h.1M16 16h.1M20 12h.1',
-    '點模型選擇升空位置，演出最後排出文字。',
+    '點模型選擇升空位置，在進階調整編排演出順序。',
     '規模',
     ['愛心', '星形', '文字'],
     19,
@@ -66,7 +67,7 @@ const scenes = {
     '月光',
     '全城熄燈',
     'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12ZM17 3v6m-3-3h6',
-    '城市燈火已關閉。點天空改變月光方向。',
+    '點天空改變月光方向，可調整城市熄燈比例。',
     '月光',
     ['象牙白', '琥珀', '玫瑰'],
     16,
@@ -116,6 +117,7 @@ export function createWonders(context) {
           <label><input data-soft type="checkbox" ${reducedMotion ? 'checked' : ''}>柔和</label>
           <button data-record>＋ 加入電影</button></div>
       </div>
+      <details class="wonder-advanced"></details>
     </section>`;
   const get = (q) => hub.querySelector(q);
   const menu = get('.wonder-list'),
@@ -134,6 +136,7 @@ export function createWonders(context) {
     mist = get('[data-height]'),
     speed = get('[data-speed]'),
     wind = get('[data-wind]');
+  const advanced = createAdjustments(get('.wonder-advanced'), change, scenes.drone[5]);
   const cloudButtons = [...hub.querySelectorAll('[data-cloud-mode]')];
   let cloudMode = 0;
   const wishText = () => wish.value.trim();
@@ -204,6 +207,7 @@ export function createWonders(context) {
       point,
       yaw,
       anchor: previous?.anchor ?? (skyKinds.has(kind) ? skyAnchor(yaw, event) : null),
+      ...advanced.values(),
       amount: +amount.value / 100,
       variant: +variant.value,
       soft: soft.checked,
@@ -220,7 +224,7 @@ export function createWonders(context) {
     const dark =
       id === 'moonlight' ? 1 : id === 'meteor' && opts.preset ? fade(t, 1, 6) * (1 - fade(t, 19, 24)) : 0;
     const lightAz = opts.anchor ? THREE.MathUtils.radToDeg(Math.atan2(opts.anchor.x, -opts.anchor.z)) : 215;
-    setMoonlight(dark, opts.amount, lightAz);
+    setMoonlight(dark, opts.amount, lightAz, opts.shadowStrength, opts.blackout);
     return layer(id).render(id, t, opts);
   }
   function setPlaying(on) {
@@ -268,6 +272,7 @@ export function createWonders(context) {
       fireworks.setEnabled(true);
       return;
     }
+    advanced.select(id);
     get('.drone-entry').hidden = id !== 'drone';
     get('[data-cloud-modes]').hidden = get('.cloud-tuning').hidden = id !== 'cloud';
     get('[data-direct-label]').textContent = id === 'lantern' && wishText() ? '跟拍天燈' : '電影運鏡';
@@ -321,6 +326,7 @@ export function createWonders(context) {
     const opts = settings(old?.point, old);
     if (!current) start(false, opts);
     else {
+      if (kind === 'lantern') opts.wish = old.wish;
       Object.assign(current.opts, opts);
       redraw();
     }

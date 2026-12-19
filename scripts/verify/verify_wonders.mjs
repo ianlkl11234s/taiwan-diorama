@@ -42,6 +42,8 @@ for (const lowPower of [false,true]) {
     return pos;
   };
   const first=follow(6);
+  const windy=lanterns.render('lantern',6,{...wish,windAngle:90,windSpeed:3,liftSpeed:1.5}).clone();
+  assert.ok(windy.z>first.z && windy.y>first.y);
   assert.ok(follow(10).y>first.y);
   assert.deepEqual(follow(6),first);
   lanterns.endShow();
@@ -68,6 +70,11 @@ for (const lowPower of [false,true]) {
     assert.deepEqual(sample(),before);
     sky.clear();
   }
+  for(const starDensity of [0,1,2]) {
+    sky.render('moonlight',10,{...options,starDensity});
+    const stars=model.getObjectByProperty('isPoints',true);
+    assert.equal(stars.geometry.drawRange.count,(lowPower?140:420)*starDensity);
+  }
   sky.dispose();
   const clouds=createClouds(context);
   clouds.render('cloud',10,options);
@@ -76,9 +83,11 @@ for (const lowPower of [false,true]) {
   const u=model.getObjectByName('wonder-clouds').material.uniforms;
   for (const cloudMode of [0,1,2]) {
     clouds.clear();
-    const cloud={...options,cloudMode,cloudSpeed:0,cloudHeight:65,cloudWind:90};
+    const cloud={...options,cloudMode,coverage:.55,dissolve:1.5,cloudSpeed:0,cloudHeight:65,cloudWind:90};
     clouds.render('cloud',5,cloud);
     assert.equal(u.uMode.value,cloudMode);
+    assert.equal(u.uCoverage.value,.55);
+    assert.equal(u.uDissolve.value,1.5);
     assert.equal(u.uCloudHeight.value,.065);
     assert.ok(Math.abs(u.uWind.value.y-1)<1e-6);
     assert.equal(u.uPhase.value,0);
