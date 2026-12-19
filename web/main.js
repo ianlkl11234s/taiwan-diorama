@@ -3876,9 +3876,10 @@ function bestView(mode = 'wide') {
   const y = target[1] * exag;
   const relief = Math.max(0, maxTopM * S * exag - y - half * S * 0.22);
   // 保留全貌，僅小幅偏向地物中心。窄螢幕預留模型對角線空間。
-  const dockWidth = innerWidth > 700 && $('dock').dataset.stage !== '1' ? $('dock').offsetWidth + 18 : 0;
-  const fit = Math.max(1, 1.04 * innerHeight / (innerWidth - dockWidth)) / Math.max(1, 0.85 / camera.aspect);
-  const distance = (dist * (mini ? .72 : scenic ? .79 : 1) + relief * 1.7) * Math.max(1, fit);
+  const studyView=!!document.body.dataset.study;
+  const dockWidth = !studyView && innerWidth > 700 && $('dock').dataset.stage !== '1' ? $('dock').offsetWidth + 18 : 0;
+  const fit = Math.max(1, (studyView ? 1.14 : 1.04) * innerHeight / (innerWidth - dockWidth)) / Math.max(1, 0.85 / camera.aspect);
+  const distance = (studyView && innerWidth>700 ? 1.08 : 1) * (dist * (mini ? .72 : scenic ? .79 : 1) + relief * 1.7) * Math.max(1, fit);
   const shift = distance * Math.tan(THREE.MathUtils.degToRad(16)) * dockWidth / innerHeight;
   const angle = THREE.MathUtils.degToRad(az);
   const bias = mini ? .6 : scenic ? .4 : .22;
@@ -4561,6 +4562,16 @@ cityMotion.checked=!momentId && !reduceMotion && !lowPower && current.id==='city
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
 if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);
+if (import.meta.env.DEV && !momentId) {
+  const layout=new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('ui');
+  if (/^[abc]$/.test(layout)) (await import('./layout-study.js')).mountStudy(layout,(x,y)=>{
+    // Shift the projection only. The user's orbit, target and zoom stay intact.
+    if (x || y) camera.setViewOffset(innerWidth,innerHeight,x,y,innerWidth,innerHeight);
+    else camera.clearViewOffset();
+    dirty=true;
+    wakeFrame();
+  });
+}
 if (automatic && !qParams.has('view') && !qParams.has('studio')) bestView();
 else setView('float');
 if (Object.hasOwn(frameColors,qParams.get('studio'))) {
