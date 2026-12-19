@@ -35,27 +35,60 @@ function envelope() {
   return g;
 }
 
+// Paint upright columns into a mask. The paper shader wraps the same ink
+// around all four physical faces, so it remains readable during a small orbit.
+function inkMask(wish) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const letters = Array.from(wish).slice(0, 12);
+  const cols = Math.ceil(letters.length / 4);
+  const rows = Math.ceil(letters.length / cols);
+  const advance = Math.min(430 / rows, 410 / cols, 186);
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold ' + Math.floor(advance * 0.91) + 'px "Kaiti TC", "Songti TC", "PingFang TC", serif';
+  letters.forEach((letter, i) => {
+    const col = Math.floor(i / rows);
+    const x = 256 + ((cols - 1) / 2 - col) * advance;
+    ctx.fillText(letter, x, 256 + ((i % rows) - (rows - 1) / 2) * advance, advance);
+  });
+  const ink = new THREE.CanvasTexture(canvas);
+  ink.anisotropy = 4;
+  return ink;
+}
+
 export function createLights({ model, span, lowPower, surfaceAt }) {
   const max = lowPower ? 170 : 480,
-    capacity = max + 64;
+    capacity = max + 65;
   const g = envelope();
   const info = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
   g.setAttribute('tint', info);
+  const featured = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
+  g.setAttribute('featured', featured);
+  const ink = { value: null };
   const paper = new THREE.ShaderMaterial({
+    uniforms: { ink },
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     forceSinglePass: true,
     vertexShader: `
       attribute vec4 tint;
+      attribute float featured;
+      varying float showInk;
       varying vec4 vTint;
       varying vec3 p;
       void main(){
         p=position;
+        showInk=featured;
         vTint=tint;
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
       }`,
     fragmentShader: `
+      uniform sampler2D ink;
+      varying float showInk;
       varying vec4 vTint;
       varying vec3 p;
       void main(){
@@ -65,6 +98,17 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
         float wrinkles=.92+.08*cos(p.y*37.+sin(p.z*21.)+p.x*7.);
         vec3 c=vTint.rgb*(1.1-.92*p.y)*wrinkles*(1.-.6*seam);
         c+=vec3(2.5,1.34,.32)*fire;
+        if(showInk>.5) {
+          if(!gl_FrontFacing) discard;
+          float u=abs(p.z)>abs(p.x)?p.x*sign(p.z):-p.z*sign(p.x);
+          vec2 uv=vec2(u*1.35+.5,p.y*1.19+.5);
+          float mask=texture2D(ink,clamp(uv,0.,1.)).a;
+          float grain=fract(sin(dot(floor(uv*420.),vec2(41.13,79.71)))*43758.54);
+          c=(vTint.rgb*vec3(.46,.68,.75)+vec3(.07,.044,.014))*
+            (1.-.51*p.y)*wrinkles*(1.-seam*.57)*(.96+.08*grain);
+          c+=vec3(1.27,.66,.13)*fire*fire;
+          c=mix(c,vec3(.012,.003,.001),mask);
+        }
         gl_FragColor=vec4(mix(c,vec3(.11,.032,.009),edge),vTint.a);
       }`,
   });
@@ -111,6 +155,8 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
   const field = [],
     personal = [];
   let serial = 0;
+  let hero = null;
+  const tracked = new THREE.Vector3();
 
   function spawn(x, y, z, seed, start, variant, personalSize, life) {
     return {
@@ -128,6 +174,14 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
   }
 
   function populate(opts) {
+    if (opts.wish) {
+      const { point } = opts;
+      hero = spawn(point.x, point.y, point.z, 23, 0, opts.variant, 0.036, 21);
+      hero.size = span * 0.036;
+      hero.phase = 0;
+      hero.speed = span * 0.021;
+      if (typeof document !== 'undefined') ink.value = inkMask(opts.wish);
+    }
     const count = Math.round(max * (0.27 + opts.amount * 0.73));
     // Stagger neighbouring clusters across the full footprint, not one rooftop.
     for (let i = 0; i < count; i++) {
@@ -137,7 +191,12 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
       const x = span * THREE.MathUtils.clamp((rand(district * 6) - 0.5) * 0.85 + scatter(seed + 5), -0.46, 0.46);
       const z =
         span * THREE.MathUtils.clamp((rand(district * 6 + 1) - 0.5) * 0.85 + scatter(seed + 7), -0.46, 0.46);
-      const start = i === 0 ? 0 : rand(2 + district * 6) * 9 + rand(seed + 9) * 5;
+      // Keep a clear reading interval before the surrounding lanterns rise.
+      const start = hero
+        ? 7 + rand(2 + district * 6) * 5 + rand(seed + 9) * 3
+        : i === 0
+          ? 0
+          : rand(2 + district * 6) * 9 + rand(seed + 9) * 5;
       field.push(
         spawn(
           x,
@@ -160,6 +219,7 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
     if (opts.preset && !field.length) populate(opts);
     let index = 0;
     function draw(l) {
+      const lead = l === hero;
       const age = t - l.start;
       if (age < 0 || age >= l.life) return;
       const f = age / l.life;
@@ -168,7 +228,7 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
       // The buoyant climb never levels off. A slow gust and a shorter bob
       // temporarily oppose the lift, including on a single personal flight.
       const wave = age * 1.53 + l.phase;
-      const bob = l.size > span * 0.014 ? 0.024 : 0.012;
+      const bob = lead ? 0.009 : l.size > span * 0.014 ? 0.024 : 0.012;
       const lift =
         l.speed * age + span * sway * (bob * (Math.sin(wave) - Math.sin(l.phase)) + 0.004 * Math.sin(age * 2.8));
       const breeze = smooth(age, 0, 4);
@@ -177,6 +237,16 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
       const y = l.y + l.size * 0.82 + Math.max(0, lift);
       const s = l.size;
       tilt.set(0.16 * sway * Math.sin(wave), l.phase + age * 0.13, 0.22 * sway * Math.sin(age * 0.9 + l.phase));
+      if (lead) {
+        tracked.set(x, y, z);
+        tilt.set(
+          0.075 * sway * Math.sin(wave),
+          opts.yaw + 0.15 * Math.sin(age * 0.63),
+          0.085 * sway * Math.sin(age * 0.84),
+          'YXZ',
+        );
+      }
+      featured.setX(index, lead ? 1 : 0);
       matrix.makeRotationFromEuler(tilt).scale(scale.setScalar(s));
       matrix.setPosition(x, y, z);
       bodies.setMatrixAt(index, matrix);
@@ -184,17 +254,31 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
       color.setHex(colors[l.variant][Math.floor(rand(l.seed + 6) * 3)]).multiplyScalar(flicker);
       info.setXYZW(index, color.r, color.g, color.b, fade);
       centers.setXYZ(index, x, y - s * 0.21, z);
-      radiance.setXYZW(index, color.r * fade, color.g * fade, color.b * fade, s * 3.65);
+      const glowFade = fade * (lead ? 0.08 + 0.92 * smooth(age, 10, 15) : 1);
+      radiance.setXYZW(index, color.r * glowFade, color.g * glowFade, color.b * glowFade, s * 3.65);
       index++;
     }
     field.forEach(draw);
     personal.forEach(draw);
+    if (hero) draw(hero);
     bodies.count = index;
     halos.setDrawRange(0, index);
     glow.visible = bodies.visible = index > 0;
-    bodies.instanceMatrix.needsUpdate = info.needsUpdate = centers.needsUpdate = radiance.needsUpdate = true;
+    featured.needsUpdate =
+      bodies.instanceMatrix.needsUpdate =
+      info.needsUpdate =
+      centers.needsUpdate =
+      radiance.needsUpdate =
+        true;
+    return hero ? tracked : null;
+  }
+  function clearHero() {
+    ink.value?.dispose();
+    ink.value = null;
+    hero = null;
   }
   function clear() {
+    clearHero();
     field.length = personal.length = serial = 0;
     glow.visible = bodies.visible = false;
   }
@@ -204,6 +288,7 @@ export function createLights({ model, span, lowPower, surfaceAt }) {
     release,
     clear,
     endShow() {
+      clearHero();
       field.length = 0;
     },
     dispose() {

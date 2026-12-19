@@ -27,12 +27,12 @@ export function sampleMovie(shots,seconds) {
     pose.target[0]+=Math.cos(a.az)*a.distance*.15*t;
     pose.target[2]+=Math.sin(a.az)*a.distance*.15*t;
   }
-  return {pose,i,local,cue:shot.cue?local:null,wonder:shot.wonder,progress:clamp(local/(shot.seconds+shot.wait),0,1)};
+  return {pose,i,local,cue:shot.cue?local:null,wonder:shot.wonder,followWish:shot.move==='wish',progress:clamp(local/(shot.seconds+shot.wait),0,1)};
 }
 
 const $=id=>document.getElementById(id);
 const scaleLabel=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
-const moves={next:'移至下一鏡',still:'定鏡',push:'推進',pull:'拉遠',orbit:'環繞',pan:'平移'};
+const moves={next:'移至下一鏡',still:'定鏡',push:'推進',pull:'拉遠',orbit:'環繞',pan:'平移',wish:'跟拍天燈'};
 const defaults=pose=>({pose,originalLight:pose.light,move:'still',seconds:4,wait:0,curve:'film',degrees:35,cue:false});
 const names=['自選範本…','一座城市的誕生','黃昏以後','城市的一天','漫遊街區','今晚的煙火','等待列車'];
 
@@ -104,6 +104,7 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     $('shotLeft').disabled=!i;
     $('shotRight').disabled=i===shots.length-1;
     $('shotMove').options[0].disabled=i===shots.length-1;
+    $('shotMove').querySelector('[value=wish]').hidden=!shot.wonder?.options.wish;
     $('shotMove').value=shot.move;
     $('shotSeconds').value=shot.seconds;
     $('shotWait').value=shot.wait;
@@ -183,7 +184,7 @@ export function createMovie({root,capture,apply,prepare,clock,playing,fireCount,
     if (wonder?.kind) {
       s.wonder=wonder;
       s.seconds=wonder.options.duration;
-      s.move=wonder.turn?'orbit':'still';
+      s.move=wonder.turn?(wonder.options.wish?'wish':'orbit'):'still';
       s.explicit=true;
       s.degrees=wonder.turn;
     }

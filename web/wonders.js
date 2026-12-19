@@ -12,7 +12,7 @@ const scenes = {
     '天燈節',
     '萬家燈海',
     'M6 4Q12 1 18 4L16 17Q12 19 8 17ZM8 15h8M12 10q-3 4 0 5 3-1 0-5M12 18v4',
-    '點街道或屋頂放一盞，燈海演出時也能加入。',
+    '寫下願望後點模型放飛，或直接從畫面中央放飛。',
     '燈海密度',
     ['暖金', '朱紅', '彩燈'],
     15,
@@ -57,7 +57,7 @@ const scenes = {
     '雲海',
     '霧漫街區',
     'M4 15a4 4 0 0 1 2-8 6 6 0 0 1 12 1 4 4 0 0 1 1 7ZM2 19h13m3 0h4',
-    '點街區引入低霧，讓高樓露出雲面。',
+    '點街區移動雲霧中心，拖曳滑桿調整霧層。',
     '雲量',
     ['銀霧', '靛紫', '暮金'],
     -26,
@@ -99,13 +99,20 @@ export function createWonders(context) {
       .join('')}</div>
     <button data-library hidden>‹　全部奇景</button>
     <section class="wonder-controls" hidden>
+      <label class="wonder-text wish-entry" hidden>願望<input data-wish autocomplete="off" maxlength="12" placeholder="寫在天燈上，最多 12 字"><small data-length>0/12</small></label>
       <div class="wonder-play"><button data-release hidden>放一盞</button><button data-wplay>▶ 播放</button><button data-wstop hidden>停止</button></div>
       <output data-whint></output>
       <div class="wonder-config">
-        <label class="wonder-text">文字<input data-words maxlength="6" value="某處" placeholder="最多六字" autocomplete="off"></label>
+        <label class="wonder-text drone-entry">文字<input data-words maxlength="6" value="某處" placeholder="最多六字" autocomplete="off"></label>
+        <div data-cloud-modes hidden>${['平流薄霧', '山谷湧雲', '旋流雲海'].map((label, i) => `<button data-cloud-mode="${i}" aria-pressed="${i === 0}">${label}</button>`).join('')}</div>
         <div class="wonder-row"><select data-variant aria-label="樣式"></select>
           <label><span data-param></span><input data-amount type="range" min="0" max="100" value="65"></label></div>
-        <div class="wonder-row"><label><input data-direct type="checkbox" ${reducedMotion ? '' : 'checked'}>電影運鏡</label>
+        <div class="cloud-tuning" hidden>
+          <label>霧頂<input type="range" data-height min="12" max="85" value="42"><output>42 m</output></label>
+          <label>風速<input type="range" data-speed min="0" max="2" step=".1" value="1"><output>1.0×</output></label>
+          <label>風向<input type="range" data-wind min="0" max="360" step="5" value="330"><output>330°</output></label>
+        </div>
+        <div class="wonder-row"><label><input data-direct type="checkbox" ${reducedMotion ? '' : 'checked'}><span data-direct-label>電影運鏡</span></label>
           <label><input data-soft type="checkbox" ${reducedMotion ? 'checked' : ''}>柔和</label>
           <button data-record>＋ 加入電影</button></div>
       </div>
@@ -123,6 +130,13 @@ export function createWonders(context) {
   const direct = get('[data-direct]'),
     soft = get('[data-soft]'),
     add = get('[data-record]');
+  const wish = get('[data-wish]'),
+    mist = get('[data-height]'),
+    speed = get('[data-speed]'),
+    wind = get('[data-wind]');
+  const cloudButtons = [...hub.querySelectorAll('[data-cloud-mode]')];
+  let cloudMode = 0;
+  const wishText = () => wish.value.trim();
   const layers = new Map();
   const release = get('[data-release]');
   const { model, camera, span, bearing } = context;
@@ -194,6 +208,10 @@ export function createWonders(context) {
       variant: +variant.value,
       soft: soft.checked,
       text: words.value.trim() || '某處',
+      ...(kind === 'lantern' ? { wish: wishText() } : {}),
+      ...(kind === 'cloud'
+        ? { cloudMode, cloudHeight: +mist.value, cloudSpeed: +speed.value, cloudWind: +wind.value }
+        : {}),
       duration,
     };
   }
@@ -203,12 +221,14 @@ export function createWonders(context) {
       id === 'moonlight' ? 1 : id === 'meteor' && opts.preset ? fade(t, 1, 6) * (1 - fade(t, 19, 24)) : 0;
     const lightAz = opts.anchor ? THREE.MathUtils.radToDeg(Math.atan2(opts.anchor.x, -opts.anchor.z)) : 215;
     setMoonlight(dark, opts.amount, lightAz);
-    layer(id).render(id, t, opts);
+    return layer(id).render(id, t, opts);
   }
   function setPlaying(on) {
     controls.classList.toggle('performing', on);
     stop.hidden = !on;
     release.hidden = kind !== 'lantern' || on;
+    get('.wish-entry').hidden = kind !== 'lantern' || on;
+    release.textContent = wishText() ? '放飛願望' : '放一盞';
     play.textContent = on ? '暫停' : `▶　${scenes[kind][1]}　·　24 秒`;
     back.hidden = on;
     if (!on) hint.textContent = scenes[kind][3];
@@ -248,7 +268,10 @@ export function createWonders(context) {
       fireworks.setEnabled(true);
       return;
     }
-    get('.wonder-text').hidden = id !== 'drone';
+    get('.drone-entry').hidden = id !== 'drone';
+    get('[data-cloud-modes]').hidden = get('.cloud-tuning').hidden = id !== 'cloud';
+    get('[data-direct-label]').textContent = id === 'lantern' && wishText() ? '跟拍天燈' : '電影運鏡';
+    controls.classList.toggle('is-cloud', id === 'cloud');
     get('[data-param]').textContent = param;
     variant.replaceChildren(...variants.map((label, i) => new Option(label, String(i))));
     amount.value = 65;
@@ -265,10 +288,14 @@ export function createWonders(context) {
       kind,
       name: scenes[kind][0],
       turn: direct.checked ? scenes[kind][6] : 0,
-      options: { ...(current?.opts || settings()), preset: true },
+      options: { ...settings(current?.opts.point, current?.opts), preset: true },
     });
   play.onclick = () => {
-    if (!current?.opts.preset) return start(true);
+    if (!current?.opts.preset) {
+      const options = settings(current?.opts.point, current?.opts);
+      if (kind === 'lantern') options.wish = '';
+      return start(true, options);
+    }
     if (current.paused === null) {
       current.paused = performance.now();
       play.textContent = '繼續';
@@ -281,10 +308,11 @@ export function createWonders(context) {
   };
   function finish() {
     const options = current.opts;
+    if (options.wish && current.shot) current.shot(24, options.point);
     clear();
     setPlaying(false);
     canvas.style.cursor = 'crosshair';
-    if (kind === 'moonlight') start(false, options);
+    if (kind === 'moonlight' || kind === 'cloud') start(false, options);
   }
   stop.onclick = finish;
   function change() {
@@ -298,12 +326,45 @@ export function createWonders(context) {
     }
   }
   amount.oninput = soft.onchange = variant.onchange = change;
+  wish.oninput = () => {
+    get('[data-length]').textContent = Array.from(wish.value).length + '/12';
+    release.textContent = wishText() ? '放飛願望' : '放一盞';
+    get('[data-direct-label]').textContent = wishText() ? '跟拍天燈' : '電影運鏡';
+    hint.textContent = wishText() ? '點街道選起點，或按「放飛願望」從中央升空。' : scenes.lantern[3];
+  };
+  wish.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing && wishText()) {
+      e.preventDefault();
+      wish.blur();
+      release.click();
+    }
+  };
+  cloudButtons.forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        cloudMode = i;
+        cloudButtons.forEach((other, j) => other.setAttribute('aria-pressed', String(i === j)));
+        change();
+      }),
+  );
+  for (const control of [mist, speed, wind]) {
+    control.oninput = () => {
+      control.nextElementSibling.textContent =
+        control === mist
+          ? mist.value + ' m'
+          : control === speed
+            ? (+speed.value).toFixed(1) + '×'
+            : wind.value + '°';
+      change();
+    };
+  }
   words.oninput = () => {
     variant.value = '2';
     change();
   };
   function letGo(point) {
     const opts = settings(point);
+    if (opts.wish && !current?.opts.preset) return start(true, opts);
     if (!current) start(false, opts);
     else if (!current.opts.preset) current.opts = opts;
     const elapsed = Math.max(0, (performance.now() - current.start) / 1000);
@@ -316,7 +377,7 @@ export function createWonders(context) {
     if (
       enabled &&
       !controls.hidden &&
-      (!current?.opts.preset || (kind === 'lantern' && current.paused === null)) &&
+      (!current?.opts.preset || kind === 'cloud' || (kind === 'lantern' && current.paused === null)) &&
       e.button === 0
     )
       down = [e.clientX, e.clientY];
@@ -331,7 +392,10 @@ export function createWonders(context) {
       return;
     }
     if (kind === 'lantern') letGo(point);
-    else start(false, settings(point, null, e));
+    else if (kind === 'cloud' && current?.opts.preset) {
+      current.opts.point = point;
+      redraw();
+    } else start(false, settings(point, null, e));
   }
   canvas.addEventListener('pointerdown', onDown, true);
   canvas.addEventListener('pointerup', onUp, true);
@@ -357,7 +421,7 @@ export function createWonders(context) {
           },
         };
       }
-      if (clip) draw(clip.kind, Math.min(duration - 0.001, t), current.opts);
+      if (clip) return draw(clip.kind, Math.min(duration - 0.001, t), current.opts);
     },
     update(now) {
       if (!enabled || !current || movieScene) return false;
@@ -365,8 +429,8 @@ export function createWonders(context) {
       const { id, opts, shot } = current;
       if (opts.preset) {
         const elapsed = Math.min(t, duration);
-        shot?.(elapsed);
-        const label = scenes[id][1] + '　' + Math.floor(elapsed) + ' / ' + duration + ' 秒';
+        const title = opts.wish ? (elapsed < 10 ? '願望升空' : '萬家燈海') : scenes[id][1];
+        const label = title + '　' + Math.floor(elapsed) + ' / ' + duration + ' 秒';
         if (hint.textContent !== label) hint.textContent = label;
         if (t >= duration) {
           if (id === 'lantern') {
@@ -382,7 +446,8 @@ export function createWonders(context) {
           return true;
         }
       }
-      draw(id, t, opts);
+      const tracked = draw(id, t, opts);
+      shot?.(t, tracked);
       return current.paused === null;
     },
     dispose() {

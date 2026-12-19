@@ -139,3 +139,10 @@ A 的 `web/places-adapter.js` 啟動時只查選框，工具 → 世界 → 顯�
 - web/wonders.js 將點擊射線轉成模型局部座標，捕捉一次朝向並存入分鏡。月亮是球體，流星和星點有三維位置，極光為多張曲面。無人機分列起飛、聚合、變形、返航，手動只組指定造型。從側邊或背後看文字會縮窄或反向。雲海沿取樣地面鋪設多層半透明霧，低處亮度與霧頂高度受雲量影響。表演為藝術模擬，不含機隊避碰、逐棟航路規劃、真實氣象或天體計算。
 - npm run build、node scripts/verify/verify_wonders.mjs、verify_movie.mjs、verify_city_motion.mjs、verify_crossings.mjs。新驗證檢查兩檔效能、天燈上升及退場、倒帶、固定空間座標、霧高與資源釋放。
 - 本機 Chrome 驗收在 work/city-direction/rework/。retest.mjs 比較同一秒不同鏡位。rwmanual.mjs mobile 為大安站 390×844 觸控模擬。rwlive.mjs 為台中市政府 2 km，燈海中途點放、手動拖曳轉角和切換。turn.jpg 是實際旋轉前後。rwmovie.mjs 在電影編輯器抽取 672 格，orbit.mp4 為 16 fps、四倍速、42 秒無聲試映，overview.jpg 為摘要。single.mjs 以瀏覽器原速錄製個人天燈，lantern.mp4 為 24 fps。未在實體手機或 Safari 驗收。
+
+## 願望天燈跟拍與互動雲海
+
+- [大安站 1.6 km](http://localhost:4621/web/?lon=121.54355&lat=25.03333&size=1.6&style=city&ui=b) → 工具 → 奇景 → 天燈節。輸入最多 12 個一般中文字，按「放飛願望」或點模型選起點。直排字由右至左，墨跡貼在紙燈四面，只存在當前頁面與記憶體內的分鏡，不加入分享網址。「萬家燈海」仍可單獨播放。啟用減少動態時須手動勾選跟拍。
+- 願望演出共 24 秒。前 5.4 秒推近，跟隨實際燈體中心，10.2 至 17.2 秒拉遠，最後定在全城燈海。可暫停或拖曳接管。加入電影保留願望、選點、燈色、密度，鏡頭可切換跟拍／定鏡。原本空白放一盞、燈海中途加入單盞的功能保留。
+- 雲海有平流薄霧、山谷湧雲、旋流雲海，可點選中心、切換色系、調整雲量、相對地表霧頂 12–85 m、風速 0–2 倍與風向。0 倍停止風場，演出的聚散仍依時間軸推進。鏡位與參數可以加入電影，未記錄每幀操作。
+- npm run build、node scripts/verify/verify_wonders.mjs、node scripts/verify/verify_movie.mjs 通過。work/city-direction/wishes/ 下 wishqa.mjs 以桌機及 mobile 模擬測分鏡、追蹤、倒帶及三種霧；wrecord.mjs 實錄台北跟拍，wish.mp4 為原速 24 秒。cloudfilm.mjs 台中 2 km 三段雲海，clouds.mp4 為四倍速 18 秒。interact.mjs mobile 測台南 390×844 觸控放飛、暫停、繼續、停止、動態調霧及花火回歸。均為本機 Chrome，未驗實體手機及 Safari。

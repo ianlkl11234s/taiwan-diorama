@@ -31,3 +31,21 @@
 }
 #dock #bar #fireworksPanel [data-release] { flex:0 0 28%; color:var(--ink); border-color:#efd69888 }
 #dock #bar #fireworksPanel .wonder-row [data-param] { white-space:nowrap }
+#dock #bar #fireworksPanel .wish-entry { margin-bottom:9px; gap:7px }
+#dock #bar #fireworksPanel .wish-entry small { margin:0; color:var(--ink-soft); font-variant-numeric:tabular-nums }
+#dock #bar #fireworksPanel .wish-entry input { font-size:16px; padding:8px }
+#dock #bar #fireworksPanel [data-release] {flex-basis:33%; background:#efd698; color:#181614}
+#dock #bar #fireworksPanel .wonder-play:has([data-release]:not([hidden])) [data-wplay] { color:var(--ink); background:var(--chip) }
+#fireworksPanel [data-cloud-modes] {display:flex; gap:4px}
+#dock #bar #fireworksPanel [data-cloud-mode][aria-pressed=true] {background:var(--chip-on);color:var(--chip-on-ink)}
+#fireworksPanel .cloud-tuning label {display:flex;align-items:center;gap:9px}
+#fireworksPanel .cloud-tuning input {flex:1;min-width:0}
+#fireworksPanel .cloud-tuning output {text-align:right;width:42px;font-variant-numeric:tabular-nums}
+#fireworksPanel .performing.is-cloud {display:grid;grid-template-columns:1fr 1fr}
+#fireworksPanel .performing.is-cloud .wonder-play {width:auto}
+#fireworksPanel .performing.is-cloud .wonder-config {display:block;grid-column:1/-1;order:2}
+#fireworksPanel .performing.is-cloud .wonder-row:last-child {display:none}
+@media(max-width:700px) {
+  body[data-study=b] #dock[data-active=spark]:has(.is-cloud:not([hidden])) #toolPanel:not(.compact) {max-height:min(51dvh,434px)}
+  #dock #bar #fireworksPanel .cloud-tuning label {min-height:32px}
+}

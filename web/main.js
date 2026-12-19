@@ -3750,16 +3750,19 @@ function installMovie(showTool,createMovie) {
     }
     return pose;
   }
-  function apply({pose,cue,wonder,progress}) {
+  function apply({pose,cue,wonder,progress,followWish}) {
     if (pose.focus!==focusMode) setFocus(pose.focus);
     if (pose.lens!==focal) setLens(pose.lens);
-    placeMovieCamera(pose);
+    if (!followWish) placeMovieCamera(pose);
     if (Math.abs(tTime-pose.light)>.00001 || tTimeTarget!==tTime) {
       setTime(pose.light);
       tTime=pose.light;
       applyLook(true);
     }
-    if (wonder || wonderShowing) wonders?.seek(wonder,progress*24);
+    if (wonder || wonderShowing) {
+      const light=wonders?.seek(wonder,progress*24);
+      if (followWish && light) followWishCamera(progress*24,light,pose);
+    }
     wonderShowing=!!wonder;
     if (cue!==null || cueShowing) fireworks?.seekCue(cue);
     cueShowing=cue!==null;
@@ -3796,6 +3799,26 @@ function installMovie(showTool,createMovie) {
   $('time').addEventListener('input',exitMovie);
 
 }
+// Both live playback and the editor use the rendered lantern centre. Interpolate
+// distance logarithmically so that the apparent zoom remains gradual at close range.
+function followWishCamera(t,light,initial) {
+  const enter=sstep(0,5.4,t);
+  const leave=sstep(10.2,17.2,t);
+  const radius=half*S;
+  const wide=Math.max(radius*5.95, (maxTopM*S*exag+radius)*2.4) *
+    lensScale()*Math.max(1,1.12/camera.aspect);
+  const close=Math.max(controls.minDistance,radius*.365*lensScale()*Math.max(1,.76/camera.aspect)*Math.max(1,exag*.88));
+  const mix=THREE.MathUtils.lerp;
+  const distance=Math.exp(mix(mix(Math.log(initial.distance),Math.log(close),enter),Math.log(wide),leave));
+  const target=new THREE.Vector3().fromArray(initial.target)
+    .lerp(model.localToWorld(light.clone()),1-(1-enter)**2)
+    .lerp(new THREE.Vector3(0,.235*radius,0),leave**2);
+  const az=initial.az+.075*sstep(2,10,t)+.36*sstep(10,23,t);
+  const el=mix(mix(initial.el,Math.max(.34,THREE.MathUtils.degToRad(camera.fov/2)+.06),enter),.49,leave);
+  placeMovieCamera({az,el,distance,target:target.toArray()});
+  dirty=true;
+}
+
 // One continuous shot. The festival clock drives both the camera and particle trails.
 function directFestival({items, finale, pushUntil, sweep, turn, kind}) {
   exitMovie();
@@ -3849,7 +3872,9 @@ function directFestival({items, finale, pushUntil, sweep, turn, kind}) {
     else if (!sky) include(origin.x,origin.y+radius*.8*exag,origin.z,.23*radius);
     return distance;
   }
-  return seconds=>{
+  const initial={az:az0,el:el0,distance:offset.length(),target:start.toArray()};
+  return (seconds,light)=>{
+    if (kind==='lantern' && light) return followWishCamera(seconds,light,initial);
     const push=sstep(0,pushUntil,seconds);
     const arc=sstep(sweep,finale-2,seconds);
     const pull=sstep(finale-3.5,finale+1.65,seconds);

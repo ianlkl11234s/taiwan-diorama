@@ -31,6 +31,21 @@ for (const lowPower of [false,true]) {
   assert.ok(mid.opacity>.99 && high.opacity<.6 && last.opacity<.01);
   single(18);
   assert.equal(paper.count,0);
+  // The camera samples the actual printed instance, including after a rewind.
+  lanterns.clear();
+  const wish={...options,wish:'一路平安'};
+  const follow=t=>{
+    const pos=lanterns.render('lantern',t,wish).clone();
+    const matrix=new THREE.Matrix4();
+    paper.getMatrixAt(paper.count-1,matrix);
+    assert.ok(pos.distanceTo(new THREE.Vector3().setFromMatrixPosition(matrix))<1e-6);
+    return pos;
+  };
+  const first=follow(6);
+  assert.ok(follow(10).y>first.y);
+  assert.deepEqual(follow(6),first);
+  lanterns.endShow();
+  assert.equal(lanterns.render('lantern',0,{...options,preset:false}),null);
   lanterns.dispose();
 
   const sky=createSky(context);
@@ -58,7 +73,22 @@ for (const lowPower of [false,true]) {
   clouds.render('cloud',10,options);
   const p=model.getObjectByName('wonder-clouds').geometry.attributes.position;
   for(let i=0;i<p.count;i++) assert.ok(p.getY(i)>.009 && p.getY(i)<.050);
+  const u=model.getObjectByName('wonder-clouds').material.uniforms;
+  for (const cloudMode of [0,1,2]) {
+    clouds.clear();
+    const cloud={...options,cloudMode,cloudSpeed:0,cloudHeight:65,cloudWind:90};
+    clouds.render('cloud',5,cloud);
+    assert.equal(u.uMode.value,cloudMode);
+    assert.equal(u.uCloudHeight.value,.065);
+    assert.ok(Math.abs(u.uWind.value.y-1)<1e-6);
+    assert.equal(u.uPhase.value,0);
+    assert.equal(u.uTime.value,5);
+    clouds.render('cloud',5,{...cloud,cloudSpeed:2});
+    assert.equal(u.uPhase.value,0);
+    clouds.render('cloud',7,{...cloud,cloudSpeed:2});
+    assert.equal(u.uPhase.value,4);
+  }
   clouds.dispose();
   assert.equal(model.children.length,0);
 }
-console.log('Wonders OK: lighting tiers, flight fade, rewind, world anchoring, fog heights and disposal');
+console.log('Wonders OK: lighting tiers, flight fade, wish tracking, cloud controls, rewind, world anchoring, fog heights and disposal');
