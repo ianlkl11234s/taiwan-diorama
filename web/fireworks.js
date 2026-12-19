@@ -15,6 +15,47 @@ const FORMS = { chrysanthemum: '菊花', ring: '環形', palm: '棕櫚', willow:
 const PALETTE_IDS = Object.keys(PALETTES);
 const FORM_IDS = Object.keys(FORMS);
 
+// Times are seconds from the first launch. Lanes run from -2 to 2 across the view.
+const SHOWS = [
+  {
+    name: '金柳夜雨', mood: '慢起・垂柳交疊',
+    cues: [
+      [0,0,'willow'], [3,-1,'ring'], [4.2,1,'ring'], [6.5,0,'palm'],
+      [8,-2,'willow'], [8.4,2,'willow'], [10.8,0,'chrysanthemum','rose'],
+      [12,-2,'palm'], [12.5,-1,'palm'], [13,0,'palm'], [13.5,1,'palm'], [14,2,'palm'],
+      [15,-1,'willow'], [15,1,'willow'], [15.5,0,'willow','gold',270],
+      [19,0,'giant'],
+    ],
+  },
+  {
+    name: '潮汐雙映', mood: '左右對放・雙環',
+    cues: [
+      [0,-1,'ring','jade'], [.9,1,'ring','jade'], [2.4,0,'twin','rose'],
+      [4,-2,'spiral','jade'], [4,2,'spiral','jade'], [6,-1,'twin'], [6,1,'twin'],
+      [8.5,0,'willow','jade',245],
+      [11,-2,'ring','rose'], [11,2,'ring','rose'], [11.7,-1,'ring'], [11.7,1,'ring'],
+      [12.4,0,'twin','jade',260], [14,-1,'spiral'], [14,1,'spiral'],
+      [15,-2,'chrysanthemum','jade'], [15,2,'chrysanthemum','jade'],
+      [15.5,0,'twin','rose',290], [18.5,0,'giant','jade'],
+    ],
+  },
+  {
+    name: '萬華齊放', mood: '追逐・連發高潮',
+    cues: [
+      [0,0,'chrysanthemum','rose'], [2,-2,'spiral'], [3,2,'spiral'],
+      [5,0,'willow','rose',240], [7.5,-1,'twin','jade'], [7.5,1,'twin','jade'],
+      [9.5,-2,'palm'], [10,-1,'palm'], [10.5,0,'palm'], [11,1,'palm'], [11.5,2,'palm'],
+      [12.5,2,'ring','rose'], [12.9,1,'ring','rose'], [13.3,0,'ring','rose'],
+      [13.7,-1,'ring','rose'], [14.1,-2,'ring','rose'],
+      [16,-2,'willow'], [16,2,'willow'], [16.5,0,'spiral','jade',265],
+      [18,-2,'twin'], [18.3,2,'twin'], [18.6,-1,'twin','rose'], [18.9,1,'twin','rose'],
+      [19.2,0,'chrysanthemum','jade',300], [19.5,-2,'willow'], [19.5,2,'willow'],
+      [19.8,-1,'willow','rose',240], [19.8,1,'willow','rose',240], [20,0,'willow','gold',320],
+      [23.5,0,'giant','rose'],
+    ],
+  },
+];
+
 function defaultReducedMotion() {
   return matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
@@ -135,7 +176,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   let enabled = false;
   let disposed = false;
   let lowFlash = !!reducedMotion;
-  let mode = 'free';
+  let mode = 'show';
   let freeHistory = [];
   let cue = [];
   let cueUndo = [];
@@ -152,10 +193,16 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   panel.innerHTML = `<fieldset class="fireworks-controls">
     <legend hidden>互動煙火</legend>
     <div class="fireworks-tabs" role="tablist" aria-label="煙火模式">
-      <button type="button" role="tab" data-tab="free" aria-selected="true">自由點放</button>
+      <button type="button" role="tab" data-tab="show" aria-selected="true">花火大會</button>
+      <button type="button" role="tab" data-tab="free" aria-selected="false">自由點放</button>
       <button type="button" role="tab" data-tab="cue" aria-selected="false">編排</button>
     </div>
     <p data-status aria-live="polite">點擊任何模型表面，即刻施放。</p>
+    <section data-pane="show" class="festival">
+      ${SHOWS.map(({name,mood,cues},i) => `<button type="button" data-show="${i}" aria-pressed="false">
+        <span>${name}</span><small>${mood} · 約 ${Math.round(cues.at(-1)[0]+4.7)} 秒</small><strong>▶ 播放</strong>
+      </button>`).join('')}
+    </section>
     <section data-pane="free">
       <div class="fireworks-shape" role="group" aria-label="煙火造型">
         ${Object.entries({auto:'自動輪替', ...FORMS}).map(([id,name]) => `<button type="button" data-form="${id}" aria-pressed="${id === 'auto'}">${name}</button>`).join('')}
@@ -263,7 +310,10 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     renderMarkers();
   };
   const refresh = () => {
-    status.textContent = pointTarget === 'new' ? '請點模型表面，新增編排位置。' : pointTarget === 'replace' ? '請點模型表面，重新選擇位置。' : mode === 'free' ? '點擊任何模型表面，即刻施放。' : '點模型加入煙火，點清單編輯位置與時間。';
+    displayShow(-1);
+    select('[data-pane="show"]').hidden = mode !== 'show';
+    canvas.style.cursor = enabled && mode !== 'show' ? 'crosshair' : '';
+    status.textContent = mode === 'show' ? '點選一場播放，最後以四尺玉收尾。' : pointTarget === 'new' ? '請點模型表面，新增編排位置。' : pointTarget === 'replace' ? '請點模型表面，重新選擇位置。' : mode === 'free' ? '點擊任何模型表面，即刻施放。' : '點模型加入煙火，點清單編輯位置與時間。';
     tabs.forEach(tab => tab.setAttribute('aria-selected', String(tab.dataset.tab === mode)));
     select('[data-pane="free"]').hidden = mode !== 'free';
     select('[data-pane="cue"]').hidden = mode !== 'cue';
@@ -400,9 +450,64 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     const y = -point.z / SCALE;
     return { x, y, floor: point.y };
   };
-  const onDown = event => { if (enabled && event.button === 0) down = [event.clientX, event.clientY]; };
+  // Resolve just five positions once per performance, including on narrow screens.
+  function stageShow(show) {
+    const rect = canvas.getBoundingClientRect();
+    const hit = (u,v) => pointAtEvent({clientX:rect.left + u * rect.width, clientY:rect.top + v * rect.height});
+    const center = hit(.5,.5) || hit(.5,.56) || hit(.5,.44);
+    if (!center) return null;
+    const lanes = new Map([[0, center]]);
+    const step = Math.min(.13, .145 * rect.height / rect.width);
+    for (const lane of [-1,1,-2,2]) {
+      const u = .5 + step * lane;
+      lanes.set(lane, hit(u,.5) || hit(u,.55) || lanes.get(Math.trunc(lane / 2)));
+    }
+    return show.cues.map(([time,lane,form,palette='gold',height],i) => ({
+      ...locationFromPoint(lanes.get(lane)), form, palette,
+      height: height ?? (form === 'giant' ? 480 : 185 - 25 * Math.abs(lane)),
+      gap: (show.cues[i+1]?.[0] ?? time) - time,
+      seed: 7919 * (i + 1),
+    }));
+  }
+
+  const showButtons = [...panel.querySelectorAll('[data-show]')];
+  const displayShow = current => {
+    showButtons.forEach((button,i) => {
+      const playing = i === current;
+      button.setAttribute('aria-pressed', String(playing));
+      button.querySelector('strong').textContent = playing ? '■ 停止' : '▶ 播放';
+    });
+  };
+  function startPlayback(items, showIndex = -1) {
+    frozenClock = null;
+    clearParticles();
+    markers.visible = false;
+    displayShow(showIndex);
+    activeCue = {items, showIndex, index:0, start:null, offset:0};
+    redraw();
+  }
+  showButtons.forEach((button,i) => {
+    button.onclick = () => {
+      if (activeCue?.showIndex === i) {
+        activeCue = null;
+        clearParticles();
+        displayShow(-1);
+        status.textContent = '已停止，可重新播放。';
+        redraw();
+        return;
+      }
+      const items = stageShow(SHOWS[i]);
+      if (!items) {
+        status.textContent = '請把模型移回畫面中央再播放。';
+        return;
+      }
+      startPlayback(items, i);
+    };
+  });
+
+  const onDown = event => { if (enabled && mode !== 'show' && event.button === 0) down = [event.clientX, event.clientY]; };
   const onUp = event => {
-    if (!down || !enabled || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 5) { down = null; return; }
+    if (!down || !enabled || mode === 'show' || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 5) { down = null; return; }
     down = null;
     const point = pointAtEvent(event);
     if (!point) { status.textContent = '找不到可用模型表面。'; redraw(); return; }
@@ -517,12 +622,8 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     replay: () => api.playCue(),
     playCue() {
       if (!cue.length) return false;
-      frozenClock = null;
-      clearParticles();
-      markers.visible=false;
       status.textContent='播放編排中…';
-      activeCue = { items: cue.map(burst => ({ ...burst })), index: 0, start: null, offset: 0 };
-      redraw();
+      startPlayback(cue.map(burst => ({ ...burst })));
       return true;
     },
     seekCue(seconds) {
@@ -556,11 +657,15 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
           const burst = activeCue.items[activeCue.index++];
           addParticles(burst, seconds - (elapsed - activeCue.offset));
           activeCue.offset += burst.gap;
-          status.textContent = `播放中 · 第 ${activeCue.index} / ${activeCue.items.length} 發`;
+          const show = SHOWS[activeCue.showIndex];
+          const title = show ? show.name : '播放中';
+          status.textContent = show && burst.form === 'giant' ? `${title} · 終章 四尺玉` :
+            `${title} · 第 ${activeCue.index} / ${activeCue.items.length} 發`;
         }
         if (activeCue.index===activeCue.items.length && seconds>=particleEnd) {
+          status.textContent = activeCue.showIndex >= 0 ? '播放完成 · 可重播或選下一場。' : '播放完成 · 可點選清單調整。';
           activeCue=null;
-          status.textContent='播放完成 · 可點選清單調整。';
+          displayShow(-1);
           markers.visible=enabled && mode==='cue';
           redraw();
         }

@@ -82,3 +82,20 @@
 #fireworksPanel .fireworks-shape { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:10px 0 }
 #dock #bar #fireworksPanel .fireworks-shape button[aria-pressed=true] { background:#f2dba4; color:#181714 }
 #dock #bar #fireworksPanel .fireworks-shape [data-form=giant] { border-color:#eac98999 }
+#fireworksPanel .festival:not([hidden]) { display:grid; gap:4px; margin:7px 0 3px }
+#dock #bar #fireworksPanel .festival button {
+  display:grid; grid-template-columns:1fr auto; align-items:center; text-align:left;
+  padding:6px 10px; gap:2px 6px; line-height:1.35;
+}
+#dock #bar #fireworksPanel .festival span { font-size:13px; font-weight:600; letter-spacing:.09em }
+#dock #bar #fireworksPanel .festival small { margin:0; color:var(--ink-soft); font-size:11px }
+#dock #bar #fireworksPanel .festival strong { grid-area:1/2/3; font:500 12px var(--sans); color:#f2dba4 }
+#dock #bar #fireworksPanel .festival button:is(:hover,[aria-pressed=true]) { border-color:#eac98999; background:#eac98916 }
+body.light #dock #bar #fireworksPanel .festival strong { color:#674500 }
+/* Keep the performance visible, with progress and stop still within reach. */
+#dock #bar #fireworksPanel .fireworks-controls:has(.festival [aria-pressed=true]) {
+  display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:6px;
+}
+#dock #bar #fireworksPanel .fireworks-controls:has(.festival [aria-pressed=true]) :is(.fireworks-tabs,.festival [aria-pressed=false],.festival span,.festival small) { display:none }
+#dock #bar #fireworksPanel .festival:has([aria-pressed=true]) { margin:0; order:1 }
+#dock #bar #fireworksPanel .festival button[aria-pressed=true] { display:flex; align-items:center; padding-inline:10px }

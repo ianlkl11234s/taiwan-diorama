@@ -31,7 +31,7 @@ body[data-study=c] #dock #create { display:flex; bottom:var(--bottom); left:var(
 [data-study=c] #dock:not([data-active=""]) #create { display:none }
 #toolPanel { left:calc(var(--pad) + 67px); top:50%; transform:translateY(-50%); width:304px; max-height:calc(100dvh - 150px); display:flex; flex-direction:column; border-radius:16px; overflow:hidden; background:color-mix(in srgb,var(--panel) 94%,var(--chip-on-ink)) }
 [data-study=a] #toolPanel { top:148px; transform:none; max-height:calc(100dvh - 168px) }
-[data-study=b] #toolPanel { left:auto; right:var(--pad); top:auto; bottom:calc(var(--bottom) + 68px); transform:none; width:332px; max-height:calc(100dvh - 175px) }
+[data-study=b] #toolPanel { left:auto; right:var(--pad); top:auto; bottom:calc(var(--bottom) + 68px); transform:none; width:316px; max-height:calc(100dvh - 160px) }
 [data-study=c] #toolPanel { left:var(--pad); top:auto; bottom:var(--bottom); transform:none; width:332px; max-height:calc(100dvh - 164px) }
 #toolPanel header { display:flex; align-items:center; gap:8px; padding:9px 11px; border-bottom:1px solid var(--line); flex:none }
 #toolPanel h2 { flex:1; margin:0 0 0 5px; font:600 16px var(--display); letter-spacing:.09em }
@@ -153,11 +153,22 @@ body[data-study=b] #toolPanel {
 }
 body[data-study=b] #toolPanel header { background:linear-gradient(90deg,#fff1,transparent 42%) }
 body[data-study=b] #toolPanel h2 { font-size:15px; letter-spacing:.12em }
-body[data-study=b] #toolGrid { gap:5px; padding:8px }
-body[data-study=b] #dock #toolGrid button { min-height:64px; padding:12px 10px; border:1px solid transparent; border-radius:4px; background:color-mix(in srgb,var(--chip) 80%,transparent) }
+body[data-study=b] #toolGrid { gap:4px; padding:6px }
+body[data-study=b] #dock #toolGrid button { min-height:56px; padding:9px 8px; border:1px solid transparent; border-radius:4px; background:color-mix(in srgb,var(--chip) 80%,transparent) }
 body[data-study=b] #toolGrid button:hover,body[data-study=b] #toolGrid button:focus-visible { border-color:var(--line); background:var(--chip); outline:0 }
 body[data-study=b] #toolGrid button[aria-expanded=true] { background:var(--chip-on); color:var(--chip-on-ink) }
-body[data-study=b] #bar { padding:12px 14px 16px }
+body[data-study=b] #dock #bar { padding:8px 12px 10px }
+body[data-study=b] #dock #bar .shown { gap:8px }
+body[data-study=b] #dock #bar #fireworksPanel [data-status] { margin:6px 0 2px; font-size:12px }
+body[data-study=b] #dock #bar #fireworksPanel .fireworks-tabs { margin:0 }
+@media(min-width:701px) {
+  body[data-study=b] #dock #watch button { min-height:38px; min-width:38px; padding:0 8px }
+  body[data-study=b] #dock #toolPanel header { padding:5px 9px }
+  body[data-study=b] #dock #bar #fireworksPanel button { min-height:34px }
+}
+@media(max-width:700px) {
+  body[data-study=b] #dock[data-active=spark] #toolPanel:not(.compact) { max-height:min(43dvh,330px) }
+}
 body[data-study=b] #bar :is(.seg,select,.chk,#picker button,.time-quick button),body[data-study=b] #bar #filmPlay { border-radius:4px }
 body[data-study=b] #bar #filmPlay { box-shadow:0 1px 0 #fff8 inset }
 body[data-study=b] #dock #bar :is(#movieEditor button,#captureLens,#shotStrip button) { border-radius:3px }
