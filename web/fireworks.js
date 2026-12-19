@@ -18,7 +18,7 @@ const FORM_IDS = Object.keys(FORMS);
 // Times are seconds from the first launch. Lanes run from -2 to 2 across the view.
 const SHOWS = [
   {
-    name: '金柳夜雨', mood: '慢起・垂柳交疊',
+    name: '金柳夜雨', mood: '慢起・垂柳交疊', shot: {pushUntil:8, sweep:6.5, turn:14},
     cues: [
       [0,0,'willow'], [3,-1,'ring'], [4.2,1,'ring'], [6.5,0,'palm'],
       [8,-2,'willow'], [8.4,2,'willow'], [10.8,0,'chrysanthemum','rose'],
@@ -28,7 +28,7 @@ const SHOWS = [
     ],
   },
   {
-    name: '潮汐雙映', mood: '左右對放・雙環',
+    name: '潮汐雙映', mood: '左右對放・雙環', shot: {pushUntil:6, sweep:1, turn:-24},
     cues: [
       [0,-1,'ring','jade'], [.9,1,'ring','jade'], [2.4,0,'twin','rose'],
       [4,-2,'spiral','jade'], [4,2,'spiral','jade'], [6,-1,'twin'], [6,1,'twin'],
@@ -40,7 +40,7 @@ const SHOWS = [
     ],
   },
   {
-    name: '萬華齊放', mood: '追逐・連發高潮',
+    name: '萬華齊放', mood: '追逐・連發高潮', shot: {pushUntil:9.5, sweep:7.5, turn:30},
     cues: [
       [0,0,'chrysanthemum','rose'], [2,-2,'spiral'], [3,2,'spiral'],
       [5,0,'willow','rose',240], [7.5,-1,'twin','jade'], [7.5,1,'twin','jade'],
@@ -160,7 +160,7 @@ function velocityForForm(random, form, angle, speed) {
   return new THREE.Vector3(...shellVector(random, angle, speed, false));
 }
 
-export function createFireworks({ model, camera, renderer, canvas = renderer?.domElement, panel = document.querySelector('#fireworksPanel'), terrain, buildings, ground, redraw = () => {}, reducedMotion = defaultReducedMotion(), lowPower = false, onEnable } = {}) {
+export function createFireworks({ model, camera, renderer, canvas = renderer?.domElement, panel = document.querySelector('#fireworksPanel'), terrain, buildings, ground, redraw = () => {}, reducedMotion = defaultReducedMotion(), lowPower = false, directFestival, onEnable } = {}) {
   if (!model || !camera || !renderer || !canvas || !panel) {
     throw new Error('createFireworks requires model, camera, renderer, canvas, and #fireworksPanel');
   }
@@ -236,11 +236,15 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
 
       <small>編排中顯示位置編號；可點清單選取後調整。</small>
     </section>
-    <label><input type="checkbox" data-low-flash${lowFlash ? ' checked' : ''}> 低閃光</label>
+    <div class="festival-options">
+      <label data-camera-option><input type="checkbox" data-show-camera${reducedMotion ? '' : ' checked'}> 電影運鏡</label>
+      <label><input type="checkbox" data-low-flash${lowFlash ? ' checked' : ''}> 低閃光</label>
+    </div>
   </fieldset>`;
 
   const select = selector => panel.querySelector(selector);
   const status = select('[data-status]');
+  const showCamera = select('[data-show-camera]');
   const cueList = select('[data-cue]');
   const editor = select('[data-editor]');
   const editorTitle = select('[data-editor-title]');
@@ -311,6 +315,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   };
   const refresh = () => {
     displayShow(-1);
+    select('[data-camera-option]').hidden = mode !== 'show' || !directFestival;
     select('[data-pane="show"]').hidden = mode !== 'show';
     canvas.style.cursor = enabled && mode !== 'show' ? 'crosshair' : '';
     status.textContent = mode === 'show' ? '點選一場播放，最後以四尺玉收尾。' : pointTarget === 'new' ? '請點模型表面，新增編排位置。' : pointTarget === 'replace' ? '請點模型表面，重新選擇位置。' : mode === 'free' ? '點擊任何模型表面，即刻施放。' : '點模型加入煙火，點清單編輯位置與時間。';
@@ -483,7 +488,11 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     clearParticles();
     markers.visible = false;
     displayShow(showIndex);
-    activeCue = {items, showIndex, index:0, start:null, offset:0};
+    const show = SHOWS[showIndex];
+    const shot = show && showCamera.checked ? directFestival?.({
+      ...show.shot, items, finale:show.cues.at(-1)[0],
+    }) : null;
+    activeCue = {items, showIndex, shot, index:0, start:null, offset:0};
     redraw();
   }
   showButtons.forEach((button,i) => {
@@ -607,6 +616,9 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
       if(cue.length) selectedCue=0;
       refresh();
     },
+    releaseShot() {
+      if (activeCue) activeCue.shot = null;
+    },
     get queue() { return cue.map(burst => ({ ...burst })); },
     get count() { return cue.length; },
     setEnabled(on) {
@@ -653,6 +665,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
       if (activeCue) {
         if (activeCue.start === null) activeCue.start = seconds;
         const elapsed = seconds - activeCue.start;
+        activeCue.shot?.(elapsed);
         while (activeCue.index < activeCue.items.length && elapsed >= activeCue.offset) {
           const burst = activeCue.items[activeCue.index++];
           addParticles(burst, seconds - (elapsed - activeCue.offset));

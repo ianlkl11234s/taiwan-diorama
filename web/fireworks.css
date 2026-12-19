@@ -99,3 +99,6 @@ body.light #dock #bar #fireworksPanel .festival strong { color:#674500 }
 #dock #bar #fireworksPanel .fireworks-controls:has(.festival [aria-pressed=true]) :is(.fireworks-tabs,.festival [aria-pressed=false],.festival span,.festival small) { display:none }
 #dock #bar #fireworksPanel .festival:has([aria-pressed=true]) { margin:0; order:1 }
 #dock #bar #fireworksPanel .festival button[aria-pressed=true] { display:flex; align-items:center; padding-inline:10px }
+#fireworksPanel .festival-options { display:flex; align-items:center; gap:14px }
+#dock #bar #fireworksPanel [data-camera-option][hidden],
+#dock #bar #fireworksPanel .fireworks-controls:has(.festival [aria-pressed=true]) [data-camera-option] { display:none }

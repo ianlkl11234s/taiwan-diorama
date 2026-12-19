@@ -3669,6 +3669,21 @@ function exitMovie() {
   cueShowing=false;
 }
 
+function placeMovieCamera(pose) {
+  controls.target.fromArray(pose.target);
+  const d=pose.distance*Math.cos(pose.el);
+  camera.position.set(d*Math.sin(pose.az),pose.distance*Math.sin(pose.el),-d*Math.cos(pose.az)).add(controls.target);
+  // Lift an obstructed camera above the local roof or terrain.
+  const x=camera.position.x/S, y=-camera.position.z/S;
+  if(Math.max(Math.abs(x),Math.abs(y))<half) {
+    const id=picker2D.pick(x,y,1);
+    const ground=surfaceHeight(surf,x,y);
+    const top=id>=0?Math.max(ground,tops[id]):ground;
+    if(Number.isFinite(top)) camera.position.y=Math.max(camera.position.y,(top+3)*S*exag);
+  }
+  controls.update();
+}
+
 function installMovie(showTool,createMovie) {
   const editor=document.createElement('section');
   editor.id='movieEditor';
@@ -3704,18 +3719,7 @@ function installMovie(showTool,createMovie) {
   function apply({pose,cue}) {
     if (pose.focus!==focusMode) setFocus(pose.focus);
     if (pose.lens!==focal) setLens(pose.lens);
-    controls.target.fromArray(pose.target);
-    const d=pose.distance*Math.cos(pose.el);
-    camera.position.set(d*Math.sin(pose.az),pose.distance*Math.sin(pose.el),-d*Math.cos(pose.az)).add(controls.target);
-    // Lift an obstructed camera above the local roof or terrain.
-    const x=camera.position.x/S, y=-camera.position.z/S;
-    if(Math.max(Math.abs(x),Math.abs(y))<half) {
-      const id=picker2D.pick(x,y,1);
-      const ground=surfaceHeight(surf,x,y);
-      const top=id>=0?Math.max(ground,tops[id]):ground;
-      if(Number.isFinite(top)) camera.position.y=Math.max(camera.position.y,(top+3)*S*exag);
-    }
-    controls.update();
+    placeMovieCamera(pose);
     if (Math.abs(tTime-pose.light)>.00001 || tTimeTarget!==tTime) {
       setTime(pose.light);
       tTime=pose.light;
@@ -3756,10 +3760,87 @@ function installMovie(showTool,createMovie) {
   $('time').addEventListener('input',exitMovie);
 
 }
+// One continuous shot. The festival clock drives both the camera and particle trails.
+function directFestival({items, finale, pushUntil, sweep, turn}) {
+  exitMovie();
+  releaseCamera();
+  if (controls.autoRotate) $('autoRot').click();
+  if (floatOn) $('floatChk').click();
+  dayFilm.checked=false;
+  if (tTimeTarget<.9) setTime(.98,true);
+
+  const start=controls.target.clone();
+  const offset=camera.position.clone().sub(start);
+  const az0=Math.atan2(offset.x,-offset.z);
+  const el0=Math.atan2(offset.y,Math.hypot(offset.x,offset.z));
+  const radius=half*S;
+  const roof=maxTopM*S*exag;
+  const last=items.at(-1);
+  const origin=new THREE.Vector3(last.x*S,last.floor*exag,-last.y*S);
+  const focus=origin.clone();
+  focus.y+=.17*exag;
+  const end=new THREE.Vector3(0,Math.max(.08*radius,roof*.32),0);
+  const target=new THREE.Vector3();
+  const azEnd=az0+THREE.MathUtils.degToRad(turn);
+  const elEnd=THREE.MathUtils.degToRad(29);
+  const spread=Math.max(...items.map(b=>Math.hypot(b.x-last.x,b.y-last.y)*S));
+  const beats=[];
+  let time=0;
+  for (const burst of items) {
+    beats.push({time,x:burst.x*S,z:-burst.y*S});
+    time+=burst.gap;
+  }
+
+  // Project the base corners and the shell envelope into the final camera axes.
+  // Leave a little more room below for the bottom toolbar.
+  function wideDistance(tan) {
+    let distance=0;
+    const include=(x,y,z,pad=0)=>{
+      const across=x*Math.cos(azEnd)+z*Math.sin(azEnd);
+      const along=x*Math.sin(azEnd)-z*Math.cos(azEnd);
+      const up=(y-end.y)*Math.cos(elEnd)-along*Math.sin(elEnd);
+      const depth=along*Math.cos(elEnd)+(y-end.y)*Math.sin(elEnd);
+      distance=Math.max(distance,depth+pad+Math.max(
+        (Math.abs(across)+pad)/(.88*camera.aspect*tan),
+        (Math.abs(up)+pad)/((up < 0 ? .72 : .86)*tan)));
+    };
+    for (const x of [-radius,radius]) for (const z of [-radius,radius]) {
+      include(x,floorY,z);
+      include(x,roof,z);
+    }
+    include(origin.x,origin.y+last.height*S*exag,origin.z,.48*exag);
+    return distance;
+  }
+  return seconds=>{
+    const push=sstep(0,pushUntil,seconds);
+    const arc=sstep(sweep,finale-2,seconds);
+    const pull=sstep(finale-3.5,finale+1.65,seconds);
+    // Blend neighbouring launches so simultaneous pairs stay centred.
+    let x=0,z=0,weight=0;
+    for (const beat of beats) {
+      const w=Math.exp(-.5*((beat.time-seconds+.45)/1.55)**2);
+      x+=beat.x*w; z+=beat.z*w; weight+=w;
+    }
+    target.copy(focus);
+    target.x+=.32*(x/weight-focus.x);
+    target.z+=.32*(z/weight-focus.z);
+    target.lerp(start,1-push).lerp(end,pull);
+    const tan=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+    const near=Math.max(radius*2.85*lensScale(),(spread+.19)/(.91*camera.aspect*tan),
+      .36*exag/tan,(roof-focus.y+.08)/Math.sin(.38));
+    const wide=Math.max(wideDistance(tan),near*1.22);
+    const distance=THREE.MathUtils.lerp(THREE.MathUtils.lerp(offset.length(),near,push),wide,pull);
+    const el=THREE.MathUtils.lerp(THREE.MathUtils.lerp(el0,.38,push),elEnd,pull);
+    placeMovieCamera({az:THREE.MathUtils.lerp(az0,azEnd,arc),el,distance,target:target.toArray()});
+    dirty=true;
+  };
+}
 let fireworks;
+controls.addEventListener('start',()=>fireworks?.releaseShot());
+$('resetViewBtn').addEventListener('click',()=>fireworks?.releaseShot());
 async function ensureFireworks() {
   const {createFireworks}=await import('./fireworks.js');
-  fireworks ??= createFireworks({model,camera,renderer,terrain,buildings,lowPower,
+  fireworks ??= createFireworks({model,camera,renderer,terrain,buildings,lowPower,directFestival,
     reducedMotion:reduceMotion,redraw:()=>{dirty=true;wakeFrame();}});
   return fireworks;
 }
@@ -4101,6 +4182,7 @@ addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault();
     releaseCamera();
+    fireworks?.releaseShot();
     const step = camera.position.distanceTo(controls.target) * 0.045;
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
