@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>信義・象山雲間 | SOMEWHERE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11171a;color:#f4f0e8;font:14px system-ui}canvas{width:100%;height:100dvh;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+header,footer{position:absolute;left:4%;right:4%;display:flex;align-items:center;justify-content:space-between}header{top:5%;pointer-events:none}small{font:11px monospace;letter-spacing:.18em;color:#dfb887}h1{font:400 25px serif;letter-spacing:.14em;margin:8px 0}output{font:12px monospace;letter-spacing:.08em}
+footer{bottom:5%;gap:12px;flex-wrap:wrap;color:#c0c9c9;font-size:12px}button{background:transparent;color:inherit;border:1px solid #ffffff40;padding:9px 17px;cursor:pointer;font:inherit}button[aria-pressed=true]{background:#e4decf;color:#172126}label{display:flex;gap:10px;align-items:center}input{accent-color:#e2ba85;width:120px}
+button:hover{border-color:#dfb887}footer div{display:flex}button{padding:10px 14px}#play{color:#efcc98;min-width:70px}#spread{width:min(21vw,320px)}footer{justify-content:center;gap:3vw}b{min-width:2ch}header{color:#fff6e7}
+@media(max-width:760px){footer{gap:12px;bottom:3%}header{display:block}h1{font-size:20px}footer span{display:none}footer div{width:100%;justify-content:center}input,#spread{width:22vw}}
+header section{display:flex;align-items:center;gap:24px}header nav{display:flex;pointer-events:auto}
+nav button{font-size:12px;padding:9px 13px}
+body.light{background:#fafaf9;color:#223e46}
+.light header,.light footer{color:#304c52}
+.light small,.light #play{color:#526f77}
+.light button{border-color:#b6c7c9}
+.light button[aria-pressed=true]{background:#314e54;color:white}
+.light button:hover{border-color:#304c52}
+.light input{accent-color:#43666c}
+@media(max-width:760px){header section{justify-content:space-between;gap:4px}output{font-size:10px}nav button{padding:7px 9px}small{font-size:10px}}
+</style>
+<body class="light">
+<canvas aria-label="信義區玻璃切片模型，拖曳旋轉"></canvas>
+<header><div><small>SOMEWHERE　 /　 GLASS STUDIES　03</small><h1>信義・象山雲間</h1></div><section><output></output><nav aria-label="空間"><button aria-pressed="true">白色空間</button><button aria-pressed="false">深色空間</button></nav></section></header>
+<footer><div><button class="scene" aria-pressed="true">山城全景</button><button class="scene" aria-pressed="false">街區近景</button><button id="play">暫停</button></div>
+<label>合攏<input id="spread" type="range" min="0" max="1000" value="0">展開</label>
+<label>玻璃片數<input id="count" type="range" min="15" max="65" step="2" value="35"><b>35</b></label><span>拖曳旋轉視角</span></footer>
+<script type="module">
+import { T101 } from './landmarks-geo.js';
+const [buildings, roads, dem] = await Promise.all([
+  ...['buildings','roads'].map(k=>fetch('../data/packs/xiangshan-xinyi/'+k+'.json').then(r=>r.json())),
+  fetch('../data/packs/xiangshan-xinyi/height.f32').then(async r=>new Float32Array(await r.arrayBuffer()))
+]);
+const canvas=document.querySelector('canvas'), c=canvas.getContext('2d'), slider=document.querySelector('#count');
+const play=document.querySelector('#play'), spread=document.querySelector('#spread');
+const tower=buildings.find(b=>b.h===T101.spire);
+const views=[[tower.rect.cx+475,tower.rect.cy-315,1630,740,580,-Math.atan2(315,475)],[-145,314,540,350,225,0]];
+let light=true, angle=.38, tilt=.31, view=0, plates, w,d,h, amount=0;
+let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches, time=0, previous;
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+function height(x,y){
+  const X=(1260+x)/20,Y=(1260-y)/20,i=Math.floor(X),j=Math.floor(Y),k=127*j+i;
+  return Math.max(0,mix(mix(dem[k],dem[k+1],X-i),mix(dem[k+127],dem[k+128],X-i),Y-j)-8);
+}
+function slice(){
+  const [cx,cy,width,depth,heightM,rotation]=views[view];
+  w=width;d=depth;h=heightM;
+  const co=Math.cos(rotation),si=Math.sin(rotation);
+  const local=([x,y])=>[(x-cx)*co+(y-cy)*si,(y-cy)*co-(x-cx)*si];
+  const ground=(x,y)=>height(cx+x*co-y*si,cy+x*si+y*co);
+  const blocks=buildings.map(b=>({...b,rings:b.rings.map(r=>r.map(local)),tower:b===tower}));
+  const n=+slider.value;
+  document.querySelector('b').textContent=n;
+  document.querySelector('output').textContent=(view?'XINYI':'XINYI　—　XIANGSHAN')+'　 /　 '+w+' × '+d+' m';
+  const streets=roads.map(r=>({...r,pts:r.pts.map(local)})).filter(r=>r.pts.some(([x,y])=>Math.abs(x)<w*.55 && Math.abs(y)<d*.55));
+  plates=Array.from({length:n},(_,i)=>{
+    const y=d*(i/(n-1)-.5), cuts=[];
+    for(const b of blocks){
+      // Even-odd intersections include courtyards and disconnected spans.
+      const xs=[];
+      for(const ring of b.rings){
+        let [u,v]=ring.at(-1);
+        for(const [x,z] of ring){
+          if((z>y)!==(v>y)) xs.push(u+(x-u)*(y-v)/(z-v));
+          u=x; v=z;
+        }
+      }
+      xs.sort((a,b)=>a-b);
+      for(let j=0;j<xs.length;j+=2){
+        const l=Math.max(-w/2,xs[j]), r=Math.min(w/2,xs[j+1]);
+        if(r>l) cuts.push([l,r,ground((l+r)/2,y),b.tower?24:b.h,0,b.f]);
+      }
+    }
+    // Intersect the stepped tower separately so the spire survives coarse sampling.
+    const [x]=local([tower.rect.cx,tower.rect.cy]);
+    if(Math.abs(x)<w/2){
+      function tier(z,H,a,b,f){
+        const dist=Math.abs(y), max=Math.max(a,b);
+        if(dist>=max/2)return;
+        const t=a===b?0:Math.max(0,Math.min(1,(2*dist-a)/(b-a)));
+        const start=b>a?t:0,end=b<a?t:1;
+        const A=(a+(b-a)*start)/2,B=(a+(b-a)*end)/2;
+        cuts.push([x-A,x+A,z+H*start,H*(end-start),B-A,f]);
+      }
+      const {base,module,modules,lower,upper}=T101;
+      tier(0,base,82,lower,25);
+      for(let k=0;k<modules;k++)tier(base+k*module,module-1,lower,upper,8);
+      tier(382,62,33,27,14);tier(444,20,19,16,4);tier(464,44,8,2,0);
+    }
+    const ridge=Array.from({length:165},(_,k)=>{
+      const x=w*(k/164-.5);
+      return [x,ground(x,y)+2];
+    });
+    // Mark street crossings on the lower edge of each sheet.
+    const crossings=[];
+    for(const {pts,w:width} of streets){
+      for(let k=1;k<pts.length;k++){
+        const [x0,y0]=pts[k-1],[x1,y1]=pts[k];
+        if((y0>y)===(y1>y))continue;
+        const x=mix(x0,x1,(y-y0)/(y1-y0));
+        if(Math.abs(x)+width/2<w/2)crossings.push([x,ground(x,y)+3,width]);
+      }
+    }
+    return {y,ridge,crossings,...etch(cuts,y,i)};
+  });
+  draw();
+}
+// Bake the engraving once per plane. The same dots travel with the glass.
+function etch(cuts,y,index){
+  let seed=23911+index;
+  const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const scale=1550/w;
+  const pane=document.createElement('canvas');
+  pane.width=1550;pane.height=Math.ceil(h*scale);
+  const ctx=pane.getContext('2d');
+  ctx.setTransform(scale,0,0,-scale,775,pane.height);
+  for(const [l,r,z,H,delta,f] of cuts){
+    const b=z+3,t=b+H;
+    const landmark=!view && l < -515 && r > -610 && z+H>100;
+    ctx.globalAlpha=landmark ? 1 : view ? .48 : .64;
+    ctx.beginPath();ctx.moveTo(l,b);ctx.lineTo(r,b);ctx.lineTo(r+delta,t);ctx.lineTo(l-delta,t);ctx.closePath();
+    ctx.fillStyle=light ? '#41829a44' : '#8ddaff32';ctx.fill();
+    ctx.strokeStyle=light ? '#225665df' : '#defaffdc';ctx.lineWidth=1.2/scale;ctx.stroke();
+    ctx.fillStyle=light ? '#376b79c9' : '#eeffffc9';
+    for(let j=0;j<(r-l)*H*scale*scale*.29;j++){
+      const u=random(),x=mix(l-u*delta,r+u*delta,random());
+      ctx.fillRect(x,b+H*u,1.3/scale,1.25/scale);
+    }
+    const floors=Math.min(100,f||Math.round(H/4));
+    ctx.fillStyle=light ? '#2b525f8a' : '#c4faff75';
+    for(let k=1;k<floors;k++)ctx.fillRect(l-delta*k/floors,b+H*k/floors,r-l+2*delta*k/floors,.65/scale);
+    ctx.fillStyle=light ? '#274c53' : '#fff4ca';ctx.fillRect(l-delta,t,r-l+2*delta,1.45/scale);
+  }
+  // Overlapping ellipsoids form a continuous cloud volume in model space.
+  const clouds=view?[[.19,.05,.78,.23,.22,.09],[-.28,.24,.69,.17,.14,.06]]:
+    [[.19,.04,.52,.29,.23,.077],[.23,.06,.59,.115,.16,.127],[.11,.02,.565,.095,.115,.077],
+     [.28,.005,.56,.12,.105,.073],[.33,-.14,.40,.16,.135,.041],[-.16,.19,.68,.145,.115,.038],[-.115,.2,.71,.065,.088,.061]];
+  ctx.fillStyle='#eef7ff';
+  for(const [u,v,z,rx,ry,rz] of clouds){
+    const section=1-((y/d-v)/ry)**2;
+    if(section<=0)continue;
+    for(let j=0;j<rx*rz*section*460000;j++){
+      const a=random()*2-1,b=random()*2-1;
+      const q=section-a*a-b*b;
+      if(q<=0)continue;
+      const x=u+rx*a;
+      const ripple=Math.sin(62*x+8*y/d)*.008+Math.sin(128*x-20*y/d)*.005+Math.sin(310*x+23*y/d)*.002;
+      if(light){
+        const shade=b+.15*Math.sin(x*89)+.08*Math.cos(y*.07);
+        ctx.fillStyle=shade<-.39 ? '#45657a' : shade<-.12 ? '#8caaba' : '#ffffff';
+      }
+      ctx.globalAlpha=(light ? .74 : view ? .33 : .51)*(.12+.67*Math.sqrt(q));
+      ctx.fillRect(x*w,(z+rz*b+ripple)*h,1.8/scale,1.65/scale);
+    }
+  }
+  return {pane};
+}
+function draw(){
+  const W=canvas.width,H=canvas.height,px=W/innerWidth;
+  const a=Math.cos(angle+(view ? -.21 : .32)*amount),b=Math.sin(angle+(view ? -.21 : .32)*amount);
+  const t=Math.sin(tilt+.11*amount),v=Math.cos(tilt+.11*amount);
+  const depth=d*(1+1.55*amount);
+  const sx=w*Math.abs(a)+depth*Math.abs(b);
+  const sy=h*v+(w*Math.abs(b)+depth*Math.abs(a))*t;
+  const s=Math.min(W*.82/sx,H*(innerWidth<760 ? .56 : .69)/sy);
+  const mid=H*.48+s*(h/2+amount*w*.035)*v;
+  const point=(x,y,z)=>[W/2+s*(x*a-y*b),mid-s*((x*b+y*a)*t+z*v)];
+  function path(coords,fill,line,lw=1){
+    c.beginPath();for(const p of coords)c.lineTo(...p);
+    if(coords.length>2)c.closePath();
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(line){c.strokeStyle=line;c.lineWidth=lw*px;c.stroke()}
+  }
+  function grad(x,y,X,Y,...colors){
+    const g=c.createLinearGradient(x,y,X,Y);
+    colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));return g;
+  }
+  const bg=c.createRadialGradient(.4*W,.43*H,0,.43*W,.47*H,.69*W);
+  bg.addColorStop(0,light?'#ffffff':'#394349');
+  bg.addColorStop(.64,light?'#f8f9f8':'#1b2429');
+  bg.addColorStop(1,light?'#e9edee':'#090f14');
+  c.fillStyle=bg;c.fillRect(0,0,W,H);
+  const order=a>0?[...plates].reverse():plates;
+  const sheets=order.map(plate=>{
+    const u=2*plate.y/d, move=smooth((amount-.35*(1-Math.abs(u)))/.65);
+    return {...plate,u,Y:plate.y+move*d*(.52*u+.255*Math.sign(u)),lift:move*w*.035};
+  });
+  // Soft contact and diffuse shadows track individual panes as they separate.
+  const shadow=c.createLinearGradient(0,-1,0,1);
+  const ink=light?'29,61,68':'0,0,0';
+  for(const [offset,alpha] of [[0,0],[.32,.026],[.5,.126],[.68,.026],[1,0]])
+    shadow.addColorStop(offset,'rgba('+ink+','+alpha+')');
+  for(const {Y,lift} of sheets){
+    const [x,y]=point(0,Y,0);
+    const radius=s*(w*.024+lift*.84);
+    c.save();
+    c.setTransform(s*a,-s*b*t,0,radius,x,y);
+    c.globalAlpha=(light ? .92 : 1)/(1+lift/w*35);
+    c.fillStyle=shadow;
+    c.beginPath();c.roundRect(-w/2,-1,w,2,[{x:w*.04,y:1}]);c.fill();
+    c.restore();
+  }
+  for(const {u,Y,lift,ridge,crossings,pane} of sheets){
+    const [L,R,U,V]=[point(-w/2,Y,lift),point(w/2,Y,lift),point(w/2,Y,h+lift),point(-w/2,Y,h+lift)];
+    const glass=light
+      ? grad(...V,...R,'#68a2af05','#97c2c303','#548f9f06','#ffffff04','#66979b03','#90bdc606')
+      : grad(...V,...R,'#cdfaff08','#bdefff01','#bdefff00','#fcffff04','#bdefff01','#ffddaa03');
+    path([L,R,U,V],glass,light?'#34647042':'#b5ebf64d',.65);
+    const glint=Math.exp(-120*(u-amount*2+1)**2);
+    if(glint>.04){
+      c.globalAlpha=glint*.3;
+      path([V,U,R,L],grad(...V,...R,'#c8fdff00','#e0ffff0a','#fff8df63','#c0ffff05','#c8fdff00'));
+      c.globalAlpha=1;
+    }
+    path([V,U],null,light ? grad(...V,...U,'#376874ae','#719da254','#2853568f') : grad(...V,...U,'#fff7debd','#c1ecff55','#ebffff99'),.83+glint);
+    c.save();c.setTransform(s*a,-s*b*t,0,-s*v,...point(0,Y,lift));
+    c.beginPath();
+    c.moveTo(-w/2,0);
+    for(const [x,z] of ridge)c.lineTo(x,z);
+    c.lineTo(w/2,0);
+    c.fillStyle=light?'#49877a35':'#347f8057';c.fill();
+    c.beginPath();
+    for(const [x,z] of ridge)c.lineTo(x,z);
+    c.strokeStyle=light?'#346962a6':'#b9ffedc4';c.lineWidth=1.15/s;c.stroke();
+    c.fillStyle=light?'#b18356bc':'#ffdca0ba';
+    for(const [x,z,width] of crossings)c.fillRect(x-width/2,z,width,1.6/s);
+    c.scale(1,-1);c.drawImage(pane,-w/2,-h,w,h);
+    c.restore();
+    for(const [p,q] of [[V,L],[U,R]]){
+      path([p,q],null,light ? grad(...p,...q,'#255660bb','#80a9ae88','#46777f99','#123d4bbe') : grad(...p,...q,'#ffffffdc','#c4f7ff55','#86dbff44','#fff1c9e0'),1+glint);
+      path([[p[0]+1.55*px,p[1]], [q[0]+1.55*px,q[1]]],null,light?'#ffffffda':'#8ce5ef44',.85);
+    }
+  }
+}
+function frame(seconds){
+  time=seconds%12;
+  amount=smooth((time-1.25)/4)-smooth((time-6.75)/4);
+  spread.value=Math.round(amount*1000);
+  draw();
+}
+function tick(now){
+  if(!playing)return;
+  frame(time+(previous===undefined?0:(now-previous)/1000));
+  previous=now;requestAnimationFrame(tick);
+}
+function playback(on){
+  if(on&&!playing){previous=undefined;requestAnimationFrame(tick)}
+  playing=on;play.textContent=on?'暫停':'播放';
+}
+play.onclick=()=>playback(!playing);
+spread.oninput=()=>{
+  playback(false);amount=spread.value/1000;
+  time=1.25+4*(.5-Math.sin(Math.asin(1-2*amount)/3));draw();
+};
+document.querySelectorAll('.scene').forEach((button,i)=>button.onclick=()=>{
+  document.querySelector('.scene[aria-pressed=true]').ariaPressed='false';button.ariaPressed='true';
+  view=i;tilt=i ? .48 : .31;angle=i ? -.76 : .38;slice();frame(0);
+});
+document.querySelectorAll('nav button').forEach((button,i)=>button.onclick=()=>{
+  if(light===(i===0))return;
+  light=i===0;
+  document.body.classList.toggle('light',light);
+  document.querySelector('nav [aria-pressed=true]').ariaPressed='false';
+  button.ariaPressed='true';
+  slice();
+  previous=undefined;
+});
+slider.oninput=slice;
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove=e=>{
+  if(!canvas.hasPointerCapture(e.pointerId))return;
+  angle+=e.movementX*.008;tilt=Math.min(1.28,Math.max(.05,tilt+e.movementY*.005));draw();
+};
+function resize(){
+  const ratio=Math.min(2,devicePixelRatio);
+  canvas.width=innerWidth*ratio;canvas.height=innerHeight*ratio;
+  draw();
+}
+window.onresize=resize;
+slice();resize();
+if(location.hash==='#render'){playing=false;window.renderFrame=frame}
+playback(playing);
+if(playing)requestAnimationFrame(tick);
+</script>
+</html>
