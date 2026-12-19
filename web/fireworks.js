@@ -3,7 +3,7 @@ import { SPARK_CLOCK_SECONDS, sparkRandom, shellVector } from './spark101.js';
 import './fireworks.css';
 
 const SCALE = 0.001;
-const MAX_PARTICLES = 1800;
+const MAX_PARTICLES = 3200;
 const MAX_CUES = 48;
 const MAX_FREE_HISTORY = 16;
 const PALETTES = {
@@ -11,7 +11,7 @@ const PALETTES = {
   jade: { label: '玉綠', colors: [0x67f6b2, 0xc7ffe0, 0x4ab7ff] },
   rose: { label: '玫紅', colors: [0xff5f83, 0xffc3d0, 0xffa64f] },
 };
-const FORMS = { chrysanthemum: '菊花', ring: '環形', palm: '棕櫚' };
+const FORMS = { chrysanthemum: '菊花', ring: '環形', palm: '棕櫚', willow: '垂柳', twin: '雙環', spiral: '螺旋', giant: '四尺玉' };
 const PALETTE_IDS = Object.keys(PALETTES);
 const FORM_IDS = Object.keys(FORMS);
 
@@ -19,19 +19,27 @@ function defaultReducedMotion() {
   return matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 
-function createParticles() {
+function createParticles(lowPower) {
   const positions = new Float32Array(MAX_PARTICLES * 3);
   const colors = new Float32Array(MAX_PARTICLES * 3);
   const starts = new Float32Array(MAX_PARTICLES);
   const lives = new Float32Array(MAX_PARTICLES);
   const velocities = new Float32Array(MAX_PARTICLES * 3);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setAttribute('aStart', new THREE.BufferAttribute(starts, 1));
-  geometry.setAttribute('aLife', new THREE.BufferAttribute(lives, 1));
-  geometry.setAttribute('aVelocity', new THREE.BufferAttribute(velocities, 3));
-  geometry.setDrawRange(0, 0);
+  // A single draw reuses the same spark trajectory for all samples of its tail.
+  const paths = new Float32Array(MAX_PARTICLES * 3);
+  const geometry = new THREE.InstancedBufferGeometry();
+  const samples = lowPower ? 9 : 28;
+  const trail = new Float32Array(samples * 3);
+  for (let i = 0; i < samples; i++) trail[3 * i] = i / samples;
+  geometry.setAttribute('position', new THREE.BufferAttribute(trail, 3));
+  geometry.setAttribute('aOrigin', new THREE.InstancedBufferAttribute(positions, 3));
+  geometry.setAttribute('aPath', new THREE.InstancedBufferAttribute(paths, 3));
+  geometry.setAttribute('color', new THREE.InstancedBufferAttribute(colors, 3));
+  geometry.setAttribute('aStart', new THREE.InstancedBufferAttribute(starts, 1));
+  geometry.setAttribute('aLife', new THREE.InstancedBufferAttribute(lives, 1));
+  geometry.setAttribute('aVelocity', new THREE.InstancedBufferAttribute(velocities, 3));
+  geometry.instanceCount = 0;
+  geometry.setDrawRange(0, 1);
 
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -42,20 +50,25 @@ function createParticles() {
     uniforms: { clock: { value: -99 }, pixels: { value: 1 }, reduced: { value: 0 } },
     vertexShader: `
       attribute float aStart, aLife;
-      attribute vec3 aVelocity;
+      attribute vec3 aVelocity, aOrigin, aPath;
       uniform float clock, pixels, reduced;
       varying vec3 vColor;
       varying float vFade;
       void main() {
         float age = clock - aStart;
-        if (aLife<=0. || age < 0. || age > aLife) { gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; return; }
-        vec3 p = position + aVelocity * age;
-        p.y -= .012 * age * age;
+        float f = position.x;
+        if ((aPath.z == 0. && f > 0.) || aLife<=0. || age < 0. || age > aLife) { gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=1.; return; }
+        float t = age - f * min(age * .57, aPath.z);
+        float travel = aPath.x > 0. ? (1. - exp(-aPath.x * t)) / aPath.x : t;
+        vec3 p = aOrigin + aVelocity * travel;
+        p.y -= aPath.y * t * t;
         vec4 mv = modelViewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp(pixels * projectionMatrix[1][1] * mix(.004,.008,1.-reduced) / max(.1,-2.*mv.z), mix(4.6,2.0,reduced), 14.);
+        if (f > 0.) gl_PointSize *= .78 - .44 * f;
         vColor = color * mix(2.15,1.,reduced);
-        vFade = (1.-smoothstep(aLife*.56,aLife,age)) * smoothstep(0.,.15,age) * mix(1.,.54,reduced);
+        vFade = (1.-smoothstep(aLife*.56,aLife,age)) * smoothstep(0.,.15,age) * mix(1.,.4,reduced);
+        if (f > 0.) vFade *= .36 * (1. - f) * smoothstep(.04,.32,age);
       }`,
     fragmentShader: `
       varying vec3 vColor;
@@ -70,7 +83,7 @@ function createParticles() {
   points.frustumCulled = false;
   points.renderOrder = 8;
   points.onBeforeRender = renderer => { material.uniforms.pixels.value = renderer.domElement.height; };
-  return { points, geometry, material, positions, colors, starts, lives, velocities };
+  return { points, geometry, material, positions, colors, starts, lives, velocities, paths };
 }
 
 function makeNumberMarker(number) {
@@ -113,7 +126,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
 
   const root = new THREE.Group();
   const markers = new THREE.Group();
-  const particles = createParticles();
+  const particles = createParticles(lowPower);
   const raycaster = new THREE.Raycaster();
   const planeHit = new THREE.Vector3();
   root.add(particles.points, markers);
@@ -144,7 +157,9 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     </div>
     <p data-status aria-live="polite">點擊任何模型表面，即刻施放。</p>
     <section data-pane="free">
-      <p class="fireworks-hint">色彩與造型會自動輪替；屋頂與地面都可點放。</p>
+      <div class="fireworks-shape" role="group" aria-label="煙火造型">
+        ${Object.entries({auto:'自動輪替', ...FORMS}).map(([id,name]) => `<button type="button" data-form="${id}" aria-pressed="${id === 'auto'}">${name}</button>`).join('')}
+      </div>
       <div class="fireworks-actions">
         <button type="button" data-action="convert" disabled>加入編排</button>
         <button type="button" data-action="free-undo" disabled>復原</button>
@@ -164,7 +179,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
         <h3 data-editor-title>編排點</h3>
         <label>色系 <select data-edit="palette">${Object.entries(PALETTES).map(([id, p]) => `<option value="${id}">${p.label}</option>`).join('')}</select></label>
         <label>造型 <select data-edit="form">${Object.entries(FORMS).map(([id, name]) => `<option value="${id}">${name}</option>`).join('')}</select></label>
-        <label>高度 <input data-edit="height" type="range" min="45" max="210" step="5"><output data-edit-height></output></label>
+        <label>高度 <input data-edit="height" type="range" min="45" max="600" step="5"><output data-edit-height></output></label>
         <label>與下一發間隔 <input data-edit="gap" type="number" min=".2" max="8" step=".1"> 秒</label>
         <div class="fireworks-actions">
           <button type="button" data-action="reselect">重新選點</button>
@@ -256,17 +271,28 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     refreshCue();
   };
 
-  const makeBurst = source => ({
-    x: source.x,
-    y: source.y,
-    floor: source.floor,
-    height: source.height ?? 120,
-    palette: source.palette ?? PALETTE_IDS[autoIndex % PALETTE_IDS.length],
-    form: source.form ?? FORM_IDS[autoIndex++ % FORM_IDS.length],
-    gap: Math.max(.2, Number(source.gap) || 1.4),
-    seed: source.seed ?? Math.floor(Math.random() * 0xffffffff),
+  let freeForm;
+  const shapes = panel.querySelectorAll('[data-form]');
+  shapes.forEach(button => {
+    button.onclick = () => {
+      freeForm = button.dataset.form === 'auto' ? undefined : button.dataset.form;
+      shapes.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+    };
   });
-  const touchAttributes = () => Object.values(particles.geometry.attributes).forEach(attribute => { attribute.needsUpdate = true; });
+  const makeBurst = source => {
+    const index = autoIndex++;
+    const form = source.form ?? FORM_IDS[index % FORM_IDS.length];
+    return {
+      ...source, form,
+      height: source.height ?? (form === 'giant' ? 480 : 120),
+      palette: source.palette ?? PALETTE_IDS[index % PALETTE_IDS.length],
+      gap: source.gap ?? (form === 'giant' ? 3.8 : 1.4),
+      seed: source.seed ?? Math.floor(Math.random() * 0xffffffff),
+    };
+  };
+  const touchAttributes = () => Object.values(particles.geometry.attributes).forEach(attribute => {
+    if (attribute.isInstancedBufferAttribute) attribute.needsUpdate = true;
+  });
   const clearParticles = () => {
     particleCursor = 0;
     particleEnd = -Infinity;
@@ -275,33 +301,73 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
     particles.starts.fill(0);
     particles.lives.fill(0);
     particles.velocities.fill(0);
-    particles.geometry.setDrawRange(0, 0);
+    particles.geometry.instanceCount = 0;
+    particles.geometry.setDrawRange(0, 1);
     touchAttributes();
   };
   const addParticles = (burst, at) => {
-    const count = lowFlash || lowPower ? 42 : 84;
+    const sparse = lowFlash || lowPower;
     const random = sparkRandom(burst.seed);
     const swatches = PALETTES[burst.palette].colors;
-    let maxLife = 0;
-    for (let indexInBurst = 0; indexInBurst < count; indexInBurst++) {
+    const color = new THREE.Color();
+    const x = burst.x * SCALE, z = -burst.y * SCALE, height = burst.height * SCALE;
+    const emit = (v, tint, delay, life, drag = 0, gravity = .012, tail = 0, y = height) => {
       const index = particleCursor++ % MAX_PARTICLES;
-      const speed = lowFlash ? .047 : .09;
-      const color = new THREE.Color(swatches[indexInBurst % swatches.length]);
-      const velocity = velocityForForm(random, burst.form, 2 * Math.PI * indexInBurst / count, speed);
-      particles.positions.set([burst.x * SCALE, burst.floor + burst.height * SCALE, -burst.y * SCALE], index * 3);
-      particles.velocities.set([velocity.x, velocity.y, velocity.z], index * 3);
-      particles.colors.set([color.r, color.g, color.b], index * 3);
-      particles.starts[index] = at;
-      particles.lives[index] = lowFlash ? .82 + random() * .38 : 1.25 + random() * .75;
-      maxLife = Math.max(maxLife, particles.lives[index]);
+      particles.positions.set([x, burst.floor + y, z], index * 3);
+      v.toArray(particles.velocities, index * 3);
+      color.setHex(tint).toArray(particles.colors, index * 3);
+      particles.paths.set([drag, gravity, tail], index * 3);
+      particles.starts[index] = at + delay;
+      particles.lives[index] = life;
+      particleEnd = Math.max(particleEnd, at + delay + life);
+    };
+    const tau = 2 * Math.PI;
+    const giant = burst.form === 'giant';
+    if (giant || burst.form === 'willow') {
+      // Equal-area rings on a sphere. Each layer opens on its own beat.
+      const rise = giant ? .92 : .42;
+      emit(new THREE.Vector3(0, height / rise + .09 * rise, 0), 0xffe9ae, 0, rise * 1.04, 0, .09, .28, 0);
+      const layers = giant ? [320, 144, 64] : [112];
+      layers.forEach((density, layer) => {
+        const count = sparse ? density / 2 : density;
+        const phase = random() * tau;
+        for (let i = 0; i < count; i++) {
+          const a = phase + i * 2.39996323;
+          const h = (1 - 2 * (i + .5) / count) * (giant ? 1 : .55) + (giant ? 0 : .45);
+          const r = Math.sqrt(Math.max(0, 1 - h*h));
+          const speed = (giant ? [.47, .297, .143][layer] : .164) * (.95 + random() * .1);
+          const v = new THREE.Vector3(r * Math.cos(a), h, r * Math.sin(a)).multiplyScalar(speed);
+          const tint = giant && !layer ? (i % 4 ? 0xffaf44 : 0xffedc0)
+            : layer === 2 ? 0x659aff : giant && burst.palette === 'gold' ? 0xff5b36 : swatches[i % swatches.length];
+          emit(v, tint, rise + layer * .28 + random() * .06,
+            (giant ? 3.14 - layer * .62 : 2.17) + random() * .77, .92, giant ? .015 : .031, layer ? .33 : .68);
+        }
+      });
+    } else {
+      const count = sparse ? 42 : 84;
+      for (let i = 0; i < count; i++) {
+        const angle = tau * i / count;
+        const tint = swatches[i % swatches.length];
+        if (burst.form === 'twin') {
+          const v = new THREE.Vector3(Math.cos(angle), .8 * Math.sin(angle), (i % 2 ? .6 : -.6) * Math.sin(angle));
+          emit(v.multiplyScalar(.157), swatches[i % 2], 0, 1.95, .56, .012, .14);
+        } else if (burst.form === 'spiral') {
+          const a = angle * 2 + (i % 2) * Math.PI;
+          emit(new THREE.Vector3(Math.cos(a), i / count - .3, Math.sin(a)).multiplyScalar(.165),
+            swatches[i % 2], i / count * .95, 1.53, .72, .014, .32);
+        } else {
+          emit(velocityForForm(random, burst.form, angle, lowFlash ? .047 : .09), tint, 0,
+            lowFlash ? .82 + random() * .38 : 1.25 + random() * .75);
+        }
+      }
     }
-    particles.geometry.setDrawRange(0, MAX_PARTICLES);
+    if (giant || ['willow', 'twin', 'spiral'].includes(burst.form)) particles.geometry.setDrawRange(0, Infinity);
+    particles.geometry.instanceCount = Math.min(particleCursor, MAX_PARTICLES);
     touchAttributes();
-    particleEnd = Math.max(particleEnd, at + maxLife);
   };
   const launchFree = location => {
     frozenClock = null;
-    const burst = makeBurst(location);
+    const burst = makeBurst({ ...location, form: freeForm });
     burst.first=particleCursor;
     freeHistory.push(burst);
     if (freeHistory.length > MAX_FREE_HISTORY) freeHistory.shift();
@@ -372,14 +438,23 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
   for(const field of Object.values(inputs)) field.addEventListener('focus',rememberCue);
   inputs.height.onchange=refreshCue;
   inputs.palette.onchange = () => { if (cue[selectedCue]) { cue[selectedCue].palette = inputs.palette.value; refreshCue(); redraw(); } };
-  inputs.form.onchange = () => { if (cue[selectedCue]) { cue[selectedCue].form = inputs.form.value; refreshCue(); redraw(); } };
+  inputs.form.onchange = () => {
+    const burst = cue[selectedCue];
+    if (!burst) return;
+    const giant = inputs.form.value === 'giant';
+    if (giant !== (burst.form === 'giant') && burst.height === (giant ? 120 : 480)) burst.height = giant ? 480 : 120;
+    if (giant !== (burst.form === 'giant') && burst.gap === (giant ? 1.4 : 3.8)) burst.gap = giant ? 3.8 : 1.4;
+    burst.form = inputs.form.value;
+    refreshCue();
+    redraw();
+  };
   inputs.height.oninput = () => { if (cue[selectedCue]) { cue[selectedCue].height = Number(inputs.height.value); editHeightOutput.textContent = `${inputs.height.value} m`; renderMarkers(); redraw(); } };
   inputs.gap.onchange = () => { if (cue[selectedCue]) { cue[selectedCue].gap = Math.max(.2, Number(inputs.gap.value) || 1.4); refreshCue(); redraw(); } };
   select('[data-low-flash]').onchange = event => { lowFlash = event.target.checked; };
   buttons.replay.onclick = () => api.playCue();
   buttons.convert.onclick = () => {
     rememberCue();
-    freeHistory.forEach(burst => { if (cue.length === MAX_CUES) cue.shift(); cue.push({ ...burst, gap: 1.4 }); });
+    freeHistory.forEach(burst => { if (cue.length === MAX_CUES) cue.shift(); cue.push({ ...burst }); });
     freeHistory=[];
     selectedCue = cue.length - 1;
     mode = 'cue';
@@ -462,7 +537,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
       particles.material.uniforms.reduced.value=lowFlash?1:0;
       let offset = 0;
       for (const burst of cue) {
-        if (seconds >= offset && seconds-offset<=2) addParticles(burst, -(seconds - offset));
+        if (seconds >= offset && seconds - offset <= 5) addParticles(burst, -(seconds - offset));
         offset += burst.gap;
       }
       particles.material.uniforms.clock.value = frozenClock;
@@ -490,6 +565,7 @@ export function createFireworks({ model, camera, renderer, canvas = renderer?.do
           redraw();
         }
       }
+      if (seconds >= particleEnd) particles.geometry.instanceCount = 0;
       return enabled && (activeCue !== null || seconds < particleEnd);
     },
     dispose() {

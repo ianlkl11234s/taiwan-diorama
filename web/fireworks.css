@@ -79,3 +79,6 @@
   #dock[data-active=spark] #bar { padding:5px 14px 10px }
   #dock #bar #fireworksPanel :is(.fireworks-hint, [data-free-count]) { display:none }
 }
+#fireworksPanel .fireworks-shape { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin:10px 0 }
+#dock #bar #fireworksPanel .fireworks-shape button[aria-pressed=true] { background:#f2dba4; color:#181714 }
+#dock #bar #fireworksPanel .fireworks-shape [data-form=giant] { border-color:#eac98999 }
