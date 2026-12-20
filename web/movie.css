@@ -24,7 +24,6 @@
 #dock[data-active=film] #bar { padding-top:10px }
 #dock[data-active=film] #bar #movieEditor .movie-top { font-size:14px }
 #dock[data-active=spark] #bar:has([data-group=spark]) label:has(#fireOn) { display:none }
-#placePanel { font-size:12px; padding:8px; border:1px solid var(--line); border-radius:8px }
 @media(max-width:700px) {
  #bar #movieEditor button,#bar #captureLens { min-height:42px }
  #bar #movieEditor #shotStrip button { height:62px }

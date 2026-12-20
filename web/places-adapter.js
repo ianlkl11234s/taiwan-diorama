@@ -1,189 +1,223 @@
 import * as THREE from 'three';
+import { inRing } from './gen/geom.js';
+import { planPlaces } from './places/spatial.js';
+import labels from './places/labels.json' with { type:'json' };
+import { newPlaces } from './places/catalog.js';
+import { loadPlaces } from './places/index.js';
+import { sampleE } from './geometry.js';
 
-// Deliberately small allowlist: these are the only verified fixed-centre samples
-// exposed by this integration.  They are additive; they never replace generated
-// buildings, water, or source geometry.
-export const PLACE_SAMPLES = Object.freeze({
-  airport: [121.551, 25.069],
-  port: [120.29005, 22.5959],
-  luce: [120.600546, 24.178893],
-  depot: [120.54017, 24.08544],
-  lanyang: [121.832633, 24.868688],
-});
+// Local x/east, y/north in metres. The scene uses x/east and z/south in km.
+const bridges = { daxi:[344,-.262,10], bay:[406,-.8,17], arches:[344,.25,4],
+  ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10] };
 
-// Conservative radial margins in local metres, derived from B's widest emitted
-// geometry.  Airport includes runway/apron; the others include their full site.
-export const PLACE_FOOTPRINT_RADII_M = Object.freeze({ airport: 1370, port: 390, luce: 100, depot: 400, lanyang: 460 });
-
-const productionPlaces = import.meta.glob('./places/index.js');
-const previewPlaces = import.meta.env.DEV ? import.meta.glob('../work/city-direction/b-preview/web/places/index.js') : {};
-
-function inRing(x, y, ring) {
-  if (!Array.isArray(ring) || ring.length < 3) return true;
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i], [xj, yj] = ring[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
+function bridgeAxis(p) {
+  const [length,a,h] = bridges[p.id];
+  return { u:Math.cos(a), v:Math.sin(a), r:length/2, h };
 }
 
-function distanceToRing(x, y, ring) {
-  if (!Array.isArray(ring) || ring.length < 3) return Infinity;
-  let nearest = Infinity;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, ay] = ring[j], [bx, by] = ring[i];
-    const dx = bx - ax, dy = by - ay, span = dx * dx + dy * dy;
-    const t = span ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / span)) : 0;
-    nearest = Math.min(nearest, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+// Change only the viewer copy. Roof additions and tank records reference
+// indices in the original building array, not stable feature identifiers.
+export function replaceFootprints(plan, blds, feats) {
+  const ids = new Map(), kept = [];
+  for (const [i,b] of blds.entries()) {
+    if (b.on !== undefined ? !ids.has(b.on) :
+        b.rings?.[0]?.length && plan.some(p => p.omit(b.rings[0]))) continue;
+    ids.set(i,kept.length);
+    kept.push(b);
   }
-  return nearest;
+  for (const b of kept) if (b.on !== undefined) b.on=ids.get(b.on);
+  blds.length=0;
+  for (const b of kept) blds.push(b);
+  feats.tanks=(feats.tanks || []).filter(t=>ids.has(t[4]));
+  for (const t of feats.tanks) t[4]=ids.get(t[4]);
+  for (const p of plan) if (bridges[p.id]) {
+    const {u,v,r}=bridgeAxis(p);
+    feats.elevated=(feats.elevated || []).filter(e=>!e.pts.every(([x,y])=>
+      Math.abs((x-p.x)*v-(y-p.y)*u)<18 && Math.abs((x-p.x)*u+(y-p.y)*v)<r+15));
+  }
 }
 
-async function placesModule() {
-  const source = Object.keys(productionPlaces)[0] || Object.keys(previewPlaces)[0];
-  if (!source) throw new Error('Places samples are unavailable (no production module or local B preview).');
-  const loader = productionPlaces[source] || previewPlaces[source];
-  return { source, ...(await loader()) };
-}
-
-/**
- * Optional, additive bridge for B's isolated place samples.
- * project(lon,lat) -> [local east, local north] in metres; ground/sea are metres
- * relative to the current model base.  It intentionally does not inspect or
- * subtract existing buildings: overlap is surfaced as a warning instead.
- */
-export function mountPlaces({ model, project, half, clipRing, ground, sea, theme, attachCityLayer, redraw, panel } = {}) {
-  if (!model?.add || typeof project !== 'function' || !Number.isFinite(half) || typeof ground !== 'function') {
-    throw new TypeError('mountPlaces requires model, project, half, and ground.');
+// Build before suppressing any features. A missing optional chunk must leave
+// the generated city intact. Never lower or fill cells classified as water.
+export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}) {
+  const plan=await planPlaces({project,half,clipRing});
+  if (!plan.length) return null;
+  const {E,WL,N,M,step,seaLevel}=surf;
+  const ground=(x,y)=>sampleE(E,half,N,x,y);
+  const heights=new Map();
+  for (const p of plan) {
+    let z=ground(p.x,p.y);
+    if (p.id==='port') z=seaLevel ?? -(meta.base_m || 0);
+    else if (bridges[p.id]) {
+      const {u,v,r,h}=bridgeAxis(p);
+      const ends=[-r,r].map(d=>ground(p.x+u*d,p.y+v*d));
+      z=Math.max(seaLevel ?? -Infinity, Math.max(...ends)-h);
+    } else if (seaLevel!==null) z=Math.max(seaLevel+.35,z);
+    heights.set(p.id,z);
   }
-  if (typeof attachCityLayer !== 'function') throw new TypeError('mountPlaces requires attachCityLayer.');
-  const root = new THREE.Group();
-  root.name = 'places-adapter';
-  const eligible = new Set(), skipped = {};
-  for (const [id, lonLat] of Object.entries(PLACE_SAMPLES)) {
-    const [x, y] = project(...lonLat), radius = PLACE_FOOTPRINT_RADII_M[id];
-    // The runway assembly is offset (+151, -80) m in B's local X/Z.
-    // Ground extents measured from 33217c4: X -1213..1509, Z -219..537.
-    const cx=id==='airport'?x+151:x, cy=id==='airport'?y+80:y;
-    const fits=Number.isFinite(cx) && Number.isFinite(cy) && Math.abs(cx)+radius<=half &&
-      Math.abs(cy)+radius<=half && inRing(cx,cy,clipRing) && distanceToRing(cx,cy,clipRing)>=radius;
-    if (!fits || (id==='port' && !Number.isFinite(sea)) || (id==='airport' && clipRing)) skipped[id]='outside usable footprint';
-    else eligible.add(id);
-  }
-  const state = { enabled: false, loading: false, source: null, active: [], skipped, warnings: [], night: 0 };
-  const materials = [];
-  const moving=[];
-  const pos=new THREE.Vector3();
-  let loaded = null, detach = null, disposed = false, serial = 0, ui = null;
-
-  const note = (message) => {
-    state.warnings.push(message);
-    console.warn(`[places] ${message}`);
-  };
-  const renderState = () => {
-    if (!ui) return;
-    ui.status.textContent = state.loading ? '載入中…' : state.enabled ? `已載入：${state.active.map(id=>({airport:'松山機場',port:'高雄港',luce:'路思義教堂',depot:'彰化扇形車庫',lanyang:'蘭陽博物館'})[id]).join('、') || '本視野無樣本'}` : '未載入';
-    ui.warning.hidden = !state.warnings.length;
-    ui.warning.textContent = state.warnings.at(-1) || '';
-  };
-  const clear = () => {
-    detach?.(); detach = null;
-    loaded?.dispose?.(); loaded = null;
-    root.removeFromParent();
-    materials.length = moving.length = 0;
-    state.loading=false;
-    state.active = [];
-    redraw?.();
-  };
-  const updateLighting = (nightAmount) => {
-    state.night = Math.max(0, Math.min(1, Number(nightAmount) || 0));
-    for (const { material, base } of materials) material.emissiveIntensity = base * state.night;
-  };
-  const seek = (seconds, nightAmount = 0) => {
-    loaded?.seek?.(Number.isFinite(seconds) ? seconds : 0);
-    for(const obj of moving) {
-      pos.copy(obj.position).applyMatrix4(obj.parent.matrix);
-      const margin=half-Math.max(Math.abs(pos.x),Math.abs(pos.z))*1000;
-      obj.visible=obj.visible && margin>30;
-    }
-    updateLighting(nightAmount);
-  };
-  const layer = { group: root, seek };
-  const start = async () => {
-    if (disposed || loaded) return;
-    state.loading = true; state.warnings = []; renderState();
-    const ticket = ++serial;
-    try {
-      const mod = await placesModule();
-      if (disposed || ticket !== serial || !state.enabled) return;
-      state.source = mod.source;
-      if (eligible.size) note('本機試景 · 保留原建物，局部可能重疊。');
-      const seaLevel = Number.isFinite(sea) ? sea : null;
-      const elevated = new Set();
-      const next = await mod.loadPlaces({
-        project,
-        inside: (x, y) => Math.abs(x) <= half && Math.abs(y) <= half && inRing(x, y, clipRing),
-        accept: (id) => eligible.has(id),
-        base: (id, x, y) => {
-          const elevation = id === 'port' ? seaLevel : ground(x, y);
-          if (Number.isFinite(elevation)) elevated.add(id);
-          return elevation;
-        },
-        night: true,
-        style: theme?.(),
-      });
-      if (disposed || ticket !== serial || !state.enabled) { next.dispose(); return; }
-      loaded=next;
-      if (elevated.has('airport')) {
-        const airport=loaded.groups[0];
-        airport.updateMatrix();
-        // Aircraft, touchdown smoke and the moving ground shadow.
-        moving.push(...airport.children.slice(1,4));
-      }
-      for (const group of loaded.groups || []) root.add(group);
-      root.traverse((node) => {
-        if (!node.isMesh) return;
-        for (const material of [node.material].flat()) {
-          if (material?.emissive && Number.isFinite(material.emissiveIntensity)) materials.push({ material, base: material.emissiveIntensity });
+  const shadows=plan.some(p=>p.id==='airport'||newPlaces[p.id]?.kind==='airfield')
+    ? (await import('./places/aircraft-shadow.js')).aircraftShadows : null;
+  const layer=await loadPlaces({project,inside:()=>true,accept:id=>heights.has(id),
+    base:id=>heights.get(id),night:true,turnaround:true,terrain:ground});
+  for (const {userData} of layer.groups)
+    plan.find(p=>p.id===userData.placeId)?.includePavement?.(userData);
+  replaceFootprints(plan,blds,feats);
+  if (meta.buildings) meta.buildings.count=blds.length;
+  function grade(trees) {
+    const dry=plan.filter(p=>!bridges[p.id]);
+    const pads=dry.filter(p=>newPlaces[p.id]?.kind!=='campus');
+    let gradeVerts;
+    for (let i=0;pads.length && i<=N;i++) for (let j=0;j<=N;j++) {
+      const k=i*M+j;
+      if (Number.isFinite(WL[k])) continue;
+      for (const p of pads) {
+        // Every triangle touching pavement needs all three corners level.
+        const airfield=p.id==='airport' || newPlaces[p.id]?.kind==='airfield';
+        const w=p.weight(j*step-half,half-i*step,airfield ? step*Math.SQRT2 : 0);
+        if (w>0) {
+          E[k]+=(heights.get(p.id)-E[k])*w;
+          if (airfield) (gradeVerts ||= new Uint8Array(M*M))[k]=1;
         }
-      });
-      model.add(root);
-      detach = attachCityLayer(layer);
-      state.active = [...elevated];
-      updateLighting(state.night);
-    } catch (error) {
-      if (ticket!==serial) return;
-      clear();
-      state.enabled = false;
-      if (ui) ui.enable.checked = false;
-      note(`樣本未載入：${error?.message || error}`);
-    } finally {
-      if (ticket === serial) { state.loading = false; renderState(); }
+      }
     }
-  };
-  const setEnabled = (enabled) => {
-    if (disposed) return;
-    state.enabled = Boolean(enabled);
-    if (!state.enabled) { serial++; clear(); renderState(); return; }
-    start();
-  };
-  if (typeof HTMLElement !== 'undefined' && panel instanceof HTMLElement) {
-    const box = document.createElement('section');
-    box.className = 'places-adapter';
-    box.innerHTML = '<label><input type="checkbox" data-places-enable> 顯示場景試作</label><button type="button" data-places-close>關閉並卸載</button><small data-places-status>未載入</small><small data-places-warning hidden></small>';
-    panel.append(box);
-    panel.hidden = !eligible.size || !(Object.keys(productionPlaces).length || Object.keys(previewPlaces).length);
-    ui = { box, enable: box.querySelector('[data-places-enable]'), close: box.querySelector('[data-places-close]'), status: box.querySelector('[data-places-status]'), warning: box.querySelector('[data-places-warning]') };
-    ui.enable.addEventListener('change', () => setEnabled(ui.enable.checked));
-    ui.close.addEventListener('click', () => { ui.enable.checked = false; setEnabled(false); });
+    // Road and runway surfaces are thinner than the RTIN error tolerance.
+    // Retain only affected vertices, so ordinary scenes keep their RTIN budget.
+    if (gradeVerts) surf.gradeVerts=gradeVerts;
+    let count=0;
+    for (let i=0;i<trees.length;i+=3) {
+      if (dry.some(p=>p.weight(trees[i],trees[i+1])>.94)) continue;
+      trees.copyWithin(count,i,i+3);
+      count+=3;
+    }
+    return trees.slice(0,count);
   }
+  return {grade,mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+}
+
+// Clip the same fragments in the colour and shadow passes. The local mask
+// follows growth scaling and works with non-convex hand-drawn selections.
+function cutout(half,ring) {
+  let mask;
+  if (ring) {
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=1536;
+    const ctx=canvas.getContext('2d');
+    ctx.translate(768,768);
+    ctx.scale(768/half,-768/half);
+    for (const [x,y] of ring) ctx.lineTo(x,y);
+    ctx.fill('evenodd');
+    mask=new THREE.CanvasTexture(canvas);
+    mask.generateMipmaps=false;
+    mask.minFilter=THREE.LinearFilter;
+  }
+  const span={value:2*half*.001};
+  function bind(mat) {
+    const original=mat.onBeforeCompile, key=mat.customProgramCacheKey();
+    mat.customProgramCacheKey=()=>key+'-place-'+!!mask;
+    mat.onBeforeCompile=(shader,renderer)=>{
+      original.call(mat,shader,renderer);
+      shader.uniforms.placeSpan=span;
+      if (mask) shader.uniforms.placeMask={value:mask};
+      const main=/void\s+main\s*\(\s*\)\s*\{/;
+      shader.vertexShader='varying vec2 placeUV; uniform float placeSpan;\n'+shader.vertexShader.replace(main,
+        '$&\nplaceUV=.5+(modelMatrix*vec4(position,1.)).xz*vec2(1.,-1.)/placeSpan;');
+      shader.fragmentShader='varying vec2 placeUV;\n'+(mask?'uniform sampler2D placeMask;\n':'')+
+        shader.fragmentShader.replace(main,'$&\nif(any(greaterThan(abs(placeUV-.5),vec2(.5)))) discard;\n'+
+          (mask?'if(texture2D(placeMask,placeUV).a<.5) discard;\n':''));
+    };
+  }
+  const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
+  bind(depth);
+  return {bind,depth,span,dispose(){mask?.dispose(); depth.dispose();}};
+}
+
+function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heights,shadows,sun}) {
+  const root=new THREE.Group(), clip=cutout(half,clipRing);
+  root.name='places-adapter';
+  root.add(...layer.groups);
+  const shade=shadows?.(root,sun);
+  const colors=new Map(), lamps=[], active=[...heights.keys()];
+  let start=0, seconds=0, night=0, moving=active.includes('port');
+  root.traverse(node=>{
+    if (node.userData.times) {
+      if (!moving) start=node.userData.offset-6;
+      moving=true;
+    }
+    if (!node.isMesh) return;
+    node.customDepthMaterial=clip.depth;
+    for (const mat of [node.material].flat()) {
+      if (colors.has(mat)) continue;
+      clip.bind(mat);
+      colors.set(mat,mat.color?.clone());
+      if (mat.emissive?.getHex()) lamps.push([mat,mat.emissiveIntensity]);
+    }
+  });
+  function restyle() {
+    const style=theme(), tone=new THREE.Color(style.building.color);
+    const mono=!style.colorLandmarks;
+    for (const [mat,original] of colors) {
+      if (!original || mat.userData.keepColor) continue;
+      const lum=.24*original.r+.62*original.g+.14*original.b;
+      if (mono) mat.color.copy(tone).multiplyScalar(.42+.58*Math.sqrt(lum));
+      else mat.color.copy(original).lerp(tone,style.id==='city'?0:.19);
+    }
+  }
+  function seek(t,k) {
+    seconds=clock(t);
+    night=k;
+    layer.seek(seconds+start);
+    shade?.(k,model.scale.y/model.scale.x);
+    for (const [mat,intensity] of lamps) mat.emissiveIntensity=k*intensity;
+  }
+  // Offer only viewpoints inside the actual cut. In particular a narrow
+  // runway selection can exclude an airport's terminal and touchdown.
+  const views=[];
+  const point=new THREE.Vector3();
+  function view(label,pos,dist,time) {
+    if (Math.max(Math.abs(pos.x),Math.abs(pos.z))>half*.001 ||
+        (clipRing && !inRing(pos.x*1000,-pos.z*1000,clipRing))) return;
+    views.push({label,time,target:pos.toArray(),dist});
+  }
+  for (const g of layer.groups) {
+    const id=g.userData.placeId, item=newPlaces[id];
+    const airport=item?.kind==='airfield'||id==='airport';
+    const dist=airport?1.75:id==='port'?1.05:item?.kind==='campus' ? .85 : bridges[id] ? .85 : .34;
+    point.copy(g.position);
+    point.y+=airport ? .03 : .016;
+    view(item?.name || (id==='port'?'高雄港':airport?'松山機場':labels[id]),point,dist);
+    let plane;
+    g.traverse(n=>{if(!plane && n.userData.times) plane=n;});
+    if (!plane) continue;
+    const {offset,times}=plane.userData;
+    for (const [label,t] of [['降落滑跑',4],['滑行進場',(times.roll+times.dock)/2],
+        ['機坪後推',times.push+4],['起飛滑跑',times.run+12]]) {
+      layer.seek(offset+t);
+      plane.getWorldPosition(point);
+      view(label+' · 示意',point,.68,offset+t);
+    }
+  }
+  if (moving) layer.seek(start);
+  model.add(root);
+  restyle();
+  const detach=moving?attachCityLayer({seek}):null;
   return {
-    dispose() { if (disposed) return; disposed = true; serial++; clear(); ui?.box.remove(); },
-    state: () => ({ ...state, active: [...state.active], skipped: { ...state.skipped }, warnings: [...state.warnings] }),
-    setProgress(k) { root.visible=k>.84; },
-    restyle() { if(state.enabled) {serial++;clear();start();} },
-    setEnabled,
-    seek,
+    state:()=>({active:[...active],moving,seconds,night,heights:Object.fromEntries(heights)}),
+    airfield:!!shadows,restyle,views,
+    frame(i) {
+      const v=views[i];
+      if (v.time!==undefined) {
+        start=v.time-seconds;
+        layer.seek(v.time);
+        shade?.(night,model.scale.y/model.scale.x);
+      }
+      return v;
+    },
+    setProgress(k,light) {
+      clip.span.value=2*half*.001*model.scale.x;
+      root.visible=k>.84;
+      if (!moving && light!==night) seek(0,light);
+      shade?.(light,model.scale.y/model.scale.x);
+    },
+    dispose(){detach?.(); root.removeFromParent(); layer.dispose(); clip.dispose();}
   };
 }

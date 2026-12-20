@@ -15,6 +15,7 @@ import {
   autoSmoothBezierNodes, computeSmoothHandlesFor,
   makeCircleBezierNodes, fitFreehandToBezier,
 } from './shape-utils.js';
+import { airportLimit } from './places/limits.js';
 import { guishan, nearGuishan } from './gen/guishan.js';
 import { tmerc } from './gen/geom.js';
 
@@ -468,7 +469,7 @@ $('drawClear').onclick = () => {
 };
 
 function refresh() {
-  const max = nearGuishan(state.lon, state.lat) ? guishan.size : SIZE_MAX;
+  const max = nearGuishan(state.lon, state.lat) ? guishan.size : airportLimit(state.lon,state.lat);
   $('size').max = max;
   state.size = Math.min(state.size, max);
   map?.getSource('box')?.setData(boxGeo());
@@ -1432,7 +1433,7 @@ $('go').onclick = async () => {
   const shape = state.shapeKind === 'square'
     ? null
     : { kind: state.shapeKind, ring_ll: state.ringLL || null, optimized: !!state.ringLL };
-  if (STATIC || shape || nearGuishan(state.lon, state.lat)) {
+  if (STATIC || shape || state.size > SIZE_MAX || nearGuishan(state.lon, state.lat)) {
     return generate({
       name: placeKey(state.lon, state.lat, state.size, state.shapeKind, state.ringLL),
       title: state.title || '',
@@ -1502,7 +1503,7 @@ function getWorker() {
   worker.onerror = (e) => { e.preventDefault?.(); for (const w of genWait.values()) w({ type: 'error', code: 'worker', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
 }
-const toolLayout=new URLSearchParams(location.search).get('ui');
+const toolLayout=new URLSearchParams(location.search).get('ui') ?? 'b';
 const study=toolLayout==='b' || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
 if (study) document.body.classList.add('layout-study');
 function viewerURL(p) {
@@ -1657,7 +1658,7 @@ $('share').onclick = async () => {
   try { await navigator.clipboard.writeText(url); measure('share_scene'); hint('已複製分享連結：已包含構圖、光影與地景設定。'); }
   catch { prompt('複製這個連結：', url); }
 };
-// 分享連結進站：?lon=&lat=&size=(km)&style=
+// 分享連結進站：?lon=&lat=&size=(km)&style=；精選地點另外帶入 title。
 function fromShareLink() {
   const q = new URLSearchParams(location.search);
   const lon = parseFloat(q.get('lon')), lat = parseFloat(q.get('lat'));
@@ -1665,10 +1666,11 @@ function fromShareLink() {
   let km = parseFloat(q.get('size'));
   if (!Number.isFinite(km)) km = 2.4;
   if (km >= 100) km /= 1000;   // 也接受公尺（size=1800 → 1.8 km）；分享連結本身寫公里
-  const max = nearGuishan(lon, lat) ? guishan.size : SIZE_MAX;
+  const max = nearGuishan(lon, lat) ? guishan.size : airportLimit(lon,lat);
   const clamped = Math.min(max, Math.max(SIZE_MIN, Math.round(km * 10) / 10));
   if (clamped !== km) setTimeout(() => hint(`邊長只能 ${SIZE_MIN}–${max} km，已改成 ${clamped.toFixed(1)} km。`, 4200), 300);
-  Object.assign(state, { lon, lat, size: clamped, title: null });
+  const title = (q.get('title') || '').trim().slice(0, 80);
+  Object.assign(state, { lon, lat, size: clamped, title: title || null });
   state.style = q.get('style') || null;
   const hash = new URLSearchParams(location.hash.slice(1));
   const kind = hash.get('shape');
@@ -1686,7 +1688,7 @@ function fromShareLink() {
   const shot = hash.get('v') === '1' && hash.toString().length < 2048 ? hash.toString() : '';
   const hit = !shape && packFor(state);
   if (hit) openPack({ ...hit, shot });
-  else generate({ name: placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll), shape, shot, title: '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
+  else generate({ name: placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll), shape, shot, title: state.title || '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
   return true;
 }
 
@@ -1701,7 +1703,7 @@ function showPack(p, release, started) {
   state.current = p;
   if (STATIC) {
     const url=new URL(shareURL(p,state.style));
-    if (study) {
+    if (study || toolLayout==='classic') {
       const params=new URLSearchParams(location.search);
       url.searchParams.set('ui',params.get('ui') || toolLayout);
       if(params.has('compare')) url.searchParams.set('compare','1');

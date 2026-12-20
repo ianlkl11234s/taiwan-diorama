@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>精選地點 · 某處 SOMEWHERE</title>
+    <style>
+      :root { color: #242422; background: #f4f3f0; font-family: system-ui, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+      main { width: min(680px, 100%); }
+      a { color: inherit; }
+      header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+      h1 { margin: 0; font: 500 clamp(24px, 5vw, 36px)/1.2 Georgia, serif; letter-spacing: .12em; }
+      .eyebrow { color: #686861; font-size: 11px; letter-spacing: .12em; }
+      .picker { display: grid; gap: 13px; padding: 20px; border: 1px solid #cbc9c1; background: #faf9f6; }
+      label { display: grid; gap: 6px; color: #686861; font-size: 11px; letter-spacing: .1em; }
+      select, button { width: 100%; border: 1px solid #bcbab2; border-radius: 2px; padding: 10px; background: #fff; color: inherit; font: 14px system-ui, sans-serif; }
+      button { background: #2a2a28; border-color: #2a2a28; color: white; cursor: pointer; letter-spacing: .14em; }
+      .note { min-height: 1.5em; margin: 0; color: #686861; font-size: 12px; line-height: 1.6; }
+      footer { margin-top: 18px; color: #686861; font-size: 11px; line-height: 1.7; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><a href="../">← 某處 SOMEWHERE</a><span class="eyebrow">FEATURED PLACES</span></header>
+      <h1>精選地點</h1>
+      <p>選一處地點，看看機場、港灣和校園在城市裡的樣子。</p>
+      <form class="picker" id="picker">
+        <label>類型<select id="category" aria-label="地點類型"></select></label>
+        <label>地點<select id="place" aria-label="精選地點"></select></label>
+        <p class="note" id="note" aria-live="polite"></p>
+        <button type="submit">用這裡生成</button>
+      </form>
+      <footer>
+        也可以回到地圖自由框選，範圍內的模型會自動出現。航班與船舶為示意，非即時資訊。<br />
+        © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>。道路、水域、航廈與校舍衍生資料採 <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>。<a href="../../scenes-v7/airfields.json">機場輪廓資料</a> · <a href="../../scenes-v7/halls.json">校舍輪廓資料</a>。資料來源與限制會在主站模型頁顯示。
+      </footer>
+    </main>
+    <script type="module" src="./picker.js"></script>
+  </body>
+</html>

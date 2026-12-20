@@ -76,6 +76,9 @@ function copyRuntimeFiles() {
     apply: 'build',
     configResolved(c) { outDir = c.build.outDir; },
     closeBundle() {
+      // Keep old direct preview links on the same production picker.
+      // The local modelling lab remains available only on the dev server.
+      cpSync(resolve(outDir,'web/places/index.html'),resolve(outDir,'web/places/preview.html'));
       for (const f of COPY) {
         const dst = resolve(outDir, f);
         mkdirSync(resolve(dst, '..'), { recursive: true });
@@ -94,7 +97,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      input: { app: resolve(ROOT, 'web/index.html'), viewer: resolve(ROOT, 'web/viewer.html'), glass: resolve(ROOT, 'web/glass.html') },
+      input: { scenes:resolve(ROOT,'web/places/index.html'), app: resolve(ROOT, 'web/index.html'), viewer: resolve(ROOT, 'web/viewer.html'), glass: resolve(ROOT, 'web/glass.html') },
     },
   },
   worker: { format: 'es' },

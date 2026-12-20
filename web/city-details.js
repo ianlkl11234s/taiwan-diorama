@@ -1,5 +1,6 @@
 // 都市近景設施：只依 OSM 點位／POI 類別提示，不從鄰近建物猜測用途。
 // 輸入為 local 東北公尺；Three 世界為 km（x, height, -y）。
+import { urbanDetails } from './places/urban.js';
 import * as THREE from 'three';
 import { S, sampleE } from './geometry.js';
 
@@ -112,7 +113,7 @@ function named(p, pattern) { return typeof p?.name === 'string' && pattern.test(
  * 以小型程序化模型增加可辨識的都市服務。沒有通過地面／建物／裁切檢查時直接略過，
  * 所以 counts 是實際繪出的數量，並非輸入資料量。
  */
-export function cityDetails({ points = [], pois = [], blds = [], roads = [], picker, surf, inside = () => true } = {}) {
+export function cityDetails({ points = [], pois = [], blds = [], roads = [], picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
   const group = new THREE.Group();
   group.name = 'city-details';
   const views=[];
@@ -445,6 +446,13 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
     ['safety-beacons', new THREE.SphereGeometry(1, 8, 6), beaconLight, safetyBeacons],
     ['safety-garage-dividers', new THREE.BoxGeometry(1, 1, 1), white, safetyDividers],
   ]);
+  const district = urbanDetails({ blds, tops, feats, lowPower, inside, picker, claimed, streetClear, ground,
+    nearRoad: (x,y) => closestRoad(streetIndex,x,y)?.distance < 26 });
+  if (district.rows.length) {
+    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .82 });
+    group.add(batch('urban-fittings', new THREE.BoxGeometry(), material, district.rows));
+  }
+  counts.district = district.stats;
   group.userData.counts = counts;
   group.userData.sourceBuildings = Array.isArray(blds) ? blds.length : 0;
   group.userData.updateNight = (night) => {
