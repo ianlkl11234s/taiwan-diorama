@@ -10,6 +10,8 @@
 
 建議使用支援 WebGL 2 的桌面瀏覽器。程式碼採 [MIT](LICENSE)，目前的建物資料含非商業授權來源。使用或分享作品前請先看[資料來源與授權](#資料來源與授權)。
 
+從[精選地點](https://somewhere.itsmigu.com/web/places/)選取機場、港口、地標或校園，也可以直接在地圖框選。模型會跟著選區載入。在「工具 → 攝影 → 重新構圖」選擇近景。航班、船舶和地勤皆為示意，恆春機場維持靜態。
+
 ## 做出第一座模型
 
 1. **選地點**　搜尋地名或輸入經緯度。「今日某處」依臺灣日期切換精選地點，「隨機選點」可換一處，確認後再生成。範圍涵蓋臺灣本島、澎湖、金門、馬祖、小琉球、綠島與蘭嶼。可開啟建物精細度圖層，先看當地資料覆蓋。
@@ -106,6 +108,8 @@
 - [信義街屋](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=white&view=block&time=0.35)與[騎樓店面](https://somewhere.itsmigu.com/web/viewer.html?pack=xiangshan-xinyi&style=city&view=shop&time=0.35)沿用街區輪廓與道路選點。附加的陽台、店家、機車和車流為示意，僅供畫面及海報呈現。
 
 ## 本機開發與部署
+
+新功能與修正先整合到 `dev`，測試完成後選定發版提交，再透過 PR 合入 `main`。推送 `dev` 不會觸發 Pages。Cloudflare 正式站須另行部署並核對版本，詳見[場景驗收與待辦](docs/HANDOFF-city-places.md)。
 
 ### 網頁開發（Vite）
 
