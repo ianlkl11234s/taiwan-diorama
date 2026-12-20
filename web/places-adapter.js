@@ -59,6 +59,8 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     ? (await import('./places/aircraft-shadow.js')).aircraftShadows : null;
   const layer=await loadPlaces({project,inside:()=>true,accept:id=>heights.has(id),
     base:id=>heights.get(id),night:true,turnaround:true,terrain:ground});
+  for (const {userData} of layer.groups)
+    plan.find(p=>p.id===userData.placeId)?.includePavement?.(userData);
   replaceFootprints(plan,blds,feats);
   if (meta.buildings) meta.buildings.count=blds.length;
   function grade(trees) {

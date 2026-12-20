@@ -470,6 +470,7 @@ function movement(group, field, id, night, departure, event) {
       ground + altitude + radius + axle * Math.cos(pitch) + main * Math.sin(pitch),
       taxi?.z ?? 0,
     );
+    plane.userData.groundY = ground;
     plane.userData.spoil?.(departure ? 0 : smooth(u / 0.72) * (1 - smooth((u - 14) / 5)));
     gear.scale.y = departure && !small ? 1 - 0.98 * smooth((u - 2) / 3) : 1;
     for (const rotor of plane.userData.rotors) rotor.rotation.x = 16 * t;

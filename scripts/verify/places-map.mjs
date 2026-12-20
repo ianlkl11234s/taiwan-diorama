@@ -36,6 +36,12 @@ for(const id of ids) {
   }
   const layer=await loadPlaces({project,accept:k=>k===id,inside:()=>true,base:()=>20,night:true,turnaround:true,terrain:(x,y)=>20+x*.02});
   assert.equal(layer.groups.length,1,id);
+  const p=plan.find(p=>p.id===id), data=layer.groups[0].userData;
+  p.includePavement?.(data);
+  for(const [x,z] of data.standPad||[]) assert.equal(p.weight(x,-z,1),1,id+' stand');
+  for(const {a,b} of data.apronLinks||[]) for(let j=0;j<=10;j++) {
+    assert.equal(p.weight(a[0]+(b[0]-a[0])*j/10,-a[1]-(b[1]-a[1])*j/10),1,id+' apron link');
+  }
   for(const t of [0,48,80]) {
     layer.seek(t);
     layer.groups[0].updateMatrixWorld(true);

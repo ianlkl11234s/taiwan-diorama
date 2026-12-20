@@ -202,7 +202,7 @@ function campusSite(site) {
   };
 }
 
-function airfieldSite(site) {
+function airfieldSite(site,id) {
   const runwayRings = site.runways.map(({ a, b, width }) => {
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const length = Math.hypot(dx, dz) || 1;
@@ -223,7 +223,8 @@ function airfieldSite(site) {
       box: bounds(runwayRings[i]),
       distance: (point) => polygonDistance(point, runwayRings[i]),
     })),
-    ...site.taxi.flatMap((line) => line.slice(1).map((point, index) => ({
+    ...[...site.taxi, ...(id==='RCTP' ? [43,47,51,55].map(i=>site.stands[i]) : [])]
+      .flatMap((line) => line.slice(1).map((point, index) => ({
       box: expand(bounds([line[index], point]),12),
       distance: (sample) => corridorDistance(sample, line[index], point, 12),
     }))),
@@ -232,11 +233,23 @@ function airfieldSite(site) {
       distance: (point) => polygonDistance(point, ring),
     })),
   ];
-  const distance = distanceIndex(features);
+  let distance = distanceIndex(features);
   return {
     extent: bounds(rings.flat()),
     omit: (ring) => site.omit(ring),
-    distance,
+    distance:point=>distance(point),
+    includePavement({apronLinks=[],standPad}) {
+      if (!apronLinks.length && !standPad) return;
+      for (const {a,b,width} of apronLinks) features.push({
+        box:expand(bounds([a,b]),width/2+2),
+        distance:point=>corridorDistance(point,a,b,width/2+2),
+      });
+      if (standPad) features.push({
+        box:bounds(standPad),
+        distance:point=>polygonDistance(point,standPad),
+      });
+      distance=distanceIndex(features);
+    },
   };
 }
 
@@ -244,7 +257,7 @@ export async function spatialSite(id) {
   if (id === 'airport') return airportSite();
   if (newPlaces[id]) {
     const site = await resolvePlace(id);
-    return newPlaces[id].kind === 'airfield' ? airfieldSite(site) : campusSite(site);
+    return newPlaces[id].kind === 'airfield' ? airfieldSite(site,id) : campusSite(site);
   }
   if (id === 'port') return portSite();
   const { sites } = await import('./landmarks.js');
@@ -278,6 +291,7 @@ export async function planPlaces({ project, half, clipRing } = {}) {
       x,
       y,
       ring,
+      includePavement:site.includePavement,
       omit(sourceRing) {
         if (!Array.isArray(sourceRing) || sourceRing.length<3) return false;
         const b=bounds(sourceRing);

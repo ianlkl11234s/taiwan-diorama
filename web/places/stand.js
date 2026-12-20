@@ -71,7 +71,14 @@ export function openStand(root, r, dim, night, id, tug) {
       }
     }
   }
-  if (id === 'RCKU') box(0xb3aa9a, -18, -0.116, 0, 87, 0.092, 61);
+  if (id === 'RCKU') {
+    // Include this inferred pad in terrain grading, not in the source GIS.
+    box(0xb3aa9a, -18, -0.116, 0, 87, 0.092, 61);
+    root.userData.standPad = [[-61.5,-30.5],[25.5,-30.5],[25.5,30.5],[-61.5,30.5]].map(([x,z])=>[
+      r.gate.x+x*Math.cos(angle)-z*Math.sin(angle),
+      r.gate.y+x*Math.sin(angle)+z*Math.cos(angle),
+    ]);
+  }
   bake(stand);
   bake(stairs);
   bake(markers);

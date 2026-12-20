@@ -170,7 +170,7 @@ function movement(root, f, id, night, [type, stand], index, period) {
     let pose,
       pitch = 0,
       alt = 0,
-      ground = 0.13;
+      ground = id === 'airport' ? 0.16 : 0.13;
     if (t < roll) {
       const d = Math.max(0, -t * v);
       pose = {
@@ -182,14 +182,14 @@ function movement(root, f, id, night, [type, stand], index, period) {
       ground = id === 'airport' ? 0.24 : 0.195;
     } else if (t < push) {
       pose = r.taxi.at(t - roll);
-      ground += (id === 'airport' ? 0.11 : 0.065) * (1 - ease(t - roll, 7));
+      ground += (id === 'airport' ? 0.08 : 0.065) * (1 - ease(t - roll, 7));
     } else if (t < clear) {
       pose = r.push.at(t - push);
       if (!small) pose.a += Math.PI;
     } else if (t < line) pose = r.leave.at(t - clear);
     else if (t < run) {
       pose = r.lineup.at(t - line);
-      ground += (id === 'airport' ? 0.11 : 0.065) * ease(t - run + 8, 6);
+      ground += (id === 'airport' ? 0.08 : 0.065) * ease(t - run + 8, 6);
     } else {
       const air = Math.max(0, t - lift);
       pose = {
@@ -211,6 +211,7 @@ function movement(root, f, id, night, [type, stand], index, period) {
       ground + alt + dim.radius + dim.axle * Math.cos(pitch) + dim.main * Math.sin(pitch),
       pose.p.y,
     );
+    plane.userData.groundY = ground;
     plane.rotation.set(0, -pose.a, pitch, 'YXZ');
     plane.userData.spoil(ease(t, 0.7) * (1 - ease(t - roll + 10, 7)));
     gear.scale.y = small ? 1 : 1 - 0.98 * ease(t - lift - 2, 5);

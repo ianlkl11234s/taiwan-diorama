@@ -1014,7 +1014,10 @@ function renderMain(poster = false, ambient = false) {
   if (places?.airfield) {
     const dist=camera.position.distanceTo(controls.target);
     const clear=camera.position.y-model.position.y-(maxTopM+160)*S*model.scale.y;
-    const near=Math.max(Math.min(.02,dist*.038), Math.min(dist*.32,clear*.6));
+    // Looking across a mountain airport from outside the cut, the ridge
+    // can be higher than the eye. Use the horizontal clearance as well.
+    const side=Math.max(Math.abs(camera.position.x),Math.abs(camera.position.z))-half*S*model.scale.x;
+    const near=Math.max(Math.min(.02,dist*.038),Math.min(dist*.32,Math.max(clear,side)*.5));
     if (camera.near!==near) { camera.near=near; camera.updateProjectionMatrix(); }
   }
   const useBloom = bloomStrength > 0.015;

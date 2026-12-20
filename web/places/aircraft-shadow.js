@@ -54,7 +54,12 @@ export function aircraftShadows(root, sun) {
     const yaw=plane.parent.rotation.y;
     return (night,exag)=>{
       const p=plane.position, pitch=plane.rotation.z;
-      const height=Math.max(0,p.y-radius-axle*Math.cos(pitch)-main*Math.sin(pitch)-.195);
+      // The aircraft may transition between runway, taxiway and apron. Infer
+      // the local contact plane from its wheel pose instead of assuming every
+      // airport surface is the OSM runway's 0.195 m top.
+      const contactY=p.y-radius-axle*Math.cos(pitch)-main*Math.sin(pitch);
+      const floorY=plane.userData.groundY ?? .195;
+      const height=Math.max(0,contactY-floorY);
       shade.visible=plane.visible && height<75;
       if (!shade.visible) return;
       const a=yaw+plane.rotation.y, c=Math.cos(a), s=Math.sin(a);
@@ -64,6 +69,8 @@ export function aircraftShadows(root, sun) {
       uniforms.alpha.value=(.38-.28*night)*(1-T.MathUtils.smoothstep(height,0,75));
       uniforms.contact.value=1-T.MathUtils.smoothstep(height,0,2);
       uniforms.noseDown.value=1-T.MathUtils.smoothstep((nose+main)*Math.sin(pitch),0,1.2);
+      // Keep the projection above every thin pavement and paint layer. Its
+      // perceived elevation comes from the shader offset, not this carrier.
       shade.position.set(p.x,.32,p.z);
       shade.rotation.y=plane.rotation.y;
     };
