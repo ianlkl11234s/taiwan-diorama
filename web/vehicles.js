@@ -202,20 +202,35 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
     return mesh;
   }
   const bodies=batch(parts,false),lights=batch(bulbs,true), matrix=new THREE.Matrix4();
-  function update(seconds,night=0) {
-    if(!fleet.length) return;
-    for(const v of fleet) {
+  function poseAt(v,seconds) {
       const t=wrap(v.phase+wrap(seconds,LOOP_SECONDS)*v.cycles/LOOP_SECONDS,1);
       const age=wrap(seconds-v.departure,LOOP_SECONDS)+v.slot*LOOP_SECONDS;
       const distance=v.schedule?v.schedule.position(age):t*(v.path.length+2*v.margin);
-      v.path.pose(distance-v.margin,v.L*.34,v.m);
+      return v.path.pose(distance-v.margin,v.L*.34,v.m).elements;
+  }
+  // Sweep the entire stripe, including the waiting area, against both
+  // scheduled and free traffic. The circumscribed radius covers bus tails.
+  function clear(mark,start) {
+    const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle);
+    for (const v of fleet) {
+      const radius=Math.hypot(v.L/2,1.25)+.5;
+      for (let i=-30;i<=Math.ceil((mark.duration+1.5)*24);i++) {
+        const m=poseAt(v,start+i/24),x=m[12]-mark.x,y=-m[14]-mark.y;
+        if (Math.abs(x*dx+y*dy)<radius+1.55 && Math.abs(y*dx-x*dy)<radius+mark.length/2) return false;
+      }
     }
-    lights.material.color.setScalar(.84+night*2.8);
+    return true;
+  }
+  function update(seconds,night=0,power=1) {
+    if(!fleet.length) return;
+    for(const v of fleet) poseAt(v,seconds);
+    lights.visible=power>0;
+    lights.material.color.setScalar((.84+night*2.8)*power);
     for(const [mesh,rows] of [[bodies,parts],[lights,bulbs]]) {
       rows.forEach(({vehicle,local},i)=>mesh.setMatrixAt(i,matrix.multiplyMatrices(vehicle.m,local)));
       mesh.instanceMatrix.needsUpdate=true;
     }
   }
   update(0);
-  return {group,update,controlled:fleet.filter(v=>v.schedule).length,cars:fleet.length,buses:fleet.filter(v=>v.bus).length};
+  return {group,update,clear,controlled:fleet.filter(v=>v.schedule).length,cars:fleet.length,buses:fleet.filter(v=>v.bus).length};
 }

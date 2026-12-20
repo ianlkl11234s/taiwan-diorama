@@ -5,10 +5,22 @@ import { T101 } from './geometry.js';
 // 迎接 2026 的五段縮時示意。每段只繪製自己的一組光跡，不在主執行緒更新粒子。
 export const chapters=['大航海時代','民主時代','台味節奏','科技之島','多元的土地'];
 export const duration=30;
+// 互動煙火也使用這個毫秒→秒的時基與可重播亂數序列。
+export const SPARK_CLOCK_SECONDS = 0.001;
+export function sparkRandom(seed) {
+  let state = seed >>> 0;
+  return () => ((state = Math.imul(state, 1664525) + 1013904223 >>> 0) / 4294967296);
+}
+
+// Shared three-dimensional shell. Keep the original draw order for 101.
+export function shellVector(rand,angle,radius,ring=false,phase=0) {
+  const v=ring ? .16*Math.sin(angle+phase) : rand()*2-1;
+  const r=radius*(ring ? .98+.04*rand() : .56+.5*rand()), w=Math.sqrt(1-v*v)*r;
+  return [w*Math.cos(angle),v*r,w*Math.sin(angle)];
+}
 
 export function createSpark101(parent,tower,base,bldGeo,blds) {
-  let seed=20260101;
-  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  const rand=sparkRandom(20260101);
   const tau=Math.PI*2, gold=0xffbb53, ivory=0xffefd0, red=0xff3832, jade=0x57f5ae, ice=0x70d6ff;
   const palette=[[gold,ivory,jade],[red,red,ivory],[0xff5876,gold,ivory],[ice,jade,ivory],[gold,gold,ivory]];
   const origin=[],travel=[],timing=[],tint=[],ranges=[];
@@ -54,9 +66,8 @@ export function createSpark101(parent,tower,base,bldGeo,blds) {
       const color=colors[k%3], radius=ring?141:68+rand()*52;
       cue(.18+k*.61,color,.17,true);
       for(let j=0;j<160;j++) {
-        const angle=tau*j/160, v=ring ? .16*Math.sin(angle+a):rand()*2-1;
-        const r=radius*(ring ? .98+.04*rand():.56+.5*rand()), w=Math.sqrt(1-v*v)*r;
-        spark(ring?0:x,y,ring?0:z,w*Math.cos(angle),v*r+36,w*Math.sin(angle),
+        const [dx,dy,dz]=shellVector(rand,tau*j/160,radius,ring,a);
+        spark(ring?0:x,y,ring?0:z,dx,dy+36,dz,
           .18+k*.61+rand()*.075,1.45+rand()*.68,j%8?color:ivory,2.1+rand()*1.6,ring||part===2?0:.16);
       }
     }

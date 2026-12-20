@@ -8,6 +8,7 @@ import { vehicles } from './vehicles.js';
 import { roadDetails } from './road-details.js';
 import { motionMask } from './city-motion.js';
 import { rollingStock } from './trains.js';
+import { pedestrianCrossings } from './crossings.js';
 
 const lineColor = { WENHU:0xab7748, MRT:0x258f85, LRT:0x8cab52, THSR:0xe7863c, TRA:0x4e8199, CABLE:0xa94744 };
 const concrete=0xbebcb1, trim=0xf1efe5, steel=0x52616b, glass=0x537885;
@@ -124,12 +125,13 @@ export async function makeTransit(ctx) {
   const args={...ctx,...data};
   const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails(args);
   const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals});
+  const crossings=pedestrianCrossings({candidates:streets.crossings,clear:cars.clear,lowPower:ctx.lowPower});
   const clip=motionMask(surf.half,ring);
   clip(stock.group); clip(tracks.group); clip(cars.group);
   const rail=new THREE.Group();
   rail.add(tracks.group,stationModels(data.stations,ctx),stock.group);
-  group.add(rail,details.group,streets.group,cars.group);
-  const counts={movingTrains:stock.moving,movingCabins:tracks.moving,cars:cars.cars,signalVehicles:cars.controlled,roadBuses:cars.buses,streets:streets.counts,...tracks.counts,...details.counts,trains:stock.trains,stations:data.stations.length,
+  group.add(rail,details.group,streets.group,cars.group,crossings.group);
+  const counts={movingTrains:stock.moving,movingCabins:tracks.moving,cars:cars.cars,signalVehicles:cars.controlled,roadBuses:cars.buses,pedestrianBatches:crossings.plan.length,pedestrians:crossings.plan.reduce((n,b)=>n+b.people,0),streets:streets.counts,...tracks.counts,...details.counts,trains:stock.trains,stations:data.stations.length,
     underground:data.tunnels,unknown:data.unknown,systems:[...new Set(data.lines.map(l=>l.sys))]};
   const palette=new Map();
   group.traverse(mesh=>{
@@ -155,13 +157,14 @@ export async function makeTransit(ctx) {
   }
   function show(r,d,roads) {
     group.visible=r||d||roads;
-    streets.group.visible=cars.group.visible=roads;
+    streets.group.visible=cars.group.visible=crossings.group.visible=roads;
     rail.visible=r;
     detailsOn=details.group.visible=d;
     const list=[];
     if (r && counts.lines) list.push('軌道 '+counts.lines+' 段','站棚 '+counts.stations);
     if (roads && cars.cars) list.push('車輛 '+cars.cars);
     if (roads && streets.counts.crossings) list.push('行穿線 '+streets.counts.crossings);
+    if (roads && crossings.plan.length) list.push('過街 '+crossings.plan.reduce((n,b)=>n+b.people,0)+' 人');
     if (d) {
       if (counts.bikeStations) list.push('YouBike '+counts.bikeStations);
       if (counts.buses) list.push('公車站 '+counts.buses);
@@ -177,15 +180,15 @@ export async function makeTransit(ctx) {
     ...details.views.sort(nearFirst).filter((v,i,all)=>all.findIndex(w=>w.label===v.label)===i).slice(0,20),
   ];
   const fine=tracks.group.children.filter(m=>['軌枕','架空電線','文湖線導軌','鋼軌'].includes(m.name));
-  function animate(seconds,night) {
+  function animate(seconds,night,power=1) {
     if (!group.visible) return;
     if(rail.visible) {
       stock.update(seconds);
       tracks.update(seconds);
     }
     if(cars.group.visible) {
-      cars.update(seconds,night);
-      streets.animate?.(seconds,night);
+      cars.update(seconds,night,power);
+      streets.animate?.(seconds,night,power);
     }
   }
   function moving() {
@@ -255,5 +258,5 @@ export async function makeTransit(ctx) {
     }
     return best;
   }
-  return {group,style,counts,show,views,update,cameraFor,animate,moving};
+  return {group,style,counts,show,views,update,cameraFor,animate,moving,crossings};
 }

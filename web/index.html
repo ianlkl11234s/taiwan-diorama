@@ -255,6 +255,18 @@
   #curtain small { font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
   #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
   body.viewing #nav { display: flex; }
+  .layout-study #nav { gap:6px; }
+  .layout-study #nav .pill { min-height:36px; border-radius:5px; background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 94%,#fff 6%),var(--panel)); border-color:var(--edge); border-top-color:var(--edge-top); box-shadow:0 9px 24px #0002,0 1px 0 #fff2 inset; }
+  .layout-study #nav .pill:hover { background:var(--chip); border-color:var(--ink-soft); }
+  @media(max-width:700px) {
+    .layout-study #nav { flex-direction:column; align-items:flex-end; top:12px; right:12px; gap:4px }
+    .layout-study #nav .fold { display:none }
+    .layout-study #nav.open .fold { display:block; opacity:1!important; pointer-events:auto!important; transform:none; min-height:44px; width:118px }
+    .layout-study #navFold { order:-1; width:44px; height:44px; font-size:0 }
+    .layout-study #navFold::after { content:'•••'; font-size:14px }
+    .layout-study #nav.open #navFold::after { content:'×'; font-size:22px }
+    .layout-study #switcher.on { z-index:7; opacity:1!important; pointer-events:auto!important; transform:none }
+  }
   #switcher { top: 62px; right: 24px; width: 260px; padding: 16px; display: none; z-index: 6; }
   #switcher.on { display: block; }
   #switcher.side { right: 272px; }
@@ -274,6 +286,69 @@
     #panel h1 { font-size: 22px; }
     #nav { top: 14px; right: 14px; }
     #switcher { right: 14px; left: 14px; width: auto; }
+  }
+
+  /* B：低圓角黑白液態玻璃；選點、城市時刻與生成流程共用同一套密度。 */
+  #panel, #progress .box, #qualityLegend, #basemapPick, #qualityBtn, #switcher {
+    border-color: var(--edge); border-top-color: var(--edge-top); border-radius: 7px;
+    background: linear-gradient(145deg, color-mix(in srgb, var(--panel) 95%, #fff 5%), var(--panel));
+    box-shadow: 0 18px 44px rgba(0,0,0,.16), 0 1px 0 rgba(255,255,255,.55) inset;
+    backdrop-filter: blur(18px) saturate(1.06); -webkit-backdrop-filter: blur(18px) saturate(1.06);
+  }
+  #panel { width: 304px; gap: 12px; padding: 16px 16px 14px; }
+  #panel[data-stage="1"] { padding: 9px 11px 9px 14px; min-width: 240px; }
+  #panel h1 { font-size: 22px; }
+  #panel p.lead { margin-top: 6px; line-height: 1.6; }
+  #exploreTabs { gap: 3px; padding: 3px; border-radius: 4px; }
+  #exploreTabs button { padding: 6px 8px; border-radius: 3px; }
+  #exploreTabs button[aria-selected="true"] { background: var(--chip-on); color: var(--chip-on-ink); box-shadow: 0 1px 0 rgba(255,255,255,.65) inset; }
+  #cityMoments { gap: 7px; }
+  .moment-list { gap: 5px; }
+  .moment-card { gap: 2px; padding: 10px 36px 10px 11px; border-radius: 4px; background: color-mix(in srgb, var(--chip) 80%, transparent); }
+  .moment-card:hover { background: var(--chip); border-color: var(--line); }
+  .moment-card strong { font-size: 13px; }
+  .stage-seg, #panelMoreBtn, .card, #qualityBadge, #drawCtrl, #drawBtns button, #qualityLegend .ql-head button, #qualityLegend .ql-picks button { border-radius: 4px; }
+  #go { margin-top: 0; padding: 9px; border-radius: 4px; background: #efd698; color: #1a1916; box-shadow: 0 1px 0 rgba(255,255,255,.75) inset; }
+  #go:hover { background: #f5dda1; }
+  @media (min-width:701px) {
+    #presets { max-height:clamp(106px,calc(100dvh - 540px),320px); overflow-y:auto; scrollbar-width:thin }
+    #panel { scroll-padding-bottom:55px }
+    #go { position:sticky; bottom:0; box-shadow:0 0 0 5px #faf9f6 }
+  }
+  #mapTools { top: 18px; right: 18px; gap: 6px; }
+  #basemapPick { padding: 3px; }
+  #basemapPick button { padding: 5px 8px; }
+  #qualityBtn { padding: 6px 9px; border-radius: 4px; }
+  #qualityLegend { top: 78px; right: 18px; padding: 11px 12px; }
+  #mapHud { right: 20px; top: 51px; }
+  #progress { background: rgba(244,243,240,.56); backdrop-filter: blur(12px) saturate(1.04); -webkit-backdrop-filter: blur(12px) saturate(1.04); }
+  #progress .box { width: 304px; padding: 25px 27px 22px; }
+  #progress.exhibit { background: radial-gradient(ellipse at 50% 42%, rgba(252,251,247,.92), rgba(238,234,226,.86)); }
+  #progress.exhibit .box { box-shadow: none; }
+  #steps { margin: 20px 0 15px; line-height: 1.95; }
+  #hint { border-radius: 4px; padding: 8px 14px; }
+  @media (max-width: 700px) {
+    #panel { width:auto; max-height: 54dvh; border-radius: 7px 7px 0 0; padding: 17px 16px calc(12px + env(safe-area-inset-bottom)); gap: 11px; }
+    #panel h1 { font-size: 20px; }
+    #panel .lead { display:none }
+    #panel .stage-seg button { padding:8px 10px }
+    #panel #presets { grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:40%; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin }
+    #presets .card { scroll-snap-align:start }
+    #go { min-height:42px; position:sticky; bottom:0; box-shadow:0 0 0 5px #faf9f6,0 5px 16px #0002 }
+    #panel { scroll-padding-bottom:60px }
+    #panel[data-stage="1"] { left: 12px; right: auto; bottom: 12px; width: auto; min-width: 0; border-radius: 6px; padding: 8px 10px 8px 12px; }
+    #panel[data-stage="1"] #exploreTabs { display: none; }
+    #exploreTabs button { min-height: 36px; padding: 6px; }
+    .moment-card { min-height: 44px; padding: 9px 34px 9px 10px; }
+    #mapTools { top: 12px; right: 12px; gap: 4px; }
+    #basemapPick { max-width: calc(100vw - 24px); overflow-x: auto; }
+    #basemapPick button { min-height: 36px; padding: 5px 7px; }
+    #qualityBtn { min-height: 36px; padding: 6px 8px; }
+    #qualityLegend { top: 60px; right: 12px; width: min(256px, calc(100vw - 24px)); box-sizing: border-box; }
+    #mapHud { right: 14px; top: 54px; font-size: 10px; }
+    #progress .box { width: min(78vw, 304px); padding: 22px 22px 19px; }
+    #progress.exhibit .box { width: min(92vw, 620px); padding: 0; }
+    #progress.exhibit #chapters, #progress.exhibit #bar { width: min(86vw, 355px); }
   }
 </style>
 </head>

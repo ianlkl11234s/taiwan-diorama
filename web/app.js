@@ -1502,6 +1502,9 @@ function getWorker() {
   worker.onerror = (e) => { e.preventDefault?.(); for (const w of genWait.values()) w({ type: 'error', code: 'worker', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
 }
+const toolLayout=new URLSearchParams(location.search).get('ui');
+const study=toolLayout==='b' || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
+if (study) document.body.classList.add('layout-study');
 function viewerURL(p) {
   return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${p.shot ? '#' + p.shot : ''}`;
 }
@@ -1696,7 +1699,15 @@ function openPack(p) {
 }
 function showPack(p, release, started) {
   state.current = p;
-  if (STATIC) history.replaceState(null, '', shareURL(p, state.style));   // 網址列就是分享連結
+  if (STATIC) {
+    const url=new URL(shareURL(p,state.style));
+    if (study) {
+      const params=new URLSearchParams(location.search);
+      url.searchParams.set('ui',params.get('ui') || toolLayout);
+      if(params.has('compare')) url.searchParams.set('compare','1');
+    }
+    history.replaceState(null,'',url);
+  }
   Object.assign(state, { lon: p.center.lon, lat: p.center.lat, size: p.size_m / 1000, title: p.title });
   $('switcher').classList.remove('on');
   $('cTitle').textContent = p.title || p.name;
@@ -1841,7 +1852,13 @@ function setNavFolded(f) {
   const ui = viewerUI();
   if (ui?.layout() === 'b') ui.fold(f);   // 側邊版面：模型頁的控制面板跟著收
 }
-$('navFold').onclick = () => setNavFolded(!$('toMap').classList.contains('folded'));
+$('navFold').onclick = () => {
+  if (study && matchMedia('(max-width:700px)').matches) {
+    const open=$('nav').classList.toggle('open');
+    $('navFold').setAttribute('aria-expanded',String(open));
+  } else setNavFolded(!$('toMap').classList.contains('folded'));
+};
+if (study) $('navFold').setAttribute('aria-label','地點與分享選單');
 setNavFolded(!!localStorage.getItem('diorama.navFolded'));
 
 // 給截圖腳本用

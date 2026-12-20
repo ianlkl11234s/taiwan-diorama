@@ -57,6 +57,12 @@
   #xinyiViews .seg { display: flex; }
   #xinyiViews button { flex: 1; font-size: 10.5px; padding: 4px 2px; }
   #barMoreBtn:hover { border-color: var(--ink-soft); color: var(--ink); }
+  #direction > .lbl { display:block; margin:5px 0 }
+  #direction > label { margin-right:8px }
+  .fireworks-controls { margin:6px 0; border:1px solid #8886; padding:8px; min-width:0; font-size:11px }
+  .fireworks-controls label { display:flex; align-items:center; gap:5px; margin:6px 0 }
+  .fireworks-controls input[type=range] { flex:1; min-width:0; width:60% }
+  .fireworks-controls div { display:flex; gap:4px; margin:5px 0 }
   #studioPanel summary { cursor:pointer; font-size:11px; padding:8px 0; font-weight:500; letter-spacing:.09em }
   #studioPanel .seg { display:flex; margin:4px 0 7px }
   #studioPanel button, #lensPicker button { flex:1; padding:5px 2px; font-size:10px }
@@ -331,6 +337,16 @@
     </div>
     <details id="studioPanel" class="drawer">
       <summary>攝影棚與鏡頭</summary>
+      <div id="direction">
+        <span class="lbl">城市放映 · 48 秒</span>
+        <label class="chk"><input id="dayFilm" type="checkbox">日夜縮時</label>
+        <label class="chk"><input id="cameraFilm" type="checkbox">緩慢運鏡 · 移軸</label>
+        <div class="seg"><button id="filmPlay">播放</button><button id="filmStart">從頭播放</button></div>
+        <label class="chk"><input id="filmLoop" type="checkbox" checked>循環放映</label>
+        <div class="seg"><button id="grow">城市生長 · 12 秒</button><button id="skipGrowth" hidden>跳過</button></div>
+        <label class="chk"><input type="checkbox" id="fireOn">奇景 · 夜間演出</label>
+        <div id="fireworksPanel" hidden></div>
+      </div>
     <div class="grp">
       <span class="lbl">焦段 · 35 mm 等效</span>
       <div class="seg" id="lensPicker" role="group" aria-label="鏡頭焦段">
