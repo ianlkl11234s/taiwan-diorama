@@ -3,6 +3,7 @@
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
 import { auditSites, coverAt } from './worldcover.js';
 import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from './landscapes.js';
+import { airportLimit } from '../places/limits.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
 import pc from 'polygon-clipping';
@@ -78,7 +79,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const o = { ...DEFAULTS, ...params };
   const { lon, lat } = o;
   const size = o.size_m;
-  const maxKm = nearGuishan(lon, lat) ? guishan.size : 3;
+  const maxKm = nearGuishan(lon, lat) ? guishan.size : airportLimit(lon,lat);
   if (!(size >= 800 && size <= maxKm * 1000)) throw new BuildError('size', `邊長要在 0.8–${maxKm} km 之間`);
   const half = size / 2;
   const P = tmerc(lon, lat);

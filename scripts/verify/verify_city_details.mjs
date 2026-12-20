@@ -35,3 +35,16 @@ city.group.traverse((object) => {
 });
 assert.equal(cityDetails({ points, pois, blds, roads, picker, surf, inside: () => false }).group.children.length, 0);
 console.log('city details verification passed', city.counts);
+
+// Ordinary fittings must not compete with landmarks, shops or existing roof equipment.
+const parcel = [building(0), {...building(26),lm:'custom'}, {...building(52),t:true}];
+const fixtures = { blds:parcel, roads, surf, picker:new BuildingPicker(parcel),tops:[16,16,16] };
+const base = cityDetails(fixtures);
+assert.equal(base.counts.district.roofs,1);
+assert.equal(base.counts.district.fronts,1);
+assert(base.group.getObjectByName('urban-fittings').instanceMatrix.array.every(Number.isFinite));
+const occupied = cityDetails({...fixtures,feats:{tanks:[[0,0,1,2,0]]}});
+assert.equal(occupied.counts.district.roofs,0);
+assert.equal(cityDetails({...fixtures,inside:()=>false}).counts.district.fronts,0);
+assert.equal(cityDetails({...fixtures,roads:[]}).counts.district.fronts,0);
+assert(cityDetails({...fixtures,lowPower:true}).group.getObjectByName('urban-fittings').count<=950);

@@ -1,4 +1,5 @@
 import { landscapeLabels } from './landscape-labels.js';
+import { preparePlaces } from './places-adapter.js';
 import lmCfg from './landmarks.json';
 import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
 import { localLandscapes } from './gen/landscapes.js';
@@ -189,10 +190,13 @@ let section = surf;
 let bedMin = 0;
 const KS = meta.size_m / 2400;
 const trails = hasPackedTrails ? hikingData : prepareTrails(await hikingData, roads);
-const trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float32Array(tBuf), trails);
+let trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float32Array(tBuf), trails);
 
 const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails);
 cutRoads(surf, groundTex.userData.image, CURB_M);
+const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta})
+  .catch(error=>{console.warn('精選地點載入失敗，保留一般街區',error);return null;});
+if (placePlan) trees=placePlan.grade(trees);
 
 for (const ck of meta.checks || []) {
   const z = grid.bicubic(ck.x, ck.y) + BASE;
@@ -1004,6 +1008,15 @@ function ensurePostTargets() {
 }
 
 function renderMain(poster = false, ambient = false) {
+  // At kilometre distances a fixed 20 m near plane cannot distinguish
+  // turf, pavement and paint. Keep the near plane inside clear air, with
+  // headroom for aircraft, and retain the original range at street level.
+  if (places?.airfield) {
+    const dist=camera.position.distanceTo(controls.target);
+    const clear=camera.position.y-model.position.y-(maxTopM+160)*S*model.scale.y;
+    const near=Math.max(Math.min(.02,dist*.038), Math.min(dist*.32,clear*.6));
+    if (camera.near!==near) { camera.near=near; camera.updateProjectionMatrix(); }
+  }
   const useBloom = bloomStrength > 0.015;
   const photo = focusMode === 'lens';
   if (focusMode === 'off' && !useBloom && !crowdMode) {
@@ -2093,6 +2106,7 @@ function syncLandmarkColor() {
   const on = landmarkChoice ?? (!current.palette && !['ink','card'].includes(current.id) && !(tower101 && current.id === 'white'));
   $('lmColorChk').checked = on;
   exprUniforms.uLandmarkColor.value = on ? 1 : 0;
+  places?.restyle();
   dirty = true;
 }
 let homeBid = -1;
@@ -3152,7 +3166,6 @@ function setStyle(id) {
   if (next !== current) setGlass(next.id === 'fog', true);
   current = next;
   transitLayer?.style(current);
-  places?.restyle();
   $('streetNote').hidden = current.id !== 'city';
   syncLandmarkColor();
   const M = materialsFor(current);
@@ -3632,6 +3645,9 @@ let transitLayer, loadingTransit, readyPois;
 // a frame, independent of requestAnimationFrame cadence, loading time or tab focus.
 const cityMotion=$('cityMotion');
 let cityTime=0, lastCityTick=null, filmFrame=null;
+// Airport turnarounds span several 48 s city cycles. Movie scrubbing and
+// fixed-frame exports use their own absolute sample instead of wall time.
+let cityEpoch=0;
 // Session B owns placement and disposal. The viewer owns the only clock.
 const cityLayers=new Set();
 function attachCityLayer(layer,anchor) {
@@ -4056,7 +4072,10 @@ function tickCity(now,night) {
     if (cityTime>=48 && directing() && !filmLoop.checked) {
       cityTime=1151/24;
       cityMotion.checked=false;
-    } else cityTime%=48;
+    } else {
+      cityEpoch+=48*Math.floor(cityTime/48);
+      cityTime%=48;
+    }
   }
   lastCityTick=playing?now:null;
   directFrame();
@@ -4073,6 +4092,7 @@ cityMotion.onchange=()=>{
 function setCityFrame(index) {
   if(index!==null && (!Number.isSafeInteger(index) || index<0)) throw new RangeError('city frame');
   filmFrame=index;
+  if (index!==null) cityEpoch=0;
   lastCityTick=null;
   if (opening && index!==null) openingSeconds=index/24;
   else if(index!==null) cityTime=(index%1152)/24;
@@ -4132,7 +4152,7 @@ async function syncTransit() {
       if (!reduceMotion) { cityMotion.checked=true; cityMotion.onchange(); }
     }
     if(v.train) {
-      cityTime=0;
+      cityTime=cityEpoch=0;
       lastCityTick=null;
       filmFrame=null;
       transitLayer.animate(0,windowUniforms.uNight.value,cityPower.value);
@@ -4191,7 +4211,12 @@ function bestView(mode = 'wide') {
   setView('recommended');
 }
 $('composition').onchange = e => {
-  bestView(e.target.value);
+  if (e.target.value.startsWith('place-')) {
+    const v=places.frame(Number(e.target.value.slice(6)));
+    const [x,y,z]=v.target;
+    VIEWS.place={az:152,el:32,dist:v.dist,target:[x,y*exag,z]};
+    setView('place');
+  } else bestView(e.target.value);
   e.target.value = '';
   wakeFrame();
 };
@@ -4571,7 +4596,7 @@ function frame(now) {
     if (walkers) walkers.visible=false;
     if (advancing || dirty) renderer.shadowMap.needsUpdate=true;
   }
-  if (places) places.setProgress(opening ? openingSeconds/opening.duration : 1);
+  if (places) places.setProgress(opening ? openingSeconds/opening.duration : 1,nightK);
   const moved = !resting && controls.update();
   if (!perfRec) updateResolution(now);
   viewChanged=false;
@@ -4603,7 +4628,7 @@ function frame(now) {
     facades.receiveShadow = true;
     model.add(facades);
   }
-  if ((facades || transitLayer) && (!resting || dirty)) {
+  if (!places?.airfield && (facades || transitLayer) && (!resting || dirty)) {
     const dist = camera.position.distanceTo(controls.target);
     const near = Math.min(0.02, dist * 0.038);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -4875,13 +4900,22 @@ const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));
 tTime = tTimeTarget;
 setStyle(initStyle);
+if (placePlan) {
+  places=placePlan.mount({model,sun:exprUniforms.uSunDir.value,theme:()=>({...current,colorLandmarks:$('lmColorChk').checked}),attachCityLayer,
+    clock:t=>filmFrame!==null ? t : movie?.active ? movie.time : cityEpoch+t});
+  places.views.forEach((v,i)=>$('composition').add(new Option(v.label,'place-'+i)));
+  if (places.state().moving) $('cityMotion').nextElementSibling.textContent=
+    places.state().active.includes('port') ? '城市動態 · 船舶示意' : '城市動態 · 航班示意';
+  renderer.shadowMap.needsUpdate=true;
+  addEventListener('pagehide',e=>{if(!e.persisted) places.dispose();});
+}
 $('direction').hidden=!!momentId;
-cityMotion.checked=!momentId && !reduceMotion && !lowPower && current.id==='city';
+cityMotion.checked=!momentId && !reduceMotion && !lowPower && (current.id==='city' || !!places?.state().moving);
 setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fog', true);
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
 if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);
 if (!momentId) {
-  const layout=new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('ui');
+  const layout=new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('ui') ?? 'b';
   if (layout==='b' || (import.meta.env.DEV && /^[ac]$/.test(layout))) {
     const showTool=(await import('./layout-study.js')).mountStudy(layout,(x,y)=>{
       // The comparison variants alone need projection offsets.
@@ -4893,14 +4927,6 @@ if (!momentId) {
     const {createMovie}=await import('./movie.js');
     await import('./movie.css');
     installMovie(showTool,createMovie);
-    const {mountPlaces}=await import('./places-adapter.js');
-    const panel=document.createElement('div');
-    panel.id='placePanel';
-    $('cityPanel').before(panel);
-    places=mountPlaces({model,project:(lon,lat)=>P_PROJ.fwd(lon,lat),half,clipRing,
-      ground:(x,y)=>surfaceHeight(surf,x,y),sea:SEA,theme:()=>current,attachCityLayer,
-      redraw:()=>{dirty=true;wakeFrame();},panel});
-    addEventListener('pagehide',e=>{if(!e.persisted) places.dispose();});
   }
 }
 if (automatic && !qParams.has('view') && !qParams.has('studio')) bestView();

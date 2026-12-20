@@ -385,7 +385,7 @@ export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
 
   surf.splits = maxErr > 0 || clipRing?.length >= 3 ? new Uint8Array(M * M) : null;
   if (!clipRing || clipRing.length < 3) {
-    if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr, null, null, surf.splits), 1));
+    if (maxErr > 0) g.setIndex(new THREE.BufferAttribute(rtinIndex(E, M, maxErr, surf.gradeVerts, null, surf.splits), 1));
     const ao = new THREE.DataTexture(new Uint8Array(M * M).fill(255), M, M, THREE.RedFormat, THREE.UnsignedByteType);
     ao.magFilter = ao.minFilter = THREE.LinearFilter;
     ao.needsUpdate = true;
@@ -398,7 +398,7 @@ export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
   const fullNor = g.attributes.normal.array;
   const inV = rasterizeRingMask(ring, half, N);
   const cellState = new Uint8Array(N * N); // 0=OUT 1=IN 2=EDGE
-  const forceV = new Uint8Array(M * M);
+  const forceV = surf.gradeVerts ? new Uint8Array(surf.gradeVerts) : new Uint8Array(M * M);
 
   // 先依 4 角分類，再把輪廓邊界經過的網格都標為 EDGE（確保微小突角不漏掉）
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
