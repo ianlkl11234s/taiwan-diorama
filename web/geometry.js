@@ -919,26 +919,62 @@ export class Solids {
   }
 }
 
-// 廟宇屋頂：四坡歇山屋面＋兩端起翹燕尾屋脊
-function templeRoof(sol, b, bid, top) {
-  const tile = [0.48, 0.105, 0.054];
-  const r = b.rect, L = r.L, W = r.W, co = Math.cos(r.ang), si = Math.sin(r.ang);
-  const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
-  const o = 0.6, rise = Math.max(1.5, 0.32 * W), lr = L * 0.32;
-  const e = [at(-L / 2 - o, -W / 2 - o, top), at(L / 2 + o, -W / 2 - o, top), at(L / 2 + o, W / 2 + o, top), at(-L / 2 - o, W / 2 + o, top)];
-  const ra = at(-lr, 0, top + rise), rb = at(lr, 0, top + rise);
-  sol.quad(e[0], e[1], rb, ra, bid, 0, top, tile);
-  sol.quad(e[2], e[3], ra, rb, bid, 0, top, tile);
-  sol.tri(e[1], e[2], rb, bid, 0, top, tile);
-  sol.tri(e[3], e[0], ra, bid, 0, top, tile);
-  const ridge = [];
-  const ext = L / 2 + o * 0.6, curl = Math.max(0.9, 0.18 * W);
-  for (let k = 0; k <= 12; k++) {
-    const u = -ext + (2 * ext * k) / 12;
-    const t = Math.max(0, (Math.abs(u) - lr) / (ext - lr));
-    ridge.push(at(u, 0, top + rise + 0.35 + curl * t * t));
+// 廟宇屋頂：凹曲歇山屋面、起翹簷角與燕尾脊；深長的廟沿縱深分殿。形制依臺灣廟宇通例，非逐座查證。
+const TEMPLE = { tile: [0.43, 0.098, 0.047], ridge: [0.055, 0.17, 0.15], trim: [0.62, 0.40, 0.13], gable: [0.62, 0.50, 0.36] };
+function templeHall(sol, at, L, W, top, bid) {
+  const o = Math.min(0.9, W * 0.08), rise = Math.min(5.2, Math.max(1.5, 0.34 * W)), hip = 0.42;
+  const U = L / 2 + o, V = W / 2 + o, inset = Math.min(V * hip, L * 0.2), curl = Math.min(0.9, 0.05 * W + 0.2);
+  const hu = (t) => U - inset * Math.min(1, t / hip), hv = (t) => V * (1 - t);
+  const lift = (q, t) => curl * Math.max(0, (Math.abs(q) - 0.6) / 0.4) ** 2 * Math.max(0, 1 - t / hip);
+  const z = (t) => top + rise * (0.62 * t + 0.38 * t * t);
+  const T = [0, 0.2, hip, 0.7, 1], Q = [-1, -0.8, -0.6, 0.6, 0.8, 1];
+  for (let i = 0; i < 4; i++) {
+    const t0 = T[i], t1 = T[i + 1];
+    for (let k = 0; k < 5; k++) {
+      const a = Q[k], b = Q[k + 1];
+      for (const f of [-1, 1]) sol.quad(at(-f * a * hu(t0), f * hv(t0), z(t0) + lift(a, t0)), at(-f * b * hu(t0), f * hv(t0), z(t0) + lift(b, t0)),
+        at(-f * b * hu(t1), f * hv(t1), z(t1) + lift(b, t1)), at(-f * a * hu(t1), f * hv(t1), z(t1) + lift(a, t1)), bid, 0, top, TEMPLE.tile);
+      if (i < 2) for (const f of [-1, 1]) sol.quad(at(f * hu(t0), f * a * hv(t0), z(t0) + lift(a, t0)), at(f * hu(t0), f * b * hv(t0), z(t0) + lift(b, t0)),
+        at(f * hu(t1), f * b * hv(t1), z(t1) + lift(b, t1)), at(f * hu(t1), f * a * hv(t1), z(t1) + lift(a, t1)), bid, 0, top, TEMPLE.tile);
+    }
   }
-  sol.sweep(ridge, Math.max(0.35, 0.05 * W), Math.max(0.5, 0.06 * W), bid, 0, top, tile);
+  const lr = hu(1);
+  for (const f of [-1, 1]) {
+    const g = (t, side) => at(f * lr, f * side * hv(t), z(t));
+    sol.quad(g(hip, -1), g(hip, 1), g(0.7, 1), g(0.7, -1), bid, 0, top, TEMPLE.gable);
+    sol.tri(g(0.7, -1), g(0.7, 1), at(f * lr, 0, z(1)), bid, 0, top, TEMPLE.gable);
+    for (const v of [-1, 1]) sol.sweep([[1, 0.72], [0.7, 0.7], [hip, hip]].map(([t]) => at(f * (lr - 0.1), v * hv(t), z(t) + 0.3)).concat([[0.2], [0]].map(([t]) => at(f * hu(t), v * hv(t), z(t) + lift(1, t) + 0.3))), 0.3, 0.32, bid, 0, top, TEMPLE.ridge);
+  }
+  // 主脊：彩色脊身，兩端向上翹成燕尾。
+  const line = (h) => Array.from({ length: 13 }, (_, k) => {
+    const u = (k / 6 - 1) * (lr + 0.7), e = Math.max(0, (Math.abs(u) / (lr + 0.7) - 0.55) / 0.45);
+    return at(u, 0, z(1) + h + Math.min(2.2, 0.1 * L + 0.4) * e * e);
+  });
+  sol.sweep(line(0.55), 0.42, 0.6, bid, 0, top, TEMPLE.trim);
+  sol.sweep(line(0.78), 0.56, 0.24, bid, 0, top, TEMPLE.ridge);
+}
+function templeRoof(sol, b, bid, top) {
+  const r = b.rect, co = Math.cos(r.ang), si = Math.sin(r.ang);
+  const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
+  // 深長的平面：殿沿縱深排列，屋脊與正面平行；其餘沿短邊並列。
+  const deep = r.L > r.W * 1.3 && r.W >= 9, span = deep ? r.L : r.W, wide = deep ? r.W : r.L;
+  const n = Math.max(1, Math.min(4, Math.round(span / Math.max(11, Math.min(16, wide * 0.7))))), depth = span / n;
+  for (let i = 0; i < n; i++) {
+    const c = (i + 0.5) * depth - span / 2;
+    templeHall(sol, deep ? (u, v, z) => at(c - v, u, z) : (u, v, z) => at(u, v + c, z), wide, depth, top, bid);
+  }
+  // 較高的殿身加一圈下簷。
+  if (b.h > 8.5) {
+    const z = top - b.h + 5.5, out = 1.5, H = [r.L / 2, r.W / 2], C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const inner = C.map(([x, y]) => at(x * H[0], y * H[1], z + 0.95)), outer = C.map(([x, y]) => at(x * (H[0] + out), y * (H[1] + out), z));
+    const under = outer.map(([x, y, q]) => [x, y, q - 0.22]);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      sol.quad(outer[i], outer[j], inner[j], inner[i], bid, 0, z, TEMPLE.tile);
+      sol.quad(under[i], under[j], outer[j], outer[i], bid, 0, z, TEMPLE.trim);
+      sol.quad(under[j], under[i], at(C[i][0] * H[0], C[i][1] * H[1], z - 0.22), at(C[j][0] * H[0], C[j][1] * H[1], z - 0.22), bid, 0, z, TEMPLE.gable);
+    }
+  }
 }
 
 // 計算單棟建物外接矩形（fallback：若資料包未帶 rect，現場計算 OBB 近似）

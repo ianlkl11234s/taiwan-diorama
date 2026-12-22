@@ -30,5 +30,18 @@ for (let i = 0; i < 4000; i++) {
   const plain = town.reduce((best, b, id) => (pointInPoly(x, y, b.rings) && (best < 0 || b.h > town[best].h) ? id : best), -1);
   assert.equal(lookup.pick(x, y, 0), plain);
 }
+// Temple roofs of any proportion stay finite, face outwards and keep to a short overhang.
+for (const [L, D, h] of [[14, 10, 8], [44, 22, 11], [60, 14, 6], [9, 8, 4], [26, 25, 20]]) {
+  const t = box(-L / 2, -D / 2, L, D, h, { t: 1, rect: { cx: 0, cy: 0, L, W: D, ang: 0 } }), g = buildingGeometry([t], surf).attributes;
+  let rise = 0, tiles = 0;
+  for (let i = 0; i < g.position.count; i++) {
+    const [x, y, z] = [g.position.getX(i) * 1000, g.position.getY(i) * 1000, g.position.getZ(i) * 1000];
+    assert(Number.isFinite(x + y + z + g.normal.getX(i) + g.normal.getY(i)));
+    assert(Math.abs(x) <= L / 2 + 1.8 && Math.abs(z) <= D / 2 + 1.8, `roof ${L}x${D} overhangs too far`);
+    rise = Math.max(rise, y - h); if (Math.abs(g.aColor.getX(i) - 0.43) < 0.001) { tiles++; assert(g.normal.getY(i) > 0.2, 'tiled slopes face up'); }
+  }
+  assert(rise > 1.5 && rise < 9.5, `roof ${L}x${D} rises ${rise}`);
+  assert(tiles > 100);
+}
 for (const [a, b] of ['()', '{}']) assert.equal(FACADE_GLSL.split(a).length, FACADE_GLSL.split(b).length);
 console.log(JSON.stringify({ status: 'pass', walls: walls.flat().length / 2 }));

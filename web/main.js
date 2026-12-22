@@ -1555,6 +1555,11 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
         }
         if (hasLmCol > 0.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);
+          ${CITY_FACADE ? `if (vWall.y > 1.5 && vWall.y < 2.5 && vON.y > 0.3 && vON.y < 0.99) {
+            // 廟頂瓦壟順著坡向，遠處淡出。
+            float along = dot(vLP.xz, normalize(vec2(-vON.z, vON.x) + 1e-5));
+            diffuseColor.rgb *= 1.0 + 0.26 * cos(along * 11.4) * (1.0 - smoothstep(0.12, 0.42, fwidth(along)));
+          }` : ''}
         }
 
         if (uMode > 0.5 && uMode < 1.5) {
