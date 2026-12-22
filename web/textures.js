@@ -49,7 +49,7 @@ export function contactShadowTexture(size = 256) {
 export const TRAILS = new Set(['footway', 'path', 'steps', 'cycleway', 'track', 'bridleway']);
 export const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 
-export function groundMaskTexture(roads, land, half, W = 2048, trails = []) {
+export function groundMaskTexture(roads, land, half, W = 2048, trails = [], blds = []) {
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -67,6 +67,16 @@ export function groundMaskTexture(roads, land, half, W = 2048, trails = []) {
   // Maximum, not sum: two crossing footpaths must not add up to a carriageway.
   g.globalCompositeOperation = 'lighten';
   g.lineCap = g.lineJoin = 'round';
+  // Yards and alleys: the few metres around a building are paved, so close
+  // neighbours share one hard surface while open fields keep their soil.
+  g.strokeStyle = 'rgb(0,0,150)';
+  g.lineWidth = 7 * k;
+  g.beginPath();
+  for (const b of blds) if (b.on === undefined && !(b.min_h > 0) && b.rings[0].length > 2) {
+    b.rings[0].forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
+    g.closePath();
+  }
+  g.stroke();
   const sorted = [...roads].sort((a, b) => TRAILS.has(b.c) - TRAILS.has(a.c));
   for (const r of sorted) {
     const trail = TRAILS.has(r.c);

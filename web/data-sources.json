@@ -9,6 +9,7 @@
   "rail": "v2/rail_z14.pmtiles",
   "landscape": "v5/landscape.pmtiles",
   "transit": "v6/transit.pmtiles",
+  "streetscape": "v6/streetscape.pmtiles",
   "hiking": "v5/hiking_trails.pmtiles",
   "worldcover": "v5/worldcover.pmtiles",
   "watercover": "v5/watercover.pmtiles",

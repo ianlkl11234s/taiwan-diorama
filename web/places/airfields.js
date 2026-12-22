@@ -148,7 +148,66 @@ function tower(s, x, z, h) {
   }
   cyl(amber, x, h + 0.8, z, 0.3, 1.7);
 }
-function terminal(group, t, id, night) {
+// Distance from a point to the nearest edge of any ring.
+function edgeDistance(p, rings) {
+  let best = Infinity;
+  for (const ring of rings)
+    for (let i = 1; i < ring.length; i++) {
+      const [a, b] = [ring[i - 1], ring[i]], u = b[0] - a[0], v = b[1] - a[1];
+      const k = T.MathUtils.clamp(((p[0] - a[0]) * u + (p[1] - a[1]) * v) / (u * u + v * v || 1), 0, 1);
+      best = Math.min(best, Math.hypot(p[0] - a[0] - k * u, p[1] - a[1] - k * v));
+    }
+  return best;
+}
+// The public side of a hall is whichever mapped wall turns away from the apron.
+// It gets a glazed lobby, doors and a cantilevered canopy; the roof gets its
+// plant and skylights. Proportions are illustrative, positions follow the ring.
+function kerbside(s, t, field, h, night) {
+  const { ring } = t, { box, rod } = s;
+  const area = ring.reduce((sum, p, i) => { const q = ring[(i + 1) % ring.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
+  // Some fields have no mapped apron; taxiways and runways face the same way.
+  const airside = field.aprons.length ? field.aprons : [...field.taxi, ...field.stands, ...field.runways.map((r) => [r.a, r.b])];
+  const others = field.terminals.filter((q) => q !== t).map((q) => q.ring);
+  for (let i = 1; i < ring.length; i++) {
+    const a = ring[i - 1], b = ring[i], L = dist(a, b);
+    if (L < 9) continue;
+    const u = (b[0] - a[0]) / L, v = (b[1] - a[1]) / L, flip = area > 0 ? 1 : -1, n = [v * flip, -u * flip], yaw = -angle(a, b);
+    const at = (k, out) => [a[0] + u * k + n[0] * out, a[1] + v * k + n[1] * out];
+    const put = (c, k, y, out, w, tall, deep) => { const [x, z] = at(k, out); box(c, x, y, z, w, tall, deep).rotation.y = yaw; };
+    if (others.some((q) => inside(at(L / 2, 6), q))) continue;
+    const away = edgeDistance(at(L / 2, 25), airside) - edgeDistance(at(L / 2, -Math.min(25, t.depth / 2)), airside);
+    const publicSide = away > 8 && !field.aprons.some((q) => inside(at(L / 2, 12), q));
+    const bays = Math.max(2, Math.round(L / 6.5)), step = L / bays;
+    for (let j = 0; j <= bays; j++) put(ivory, Math.min(L - 0.3, Math.max(0.3, j * step)), h * 0.46, 0.35, 0.45, h * 0.92, 0.7);
+    put(0x9aa19c, L / 2, h * 0.47, 0.4, L, 0.35, 0.8);
+    if (!publicSide || L < 14) continue;
+    const top = Math.min(5.6, h * 0.62);
+    put(night ? amber : glazing, L / 2, top * 0.46, 0.28, L - 1, top * 0.84, 0.3);
+    for (let j = 0; j < bays * 2; j++) put(0xd9d6cc, ((j + 0.5) * step) / 2, top * 0.46, 0.46, 0.12, top * 0.84, 0.12);
+    put(ivory, L / 2, top + 0.3, 3.1, L - 2, 0.42, 6.2);
+    put(night ? amber : 0xf3efe3, L / 2, top + 0.05, 3.1, L - 4, 0.08, 4.6);
+    for (let j = 0; j <= bays; j++) {
+      const k = Math.min(L - 1.4, Math.max(1.4, j * step)), [x, z] = at(k, 5.6), [x0, z0] = at(k, 0.4);
+      rod(0x8c9593, [x0, Math.min(h - 0.5, top + 3), z0], [x, top + 0.5, z], 0.1);
+    }
+    for (let k = 13; k < L - 8; k += 34) {
+      put(0x33464d, k, 1.5, 0.62, 5.2, 3, 0.5);
+      put(0xdfe5e2, k, 1.5, 0.9, 0.16, 2.9, 0.1);
+      put(0x2f6f8f, k, top + 0.95, 6.1, 7, 0.95, 0.22);
+    }
+  }
+  // Rooftop plant on a regular grid, only where the roof outline holds it.
+  const g = [Math.cos(t.angle), Math.sin(t.angle)];
+  for (let x = -t.width / 2 + 9; x < t.width / 2 - 6; x += 17) for (let z = -t.depth / 2 + 7; z < t.depth / 2 - 5; z += 13) {
+    const p = [t.position[0] + x * g[0] - z * g[1], t.position[1] + x * g[1] + z * g[0]];
+    if (!inside(p, ring) || edgeDistance(p, [ring]) < 5) continue;
+    const k = Math.abs(Math.round(x * 7 + z * 13)) % 5, m = (c, y, w, tall, d) => { box(c, p[0], h + y, p[1], w, tall, d).rotation.y = -t.angle; };
+    if (k < 2) { m(0xc9cbc4, 0.7, 11, 1.4, 1.7); m(night ? amber : glazing, 1.46, 10.4, 0.14, 1.2); }
+    else if (k === 2) { m(0xb4b9b5, 1.1, 5.2, 2.2, 3.4); m(0x6f7a7a, 2.3, 4, 0.2, 2.4); }
+    else if (k === 3) { m(0xa9afab, 0.6, 3, 1.2, 6); }
+  }
+}
+function terminal(group, t, id, night, field) {
   const { name, position, ring, width: w, depth: d } = t;
   const { mesh } = shapes(group, night);
   if (name === '新塔台') {
@@ -168,6 +227,7 @@ function terminal(group, t, id, night) {
     stripe(skin, a, b, 0.68, h * 0.65, night ? amber : glazing, h * 0.28);
     stripe(skin, a, b, 1.8, h - 0.4, ivory, 1);
   }
+  if (!tpe && w > 45) kerbside(skin, t, field, h, night);
   const g = frame(group, ...position, t.angle),
     { box, face, cyl, rod } = shapes(g, night);
   // Roof sections follow the hall axis in the measured enclosing rectangle.
@@ -311,7 +371,7 @@ function scenery(field, id, night, turn) {
   const hall = islandHall(id, field.terminals[0], night);
   if (hall) {
     root.add(hall);
-  } else for (const t of field.terminals) terminal(ground, t, id, night);
+  } else for (const t of field.terminals) terminal(ground, t, id, night, field);
   const occupied = [];
   const small = ['RCGI', 'RCLY', 'RCWA', 'RCCM'].includes(id);
   const prop = small || !['airport', 'RCTP', 'RCKH', 'RCMQ', 'RCNN', 'RCBS', 'RCQC'].includes(id);

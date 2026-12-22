@@ -129,6 +129,7 @@ VITE_DIORAMA_DATA=/local-data/ npm run dev
 
 - `data/` 內五份圖磚（地景、交通、步道、兩份衛星分類）由 `web/data-sources.json` 指向遠端 v5，瀏覽器只抓選框內的區段，不再隨站打包。改了 `data/` 要換新版本前綴再發布；本機可用 `VITE_DIORAMA_DATA=/local-data/` 直接讀 `data/`。
 - `data/transit.pmtiles` 是 z13 向量圖磚，來源為 © OpenStreetMap contributors（ODbL）。安裝 Python osmium 與 tippecanoe 後，用 `python3 scripts/p1/build_transit.py --extract` 從相鄰 analytics 專案的臺灣 PBF 重建。用 `node scripts/verify/verify_transit.mjs` 離線查驗七個站區與裁切結果。
+- `data/streetscape.pmtiles` 是 z13 街道設施圖磚（© OpenStreetMap contributors，ODbL），用 `python3 scripts/p1/build_streetscape.py` 重建，`node scripts/verify/verify_streetscape.mjs` 離線查驗擺放規則。
 - GA4 預設關閉。建置時提供本站的 `VITE_GA4_ID` 才會在選點頁「全」顯示使用統計選項。須由訪客勾選同意，取消後停止。尊重 DNT／GPC。只有選點頁初始化 Google 標籤，嵌入的檢視器共用事件，直接開啟 viewer 不追蹤。
 - 統計範圍為頁面瀏覽、搜尋操作、建模成功／失敗與耗時、主題、天氣、圖層、收藏、複製分享與匯出。使用固定頁名及移除查詢參數與片段的路徑，不傳地點、座標、作品名稱、搜尋字詞或錯誤原文。啟用後再用 GA4 DebugView 驗證接收，避免重複安裝另一份標籤。
 

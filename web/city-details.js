@@ -4,6 +4,7 @@ import { urbanDetails } from './places/urban.js';
 import * as THREE from 'three';
 import { S, surfaceHeight, pointInPoly } from './geometry.js';
 import { stationEntrances } from './entrances.js';
+import { streetscape } from './streetscape.js';
 
 const MAX_STATIONS = 72;
 const MAX_POI_DETAILS = 54;
@@ -114,7 +115,7 @@ function named(p, pattern) { return typeof p?.name === 'string' && pattern.test(
  * 以小型程序化模型增加可辨識的都市服務。沒有通過地面／建物／裁切檢查時直接略過，
  * 所以 counts 是實際繪出的數量，並非輸入資料量。
  */
-export function cityDetails({ points = [], pois = [], blds = [], roads = [], water = [], below = [], picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
+export function cityDetails({ points = [], pois = [], blds = [], roads = [], water = [], below = [], objects = [], trees = [], reserved, picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
   const group = new THREE.Group();
   group.name = 'city-details';
   const views=[];
@@ -266,11 +267,16 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
     }
   }
 
-  const access = stationEntrances({ points, picker, blds, below, lowPower, ground, inside, streetClear, nearRoad: (x, y) => closestRoad(streetIndex, x, y),
-    wet: (x, y) => water.some(({ rings }) => pointInPoly(x, y, rings)) });
+  const nearRoad = (x, y) => closestRoad(streetIndex, x, y);
+  const wet = (x, y) => water.some(({ rings }) => pointInPoly(x, y, rings));
+  const access = stationEntrances({ points, picker, blds, below, lowPower, ground, inside, streetClear, nearRoad, wet });
   if (access.group.children.length) group.add(access.group);
   views.push(...access.views);
   Object.assign(counts, access.counts);
+  const street = streetscape({ objects, roads, points, trees, picker, ground, inside, lowPower, streetClear, nearRoad, wet, reserved, taken: access.taken });
+  if (street.group.children.length) group.add(street.group);
+  views.push(...street.views);
+  counts.street = street.counts;
 
   // Sports equipment uses the dimensions and orientation of a mapped court.
   const fixtures=[], hoops=[], occupied=[];
@@ -463,5 +469,5 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
       material.emissiveIntensity = intensity;
     }
   };
-  return { group, counts, views, clearings: access.clearings };
+  return { group, counts, views, clearings: access.clearings, planted: street.planted, update: street.update };
 }

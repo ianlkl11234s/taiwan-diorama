@@ -214,12 +214,13 @@ export function stationEntrances({ points = [], picker, blds = [], below = [], l
   const near = (kind) => points.filter((p) => p?.kind === kind && Number.isFinite(p.x) && Number.isFinite(p.y))
     .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y)).slice(0, lowPower ? 12 : MAX);
   // Mapped directions claim their pavement before the estimated ones.
-  for (const p of near('entrance').sort((a, b) => Number.isFinite(b.dir) - Number.isFinite(a.dir))) {
+  const underpasses = near('underpass').map((p) => ({ ...p, ref: 'under', under: 1 }));
+  for (const p of [...near('entrance'), ...underpasses].sort((a, b) => Number.isFinite(b.dir) - Number.isFinite(a.dir))) {
     const housed = picker?.pick?.(p.x, p.y, 0) >= 0;
     const made = (p.under && !housed && place(p)) || doorway(p) || (p.under && place(p)) || gate(p);
     if (!made) continue;
     counts.entrances++;
-    views.push({ label: p.ref ? `車站出口 ${p.ref}` : '車站出口', x: made.x, y: made.y, z: made.z, az: facing(made.a), dist: made.dist, el: made.el });
+    views.push({ label: p.ref === 'under' ? '人行地下道' : p.ref ? `車站出口 ${p.ref}` : '車站出口', x: made.x, y: made.y, z: made.z, az: facing(made.a), dist: made.dist, el: made.el });
   }
   if (!lowPower) near('lift').forEach(lift);
 
@@ -264,7 +265,7 @@ export function stationEntrances({ points = [], picker, blds = [], below = [], l
     }
     if (face) face.material.emissiveIntensity = 0.85 * Number(value);
   };
-  return { group, counts, views, clearings, updateNight };
+  return { group, counts, views, clearings, taken, updateNight };
 }
 
 // One shared canvas holds every exit number in view.
@@ -277,12 +278,12 @@ function signFaces(signs) {
   const font = (px) => `700 ${px}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`;
   texts.forEach((t, i) => {
     const x = (i % 8) * 128, y = (i >> 3) * 64;
-    g.fillStyle = t === 'lift' ? '#1f5f94' : '#20262a'; g.fillRect(x, y, 128, 64);
-    if (t && t !== 'lift') {
+    g.fillStyle = t === 'lift' || t === 'under' ? '#1f5f94' : '#20262a'; g.fillRect(x, y, 128, 64);
+    if (t && t !== 'lift' && t !== 'under') {
       g.fillStyle = '#f2c230'; g.fillRect(x + 5, y + 5, 54, 54);
       g.fillStyle = '#15191b'; g.font = font(t.length > 2 ? 24 : t.length > 1 ? 34 : 46); g.fillText(t, x + 32, y + 34);
       g.fillStyle = '#fff'; g.font = font(28); g.fillText('出口', x + 93, y + 34);
-    } else { g.fillStyle = '#fff'; g.font = font(38); g.fillText(t ? '電梯' : '出口', x + 64, y + 34); }
+    } else { g.fillStyle = '#fff'; g.font = font(38); g.fillText(t === 'under' ? '地下道' : t ? '電梯' : '出口', x + 64, y + 34); }
   });
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;

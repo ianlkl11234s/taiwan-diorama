@@ -192,7 +192,7 @@ const KS = meta.size_m / 2400;
 const trails = hasPackedTrails ? hikingData : prepareTrails(await hikingData, roads);
 let trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float32Array(tBuf), trails);
 
-const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails);
+const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails, blds);
 cutRoads(surf, groundTex.userData.image, CURB_M);
 await dropBuried(blds,feats,{project:P_PROJ.fwd,half}).catch(()=>0);
 const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta})
@@ -4122,7 +4122,7 @@ async function syncTransit() {
     loadingTransit = true;
     try {
       const { makeTransit } = await import('./transit.js');
-      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, lowPower, picker:picker2D, tops, readyPois });
+      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, readyPois });
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
       streetClearings = transitLayer.clearings;
@@ -4139,11 +4139,16 @@ async function syncTransit() {
         }
         parkTrees.instanceMatrix.needsUpdate = true;
       }
-      if (treeInst && streetClearings.some(({pts:[a,b],width}) => {
+      if (transitLayer.planted.length) {
+        const all = new Float32Array(trees.length+transitLayer.planted.length);
+        all.set(trees); all.set(transitLayer.planted,trees.length);
+        trees = all;
+      }
+      if (treeInst && (transitLayer.planted.length || streetClearings.some(({pts:[a,b],width}) => {
         const cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2, r=(Math.hypot(b[0]-a[0],b[1]-a[1])+width)/2+4;
         for (let i=0;i<trees.length;i+=3) if (Math.abs(trees[i]-cx)<r && Math.abs(trees[i+1]-cy)<r) return true;
         return false;
-      })) refreshTrees();
+      }))) refreshTrees();
       renderer.shadowMap.needsUpdate = true;
       if (transitLayer.views.length) controls.minDistance = Math.min(controls.minDistance,.019);
       transitLayer.style(current);

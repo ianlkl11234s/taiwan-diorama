@@ -113,7 +113,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     }
     return trees.slice(0,count);
   }
-  return {grade,mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+  return {grade,covers:(x,y)=>plan.some(p=>p.omit([[x,y]])),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
 // Clip the same fragments in the colour and shadow passes. The local mask
@@ -158,7 +158,7 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
   root.name='places-adapter';
   root.add(...layer.groups);
   const shade=shadows?.(root,sun);
-  const colors=new Map(), lamps=[], active=[...heights.keys()];
+  const colors=new Map(), lamps=[], panes=[], active=[...heights.keys()];
   let start=0, seconds=0, night=0, moving=active.includes('port');
   root.traverse(node=>{
     if (node.userData.times) {
@@ -171,9 +171,17 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
       if (colors.has(mat)) continue;
       clip.bind(mat);
       colors.set(mat,mat.color?.clone());
-      if (mat.emissive?.getHex()) lamps.push([mat,mat.emissiveIntensity]);
+      if (mat.emissive?.getHex()) {
+        lamps.push([mat,mat.emissiveIntensity]);
+        if (mat.color.getHex()===0xffdb92 && !mat.transparent) panes.push([mat,mat.color.clone()]);
+      }
     }
   });
+  // Lit windows are modelled in their evening colour. By day they are plain glass.
+  const glass=new THREE.Color(0x5b7985);
+  function glaze() {
+    for (const [mat,lit] of panes) mat.color.copy(glass).lerp(lit,Math.min(1,night*1.6));
+  }
   function restyle() {
     const style=theme(), tone=new THREE.Color(style.building.color);
     const mono=!style.colorLandmarks;
@@ -183,6 +191,8 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
       if (mono) mat.color.copy(tone).multiplyScalar(.42+.58*Math.sqrt(lum));
       else mat.color.copy(original).lerp(tone,style.id==='city'?0:.19);
     }
+    for (const pane of panes) pane[1].copy(pane[0].color);
+    glaze();
   }
   function seek(t,k) {
     seconds=clock(t);
@@ -190,6 +200,7 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
     layer.seek(seconds+start);
     shade?.(k,model.scale.y/model.scale.x);
     for (const [mat,intensity] of lamps) mat.emissiveIntensity=k*intensity;
+    glaze();
   }
   // Offer only viewpoints inside the actual cut. In particular a narrow
   // runway selection can exclude an airport's terminal and touchdown.
