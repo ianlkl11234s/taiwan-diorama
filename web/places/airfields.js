@@ -49,12 +49,15 @@ function corridor(p, a, b, half) {
     return Math.abs(z * u - x * v) < half && x * u + z * v > -half && x * u + z * v < L + half;
   });
 }
+// Mown margin beside the runway edge. Short island strips have homes right
+// behind the fence, so they get a narrow one.
+export const turfMargin = (r) => (dist(r.a, r.b) < 1500 ? 20 : 56);
 function runway(group, r, night) {
   const { a, b, width } = r,
     L = dist(a, b);
   const g = frame(group, ...midpoint(a, b), angle(a, b));
   const { box } = shapes(g, night);
-  box(0x87917b, 0, 0.034, 0, L + 25, 0.06, width + 112);
+  box(0x87917b, 0, 0.034, 0, L + 25, 0.06, width + 2 * turfMargin(r));
   box(palette.asphalt, 0, 0.145, 0, L, 0.1, width);
   if (['05L/23R', '05R/23L', '18/36', '09/27'].includes(r.ref) && L > 3000) {
     for (let x = -L / 2 + 22; x < L / 2 - 1; x += 22) box(0x4f5658, x, 0.199, 0, 0.075, 0.006, width - 1);
@@ -82,7 +85,7 @@ function runway(group, r, night) {
       box(amber, x, 0.38, side * width * 0.5, night ? 2.3 : 1.35, 0.43, night ? 1.6 : 0.97);
     for (let x = -L / 2 + 20; x < L / 2; x += 28) {
       const i = (x + L / 2 - 20) / 28;
-      if (i % 5 === 0) box(0x817f65, x, 0.072, side * (width / 2 + 32), 24, 0.012, 33);
+      if (i % 5 === 0 && turfMargin(r) > 50) box(0x817f65, x, 0.072, side * (width / 2 + 32), 24, 0.012, 33);
     }
 
     for (let i = -4; i <= 4; i++)
@@ -394,7 +397,7 @@ export function airfield(id) {
     focus,
     viewAngle: -angle(r.a, r.b) + 0.13,
     omit: (p) =>
-      field.runways.some((r) => corridor(p, r.a, r.b, r.width / 2 + 44)) ||
+      field.runways.some((r) => corridor(p, r.a, r.b, r.width / 2 + 8)) ||
       field.taxi.some((line) => line.some((q, i) => i && corridor(p, line[i - 1], q, 12))) ||
       field.aprons.some((poly) => p.every((q) => inside(q, poly))) ||
       field.terminals.some((t) => p.some((q) => inside(q, t.ring)) || inside(t.position, p)),

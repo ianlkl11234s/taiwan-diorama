@@ -179,13 +179,14 @@ function campusSite(site) {
   };
 }
 
-function airfieldSite(site,id) {
-  const runwayRings = site.runways.map(({ a, b, width }) => {
+function airfieldSite(site,id,margin) {
+  const runwayRings = site.runways.map((r) => {
+    const { a, b, width } = r;
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const length = Math.hypot(dx, dz) || 1;
-    // Match runway(): its grass strip is width + 112 and length + 25.
+    // Match the grass strip drawn by runway().
     const alongX = (dx / length) * 12.5, alongZ = (dz / length) * 12.5;
-    const x = (dz / length) * (width / 2 + 56), z = (-dx / length) * (width / 2 + 56);
+    const x = (dz / length) * (width / 2 + margin(r)), z = (-dx / length) * (width / 2 + margin(r));
     return [[a[0] - alongX + x, a[1] - alongZ + z], [b[0] + alongX + x, b[1] + alongZ + z],
       [b[0] + alongX - x, b[1] + alongZ - z], [a[0] - alongX - x, a[1] - alongZ - z]];
   });
@@ -233,7 +234,9 @@ function airfieldSite(site,id) {
 export async function spatialSite(id) {
   if (newPlaces[id]) {
     const site = await resolvePlace(id);
-    return newPlaces[id].kind === 'airfield' ? airfieldSite(site,id) : campusSite(site);
+    if (newPlaces[id].kind !== 'airfield') return campusSite(site);
+    const { turfMargin } = await import('./airfields.js');
+    return airfieldSite(site,id,turfMargin);
   }
   if (id === 'port') return portSite();
   const { sites } = await import('./landmarks.js');
