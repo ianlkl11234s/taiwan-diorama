@@ -29,7 +29,7 @@
   #panelHead .ph-main { min-width: 0; }
   #panel[data-stage="1"] .eyebrow, #panel[data-stage="1"] .lead { display: none; }
   #panel[data-stage="1"] h1 { margin: 0; font-size: 15px; line-height: 1.25; letter-spacing: .12em; display: inline; }
-  #panelMiniMeta { display: none; font-size: 10.5px; color: var(--ink-soft); margin-left: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #panelMiniMeta { display: none; font-size: 12px; color: var(--ink-soft); margin-left: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #panel[data-stage="1"] #panelMiniMeta { display: inline; }
   #panel[data-stage="1"] > :not(#panelHead):not(#exploreTabs) { display: none !important; }
   #panel[data-stage="2"] .stage-full { display: none !important; }
@@ -37,7 +37,7 @@
 
   /* 與選點並列的城市時刻分類：切換時不重建地圖，因此保留目前中心、裁切與底圖設定。 */
   #exploreTabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border: 1px solid var(--line); }
-  #exploreTabs button { flex: 1; border: 0; padding: 7px 10px; background: transparent; color: var(--ink-soft); font: 500 11px var(--sans); letter-spacing: .07em; cursor: pointer; transition: background .16s, color .16s; }
+  #exploreTabs button { flex: 1; border: 0; padding: 7px 10px; background: transparent; color: var(--ink-soft); font: 500 12px var(--sans); letter-spacing: .07em; cursor: pointer; transition: background .16s, color .16s; }
   #sceneLink{display:grid;place-items:center;padding:5px 8px;font:500 12px var(--sans);color:var(--ink);text-decoration:none;white-space:nowrap}
   #sceneLink:hover{text-decoration:underline}
   #exploreTabs button:hover { color: var(--ink); }
@@ -47,43 +47,43 @@
   #panel:has(#cityMoments:not([hidden])) .lead { display:none; }
   #cityMoments { display: grid; gap: 9px; }
   #cityMoments[hidden] { display: none; }
-  .moments-intro { margin: -1px 0 2px; color: var(--ink-soft); font-size: 11px; line-height: 1.6; }
+  .moments-intro { margin: -1px 0 2px; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }
   .moment-list { display: grid; gap: 7px; }
   .moment-card { position: relative; display: grid; gap: 3px; padding: 12px 38px 12px 13px; border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.5); color: var(--ink); text-decoration: none; transition: border-color .18s, background .18s, transform .18s; }
   .moment-card:hover { border-color: rgba(36,36,34,.62); background: rgba(255,255,255,.88); transform: translateY(-1px); }
-  .moment-card .moment-place { font-size: 9.5px; color: var(--ink-soft); letter-spacing: .16em; }
+  .moment-card .moment-place { font-size: 12px; color: var(--ink-soft); letter-spacing: .16em; }
   .moment-card strong { font: 500 14px var(--display); letter-spacing: .08em; }
-  .moment-card small { font-size: 10px; color: var(--ink-soft); }
+  .moment-card small { font-size: 12px; color: var(--ink-soft); }
   .moment-card .moment-arrow { position: absolute; right: 13px; top: 50%; color: var(--ink-soft); font-size: 16px; transform: translateY(-50%); }
-  #backToPicker { justify-self: start; border: 0; border-bottom: 1px solid var(--line); padding: 5px 0 3px; background: transparent; color: var(--ink-soft); font: 500 10.5px var(--sans); letter-spacing: .1em; cursor: pointer; }
+  #backToPicker { justify-self: start; border: 0; border-bottom: 1px solid var(--line); padding: 5px 0 3px; background: transparent; color: var(--ink-soft); font: 500 12px var(--sans); letter-spacing: .1em; cursor: pointer; }
   #backToPicker:hover { color: var(--ink); border-bottom-color: var(--ink); }
 
   /* 頂部三段式收合控制列（收｜簡｜全） */
   .stage-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); overflow: hidden; }
-  .stage-seg button { border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink-soft); font-size: 10px; padding: 4px 7px; cursor: pointer; letter-spacing: .04em; line-height: 1.2; transition: all .14s; }
+  .stage-seg button { border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink-soft); font-size: 12px; padding: 4px 7px; cursor: pointer; letter-spacing: .04em; line-height: 1.2; transition: all .14s; }
   .stage-seg button:first-child { border-left: 0; }
   .stage-seg button:hover { color: var(--ink); background: rgba(0,0,0,.04); }
   .stage-seg button.on { background: var(--chip-on); color: var(--chip-on-ink); }
-  #panelMoreBtn { border: 1px dashed rgba(36,36,34,.22); background: transparent; color: var(--ink-soft); border-radius: var(--r); padding: 6px 10px; font-size: 10.5px; letter-spacing: .08em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: border-color .15s, color .15s; }
+  #panelMoreBtn { border: 1px dashed rgba(36,36,34,.22); background: transparent; color: var(--ink-soft); border-radius: var(--r); padding: 6px 10px; font-size: 12px; letter-spacing: .08em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: border-color .15s, color .15s; }
   #panelMoreBtn:hover { border-color: var(--ink); color: var(--ink); }
 
   #panel > *, #panel h1 { animation: panelIn .22s ease; }
   @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
-  .eyebrow { font-size: 9.5px; font-weight: 500; letter-spacing: .34em; color: rgba(36, 36, 34, .48); }
+  .eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .34em; color: rgba(36, 36, 34, .48); }
   #panel h1 { margin: 4px 0 0; font: 500 23px/1.2 var(--display); letter-spacing: .16em; }
-  #panel p.lead { margin: 7px 0 0; font-size: 11.5px; line-height: 1.68; color: var(--ink-soft); }
-  .sec-t { font-size: 10px; letter-spacing: .2em; color: var(--ink-soft); margin-bottom: 7px; }
+  #panel p.lead { margin: 7px 0 0; font-size: 12px; line-height: 1.68; color: var(--ink-soft); }
+  .sec-t { font-size: 12px; letter-spacing: .2em; color: var(--ink-soft); margin-bottom: 7px; }
   #search { position: relative; }
   #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 6px 0; font: 300 12.5px var(--sans); color: var(--ink); outline: none; }
   #q:focus { border-bottom-color: var(--ink); }
   #results { position: absolute; left: 0; right: 0; top: 100%; z-index: 3; --panel: rgba(252,251,248,.96); max-height: 240px; overflow: auto; display: none; }
   #results.on { display: block; }
-  #results div { padding: 7px 10px; font-size: 11.5px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  #results div { padding: 7px 10px; font-size: 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   #results div:hover { background: rgba(0,0,0,.04); }
-  #results small { color: var(--ink-soft); font-size: 10px; white-space: nowrap; }
+  #results small { color: var(--ink-soft); font-size: 12px; white-space: nowrap; }
   .explore-heading, .saved-row { display:flex; align-items:center; justify-content:space-between; gap:6px; }
   .explore-heading button, .saved-row button { color:var(--ink); font:inherit; letter-spacing:.05em; padding:4px 6px; background:transparent; border:1px solid var(--line); cursor:pointer; }
-  .saved-row { margin:4px 0; font-size:11px; }
+  .saved-row { margin:4px 0; font-size:12px; }
   .saved-row a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; color:inherit; text-decoration:none; padding:5px 0; }
   .saved-row a:hover { text-decoration:underline; }
   .saved:not(:empty) { max-height:138px; overflow:auto; margin-bottom:12px; }
@@ -93,27 +93,27 @@
   .card:hover { border-color: rgba(0,0,0,.35); }
   .card.on { border-color: var(--ink); background: rgba(255,255,255,.95); }
   .card b { display: block; font: 500 12.5px var(--display); letter-spacing: .06em; }
-  .card small { display: block; margin-top: 2px; font-size: 9.5px; color: var(--ink-soft); letter-spacing: .02em; }
-  .card i { font-style: normal; font-size: 9px; color: #7a8a6a; margin-left: 3px; }
-  .size-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; }
+  .card small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-soft); letter-spacing: .02em; }
+  .card i { font-style: normal; font-size: 12px; color: #7a8a6a; margin-left: 3px; }
+  .size-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
   .size-row output { font: 500 14px var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
   #size { width: 100%; }
-  #coords { font-size: 10px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  #coords { font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   #qualityBadge { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 5px; padding: 5px 8px;
-    border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.68); font-size: 10px; line-height: 1.4; }
+    border: 1px solid var(--line); border-radius: var(--r); background: rgba(255,255,255,.68); font-size: 12px; line-height: 1.4; }
   #qualityBadge .qb-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
   #qualityBadge .qb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
   #qualityBadge .qb-txt { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #qualityBadge .qb-txt small { color: var(--ink-soft); margin-left: 4px; font-size: 9.5px; }
-  #qualityBadge button { border: 0; background: transparent; color: var(--ink-soft); font-size: 9.5px; cursor: pointer; padding: 0 2px; flex-shrink: 0; text-decoration: underline; text-underline-offset: 2px; }
+  #qualityBadge .qb-txt small { color: var(--ink-soft); margin-left: 4px; font-size: 12px; }
+  #qualityBadge button { border: 0; background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer; padding: 0 2px; flex-shrink: 0; text-decoration: underline; text-underline-offset: 2px; }
   #qualityBadge button:hover { color: var(--ink); }
   #shapePick { display: flex; width: 100%; margin-bottom: 8px; }
-  #shapePick button { flex: 1 1 0; padding: 4px 2px; font-size: 10.5px; text-align: center; }
+  #shapePick button { flex: 1 1 0; padding: 4px 2px; font-size: 12px; text-align: center; }
   #drawCtrl { display: none; flex-direction: column; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); margin-bottom: 6px; }
   #drawCtrl.on { display: flex; }
-  #drawHint { font-size: 10px; color: var(--ink-soft); line-height: 1.5; }
+  #drawHint { font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
   #drawBtns { display: flex; gap: 5px; flex-wrap: wrap; }
-  #drawBtns button { border: 1px solid var(--line); background: rgba(255,255,255,.55); padding: 3px 8px; font-size: 10px; border-radius: var(--r); cursor: pointer; }
+  #drawBtns button { border: 1px solid var(--line); background: rgba(255,255,255,.55); padding: 3px 8px; font-size: 12px; border-radius: var(--r); cursor: pointer; }
   #drawBtns button:hover { border-color: var(--ink); }
   #drawBtns button.on { background: rgba(42,42,40,.12); border-color: var(--ink); font-weight: 500; }
   #drawBtns button.primary { background: #2a2a28; color: #fff; border-color: #2a2a28; }
@@ -129,37 +129,37 @@
   #shelf .shelf-item { width: auto; min-width: 0; }
   #shelf .shelf-item .th { width: 100%; height: auto; aspect-ratio: 78 / 56; }
   .shelf-item .th { width: 78px; height: 56px; border-radius: 2px; background: #e9e6df center/cover no-repeat; outline: 1px solid var(--line); }
-  .shelf-item span { display: block; margin-top: 5px; font-size: 10.5px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .shelf-item span { display: block; margin-top: 5px; font-size: 12px; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .shelf-item:hover .th { outline-color: var(--ink); }
   /* 還沒拍縮圖（生成後太快離開）：畫一個淡淡的方框＋邊長，下次打開模型會補拍 */
   .shelf-item .th.empty { display: flex; align-items: center; justify-content: center; background-image: linear-gradient(135deg, #efede8, #e4e1da); }
-  .shelf-item .th.empty i { font-style: normal; font-size: 9.5px; letter-spacing: .08em; color: var(--ink-soft); border: 1px solid var(--line); padding: 3px 6px; }
+  .shelf-item .th.empty i { font-style: normal; font-size: 12px; letter-spacing: .08em; color: var(--ink-soft); border: 1px solid var(--line); padding: 3px 6px; }
   .shelf-item { position: relative; }
   .shelf-item .del { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
-    background: rgba(255,255,255,.9); color: var(--ink-soft); font-size: 11px; line-height: 15px; cursor: pointer; opacity: 0; transition: opacity .2s; }
+    background: rgba(255,255,255,.9); color: var(--ink-soft); font-size: 12px; line-height: 15px; cursor: pointer; opacity: 0; transition: opacity .2s; }
   .shelf-item:hover .del, .shelf-item:focus-within .del { opacity: 1; }
-  .fine { font-size: 9.5px; line-height: 1.7; color: var(--ink-soft); }
+  .fine { font-size: 12px; line-height: 1.7; color: var(--ink-soft); }
 
   /* 地圖右上角底圖切換＋建物精細度圖層開關（選地點時顯示、看模型時隱藏） */
   #mapTools { top: 22px; right: 22px; display: flex; align-items: center; gap: 8px; transition: opacity .4s; }
   #basemapPick { position: static; padding: 3px; --panel: rgba(250, 249, 246, .92); display: flex; }
   #basemapPick .seg { border: 0; background: transparent; }
-  #basemapPick button { padding: 5px 10px; font-size: 11px; }
-  #qualityBtn { padding: 7px 11px; font-size: 11px; --panel: rgba(250, 249, 246, .92); display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  #basemapPick button { padding: 5px 10px; font-size: 12px; }
+  #qualityBtn { padding: 7px 11px; font-size: 12px; --panel: rgba(250, 249, 246, .92); display: flex; align-items: center; gap: 6px; cursor: pointer; }
   #qualityBtn i { width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(135deg, #268259, #2f78b8); display: inline-block; }
   #qualityBtn.on { background: #2a2a28; color: #fff; border-color: #2a2a28; }
   #qualityLegend { top: 86px; right: 22px; width: 256px; padding: 12px 14px; --panel: rgba(250, 249, 246, .95); display: none; flex-direction: column; gap: 8px; transition: opacity .35s; }
   #qualityLegend.on { display: flex; }
-  #qualityLegend .ql-head { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; letter-spacing: .12em; color: var(--ink); }
-  #qualityLegend .ql-head button { border: 1px solid var(--line); background: rgba(255,255,255,.65); border-radius: var(--r); padding: 2px 7px; font-size: 9.5px; cursor: pointer; color: var(--ink); }
+  #qualityLegend .ql-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; letter-spacing: .12em; color: var(--ink); }
+  #qualityLegend .ql-head button { border: 1px solid var(--line); background: rgba(255,255,255,.65); border-radius: var(--r); padding: 2px 7px; font-size: 12px; cursor: pointer; color: var(--ink); }
   #qualityLegend .ql-head button:hover { border-color: var(--ink); }
-  #qualityLegend .ql-list { display: flex; flex-direction: column; gap: 5px; font-size: 10px; line-height: 1.45; }
+  #qualityLegend .ql-list { display: flex; flex-direction: column; gap: 5px; font-size: 12px; line-height: 1.45; }
   #qualityLegend .ql-row { display: flex; align-items: flex-start; gap: 7px; }
   #qualityLegend .ql-row i { width: 9px; height: 9px; border-radius: 2px; margin-top: 3px; flex-shrink: 0; }
   #qualityLegend .ql-row b { font-weight: 500; color: var(--ink); }
   #qualityLegend .ql-row span { color: var(--ink-soft); }
   #qualityLegend .ql-picks { border-top: 1px solid var(--line); padding-top: 7px; display: flex; flex-wrap: wrap; gap: 4px; }
-  #qualityLegend .ql-picks button { border: 1px solid var(--line); background: rgba(255,255,255,.6); border-radius: var(--r); padding: 3px 6px; font-size: 9.5px; cursor: pointer; color: var(--ink); display: flex; align-items: center; gap: 4px; }
+  #qualityLegend .ql-picks button { border: 1px solid var(--line); background: rgba(255,255,255,.6); border-radius: var(--r); padding: 3px 6px; font-size: 12px; cursor: pointer; color: var(--ink); display: flex; align-items: center; gap: 4px; }
   #qualityLegend .ql-picks button:hover { border-color: var(--ink); background: #fff; }
   #qualityLegend .ql-picks button i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
   body.viewing #mapTools, body.viewing #qualityLegend, body.viewing #mapHud { opacity: 0; pointer-events: none; }
@@ -167,7 +167,7 @@
   /* 右上角工具列下方：無底框極簡即時座標、縮放與比例尺數字條 */
   #mapHud {
     right: 24px; top: 56px; padding: 0; background: none; border: 0; box-shadow: none; pointer-events: none;
-    display: flex; align-items: center; gap: 9px; font-size: 10.5px; font-weight: 400; color: rgba(36, 36, 34, .84);
+    display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 400; color: rgba(36, 36, 34, .84);
     font-variant-numeric: tabular-nums; letter-spacing: .04em; transition: opacity .35s, color .25s;
     text-shadow: 0 0 5px rgba(250, 249, 246, 1), 0 0 10px rgba(250, 249, 246, .96), 0 1px 2px rgba(250, 249, 246, .98);
   }
@@ -209,7 +209,7 @@
   #progress.exhibit h2 { font-size:clamp(20px,3.3vh,32px); line-height:1.35; letter-spacing:.19em; }
   #progress.exhibit .meta { letter-spacing:.12em; font-variant-numeric:tabular-nums; }
   .edition, #plate, #chapters { display:none; }
-  .exhibit .edition { display:block; font-size:10px; letter-spacing:.46em; color:#647664; margin-bottom:1.7vh; }
+  .exhibit .edition { display:block; font-size:12px; letter-spacing:.46em; color:#647664; margin-bottom:1.7vh; }
   .exhibit #plate { display:grid; place-items:center; height:calc(var(--plate) * 1.18); position:relative; }
   #proof { width:var(--plate); height:var(--plate); position:relative; transform:scaleY(.65) rotate(var(--turn,40deg)); touch-action:none; cursor:ew-resize; }
   #proof::before, #proof canvas { position:absolute; inset:0; width:100%; height:100%; }
@@ -234,17 +234,17 @@
   #progress.on { display: flex; }
   #progress .box { width: 320px; padding: 30px 32px 26px; text-align: center; --panel: rgba(250,249,246,.94); }
   #progress h2 { margin: 0; font: 500 22px var(--display); letter-spacing: .14em; }
-  #progress .meta { margin-top: 6px; font-size: 11px; color: var(--ink-soft); letter-spacing: .05em; }
+  #progress .meta { margin-top: 6px; font-size: 12px; color: var(--ink-soft); letter-spacing: .05em; }
   #steps { list-style: none; padding: 0; margin: 26px 0 18px; text-align: left; font-size: 12.5px; line-height: 2.1; }
   #steps li { color: rgba(42,42,40,.3); display: flex; justify-content: space-between; }
   #steps li.done { color: var(--ink-soft); }
   #steps li.cur { color: var(--ink); }
   #steps li.cur::after { content: "…"; }
-  #steps li.done::after { content: "完成"; font-size: 10.5px; }
+  #steps li.done::after { content: "完成"; font-size: 12px; }
   #bar { height: 1px; background: rgba(0,0,0,.1); position: relative; overflow: hidden; }
   #bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #2a2a28; transition: width .6s; }
-  #elapsed { margin-top: 10px; font-size: 11px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-  #err { margin-top: 14px; font-size: 11px; color: #9a3b2a; white-space: pre-wrap; text-align: left; display: none; }
+  #elapsed { margin-top: 10px; font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+  #err { margin-top: 14px; font-size: 12px; color: #9a3b2a; white-space: pre-wrap; text-align: left; display: none; }
 
   /* 看模型 */
   #viewer { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity .9s ease; pointer-events: none; }
@@ -254,7 +254,7 @@
   body.viewing:not(.loaded) #curtain { display: flex; }
   #curtain #relief { pointer-events: auto; }
   #curtain b { font: 500 24px var(--display); letter-spacing: .18em; }
-  #curtain small { font-size: 11px; letter-spacing: .3em; color: var(--ink-soft); }
+  #curtain small { font-size: 12px; letter-spacing: .3em; color: var(--ink-soft); }
   #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
   body.viewing #nav { display: flex; }
   .layout-study #nav { gap:6px; }
@@ -282,7 +282,7 @@
     opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; z-index: 30; width: max-content; max-width: min(560px, 86vw); line-height: 1.6; text-align: center; }
   #hint.on { opacity: 1; transform: translate(-50%, 0); }
   body.viewing #hint { bottom: auto; top: 76px; }   /* 看模型時改在上方，不蓋住下方控制列 */
-  .maplibregl-ctrl-attrib { font-size: 10px; background: rgba(255,255,255,.6) !important; }
+  .maplibregl-ctrl-attrib { font-size: 12px; background: rgba(255,255,255,.6) !important; }
   @media (max-width: 700px) {
     #panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 56vh; border-radius: 0; padding: 22px 20px 14px; gap: 16px; }
     #panel h1 { font-size: 22px; }
@@ -347,7 +347,7 @@
     #basemapPick button { min-height: 36px; padding: 5px 7px; }
     #qualityBtn { min-height: 36px; padding: 6px 8px; }
     #qualityLegend { top: 60px; right: 12px; width: min(256px, calc(100vw - 24px)); box-sizing: border-box; }
-    #mapHud { right: 14px; top: 54px; font-size: 10px; }
+    #mapHud { right: 14px; top: 54px; font-size: 12px; }
     #progress .box { width: min(78vw, 304px); padding: 22px 22px 19px; }
     #progress.exhibit .box { width: min(92vw, 620px); padding: 0; }
     #progress.exhibit #chapters, #progress.exhibit #bar { width: min(86vw, 355px); }
@@ -370,10 +370,10 @@
       <p class="lead dyn-only">在地圖上切下一塊，把臺灣的某處做成玻璃箱裡的小模型。拖曳移動，或點地圖換位置。</p>
       <p class="lead static-only">把臺灣的某處，放進玻璃箱裡。搜尋地名或點地圖切下一塊，模型就在你的瀏覽器裡生成。</p>
     </div>
-    <div class="stage-seg" id="panelStagePick" title="切換側欄展開段位（收／簡／全）">
-      <button type="button" data-pstage="1" title="第 1 段：收成標題條">收</button>
-      <button type="button" data-pstage="2" class="on" title="第 2 段：精簡選點與切形">簡</button>
-      <button type="button" data-pstage="3" title="第 3 段：完整展開（含邊長、完整度與最近生成）">全</button>
+    <div class="stage-seg" id="panelStagePick" title="切換側欄顯示多少內容">
+      <button type="button" data-pstage="1" title="第 1 段：收成標題條">收合</button>
+      <button type="button" data-pstage="2" class="on" title="第 2 段：精簡選點與切形">精簡</button>
+      <button type="button" data-pstage="3" title="第 3 段：完整展開（含完整度與最近生成）">完整</button>
     </div>
   </div>
   <nav id="exploreTabs" aria-label="探索模式" role="tablist">
@@ -413,7 +413,7 @@
         <button id="drawClear">重新繪製</button>
       </div>
     </div>
-    <div id="sizeWrap" class="stage-full">
+    <div id="sizeWrap">
       <div class="size-row"><span class="sec-t" id="sizeLabel" style="margin:0">方框邊長</span><output id="sizeOut">2.0 km</output></div>
       <input type="range" id="size" min="0.8" max="3" step="0.1" value="2.0">
     </div>
@@ -423,7 +423,7 @@
       <button id="qbToggle" type="button">看分布</button>
     </div>
   </div>
-  <button id="panelMoreBtn" type="button"><span>展開邊長 · 完整度 · 最近生成</span><span>全 ▾</span></button>
+  <button id="panelMoreBtn" type="button"><span>展開完整度 · 最近生成</span><span>完整 ▾</span></button>
   <button id="go">生成模型</button>
   <div class="stage-full">
     <div class="sec-t">最近生成與內附模型</div>

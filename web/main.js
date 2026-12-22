@@ -2616,13 +2616,13 @@ function renderModeBar() {
     };
     row.append(pinLbl, allBtn);
     const tip = document.createElement('div');
-    tip.style.cssText = 'font-size:10px;color:var(--ink-soft);line-height:1.4';
+    tip.style.cssText = 'font-size:12px;color:var(--ink-soft);line-height:1.4';
     tip.textContent = '游標移到建物或插針上即時顯示名稱與分類';
     bar.append(grid, row, tip);
   } else if (exprMode === 'height') {
     const stat = document.createElement('div');
     stat.id = 'heightStat';
-    stat.style.cssText = 'font-size:9.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums';
+    stat.style.cssText = 'font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums';
     const rRow = document.createElement('div'); rRow.className = 'mb-row';
     for (const r of HEIGHT_RAMPS) {
       const btn = document.createElement('button');
@@ -4929,7 +4929,7 @@ async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
 }
 if (new URLSearchParams(location.search).has('perf')) {
   const box = document.createElement('pre');
-  box.style.cssText = 'position:fixed;right:12px;top:60px;z-index:99;margin:0;padding:8px 10px;font:11px/1.4 ui-monospace,monospace;background:rgba(0,0,0,.6);color:#fff;pointer-events:none';
+  box.style.cssText = 'position:fixed;right:12px;top:60px;z-index:99;margin:0;padding:8px 10px;font:12px/1.4 ui-monospace,monospace;background:rgba(0,0,0,.6);color:#fff;pointer-events:none';
   document.body.appendChild(box);
   let last = performance.now(), n = 0;
   (function tick(now) { n++; if (now - last > 500) { const i = renderer.info.render; box.textContent = `${(n * 1000 / (now - last)).toFixed(0)} fps\n${(i.triangles / 1000).toFixed(0)}k tri  ${i.calls} calls\nheap ${performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) : '?'} MB`; n = 0; last = now; } requestAnimationFrame(tick); })(last);

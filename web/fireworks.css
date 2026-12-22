@@ -3,7 +3,7 @@
   border: 1px solid #8886;
   padding: 8px;
   min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 #fireworksPanel .fireworks-tabs,
 #fireworksPanel .fireworks-actions {
@@ -90,7 +90,7 @@
   padding:6px 10px; gap:2px 6px; line-height:1.35;
 }
 #dock #bar #fireworksPanel .festival span { font-size:13px; font-weight:600; letter-spacing:.09em }
-#dock #bar #fireworksPanel .festival small { margin:0; color:var(--ink-soft); font-size:11px }
+#dock #bar #fireworksPanel .festival small { margin:0; color:var(--ink-soft); font-size:12px }
 #dock #bar #fireworksPanel .festival strong { grid-area:1/2/3; font:500 12px var(--sans); color:#f2dba4 }
 #dock #bar #fireworksPanel .festival button:is(:hover,[aria-pressed=true]) { border-color:#eac98999; background:#eac98916 }
 body.light #dock #bar #fireworksPanel .festival strong { color:#674500 }
