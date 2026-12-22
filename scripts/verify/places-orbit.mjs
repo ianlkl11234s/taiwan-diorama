@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const [origin='http://localhost:4625',...ids]=process.argv.slice(2);
 const fields=JSON.parse(fs.readFileSync('web/places/airfields.json'));
-fields.airport={runways:[{a:[-1302,0],b:[1302,0],width:60}]};
 const out=process.env.OUT||'work/city-places/orbit';
 fs.mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});

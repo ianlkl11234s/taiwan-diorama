@@ -311,7 +311,7 @@ function scenery(field, id, night, turn) {
   } else for (const t of field.terminals) terminal(ground, t, id, night);
   const occupied = [];
   const small = ['RCGI', 'RCLY', 'RCWA', 'RCCM'].includes(id);
-  const prop = small || !['RCTP', 'RCKH', 'RCMQ', 'RCNN', 'RCBS', 'RCQC'].includes(id);
+  const prop = small || !['airport', 'RCTP', 'RCKH', 'RCMQ', 'RCNN', 'RCBS', 'RCQC'].includes(id);
   function park(p, rad) {
     const [x, z] = p;
     if (turn && id === 'RCKH' && z < 130) return;
@@ -347,12 +347,14 @@ function scenery(field, id, night, turn) {
   // Spread aircraft across the piers instead of filling adjacent positions in file order.
   const stands =
     id === 'RCTP' ? field.stands.map((_, i) => field.stands[(i * 37) % field.stands.length]) : field.stands;
-  for (const line of turn && !['RCTP', 'RCMQ', 'RCKH'].includes(id) ? [] : stands) {
-    if (occupied.length >= (id === 'RCTP' ? 22 : 3)) break;
+  for (const line of turn && !['airport', 'RCTP', 'RCMQ', 'RCKH'].includes(id) ? [] : stands) {
+    if (occupied.length >= ({ RCTP: 22, airport: 5 }[id] ?? 3)) break;
     const end = line.at(-1);
     if (!field.terminals.some((t) => dist(t.position, end) < (id === 'RCTP' ? 490 : 360))) continue;
     const a = angle(line.at(-2), end);
-    park([end[0] - 14 * Math.cos(a), end[1] - 14 * Math.sin(a)], a);
+    // Songshan's lead-in lines run past the jet-bridge heads to the terminal.
+    const back = id === 'airport' ? 30 : 14;
+    park([end[0] - back * Math.cos(a), end[1] - back * Math.sin(a)], a);
   }
   if (turn && id === 'RCKH')
     for (const i of [11, 13]) {

@@ -59,7 +59,7 @@ export function openStand(root, r, dim, night, id, tug) {
       const off = Math.abs(mid.clone().sub(r.threshold).cross(r.axis));
       if (off < 8) continue;
       const yaw = -Math.atan2(axis.y, axis.x);
-      const apronJoin = (id === 'RCQC' || id === 'RCYU') && line === r.arrival && i === line.length - 1;
+      const apronJoin = ['airport', 'RCQC', 'RCYU'].includes(id) && line === r.arrival && i === line.length - 1;
       if (apronJoin || inferred) {
         const width = small ? 12 : 20;
         paint.box(0x99988c, mid.x, 0.056, mid.y, l + 3, 0.05, width).rotation.y = yaw;

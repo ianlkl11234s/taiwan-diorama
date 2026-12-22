@@ -133,29 +133,6 @@ function rectIntersectsRing(ring, rect) {
   return corners.some((point) => contains(point, ring));
 }
 
-function airportSite() {
-  // This legacy airport predates airfields.json.  These are the two exact
-  // replacement areas from preview.html, not its much larger camera extent.
-  const areas = [
-    { west: -1170, east: 1470, south: -170, north: 129 },
-    { west: -508, east: 360, south: 95, north: 530 },
-  ];
-  const extent = { west: -1213, east: 1509, south: -219, north: 537 };
-  return {
-    extent,
-    omit(ring) {
-      return areas.some((area) => rectIntersectsRing(ring, area));
-    },
-    distance(point) {
-      // RCSS is rotated and translated relative to the historical origin.
-      const x=point[0]-151, z=point[1]+80;
-      const strip=rectDistance([.99928*x+.03799*z,-.03799*x+.99928*z],
-        {west:-1345,east:1345,south:-87,north:181});
-      return Math.min(strip,...areas.map((area) => rectDistance(point, area)));
-    },
-  };
-}
-
 function portSite() {
   // The harbour apron replacement in preview.html, expressed in its rotated
   // local frame.  Its extent is intentionally broader than the replacement
@@ -254,7 +231,6 @@ function airfieldSite(site,id) {
 }
 
 export async function spatialSite(id) {
-  if (id === 'airport') return airportSite();
   if (newPlaces[id]) {
     const site = await resolvePlace(id);
     return newPlaces[id].kind === 'airfield' ? airfieldSite(site,id) : campusSite(site);

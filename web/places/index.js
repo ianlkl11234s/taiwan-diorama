@@ -2,7 +2,6 @@
 import { newPlaces } from './catalog.js';
 export const locations = {
   ...Object.fromEntries(Object.entries(newPlaces).map(([key, v]) => [key, v.center])),
-  airport: [121.551, 25.069],
   port: [120.29005, 22.5959],
   luce: [120.600546, 24.178893],
   depot: [120.54017, 24.08544],
@@ -81,16 +80,15 @@ export async function loadPlaces({
       if (!Number.isFinite(height)) continue;
       const site = newPlaces[id]
         ? await resolvePlace(id)
-        : id === 'airport'
-          ? await import('./airport.js')
-          : id === 'port'
-            ? await import('./port.js')
-            : (await import('./landmarks.js')).sites[id];
+        : id === 'port'
+          ? await import('./port.js')
+          : (await import('./landmarks.js')).sites[id];
       const { finish } = await import('./finish.js');
       const operations =
         turnaround &&
         !events[id] &&
-        (id === 'airport' || (newPlaces[id]?.kind === 'airfield' && id !== 'RCKW'))
+        newPlaces[id]?.kind === 'airfield' &&
+        id !== 'RCKW'
           ? (await import('./turnaround.js')).operations
           : null;
       const obj = site.create({ night, departure, peak, operations, event: events[id],
