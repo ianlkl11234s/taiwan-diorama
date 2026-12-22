@@ -40,6 +40,12 @@ export const locations = {
   penghu: [119.546977, 23.648894],
   residence: [121.749538, 24.755331],
   guanshan: [121.1647, 23.04668],
+  zhuwei: [121.248362, 25.118109],
+  chen: [121.07646, 24.82819],
+  longteng: [120.77385, 24.35842],
+  huwei: [120.438277, 23.703871],
+  anping: [120.16054, 23.00114],
+  deyue: [118.29847, 24.40968],
 };
 // project(lon,lat) returns [east,north] in local metres. The caller confirms
 // replacement of existing buildings/bridge decks and supplies the base height.

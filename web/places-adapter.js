@@ -9,7 +9,7 @@ import { sampleE } from './geometry.js';
 
 // Local x/east, y/north in metres. The scene uses x/east and z/south in km.
 const bridges = { daxi:[344,-.262,10], bay:[406,-.8,17], arches:[344,.25,4],
-  ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10] };
+  ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10], zhuwei:[182,-.664,7] };
 
 function bridgeAxis(p) {
   const [length,a,h] = bridges[p.id];
@@ -108,7 +108,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     if (gradeVerts) surf.gradeVerts=gradeVerts;
     let count=0;
     for (let i=0;i<trees.length;i+=3) {
-      if (dry.some(p=>p.weight(trees[i],trees[i+1])>.94)) continue;
+      if (dry.some(p=>p.weight(trees[i],trees[i+1])>.94 || p.clear(trees[i],trees[i+1]))) continue;
       trees.copyWithin(count,i,i+3);
       count+=3;
     }
@@ -233,6 +233,8 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
   if (moving) layer.seek(start);
   model.add(root);
   restyle();
+  // Lamps start dark. A still landmark opened by day never receives a light change.
+  if (!moving) for (const [mat] of lamps) mat.emissiveIntensity=0;
   const detach=moving?attachCityLayer({seek}):null;
   return {
     state:()=>({active:[...active],moving,seconds,night,heights:Object.fromEntries(heights)}),

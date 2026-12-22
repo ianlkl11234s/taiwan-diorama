@@ -153,7 +153,20 @@ function portSite() {
   };
 }
 
+function outlinedSite(site) {
+  const near = (point) => Math.min(...site.outlines.map((ring) => polygonDistance(point, ring)));
+  return {
+    extent: site.outlines.length ? expand(bounds(site.outlines.flat()), site.reach)
+      : { west: -site.span / 2, east: site.span / 2, south: -site.span / 2, north: site.span / 2 },
+    omit: (ring) => site.omit(ring),
+    // Ruins and bridges keep the natural ground; everything else sits level.
+    distance: (point) => (site.level ? near(point) : Infinity),
+    clear: (point) => near(point) < 1.5,
+  };
+}
+
 function genericSite(site) {
+  if (site.outlines) return outlinedSite(site);
   const half = site.span / 2;
   const radius = site.radius || 0;
   return {
@@ -271,6 +284,7 @@ export async function planPlaces({ project, half, clipRing } = {}) {
       y,
       ring,
       includePavement:site.includePavement,
+      clear:(east,north)=>!!site.clear?.([east-x,y-north]),
       omit(sourceRing) {
         if (!Array.isArray(sourceRing) || sourceRing.length<3) return false;
         const b=bounds(sourceRing);

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { bake, shapes } from './shapes.js';
+import { heritage } from './heritage.js';
 const white = 0xf2e6c9,
   brick = 0x984939,
   slate = 0x384958,
@@ -727,3 +728,4 @@ Object.assign(sites, {
   residence: site(33, [121.749538, 24.755331], [-11, -2], 116, 15, 0.96, residence),
   guanshan: site(37, [121.1647, 23.04668], [-2, 2], 131, 18, 1.27, station('guanshan', 34)),
 });
+Object.assign(sites, heritage);

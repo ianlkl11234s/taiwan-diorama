@@ -10,7 +10,7 @@ const file=new URL('../../web/places/extents.json',import.meta.url);
 const extents={};
 for (const id of Object.keys(locations)) {
   const {west,east,south,north}=(await spatialSite(id)).extent;
-  const box=[Math.floor(west),Math.ceil(east),Math.floor(south),Math.ceil(north)];
+  const box=[Math.floor(west),Math.ceil(east),Math.floor(south),Math.ceil(north)].map(v=>v+0);
   assert(box.every(Number.isFinite),id);
   extents[id]=box;
 }
