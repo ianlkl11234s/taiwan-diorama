@@ -4157,7 +4157,7 @@ async function syncTransit() {
   renderer.shadowMap.needsUpdate = true;
   if (!$('tracksChk').checked && !$('detailsChk').checked && !$('roadChk').checked) {
     if (transitLayer) transitLayer.group.visible = false;
-    status.textContent = '';
+    status.textContent = $('cityCounts').textContent = '';
     dirty = true;
     return;
   }
@@ -4204,7 +4204,8 @@ async function syncTransit() {
     } finally { loadingTransit = false; }
   }
   const rail=$('tracksChk').checked, detail=$('detailsChk').checked;
-  status.textContent = transitLayer.show(rail,detail,$('roadChk').checked);
+  status.textContent = '';
+  $('cityCounts').textContent = transitLayer.show(rail,detail,$('roadChk').checked);
   if (transitLayer.moving()) lastCityTick=null;
   transitLayer.animate(cityTime,windowUniforms.uNight.value,cityPower.value);
   const views=transitLayer.views.filter(v=>v.rail?rail:detail);
@@ -4961,10 +4962,13 @@ const profile = sceneProfile({ meta, blds, landuse, water, trees, surf, clipRing
 const automatic = !!GEN && !momentId;
 $('looks').hidden = !!momentId;
 $('sceneLabel').textContent = profile.label;
-const contextPanel = { pond:'farm', farm:'farm', forest:'forest', island:'terrain', coast:'terrain', urban:'city' }[profile.kind];
-if (contextPanel) {
-  const panel = $(contextPanel + 'Panel');
+// 都市先看交通，其他地方先看自然裡對應的那一段。
+const naturePart = { pond:'farmPanel', farm:'farmPanel', forest:'forestPanel', island:'terrainPanel', coast:'terrainPanel' }[profile.kind];
+if (naturePart || profile.kind === 'urban') {
+  const panel = $(naturePart ? 'naturePanel' : 'transportPanel');
   panel.classList.remove('bar-full');
+  panel.open = true;
+  if (naturePart) $(naturePart).open = true;
   $('barMoreBtn').before(panel);
 }
 if (reviewed.length) $('themePanel').after($('reviewRow'));

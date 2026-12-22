@@ -49,7 +49,7 @@ export function mountStudy(initial,shift) {
   const groups={
     style:[$('quickLook'),$('themePanel'),$('reviewRow')],
     light:[$('timeRow'),$('weatherPicker').closest('.grp')],
-    world:[$('cityPanel'),$('landscapePanel'),$('terrainPanel'),$('forestPanel'),$('farmPanel'),$('hikingChk').closest('label'),$('hikingPanel')],
+    world:[$('transportPanel'),$('streetPanel'),$('naturePanel'),$('displayPanel')],
     lens:[$('composition'),$('focusPicker').closest('.grp'),$('studioPanel'),$('xinyiViews'),bar.querySelector('.cam-foot')],
     film:[$('direction')],
     spark:[$('fireOn').closest('label'),$('fireworksPanel')],
@@ -63,7 +63,7 @@ export function mountStudy(initial,shift) {
     bar.append(box);
     if(id!=='world') for(const d of box.querySelectorAll('details.drawer')) d.open=true;
   }
-  $('cityPanel').open=true;
+  if (!$('naturePanel').open) $('transportPanel').open=true;
   function show(key) {
     if (current==='spark' && key!=='spark' && $('fireOn').checked) $('fireOn').click();
     current=key;

@@ -1131,12 +1131,16 @@ function buildMap() {
 // 「推薦」是原本的精選選點；其餘分類來自 places/，和地圖選點共用同一組卡片。
 const RECOMMENDED = '推薦';
 let presetKind = RECOMMENDED;
-const KINDS = { [RECOMMENDED]: null, 地標: ['地標'], 校園: ['校園'], 機場港口: ['機場', '港口'] };
+const MOMENTS = '城市時刻';
+const KINDS = { [RECOMMENDED]: null, 地標: ['地標'], 校園: ['校園'], 機場港口: ['機場', '港口'], [MOMENTS]: [] };
 const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => KINDS[presetKind].includes(p.category))
   .map((p) => ({ name: `place-${p.id}`, title: p.short, full: p.name, lon: p.lon, lat: p.lat, size: p.size }));
 function setPresetKind(kind) {
   if (kind === presetKind) return;
   presetKind = kind;
+  $('presets').hidden = kind === MOMENTS;
+  $('cityMoments').hidden = kind !== MOMENTS;
+  history.replaceState(null, '', location.pathname + location.search + (kind === MOMENTS ? '#moments' : ''));
   renderPresets();
   $('presets').scrollTo(0, 0);
   refresh();
@@ -1836,29 +1840,11 @@ $('panelMoreBtn').onclick = () => setPanelStage($('panel').dataset.stage === '3'
   const legacyFold = localStorage.getItem('diorama.panelFolded') === '1';
   setPanelStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyFold ? 1 : 2), false);
 }
-// 選點與城市時刻共用同一張地圖：僅切換側欄內容，不重設目前地點、裁切或底圖。
-function setExploreTab(tab) {
-  const moments = tab === 'moments';
-  history.replaceState(null,'',location.pathname+location.search+(moments?'#moments':''));
-  if (moments && $('panel').dataset.stage === '1') setPanelStage(2);
-  $('mapPicker').hidden = moments;
-  $('cityMoments').hidden = !moments;
-  document.querySelectorAll('#exploreTabs [data-explore-tab]').forEach((b) => {
-    b.setAttribute('aria-selected', String(b.dataset.exploreTab === (moments ? 'moments' : 'map')));
-  });
+// 城市時刻的返回連結帶 #moments，直接打開那個分頁。
+if (location.hash === '#moments') {
+  if ($('panel').dataset.stage === '1') setPanelStage(2);
+  setPresetKind(MOMENTS);
 }
-document.querySelectorAll('#exploreTabs [data-explore-tab]').forEach((b) => {
-  b.onclick = () => setExploreTab(b.dataset.exploreTab);
-  b.onkeydown = e => {
-    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
-    e.preventDefault();
-    const next = b === $('mapPickerTab') ? $('cityMomentsTab') : $('mapPickerTab');
-    next.click();
-    next.focus();
-  };
-});
-$('backToPicker').onclick = () => setExploreTab('map');
-if(location.hash==='#moments') setExploreTab('moments');
 $('toSwitch').onclick = () => {
   // 側邊版面時模型頁右側有控制面板：收藏面板改開在它左邊，不疊在一起
   $('switcher').classList.toggle('side', viewerUI()?.layout() === 'b');
