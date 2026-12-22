@@ -1,5 +1,5 @@
 import { landscapeLabels } from './landscape-labels.js';
-import { preparePlaces } from './places-adapter.js';
+import { preparePlaces, dropBuried } from './places-adapter.js';
 import lmCfg from './landmarks.json';
 import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
 import { localLandscapes } from './gen/landscapes.js';
@@ -37,6 +37,7 @@ import { createCityGrowth } from './growth.js';
 import tintGrid from '../data/landscape-tints.json';
 import { landscapeTint } from './gen/landscape-tints.js';
 import { ruralFinishes } from './gen/height-review.js';
+import { wallFrames, FACADE_GLSL, FACADE_VERTEX, FACADE_VERTEX_MAIN } from './facades.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
@@ -192,8 +193,9 @@ const KS = meta.size_m / 2400;
 const trails = hasPackedTrails ? hikingData : prepareTrails(await hikingData, roads);
 let trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float32Array(tBuf), trails);
 
-const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails);
+const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails, blds);
 cutRoads(surf, groundTex.userData.image, CURB_M);
+await dropBuried(blds,feats,{project:P_PROJ.fwd,half}).catch(()=>0);
 const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta})
   .catch(error=>{console.warn('精選地點載入失敗，保留一般街區',error);return null;});
 if (placePlan) trees=placePlan.grade(trees);
@@ -336,6 +338,7 @@ model.add(buildings);
 const picker2D = new BuildingPicker(blds, 40);
 const finishes = ruralFinishes(blds,genPack?.cover,water);
 markFrontages(bldGeo,pois,picker2D,blds,finishes);
+wallFrames(bldGeo,blds,picker2D);
 let facades, sites, walkers, walkTime = 0;
 const detailLayers = new Map();
 if (tower101) {
@@ -467,7 +470,7 @@ landscapeMode.onchange = () => {
   dirty=true;
   wakeFrame();
 };
-let treeInst, forestClasses, mountainFeatures;
+let treeInst, forestClasses, mountainFeatures, streetClearings = [];
 let unshadedAO;
 function treeShade(rebaked) {
   const tex = terrainGeo.userData.aoTex;
@@ -483,7 +486,7 @@ function refreshTrees() {
   }
   treeInst = vegetation({ trees, surf, cover:landscapeMode.value==='natural' ? genPack?.cover : null, ground:groundTex.userData.image, landuse, base:BASE, cleared:landscapeLayer?.cleared,
     types:$('forestChk').checked ? forestClasses : null,
-    clearings:$('mountainChk').checked ? mountainFeatures?.clearings : [], farm:farmEnabled.value ? farmMap.value.image : null },
+    clearings:[...($('mountainChk').checked && mountainFeatures?.clearings || []), ...streetClearings], farm:farmEnabled.value ? farmMap.value.image : null },
     treeMat,barkMat,lowPower);
   model.add(treeInst);
   treeShade(false);
@@ -1369,7 +1372,9 @@ function terrainMaterial(st) {
         }
         float roadMix = min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail) * mix(1.0, 0.28, uEtch);
         tc = mix(tc, rc, roadMix*paved);
-        tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92));
+        // 近看時由立體標線接手，貼圖上的模糊中線淡出。
+        float laneFar = ${st.id === 'city' ? 'uMode < 0.5 ? smoothstep(0.35, 1.1, length(fwidth(vXZ)) * 1000.0) : 1.0' : '1.0'};
+        tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92) * laneFar);
         float px = 1.5 / 2048.0;
         float rAvg = 0.25 * (texture2D(uGround, guv + vec2(px, 0.0)).r + texture2D(uGround, guv - vec2(px, 0.0)).r
                            + texture2D(uGround, guv + vec2(0.0, px)).r + texture2D(uGround, guv - vec2(0.0, px)).r);
@@ -1495,13 +1500,15 @@ function buildingMaterial(st) {
     uSss: { value: b.sss ?? 0.0 },
     uSssC: { value: new THREE.Color(b.sssColor || '#ff9e8a') },
   };
+  const CITY_FACADE = st.id === 'city';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <common>', '#include <common>\n' + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;
+${CITY_FACADE ? FACADE_GLSL : ''}`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
@@ -1536,10 +1543,27 @@ function buildingMaterial(st) {
                 + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,span));
             }
           }
-          diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)), roof, isRoof);
+          ${CITY_FACADE ? `
+          if (vShop > -0.5) {
+            if (vWall.x > 0.0) tile = vPaint;
+            if (vWall.y < 1.5 || vWall.y > 2.5) {
+              float ca = cos(vWall.z), sa = sin(vWall.z), sheet;
+              if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
+            }
+          }` : ''}
+          diffuseColor.rgb = mix(mix(tile, glass, ${CITY_FACADE ? '(vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH))' : 'smoothstep(32.0, 80.0, vH)'}), roof, isRoof);
+        }
+        if (CITY_STYLE == 1 && uMode < 0.5 && isRoof > 0.5 && abs(vH + 0.5) < 0.1) {
+          diffuseColor.rgb = vec3(0.175, 0.175, 0.18) * (1.0 - 0.9 * uNight);
+          totalEmissiveRadiance += vec3(0.15, 0.062, 0.016) * uNight * uCityPower;
         }
         if (hasLmCol > 0.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);
+          ${CITY_FACADE ? `if (vWall.y > 1.5 && vWall.y < 2.5 && vON.y > 0.3 && vON.y < 0.99) {
+            // 廟頂瓦壟順著坡向，遠處淡出。
+            float along = dot(vLP.xz, normalize(vec2(-vON.z, vON.x) + 1e-5));
+            diffuseColor.rgb *= 1.0 + 0.26 * cos(along * 11.4) * (1.0 - smoothstep(0.12, 0.42, fwidth(along)));
+          }` : ''}
         }
 
         if (uMode > 0.5 && uMode < 1.5) {
@@ -1593,6 +1617,10 @@ function buildingMaterial(st) {
             float isMid  = smoothstep(16.0, 24.0, vH) * (1.0 - isSky);
             float isLow  = 1.0 - smoothstep(16.0, 24.0, vH);
 
+            bool framed = ${CITY_FACADE ? 'vWall.x > 0.0 && uMode < 0.5 && vShop > -0.5' : 'false'};
+            float groove = 0.0, mMid = 0.0, fMid = 0.0;
+            // 已有整套立面的牆不再計算下面三種舊窗格。
+            if (!framed) {
             // 1) 摩天帷幕大樓：細緻直向鋁料格柵＋深色玻璃層間帶＋每 18 層深色設備避難層＋挑高 1F 大廳
             float mSky = smoothstep(0.30, 0.49, abs(fract(uCoord / 2.2) - 0.5)) * lodU;
             float fSky = smoothstep(0.28, 0.49, abs(fract(above / 3.8) - 0.5)) * lodY;
@@ -1601,8 +1629,8 @@ function buildingMaterial(st) {
             float gSky = 0.085 * mSky + 0.08 * fSky + 0.14 * mechFlr + lobby;
 
             // 2) 中高樓／現代集合住宅：水平樓板陰影帶＋垂直窗柱分隔
-            float mMid = smoothstep(0.34, 0.49, abs(fract(uCoord / 3.2) - 0.5)) * lodU;
-            float fMid = smoothstep(0.32, 0.49, abs(fract(above / 3.3) - 0.5)) * lodY;
+            mMid = smoothstep(0.34, 0.49, abs(fract(uCoord / 3.2) - 0.5)) * lodU;
+            fMid = smoothstep(0.32, 0.49, abs(fract(above / 3.3) - 0.5)) * lodY;
             float gMid = 0.065 * mMid + 0.075 * fMid;
 
             // 3) 臺灣低矮透天／街屋：1F 騎樓退縮暗帶＋2–5F 規律窗列
@@ -1611,18 +1639,23 @@ function buildingMaterial(st) {
             float mLow = smoothstep(0.36, 0.49, abs(fract(uCoord / 3.8) - 0.5)) * lodU;
             float gLow = arcade + 0.05 * fLow + 0.035 * mLow;
 
-            float groove = isSky * gSky + isMid * gMid + isLow * gLow;
+            groove = isSky * gSky + isMid * gMid + isLow * gLow;
+            } else {
+              ${CITY_FACADE ? 'diffuseColor.rgb = facadePaint(diffuseColor.rgb, vU, above, vH, vBid, street, vec2(fwU, fwY));' : ''}
+            }
             diffuseColor.rgb *= 1.0 - uFacade * groove;
 
             if (CITY_STYLE == 1 && uMode < 0.5) {
               // 帷幕樓板與垂直窗框的間距依樓高變化，避免中距離只剩平面色塊。
               float storey = mix(3.25, 3.8, isSky);
+              if (!framed) {
               float slab = smoothstep(0.23, 0.46, abs(fract(above / storey) - 0.5));
               float clearPane = (1.0 - slab) * (1.0 - smoothstep(1.2, 4.2, fwY));
               diffuseColor.rgb *= 1.0 - clearPane * mix(0.14, 0.38, isSky);
               diffuseColor.rgb += vec3(0.095) * slab * isSky * lodY;
               float pane = (1.0 - mMid) * (1.0 - fMid) * smoothstep(3.8, 4.3, above);
               diffuseColor.rgb *= 1.0 - pane * lodY * mix(0.29, 0.16, isSky);
+              }
               // 近看街屋時顯示外牆小口磚，縮小後淡出磁磚縫。
               if (isSky < 0.5 && max(fwU, fwY) < 0.12) {
                 vec2 tiles = vec2(uCoord, above) / vec2(0.24, 0.12);
@@ -1633,6 +1666,7 @@ function buildingMaterial(st) {
                   (1.0 - smoothstep(0.025, 0.12, max(fwU, fwY)));
               }
               // 臨路低樓的騎樓陰影、分間柱與紅綠帆布遮簷。
+              if (!framed || vShop > 0.5) {
               float bay = floor(uCoord / 5.5);
               float openBay = smoothstep(0.04, 0.12, abs(fract(uCoord / 5.5) - 0.5));
               float awning = 1.0 - smoothstep(0.28, 0.56, abs(above - 3.5));
@@ -1643,6 +1677,7 @@ function buildingMaterial(st) {
               float frontage = step(-0.5,vShop) * max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
               diffuseColor.rgb *= 1.0 - frontage * openBay * (1.0 - smoothstep(2.9, 3.3, above)) * 0.64;
               diffuseColor.rgb = mix(diffuseColor.rgb, cloth, frontage * awning * openBay);
+              }
             }
             // 屋頂邊緣女兒牆高光緣線
             float parapet = smoothstep(vH - 1.5, vH - 0.15, above) * step(above, vH + 0.1);
@@ -1702,7 +1737,7 @@ function buildingMaterial(st) {
               float streetBounce = mix(0.045, street + 0.16, streetScale) * exp(-max(yy, 0.0) / 19.0);
               nightEmit += vec3(0.53, 0.175, 0.038) * streetBounce;
               // (A) 摩天與商辦大樓（≥ 52 m）：整層辦公室連片燈帶＋冷暖白自然混搭＋機械暗層＋窗內垂直景深漸層
-              if (isSky > 0.5) {
+              if (isSky > 0.5${CITY_FACADE ? ' && !(vWall.x > 0.0 && vShop > -0.5 && uMode < 0.5 && vKind < 3.5)' : ''}) {
                 float flrIdx = floor(yy / 3.8);
                 float bayIdx = floor(uCoord / 14.0);
                 float winU = fract(uCoord / 2.2);
@@ -1765,6 +1800,11 @@ function buildingMaterial(st) {
                 vec2 f = vec2(fract(uCoord / 3.6), fract(yy / 3.2));
                 float pane = smoothstep(0.14, 0.22, f.x) * (1.0 - smoothstep(0.78, 0.86, f.x))
                            * smoothstep(0.20, 0.28, f.y) * (1.0 - smoothstep(0.76, 0.84, f.y));
+                ${CITY_FACADE ? `if (vWall.x > 0.0 && vShop > -0.5 && uMode < 0.5) {
+                  Bay b = bayAt(vU, vWall.x, yy, vH, vBid);
+                  cell = b.cell; f = vec2(0.5, b.p.y / b.size.y);
+                  pane = vWall.y < 0.5 ? windowMask(b, max(footprint * 0.75, vec2(0.02))) : 0.0;
+                }` : ''}
                 float depthGrad = 0.70 + 0.40 * smoothstep(0.20, 0.78, f.y);
                 float litProb = 0.26 + 0.14 * smoothstep(10.0, 48.0, vH);
                 float lit = step(hsh(vec3(cell, vBid)), litProb) * pane * step(4.2, yy) * step(yy, vH - 1.2);
@@ -1850,7 +1890,7 @@ function buildingMaterial(st) {
           }
         }`);
   };
-  m.customProgramCacheKey = () => 'bld-v3-' + st.id;
+  m.customProgramCacheKey = () => 'bld-v5-' + st.id;
   return m;
 }
 
@@ -2591,13 +2631,13 @@ function renderModeBar() {
     };
     row.append(pinLbl, allBtn);
     const tip = document.createElement('div');
-    tip.style.cssText = 'font-size:10px;color:var(--ink-soft);line-height:1.4';
+    tip.style.cssText = 'font-size:12px;color:var(--ink-soft);line-height:1.4';
     tip.textContent = '游標移到建物或插針上即時顯示名稱與分類';
     bar.append(grid, row, tip);
   } else if (exprMode === 'height') {
     const stat = document.createElement('div');
     stat.id = 'heightStat';
-    stat.style.cssText = 'font-size:9.5px;color:var(--ink-soft);font-variant-numeric:tabular-nums';
+    stat.style.cssText = 'font-size:12px;color:var(--ink-soft);font-variant-numeric:tabular-nums';
     const rRow = document.createElement('div'); rRow.className = 'mb-row';
     for (const r of HEIGHT_RAMPS) {
       const btn = document.createElement('button');
@@ -3356,6 +3396,7 @@ if (reviewed.length) {
     for (const b of reviewed) b.h = $('heightSource').value === 'raw' ? b.rawH : b.review.height;
     const next = buildingGeometry(blds, surf, feats);
     markFrontages(next, pois, picker2D, blds, finishes);
+    wallFrames(next, blds, picker2D);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
     tops.set(next.userData.tops);
@@ -3387,7 +3428,7 @@ coastChk.onchange = async () => {
     coastStatus.textContent = '讀取海岸景物…';
     try {
       const { createCoastal } = await import('./coastal.js');
-      coastal = createCoastal({ half, P: P_PROJ, clipRing, surf });
+      coastal = createCoastal({ half, P: P_PROJ, clipRing, surf, beacons: placePlan?.beacons });
       model.add(coastal.group);
       const { towers, turbines, cages } = coastal.counts;
       coastStatus.textContent = towers + turbines + cages ?
@@ -4121,8 +4162,33 @@ async function syncTransit() {
     loadingTransit = true;
     try {
       const { makeTransit } = await import('./transit.js');
-      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, lowPower, picker:picker2D, tops, readyPois });
+      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, readyPois });
       model.add(transitLayer.group);
+      // Trees keep out of the stairwells. Replant only when one really stands there.
+      streetClearings = transitLayer.clearings;
+      const parkTrees = model.getObjectByName('landscape-public-trees');
+      if (parkTrees && streetClearings.length) {
+        const m = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0,0,0);
+        for (let i=0;i<parkTrees.count;i++) {
+          parkTrees.getMatrixAt(i,m);
+          const x=m.elements[12]/S, y=-m.elements[14]/S;
+          if (streetClearings.some(({pts:[a,b],width})=>{
+            const dx=b[0]-a[0], dy=b[1]-a[1], t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
+            return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)<width/2+2;
+          })) parkTrees.setMatrixAt(i,hidden);
+        }
+        parkTrees.instanceMatrix.needsUpdate = true;
+      }
+      if (transitLayer.planted.length) {
+        const all = new Float32Array(trees.length+transitLayer.planted.length);
+        all.set(trees); all.set(transitLayer.planted,trees.length);
+        trees = all;
+      }
+      if (treeInst && (transitLayer.planted.length || streetClearings.some(({pts:[a,b],width}) => {
+        const cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2, r=(Math.hypot(b[0]-a[0],b[1]-a[1])+width)/2+4;
+        for (let i=0;i<trees.length;i+=3) if (Math.abs(trees[i]-cx)<r && Math.abs(trees[i+1]-cy)<r) return true;
+        return false;
+      }))) refreshTrees();
       renderer.shadowMap.needsUpdate = true;
       if (transitLayer.views.length) controls.minDistance = Math.min(controls.minDistance,.019);
       transitLayer.style(current);
@@ -4878,7 +4944,7 @@ async function perfRun({ orbitMs = 10000, sliderMs = 4000, dpr = null } = {}) {
 }
 if (new URLSearchParams(location.search).has('perf')) {
   const box = document.createElement('pre');
-  box.style.cssText = 'position:fixed;right:12px;top:60px;z-index:99;margin:0;padding:8px 10px;font:11px/1.4 ui-monospace,monospace;background:rgba(0,0,0,.6);color:#fff;pointer-events:none';
+  box.style.cssText = 'position:fixed;right:12px;top:60px;z-index:99;margin:0;padding:8px 10px;font:12px/1.4 ui-monospace,monospace;background:rgba(0,0,0,.6);color:#fff;pointer-events:none';
   document.body.appendChild(box);
   let last = performance.now(), n = 0;
   (function tick(now) { n++; if (now - last > 500) { const i = renderer.info.render; box.textContent = `${(n * 1000 / (now - last)).toFixed(0)} fps\n${(i.triangles / 1000).toFixed(0)}k tri  ${i.calls} calls\nheap ${performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) : '?'} MB`; n = 0; last = now; } requestAnimationFrame(tick); })(last);

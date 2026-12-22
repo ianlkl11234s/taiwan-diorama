@@ -885,7 +885,7 @@ export class Solids {
     for (let k = 0; k < segs; k++) { const j = (k + 1) % segs; this.quad(lo[k], lo[j], hi[j], hi[k], bid, 0, 0, col); }
   }
   // 沿 3D 折線掃一個矩形斷面
-  sweep(pts, w, t, bid, h, g, col = WHITE) {
+  sweep(pts, w, t, bid, h, g, col = WHITE, top = h) {
     const n = pts.length;
     if (n < 2) return;
     const side = pts.map((p, i) => {
@@ -897,7 +897,7 @@ export class Solids {
     const R = (i, z) => [pts[i][0] - side[i][0], pts[i][1] - side[i][1], z];
     for (let i = 0; i < n - 1; i++) {
       const t0 = pts[i][2], t1 = pts[i + 1][2], b0 = t0 - t, b1 = t1 - t;
-      this.quad(R(i, t0), R(i + 1, t1), L(i + 1, t1), L(i, t0), bid, h, g, col);
+      this.quad(R(i, t0), R(i + 1, t1), L(i + 1, t1), L(i, t0), bid, top, g, col);
       this.quad(L(i, b0), L(i + 1, b1), R(i + 1, b1), R(i, b0), bid, h, g, col);
       this.quad(L(i, b0), L(i, t0), L(i + 1, t1), L(i + 1, b1), bid, h, g, col);
       this.quad(R(i + 1, b1), R(i + 1, t1), R(i, t0), R(i, b0), bid, h, g, col);
@@ -919,26 +919,62 @@ export class Solids {
   }
 }
 
-// 廟宇屋頂：四坡歇山屋面＋兩端起翹燕尾屋脊
-function templeRoof(sol, b, bid, top) {
-  const tile = [0.48, 0.105, 0.054];
-  const r = b.rect, L = r.L, W = r.W, co = Math.cos(r.ang), si = Math.sin(r.ang);
-  const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
-  const o = 0.6, rise = Math.max(1.5, 0.32 * W), lr = L * 0.32;
-  const e = [at(-L / 2 - o, -W / 2 - o, top), at(L / 2 + o, -W / 2 - o, top), at(L / 2 + o, W / 2 + o, top), at(-L / 2 - o, W / 2 + o, top)];
-  const ra = at(-lr, 0, top + rise), rb = at(lr, 0, top + rise);
-  sol.quad(e[0], e[1], rb, ra, bid, 0, top, tile);
-  sol.quad(e[2], e[3], ra, rb, bid, 0, top, tile);
-  sol.tri(e[1], e[2], rb, bid, 0, top, tile);
-  sol.tri(e[3], e[0], ra, bid, 0, top, tile);
-  const ridge = [];
-  const ext = L / 2 + o * 0.6, curl = Math.max(0.9, 0.18 * W);
-  for (let k = 0; k <= 12; k++) {
-    const u = -ext + (2 * ext * k) / 12;
-    const t = Math.max(0, (Math.abs(u) - lr) / (ext - lr));
-    ridge.push(at(u, 0, top + rise + 0.35 + curl * t * t));
+// 廟宇屋頂：凹曲歇山屋面、起翹簷角與燕尾脊；深長的廟沿縱深分殿。形制依臺灣廟宇通例，非逐座查證。
+const TEMPLE = { tile: [0.43, 0.098, 0.047], ridge: [0.055, 0.17, 0.15], trim: [0.62, 0.40, 0.13], gable: [0.62, 0.50, 0.36] };
+function templeHall(sol, at, L, W, top, bid) {
+  const o = Math.min(0.9, W * 0.08), rise = Math.min(5.2, Math.max(1.5, 0.34 * W)), hip = 0.42;
+  const U = L / 2 + o, V = W / 2 + o, inset = Math.min(V * hip, L * 0.2), curl = Math.min(0.9, 0.05 * W + 0.2);
+  const hu = (t) => U - inset * Math.min(1, t / hip), hv = (t) => V * (1 - t);
+  const lift = (q, t) => curl * Math.max(0, (Math.abs(q) - 0.6) / 0.4) ** 2 * Math.max(0, 1 - t / hip);
+  const z = (t) => top + rise * (0.62 * t + 0.38 * t * t);
+  const T = [0, 0.2, hip, 0.7, 1], Q = [-1, -0.8, -0.6, 0.6, 0.8, 1];
+  for (let i = 0; i < 4; i++) {
+    const t0 = T[i], t1 = T[i + 1];
+    for (let k = 0; k < 5; k++) {
+      const a = Q[k], b = Q[k + 1];
+      for (const f of [-1, 1]) sol.quad(at(-f * a * hu(t0), f * hv(t0), z(t0) + lift(a, t0)), at(-f * b * hu(t0), f * hv(t0), z(t0) + lift(b, t0)),
+        at(-f * b * hu(t1), f * hv(t1), z(t1) + lift(b, t1)), at(-f * a * hu(t1), f * hv(t1), z(t1) + lift(a, t1)), bid, 0, top, TEMPLE.tile);
+      if (i < 2) for (const f of [-1, 1]) sol.quad(at(f * hu(t0), f * a * hv(t0), z(t0) + lift(a, t0)), at(f * hu(t0), f * b * hv(t0), z(t0) + lift(b, t0)),
+        at(f * hu(t1), f * b * hv(t1), z(t1) + lift(b, t1)), at(f * hu(t1), f * a * hv(t1), z(t1) + lift(a, t1)), bid, 0, top, TEMPLE.tile);
+    }
   }
-  sol.sweep(ridge, Math.max(0.35, 0.05 * W), Math.max(0.5, 0.06 * W), bid, 0, top, tile);
+  const lr = hu(1);
+  for (const f of [-1, 1]) {
+    const g = (t, side) => at(f * lr, f * side * hv(t), z(t));
+    sol.quad(g(hip, -1), g(hip, 1), g(0.7, 1), g(0.7, -1), bid, 0, top, TEMPLE.gable);
+    sol.tri(g(0.7, -1), g(0.7, 1), at(f * lr, 0, z(1)), bid, 0, top, TEMPLE.gable);
+    for (const v of [-1, 1]) sol.sweep([[1, 0.72], [0.7, 0.7], [hip, hip]].map(([t]) => at(f * (lr - 0.1), v * hv(t), z(t) + 0.3)).concat([[0.2], [0]].map(([t]) => at(f * hu(t), v * hv(t), z(t) + lift(1, t) + 0.3))), 0.3, 0.32, bid, 0, top, TEMPLE.ridge);
+  }
+  // 主脊：彩色脊身，兩端向上翹成燕尾。
+  const line = (h) => Array.from({ length: 13 }, (_, k) => {
+    const u = (k / 6 - 1) * (lr + 0.7), e = Math.max(0, (Math.abs(u) / (lr + 0.7) - 0.55) / 0.45);
+    return at(u, 0, z(1) + h + Math.min(2.2, 0.1 * L + 0.4) * e * e);
+  });
+  sol.sweep(line(0.55), 0.42, 0.6, bid, 0, top, TEMPLE.trim);
+  sol.sweep(line(0.78), 0.56, 0.24, bid, 0, top, TEMPLE.ridge);
+}
+function templeRoof(sol, b, bid, top) {
+  const r = b.rect, co = Math.cos(r.ang), si = Math.sin(r.ang);
+  const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
+  // 深長的平面：殿沿縱深排列，屋脊與正面平行；其餘沿短邊並列。
+  const deep = r.L > r.W * 1.3 && r.W >= 9, span = deep ? r.L : r.W, wide = deep ? r.W : r.L;
+  const n = Math.max(1, Math.min(4, Math.round(span / Math.max(11, Math.min(16, wide * 0.7))))), depth = span / n;
+  for (let i = 0; i < n; i++) {
+    const c = (i + 0.5) * depth - span / 2;
+    templeHall(sol, deep ? (u, v, z) => at(c - v, u, z) : (u, v, z) => at(u, v + c, z), wide, depth, top, bid);
+  }
+  // 較高的殿身加一圈下簷。
+  if (b.h > 8.5) {
+    const z = top - b.h + 5.5, out = 1.5, H = [r.L / 2, r.W / 2], C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const inner = C.map(([x, y]) => at(x * H[0], y * H[1], z + 0.95)), outer = C.map(([x, y]) => at(x * (H[0] + out), y * (H[1] + out), z));
+    const under = outer.map(([x, y, q]) => [x, y, q - 0.22]);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      sol.quad(outer[i], outer[j], inner[j], inner[i], bid, 0, z, TEMPLE.tile);
+      sol.quad(under[i], under[j], outer[j], outer[i], bid, 0, z, TEMPLE.trim);
+      sol.quad(under[j], under[i], at(C[i][0] * H[0], C[i][1] * H[1], z - 0.22), at(C[j][0] * H[0], C[j][1] * H[1], z - 0.22), bid, 0, z, TEMPLE.gable);
+    }
+  }
 }
 
 // 計算單棟建物外接矩形（fallback：若資料包未帶 rect，現場計算 OBB 近似）
@@ -971,6 +1007,7 @@ function ensureRect(b) {
 
 // 非建物裝飾物（高架橋、地標橋梁、水塔）統一使用高 bid（>= 65000），避免被建物單色或 POI 貼圖覆蓋
 const DECOR_BID_BASE = 65000;
+const CARRIAGEWAY = -0.5;   // aH 標記：橋面行車道，微縮街景風格改用路面色
 
 export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], bridges: [] }) {
   const { E, N, half } = surf;
@@ -1052,8 +1089,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
 
   // 高架與橋梁（升級為帶兩側精細護欄＋圓柱橋墩的箱梁，呼應圖 3 弧形高架質感）
   let nid = DECOR_BID_BASE;
-  for (const e of feats.elevated || []) {
-    const bid = nid++;
+  const decks = (feats.elevated || []).map((e) => {
     const pts = e.pts.map(([x, y, hr]) => [x, y, sampleE(E, half, N, x, y) + hr]);
     {
       const n = pts.length, pre = new Float32Array(n), suf = new Float32Array(n);
@@ -1061,20 +1097,41 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
       for (let i = n - 1; i >= 0; i--) suf[i] = Math.max(i < n - 1 ? suf[i + 1] : -Infinity, pts[i][2]);
       for (let i = 0; i < n; i++) pts[i][2] = Math.max(pts[i][2], Math.min(pre[i], suf[i]));
     }
-    const w = e.foot ? Math.max(4.5, e.w) : e.w, t = e.foot ? 0.8 : 1.5;
-    sol.sweep(pts, w, t, bid, 0, 0);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), r = e.w / 2;
+    return { e, pts, r, box: [Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r] };
+  });
+  // 同向匝道匯入時，落在另一片車道上的護欄不畫；對向車道之間保留中央護欄。
+  const onDeck = (own, [x, y, z], [ux, uy]) => decks.some((d) => {
+    if (d === own || d.e.foot || x < d.box[0] || y < d.box[1] || x > d.box[2] || y > d.box[3]) return false;
+    for (let i = 1; i < d.pts.length; i++) {
+      const [ax, ay, az] = d.pts[i - 1], [bx, by, bz] = d.pts[i], dx = bx - ax, dy = by - ay;
+      if (ux * dx + uy * dy < -0.7 * Math.hypot(dx, dy)) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < d.r - 0.7 && Math.abs(az + (bz - az) * t - z) < 1.3) return true;
+    }
+    return false;
+  });
+  for (const deck of decks) {
+    const { e, pts } = deck, bid = nid++;
+    const w = e.foot ? Math.max(3.2, e.w) : e.w, t = e.foot ? 0.55 : 1.5;
+    sol.sweep(pts, w, t, bid, 0, 0, WHITE, e.foot ? 0 : CARRIAGEWAY);
     // 細緻雙側護欄（車道高架高出橋面 1.0 m、寬 0.6 m）
-    if (!e.foot && w >= 6 && pts.length >= 2) {
-      const railOff = w / 2 - 0.35;
+    if ((e.foot || w >= 6) && pts.length >= 2) {
+      const railOff = w / 2 - (e.foot ? 0.08 : 0.35), rail = e.foot ? [0.12, 1.1] : [0.55, 0.95];
       const side = pts.map((_, i) => {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
         const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
         return [-dy / L * railOff, dx / L * railOff];
       });
-      const rL = pts.map((p, i) => [p[0] + side[i][0], p[1] + side[i][1], p[2] + 0.95]);
-      const rR = pts.map((p, i) => [p[0] - side[i][0], p[1] - side[i][1], p[2] + 0.95]);
-      sol.sweep(rL, 0.55, 0.95, bid, 0, 0);
-      sol.sweep(rR, 0.55, 0.95, bid, 0, 0);
+      for (const k of [1, -1]) {
+        let run = [];
+        const flush = () => { if (run.length > 1) sol.sweep(run, rail[0], rail[1], bid, 0, 0); run = []; };
+        pts.forEach((p, i) => {
+          const x = p[0] + k * side[i][0], y = p[1] + k * side[i][1];
+          if (!e.foot && onDeck(deck, [x, y, p[2]], [side[i][1] / railOff, -side[i][0] / railOff])) flush(); else run.push([x, y, p[2] + rail[1]]);
+        });
+        flush();
+      }
     }
     // 若此段 OSM 橋梁本身帶結構標記（arch/cable_stayed/truss）則自動加上結構
     if (e.structure && BRIDGE_BUILDERS[e.structure]) {
@@ -1109,7 +1166,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
     const maxZ = Math.max(...pts.map((p) => p[2]));
     for (const p of pts) p[2] = maxZ;
     // 橋面主梁＋圓柱橋墩＋特色橋梁上構（拱肋／斜張塔／桁架；aH 記 -2 供夜景投光）
-    sol.sweep(pts, br.width || 18, 1.8, bid, -2, 0);
+    sol.sweep(pts, br.width || 18, 1.8, bid, -2, 0, WHITE, CARRIAGEWAY);
     const vStart = sol.vLen;
     fn(sol, pts, br.width || 18, bid, col);
     for (let vi = vStart; vi < sol.vLen; vi++) sol.H[vi] = -2;
@@ -1276,6 +1333,7 @@ export class BuildingPicker {
     this.cell = cellM;
     this.grid = new Map();
     this.centers = new Float32Array(blds.length * 2);
+    this.box = new Float64Array(blds.length * 4);
     for (let i = 0; i < blds.length; i++) {
       const b = blds[i];
       if (b.on !== undefined || !b.rings?.[0]?.length) continue;
@@ -1286,12 +1344,13 @@ export class BuildingPicker {
         if (y < y0) y0 = y; if (y > y1) y1 = y;
         sx += x; sy += y;
       }
+      this.box.set([x0, y0, x1, y1], i * 4);
       this.centers[i * 2] = sx / r.length;
       this.centers[i * 2 + 1] = sy / r.length;
       const cx0 = Math.floor(x0 / cellM), cx1 = Math.floor(x1 / cellM);
       const cy0 = Math.floor(y0 / cellM), cy1 = Math.floor(y1 / cellM);
       for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
-        const k = `${cx},${cy}`;
+        const k = cx * 65536 + cy;
         let a = this.grid.get(k);
         if (!a) this.grid.set(k, (a = []));
         a.push(i);
@@ -1300,22 +1359,17 @@ export class BuildingPicker {
   }
   // 先精確查落入 footprint，未中則找 maxDistM 內最近的一棟（點選超順手）
   pick(x, y, maxDistM = 35) {
-    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell);
-    const seen = new Set();
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), { box, blds } = this;
+    // A footprint is listed in every cell its box touches, so one cell is enough.
     let bestHit = -1, bestHitH = -1;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const list = this.grid.get(`${cx + dx},${cy + dy}`);
-      if (!list) continue;
-      for (const i of list) {
-        if (seen.has(i)) continue;
-        seen.add(i);
-        const b = this.blds[i];
-        if (pointInPoly(x, y, b.rings) && b.h > bestHitH) { bestHit = i; bestHitH = b.h; }
-      }
+    for (const i of this.grid.get(cx * 65536 + cy) || []) {
+      const o = i * 4;
+      if (x < box[o] || x > box[o + 2] || y < box[o + 1] || y > box[o + 3] || blds[i].h <= bestHitH) continue;
+      if (pointInPoly(x, y, blds[i].rings)) { bestHit = i; bestHitH = blds[i].h; }
     }
-    if (bestHit >= 0) return bestHit;
+    if (bestHit >= 0 || !(maxDistM > 0)) return bestHit;
     let best = -1, bd2 = maxDistM * maxDistM;
-    for (const i of seen) {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const i of this.grid.get((cx + dx) * 65536 + cy + dy) || []) {
       const ddx = this.centers[i * 2] - x, ddy = this.centers[i * 2 + 1] - y;
       const d2 = ddx * ddx + ddy * ddy;
       if (d2 < bd2) { bd2 = d2; best = i; }

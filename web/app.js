@@ -16,6 +16,7 @@ import {
   makeCircleBezierNodes, fitFreehandToBezier,
 } from './shape-utils.js';
 import { airportLimit } from './places/limits.js';
+import { featured } from './places/featured.js';
 import { guishan, nearGuishan } from './gen/guishan.js';
 import { tmerc } from './gen/geom.js';
 
@@ -485,7 +486,7 @@ function refresh() {
   const hit = state.shapeKind === 'square' ? packFor(state) : null;
   $('go').disabled = !readyShape;
   $('go').textContent = !readyShape ? '請先在地圖畫出輪廓' : (hit && !hit.local ? '開啟模型' : '生成模型');
-  const activePreset = PRESETS.find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
+  const activePreset = presetList().find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === activePreset));
   updateQualityBadge();
   syncDrawUI();
@@ -777,7 +778,7 @@ function makeMap() {
   try { buildMap(); } catch (e) {
     // 地圖建不起來（WebGL 不可用）時，面板仍可用：預設地點與收藏照樣能開模型
     console.warn('地圖沒建成', e); map = null;
-    $('map').innerHTML = '<div style="position:absolute;right:30px;bottom:30px;font-size:11px;color:#8a877f">地圖無法顯示（這台瀏覽器的 WebGL 不可用）</div>';
+    $('map').innerHTML = '<div style="position:absolute;right:30px;bottom:30px;font-size:12px;color:#8a877f">地圖無法顯示（這台瀏覽器的 WebGL 不可用）</div>';
   }
 }
 function buildMap() {
@@ -1128,13 +1129,34 @@ function buildMap() {
 }
 
 // ---------- 預設、搜尋、收藏 ----------
+// 「推薦」是原本的精選選點；其餘分類來自 places/，和地圖選點共用同一組卡片。
+const RECOMMENDED = '推薦';
+let presetKind = RECOMMENDED;
+const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => p.category === presetKind)
+  .map((p) => ({ name: `place-${p.id}`, title: p.short, full: p.name, lon: p.lon, lat: p.lat, size: p.size }));
+function setPresetKind(kind) {
+  if (kind === presetKind) return;
+  presetKind = kind;
+  renderPresets();
+  $('presets').scrollTo(0, 0);
+  refresh();
+}
+for (const kind of [RECOMMENDED, '地標', '校園', '機場', '港口']) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.kind = kind;
+  b.textContent = kind === RECOMMENDED ? kind : `${kind} ${featured.filter((p) => p.category === kind).length}`;
+  b.onclick = () => setPresetKind(kind);
+  $('presetKinds').appendChild(b);
+}
 function renderPresets() {
+  document.querySelectorAll('#presetKinds button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === presetKind)));
   $('presets').innerHTML = '';
-  for (const p of PRESETS) {
+  for (const p of presetList()) {
     const b = document.createElement('button');
     b.className = 'card'; b.dataset.name = p.name;
     const built = state.packs.some((q) => q.name === p.name);
-    b.innerHTML = `<b>${p.title}</b><small>${p.lat.toFixed(3)}°N ${p.lon.toFixed(3)}°E${built ? '<i>●</i>' : ''}</small>`;
+    if (p.full && p.full !== p.title) b.title = p.full;
+    b.innerHTML = `<b>${p.title}</b><small>${p.lat.toFixed(2)}°N ${p.lon.toFixed(2)}°E${built ? '<i>●</i>' : ''}</small>`;
     b.onclick = () => {
       const dLon = p.lon - state.lon, dLat = p.lat - state.lat;
       Object.assign(state, { lon: p.lon, lat: p.lat, size: p.size, title: p.title });
@@ -1146,6 +1168,7 @@ function renderPresets() {
 }
 // 選點只移動地圖，保留自訂裁切，確認後才開始下載模型。
 function choosePreset(index) {
+  setPresetKind(RECOMMENDED);
   $('presets').children[index]?.click();
 }
 $('daily').onclick = () => choosePreset(Math.floor((Date.now()+8*3600000)/86400000) % PRESETS.length);
@@ -1243,7 +1266,7 @@ function renderShelves() {
   const list = allPacks();
   for (const el of [$('shelf'), $('shelf2')]) {
     el.innerHTML = '';
-    if (!list.length) el.innerHTML = '<span style="font-size:11px;color:var(--ink-soft)">還沒有生成過的地點</span>';
+    if (!list.length) el.innerHTML = '<span style="font-size:12px;color:var(--ink-soft)">還沒有生成過的地點</span>';
     list.forEach((p) => el.appendChild(shelfItem(p)));
   }
 }
@@ -1298,17 +1321,13 @@ function searchGaz(d, q, limit = 12) {
     .sort((x, y) => x[1] - y[1] || (x[1] === 0 ? y[2] - x[2] : 0) || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
     .slice(0, limit).map(([r]) => ({ name: r[0], alias: r[1], lon: r[2], lat: r[3], type: r[4], where: r[5] }));
 }
-// 沒有名稱的方框：用最近的地名當標題（1.5 km 內；找不到就留空，顯示經緯度）
+// 沒有名稱的方框：先看是否在機場、校園或地標範圍內，再看最近的車站，最後才用聚落與地物名
 async function nearestName(lon, lat) {
-  let d;
-  try { d = await loadGaz(); } catch { return ''; }
-  const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110574;
-  let best = null, bd = 1500 ** 2;
-  for (const r of d.rows) {
-    const dd = ((r[2] - lon) * kx) ** 2 + ((r[3] - lat) * ky) ** 2;
-    if (dd < bd) { bd = dd; best = r; }
-  }
-  return best ? `${best[0]}附近` : '';
+  const [d, places, stations] = await Promise.all([
+    loadGaz().catch(() => null), import('./place-names.js'),
+    fetch('./station-names.json').then((r) => r.json()).catch(() => []),
+  ]);
+  return places.nameAt(lon, lat, { rows: d?.rows, fame: d?.fame, stations });
 }
 // 解析使用者輸入的經緯度（支援 "25.0337, 121.5648"、空白分隔、"121.5648, 25.0337"、Google Maps @lat,lon、度分秒）
 function parseCoordInput(raw) {
@@ -1574,7 +1593,7 @@ async function generate(p) {
     const grid = new Float32Array(cached.height);
     const at = j => pad + Math.floor((j+.5)*(n-2*pad)/64);
     const heights = Float32Array.from({length:4096},(_,i) => grid[at(i>>6)*n + at(i%64)]);
-    showProgress(p.title || '臺灣微縮地景', GEN_STAGES, GEN_LABEL);
+    showProgress(p.title || '某處', GEN_STAGES, GEN_LABEL);
     $('progress').classList.add('exhibit');
     previewTerrain({heights, size:p.size_m, clipRing:cached.meta.clip?.ring});
     previewFeatures(cached);
@@ -1585,7 +1604,7 @@ async function generate(p) {
   if (!p.title && nearGuishan(p.center.lon, p.center.lat)) p.title = guishan.title;
   const title = p.title || nearestName(p.center.lon, p.center.lat);
   const label = p.title || `${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E`;
-  showProgress(p.title || '臺灣微縮地景', GEN_STAGES, GEN_LABEL);
+  showProgress(p.title || '某處', GEN_STAGES, GEN_LABEL);
   $('progress').classList.add('exhibit');
   const preset = PRESETS.find(place => Math.hypot(place.lon-state.lon,place.lat-state.lat)<.00001);
   if (!p.title && preset) $('pTitle').textContent = preset.title;

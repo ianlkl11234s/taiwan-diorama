@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { bake, shapes } from './shapes.js';
+import { heritage } from './heritage.js';
+import { revised } from './revised.js';
 const white = 0xf2e6c9,
   brick = 0x984939,
   slate = 0x384958,
@@ -202,98 +204,6 @@ function wheel({ box, mesh, rod }, night) {
   box(night ? amber : glass, 26, 7, 48.2, 42, 11, 0.3);
   for (let x = 8; x < 45; x += 6) box(white, x, 7, 48.5, 0.34, 12, 0.45);
 }
-function sun({ cyl, rod, mesh }, night) {
-  cyl(white, 0, 2, 0, 14, 4, 36);
-  for (let i = 0; i <= 24; i++) {
-    const a = 0.38 + (i * (2 * Math.PI - 0.76)) / 24;
-    rod(0x643e2e, [11 * Math.sin(a), 4, 11 * Math.cos(a)], [11 * Math.sin(a), 54, 11 * Math.cos(a)], 0.87);
-  }
-  for (let i = 0; i < 11; i++)
-    mesh(new T.TorusGeometry(11, 0.38, 5, 40, 5.52), 0x704735, 0, 5 + i * 4.7, 0).rotation.set(
-      Math.PI / 2,
-      0,
-      -1.19,
-    );
-  for (let i = 0; i < 3; i++) {
-    cyl(white, 0, 51 + i * 4, 0, 11.6, 1, 36);
-    cyl(night ? amber : glass, 0, 53 + i * 4, 0, 11.2, 3, 36);
-  }
-  cyl(white, 0, 61.6, 0, 11.6, 0.8, 36);
-  cyl(slate, 0, 63.4, 0, 1.1, 2.8, 16);
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    rod(white, [10 * Math.sin(a), 62, 10 * Math.cos(a)], [12 * Math.sin(a), 62, 12 * Math.cos(a)], 0.1);
-  }
-}
-function shoe({ face, rod, cyl }, night) {
-  const slices = [
-    [-12, 0.1, 2, 2],
-    [-9, 0, 5, 5],
-    [-3, 0, 6, 5.4],
-    [2, 2, 9, 4.5],
-    [6, 7, 15, 4],
-    [10, 8, 17, 3],
-    [12, 9, 15, 1.5],
-  ];
-  const ring = ([x, b, t, w]) => [
-    [x, b, -w * 0.7],
-    [x, b, w * 0.7],
-    [x, b + 1, w],
-    [x, t - 1, w],
-    [x, t, w * 0.5],
-    [x, t, -w * 0.5],
-    [x, t - 1, -w],
-    [x, b + 1, -w],
-  ];
-  let prev;
-  for (const row of slices) {
-    const next = ring(row);
-    if (prev)
-      for (let i = 0; i < 8; i++) {
-        const j = (i + 1) % 8;
-        face(i % 2 ? 0x226399 : 0x389aca, prev[i], prev[j], next[j], next[i]);
-        for (const end of [next[i], next[j], prev[j]]) rod(night ? amber : 0x8dceda, prev[i], end, 0.073);
-      }
-    else face(glass, ...next);
-    prev = next;
-  }
-  face(glass, ...prev);
-  cyl(0xcea871, 9, 4.5, 0, 1.8, 9, 8, 0.45);
-  cyl(0xcea871, 9, 0.85, 0, 2.8, 1.1, 8);
-  for (const x of [-10, -6, -2, 2, 6]) rod(night ? amber : white, [x, 0.3, -3.8], [x + 2, 3.4, -3.8], 0.11);
-}
-function pavilion({ box, face, rod }, night) {
-  plinth({ box }, 19, 17, 0xb7ad9a);
-  box(0xa59c88, 0, 4, 0, 14, 8, 12);
-  box(white, 0, 8, 0, 15, 0.8, 13);
-  for (let i = -2; i <= 2; i++) {
-    box(slate, i * 2.6, 4.7, 0, 1, 1.6, 12.1);
-    box(brick, i * 2.7, 10, 0, 0.52, 4, 10);
-  }
-  box(slate, 0, 1.7, 6, 2.6, 3.4, 0.2);
-  box(night ? amber : slate, 0, 10, 0, 10, 3.6, 9.6);
-  for (const s of [-1, 1]) {
-    for (let i = -8; i < 8; i++) {
-      const e = (x) => [x, 11.7 + 0.017 * x * x, 7 * s];
-      face(0x286f67, e(i), e(i + 1), [0.6 * (i + 1), 16, 0], [0.6 * i, 16, 0]);
-      rod(brick, e(i), e(i + 1), 0.2);
-    }
-    face(0x286f67, [8 * s, 12.8, 7], [8 * s, 12.8, -7], [4.8 * s, 16, 0]);
-  }
-}
-function fort({ box }, night) {
-  plinth({ box }, 29, 22, 0xa99983);
-  box(brick, 0, 5, 0, 25, 10, 17);
-  for (let i = -3; i <= 3; i++) box(night ? amber : slate, i * 3, 5, 0, 1.1, 2.2, 17.1);
-  for (const s of [-1, 1]) {
-    box(brick, 0, 10.5, 8 * s, 25, 1, 1);
-    box(brick, 12 * s, 10.5, 0, 1, 1, 17);
-    for (let i = -4; i <= 4; i++) box(brick, i * 2.9, 11.4, 8 * s, 1.8, 0.8, 1);
-  }
-  box(brick, 0, 3, 10, 6, 6, 4);
-  box(slate, 0, 2, 12, 2, 4, 0.3);
-  for (const x of [-9, -3, 3, 9]) box(night ? amber : slate, x, 5.4, 8.58, 1.5, 2.3, 0.18);
-}
 function redhouse({ box, cyl, face }, night) {
   box(0xb2a594, -30, 0.04, 0, 68, 0.08, 14);
   box(brick, -28, 4, 0, 55, 8, 11);
@@ -371,20 +281,15 @@ function bridge(type, L) {
 Object.assign(sites, {
   wheel: site(2, [121.55746, 25.0833], [30, 1], 405, 92, 0, wheel),
   daxi: site(6, [121.28269, 24.88501], [-122, -22], 490, 0, -0.262, bridge('daxi', 344)),
-  sun: site(22, [120.46902, 23.48128], [-4, 3], 230, 17, 0, sun),
-  shoe: site(24, [120.14878, 23.37781], [2, -2], 100, 15, 1.35, shoe),
   bay: site(30, [120.4548, 22.4492], [0, 0], 525, 0, -0.8, bridge('bay', 406)),
   arches: site(36, [121.41274, 23.12363], [174, -52], 490, 0, 0.25, bridge('arches', 344)),
-  pavilion: site(40, [118.31904, 24.42499], [4, -2], 110, 12, -0.48, pavilion),
   redhouse: site(3, [121.50683, 25.04201], [-10, 6], 214, 13, -0.26, redhouse),
-  fort: site(5, [121.4329, 25.17539], [-4, 5], 132, 19, -0.26, fort),
   ladder: site(25, [120.59784, 23.55914], [-310, 63], 410, 0, -1.7, bridge('ladder', 281)),
 });
 function station(kind, L) {
   return ({ box, face, rod, cyl }, night) => {
-    const classic = kind === 'taichung',
-      modern = kind === 'neiwan';
-    const wall = classic ? brick : modern ? white : kind === 'beimen' ? 0x80917c : 0xb07b51;
+    const classic = kind === 'taichung';
+    const wall = classic ? brick : kind === 'beimen' ? 0x80917c : 0xb07b51;
     const h = classic ? 8 : 4.5,
       w = classic ? 7 : 5;
     plinth({ box }, L + 11, 2 * w + 12, 0xb2a895);
@@ -394,13 +299,13 @@ function station(kind, L) {
       box(white, i - 1.32, h / 2, 0, 0.22, h, 2 * w + 0.3);
     }
     for (const s of [-1, 1]) {
-      if (!modern) face(wall, [(s * L) / 2, h, -w], [(s * L) / 2, h, w], [(s * L) / 2, h + 3, 0]);
+      face(wall, [(s * L) / 2, h, -w], [(s * L) / 2, h, w], [(s * L) / 2, h + 3, 0]);
       face(
         slate,
         [-L / 2 - 1, h, s * (w + 1)],
         [L / 2 + 1, h, s * (w + 1)],
-        [L / 2 + 1, h + (modern ? 0.35 : 3), 0],
-        [-L / 2 - 1, h + (modern ? 0.35 : 3), 0],
+        [L / 2 + 1, h + 3, 0],
+        [-L / 2 - 1, h + 3, 0],
       );
       box(white, 0, h - 0.14, s * (w + 1), L + 2, 0.3, 0.24);
     }
@@ -420,10 +325,6 @@ function station(kind, L) {
           face(slate, [x, 14, 8.8], [x, 14, -8.8], [x + 6 * sign, 10, -8.8], [x + 6 * sign, 10, 8.8]);
           box(white, x + sign * 5, 5, 8.6, 0.61, 10, 0.43);
         }
-    } else if (modern) {
-      box(white, -6, 6, 0, 4, 12, 9);
-      for (let i = 0; i < 3; i++) box(glass, -7 + i, 8, 0, 0.45, 6, 9.2);
-      box(slate, 0, 0.55, -7.4, L + 8, 0.26, 2.2);
     } else if (kind === 'beimen') {
       box(slate, 0, 3.4, 6, L + 1, 0.28, 3);
       for (let x = -L / 2; x <= L / 2; x += L / 5) box(0x594138, x, 1.7, 7, 0.17, 3.4, 0.17);
@@ -454,37 +355,9 @@ function xiangshan({ face, box, rod }) {
   }
   for (const z of [-65, 30]) box(0x767a72, 0, 0.5, z, 85, 0.22, 1.4);
 }
-function chihkan({ box, face, rod }, night) {
-  plinth({ box }, 31, 70, 0xb3a089);
-  box(0x985038, 0, 3, 0, 23, 6, 61);
-  for (const z of [-17, 17]) {
-    for (const k of [0, 1]) {
-      const h = 6 + k * 5,
-        w = 10 - k * 2;
-      box(night ? amber : 0x7b3928, 0, h + 2, z, w * 1.4, 4, 10);
-      for (let i = -2; i <= 2; i++) box(brick, i * 3, h + 2, z, 0.6, 4.2, 12);
-      for (const s of [-1, 1]) {
-        for (let i = -w; i < w; i++) {
-          const edge = (x) => [x, h + 4 + 1.5 * (x / w) ** 4, z + 8 * s];
-          face(0xac5334, edge(i), edge(i + 1), [(i + 1) * 0.62, h + 7, z], [i * 0.62, h + 7, z]);
-          rod(white, edge(i), edge(i + 1), 0.2);
-        }
-        face(brick, [w * s, h + 5.5, z - 8], [w * s, h + 5.5, z + 8], [w * s * 0.62, h + 7, z]);
-      }
-    }
-  }
-  for (const z of [-17, 17]) {
-    box(0x7c4330, 0, 1.35, z + 10, 8, 2.7, 0.25);
-    for (const x of [-7, 7]) box(0xb88d57, x, 5.6, z + 8.4, 0.35, 1.3, 0.35);
-    for (let i = 0; i < 9; i++) box(0xba9477, 0, 3 - i * 0.32, z + 6 + i * 0.56, 7, 6 - i * 0.64, 0.61);
-  }
-}
 Object.assign(sites, {
   lover: site(4, [121.4108, 25.18304], [-68, 39], 310, 0, -1.735, bridge('lover', 161)),
-  neiwan: site(10, [121.18254, 24.70533], [4, 10], 100, 11, -1.12, station('neiwan', 16)),
   xiangshan: site(18, [120.90212, 23.8515], [0, -40], 382, 90, -0.24, xiangshan),
-  chihkan: site(26, [120.20253, 22.99732], [11, -11], 210, 33, -0.26, chihkan),
-  shengxing: site(13, [120.78206, 24.38827], [-4, -4], 98, 11, 0.13, station('shengxing', 22)),
   taichung: site(15, [120.685266, 24.136915], [26, -15], 182, 30, 0.42, station('taichung', 57)),
   beimen: site(23, [120.45467, 23.48762], [-2, 8], 98, 12, 0.42, station('beimen', 22)),
 });
@@ -619,7 +492,7 @@ Object.assign(sites, {
   hsinchu: site(8, [120.971641, 24.801596], [318, -14], 316, 70, 0.565, hsinchu),
   chaotian: site(20, [120.304675, 23.568081], [-9, 1], 218, 41, -0.112, compound('chaotian', 48, 82, 4)),
   dongyin: site(42, [120.510345, 26.365758], [-15, 0], 79, 6, 0, beacon(14.2, 28, 2.6, 'dongyin')),
-  keelung: site(1, [121.747629, 25.155317], [1, -4], 78, 32, 0, beacon(11, 28, 1.85)),
+  keelung: site(1, [121.747748, 25.155407], [1, -4], 78, 32, 0, beacon(11, 28, 1.85)),
   gate: site(9, [120.970256, 24.804211], [204, -1], 87, 9, 0, compound('gate', 12, 12, 1)),
   lukang: site(17, [120.431415, 24.059333], [-9, 4], 211, 38, 1.11, compound('lukang', 23, 86, 3)),
   wenwu: site(19, [120.927657, 23.86995], [11, 0], 217, 40, 0.58, compound('wenwu', 48, 75, 3)),
@@ -642,32 +515,6 @@ function rainbow({ box }, night) {
         box(night && i % 3 === 1 ? amber : slate, x + s * 1.14, y, 0, 1.55, 1.65, 11.15);
   }
   box(0x546060, 0, 0.45, -6.2, 91, 0.3, 1.4);
-}
-function residence({ box, face }, night) {
-  plinth({ box }, 29, 20, 0xb3aa99);
-  for (const [x, z, w, d] of [
-    [0, 0, 20, 11],
-    [-5, 8, 9, 8],
-    [8, -6, 8, 7],
-  ]) {
-    box(0x735242, x, 1.8, z, w, 3.6, d);
-    for (let i = 1; i < w; i += 2) box(night ? amber : glass, x - w / 2 + i, 2, z, 1.6, 2, d + 0.12);
-    for (const s of [-1, 1]) {
-      face(
-        slate,
-        [x - w / 2 - 1, 3.6, z + s * (d / 2 + 1)],
-        [x + w / 2 + 1, 3.6, z + s * (d / 2 + 1)],
-        [x + w / 2 - 3, 6, z],
-        [x - w / 2 + 3, 6, z],
-      );
-      face(
-        slate,
-        [x + s * (w / 2 + 1), 3.6, z - d / 2 - 1],
-        [x + s * (w / 2 + 1), 3.6, z + d / 2 + 1],
-        [x + s * (w / 2 - 3), 6, z],
-      );
-    }
-  }
 }
 function bulowan({ box, rod }) {
   box(0x915c37, 0, 0, 0, 196, 0.8, 2.5);
@@ -724,6 +571,6 @@ Object.assign(sites, {
   rainbow: site(0, [121.76872, 25.15255], [-39, -15], 190, 44, -0.43, rainbow),
   bulowan: site(34, [121.569704, 24.17364], [-26, -73], 328, 0, 1.98, bulowan),
   penghu: site(38, [119.546977, 23.648894], [60, -65], 3100, 0, 0, penghu),
-  residence: site(33, [121.749538, 24.755331], [-11, -2], 116, 15, 0.96, residence),
   guanshan: site(37, [121.1647, 23.04668], [-2, 2], 131, 18, 1.27, station('guanshan', 34)),
 });
+Object.assign(sites, heritage, revised);

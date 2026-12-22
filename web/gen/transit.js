@@ -31,6 +31,7 @@ export function transitData(features, P, surf, ring) {
     (!ring || (ptInRing(x,y,ring) && (!m || distToRing(x,y,ring) >= m)));
   const ground = (x,y) => sampleE(E,half,N,x,y);
   const points = [], stops = [], lines = [], ways = [], ends = new Map();
+  const below = [];
   let tunnels = 0, unknown = 0;
   for (const [f] of features.values()) {
     const p = f.properties, g = f.geometry;
@@ -44,7 +45,14 @@ export function transitData(features, P, surf, ring) {
     const pts = ll.map(v=>P.fwd(...v));
     const parts = ring ? clipLineToRing(pts,ring) : clipLine(pts,half-2.5);
     if (!parts.length) continue;
-    if (p.mode==='tunnel') { tunnels++; continue; }
+    if (p.mode==='tunnel') {
+      tunnels++;
+      for (const part of parts) for (let i=1;i<part.length;i++) {
+        const [ax,ay]=part[i-1], [bx,by]=part[i], n=Math.ceil(Math.hypot(bx-ax,by-ay)/12);
+        for (let j=0;j<n;j++) below.push([ax+(bx-ax)*j/n,ay+(by-ay)*j/n]);
+      }
+      continue;
+    }
     const w = {...p, parts, pts, keys:[ll[0].join(),ll.at(-1).join()]};
     ways.push(w);
     for (const key of w.keys) {
@@ -75,12 +83,15 @@ export function transitData(features, P, surf, ring) {
       const pts = [];
       for (let i=1;i<part.length;i++) {
         const [ax,ay] = part[i-1], [bx,by] = part[i];
-        const n = Math.max(1,Math.ceil((distances[i]-distances[i-1])/9));
+        const gap = distances[i]-distances[i-1], n = Math.max(1,Math.ceil(gap/9));
+        // On a cross slope the uphill edge of the bed must still clear the ground.
+        const ex = gap ? (ay-by)/gap*2 : 0, ey = gap ? (bx-ax)/gap*2 : 0;
+        const bed = w.mode==='surface' ? (x,y)=>Math.max(ground(x,y),ground(x+ex,y+ey),ground(x-ex,y-ey)) : ground;
         for (let j=i===1?0:1;j<=n;j++) {
           const t=j/n, x=ax+(bx-ax)*t, y=ay+(by-ay)*t;
           const d=distances[i-1]*(1-t)+distances[i]*t;
           const height = Math.max(w.lift,endHeights[0]-d*.09,endHeights[1]-(total-d)*.09);
-          pts.push([x,y,ground(x,y)+height+.23]);
+          pts.push([x,y,bed(x,y)+height+.23]);
         }
       }
       const grassy=w.sys==='LRT' && w.mode==='surface' && w.name.includes('高雄');
@@ -130,7 +141,7 @@ export function transitData(features, P, surf, ring) {
     if (length>=16) stations.push({...stop,x,y,z:a.z,angle,length,span,width,site:site?.[0],elevated:a.elevated});
   }
   gradeViaducts(lines,stations,ground);
-  return {lines,stations,points,inside,tunnels,unknown};
+  return {lines,stations,points,below,inside,tunnels,unknown};
 }
 
 // Fit the deck along the mapped centreline, independent of the short DEM undulations

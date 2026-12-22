@@ -14,6 +14,7 @@ export const DATA = {
   worldcover: dataURL('worldcover'),
   landscape: dataURL('landscape'),
   transit: dataURL('transit'),
+  streetscape: dataURL('streetscape'),
   hiking: dataURL('hiking'),
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),

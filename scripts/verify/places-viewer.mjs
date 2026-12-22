@@ -59,14 +59,30 @@ try {
     await page.locator('#go').waitFor();
   }
   await page.goto(origin+'/web/',{waitUntil:'domcontentloaded'});
-  await page.getByText('精選地點',{exact:false}).first().click();
+  // 首頁面板：分類數量、選取後切換地圖位置，以及今日某處會回到推薦。
+  const chips=page.locator('#presetKinds button');
+  await chips.first().waitFor();
+  assert.deepEqual(await chips.allTextContents(),['推薦','地標 43','校園 55','機場 17','港口 1']);
+  for (const [kind,count] of [['地標',43],['校園',55],['機場',17],['港口',1]]) {
+    await page.locator(`#presetKinds [data-kind="${kind}"]`).click();
+    assert.equal(await page.locator('#presets .card').count(),count);
+    assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').count(),1);
+  }
+  await page.locator('#presetKinds [data-kind="機場"]').click();
+  await page.locator('#presets [data-name="place-RCTP"]').click();
+  assert.equal(await page.locator('#presets .card.on').getAttribute('data-name'),'place-RCTP');
+  assert.deepEqual(await page.evaluate(()=>[__app.state.lon,__app.state.lat,__app.state.title]),[121.234,25.078,'桃園國際機場']);
+  await page.click('#daily');
+  assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').getAttribute('data-kind'),'推薦');
+  // 舊的 /places/ 連結仍可用。
+  await page.goto(origin+'/web/places/',{waitUntil:'domcontentloaded'});
   await page.locator('#category option').first().waitFor({state:'attached'});
   const counts=[];
   for (const cat of await page.locator('#category option').allTextContents()) {
     await page.selectOption('#category',{label:cat});
     counts.push(await page.locator('#place option').count());
   }
-  assert.deepEqual(counts,[17,1,37,55]);
+  assert.deepEqual(counts,[17,1,43,55]);
   await page.selectOption('#category',{index:0});
   await page.selectOption('#place','RCTP');
   await page.locator('#picker button').click();

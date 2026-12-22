@@ -221,3 +221,28 @@ npm run build
 COVER_RUN=next76 COVER_VIEWS=1 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --report work/landscape/next76.json
 COVER_BASELINE=base76 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next76
 ```
+
+## 車站出入口與地下構造（2026-12-22）
+
+- `data/transit.pmtiles`（遠端 v6）的 `entrance`、`lift`：© OpenStreetMap contributors（ODbL），輔以臺北市資料大平臺「[臺北捷運車站出入口座標](https://data.gov.tw/dataset/128428)」與「[出入口無障礙電梯、無障礙坡道 GPS 座標](https://data.gov.tw/dataset/128414)」（政府資料開放授權條款第 1 版）。共 706 個出入口、174 座電梯；其中 519 個通往地下，95 個有實測的下樓方向。
+- 兩邊都有的出入口採 OSM 位置，官方點只補 OSM 沒有的。桃園捷運的官方座標只到小數三位（約 100 m），不用來定位。
+- 沒有方向資料的出口依人行道方向推定，頂棚、寬度與踏階為示意；踏階刻意放大。高架站不畫往下的樓梯。沒有開放座標的車站不會出現出口（例如桃園 A8、A18）。
+- `web/gen/buried.json`、`web/gen/buried-ways.json`：OSM 標示完全在地下的 76 處構造與 3,157 條通道，供網站略過，由 `scripts/p1/build_buried.py` 產生。只標 `layer=-1` 的一般住宅不算。
+
+## 街道設施與機場陸側（2026-12-22）
+
+- `data/streetscape.pmtiles`（遠端 v6）：© OpenStreetMap contributors（ODbL），由 `scripts/p1/build_streetscape.py` 從臺灣 PBF 抽出停車場、機車停車區、圍牆圍籬綠籬、校門柵欄、遊戲場、涼亭、長椅、反射鏡、水閘門、基地台、水塔、塔台、計程車招呼站、行人地下道、單株樹與行道樹列、學校範圍。
+- 位置與走向取自地圖；車輛、停車格線、機車、遊具樣式、沒有標高的塔與學校矮牆為示意，依座標固定亂數，同一地點每次相同。路邊機車與汽車只出現在有建築的地方道路，不代表實際停車狀況。
+- 機場航廈的臨街面依「背向停機坪」判斷，沒有停機坪資料時改用滑行道與跑道。玻璃、雨遮、門與屋頂機具為示意。
+- 建物外框周圍 3.5 m 畫成硬鋪面，讓相鄰房屋共用巷弄地面；這是視覺推估，不是地籍或鋪面資料。
+- 建築立面與屋頂（`web/facades.js`）依建物編號、樓高、平面大小決定，為臺灣常見樣式的示意：鐵窗公寓、陽台、橫帶窗、直條窗、一樓店面、低矮長型廠房、廟宇牆面。與鄰棟相貼的側牆不開窗。招牌只畫無法辨讀的筆畫，不對應真實店家。
+- `web/station-names.json`：561 個車站名稱與位置，取自同一份 OSM 車站資料（ODbL），用來替座標選點命名。
+
+### 六處新地標（`web/places/heritage.js`）
+
+- 位置、方向與外框：國土測繪中心正射影像（WMTS `PHOTO2`，只供核對，影像不入庫）與 OpenStreetMap（ODbL）。
+- 外觀參考：維基共享資源照片（CC BY-SA／CC BY／公有領域），只供參考、不入庫；得月樓高 11.26 m、龍騰斷橋拱跨 9.14 m 取自中文維基百科條目。
+- 示意部分：龍騰斷橋被樹冠遮住，殘存橋墩的數量與形狀為示意；安平古堡城臺階梯位置、各處建物高度（得月樓除外）為估計。
+- 虎尾糖廠煙囪已於 2024 年地震斷裂，且查不到現況與確切位置，因此不畫。
+
+八處重做的地標（`web/places/revised.js`：高跟鞋教堂、莒光樓、內灣、勝興、赤崁樓、紅毛城、射日塔、宜蘭設治紀念館）：外框取自 OSM 並以正射影像核對，外觀參考中文維基百科條目首圖（維基共享資源，照片不入庫）。勝興車站移到正射影像上的站體位置。

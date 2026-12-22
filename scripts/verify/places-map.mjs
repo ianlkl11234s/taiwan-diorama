@@ -7,18 +7,25 @@ import {airportLimit} from '../../web/places/limits.js';
 import {tmerc} from '../../web/gen/geom.js';
 
 const file=new URL('../../web/places/extents.json',import.meta.url);
+const outlineFile=new URL('../../web/places/outlines.json',import.meta.url);
+// Outlines come from the models themselves, so a changed model cannot keep an old one.
+const {sites}=await import('../../web/places/landmarks.js');
+const {footprint}=await import('../../web/places/outline.js');
+const outlines=Object.fromEntries(Object.entries(sites).filter(([,s])=>s.radius>0 && !s.outlines).map(([id,s])=>[id,footprint(s.create().group)]));
 const extents={};
 for (const id of Object.keys(locations)) {
   const {west,east,south,north}=(await spatialSite(id)).extent;
-  const box=[Math.floor(west),Math.ceil(east),Math.floor(south),Math.ceil(north)];
+  const box=[Math.floor(west),Math.ceil(east),Math.floor(south),Math.ceil(north)].map(v=>v+0);
   assert(box.every(Number.isFinite),id);
   extents[id]=box;
 }
 if (process.argv.includes('--write')) {
   writeFileSync(file,JSON.stringify(extents).replaceAll('],','],\n')+'\n');
+  writeFileSync(outlineFile,JSON.stringify(outlines).replaceAll(']],',']],\n')+'\n');
   console.log('Updated extents. Run again without --write to verify.');
   process.exit(0);
 }
+assert.deepEqual(JSON.parse(readFileSync(outlineFile)),outlines,'Run with --write after changing a landmark model');
 assert.deepEqual(JSON.parse(readFileSync(file)),extents,'Run with --write after updating place footprints');
 const ids=Object.keys(locations);
 for(const id of ids) {
