@@ -1551,7 +1551,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
               if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
             }
           }` : ''}
-          diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)), roof, isRoof);
+          diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)${CITY_FACADE ? ' * (vWall.x > 0.0 && vKind < 3.5 ? 0.0 : 1.0)' : ''}), roof, isRoof);
         }
         if (hasLmCol > 0.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);
@@ -1608,7 +1608,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
             float isMid  = smoothstep(16.0, 24.0, vH) * (1.0 - isSky);
             float isLow  = 1.0 - smoothstep(16.0, 24.0, vH);
 
-            bool framed = ${CITY_FACADE ? 'vWall.x > 0.0 && uMode < 0.5 && isSky < 0.5 && vShop > -0.5' : 'false'};
+            bool framed = ${CITY_FACADE ? 'vWall.x > 0.0 && uMode < 0.5 && vShop > -0.5' : 'false'};
             float groove = 0.0, mMid = 0.0, fMid = 0.0;
             // 已有整套立面的牆不再計算下面三種舊窗格。
             if (!framed) {
@@ -1728,7 +1728,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
               float streetBounce = mix(0.045, street + 0.16, streetScale) * exp(-max(yy, 0.0) / 19.0);
               nightEmit += vec3(0.53, 0.175, 0.038) * streetBounce;
               // (A) 摩天與商辦大樓（≥ 52 m）：整層辦公室連片燈帶＋冷暖白自然混搭＋機械暗層＋窗內垂直景深漸層
-              if (isSky > 0.5) {
+              if (isSky > 0.5${CITY_FACADE ? ' && !(vWall.x > 0.0 && vShop > -0.5 && uMode < 0.5 && vKind < 3.5)' : ''}) {
                 float flrIdx = floor(yy / 3.8);
                 float bayIdx = floor(uCoord / 14.0);
                 float winU = fract(uCoord / 2.2);

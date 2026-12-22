@@ -43,19 +43,22 @@ attribute vec4 aWall; varying float vU; flat varying vec3 vWall, vPaint; flat va
 float fHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float wallKind(float bid, float h) {
   float pick = fHash(vec3(bid, 4.4, 2.2));
+  // Towers: flats with balconies or punched windows, the rest curtain wall (4).
+  if (h > 46.0) return pick < (h > 80.0 ? 0.20 : 0.40) ? 1.0 : pick < (h > 80.0 ? 0.28 : 0.58) ? 3.0 : 4.0;
   return h > 15.0 ? (pick < 0.30 ? 0.0 : pick < 0.58 ? 1.0 : pick < 0.78 ? 2.0 : 3.0) : (pick < 0.46 ? 0.0 : pick < 0.72 ? 1.0 : pick < 0.86 ? 2.0 : 3.0);
 }
 vec3 wallPaint(float bid, float h) {
   float k = fHash(vec3(bid, 12.6, 9.1)), v = fHash(vec3(bid, 3.1, 6.7));
-  vec3 c = k < 0.27 ? vec3(0.86, 0.82, 0.73) : k < 0.45 ? vec3(0.80, 0.79, 0.75) : k < 0.58 ? vec3(0.66, 0.46, 0.36)
-    : k < 0.69 ? vec3(0.77, 0.66, 0.57) : k < 0.80 ? vec3(0.65, 0.64, 0.61) : k < 0.88 ? vec3(0.82, 0.73, 0.53)
-    : k < 0.94 ? vec3(0.63, 0.70, 0.66) : (h > 15.0 ? vec3(0.42, 0.43, 0.44) : vec3(0.72, 0.52, 0.45));
+  // Small tiles in cream, grey, buff, brick and pale green; bare white is rare.
+  vec3 c = k < 0.20 ? vec3(0.74, 0.69, 0.58) : k < 0.38 ? vec3(0.66, 0.65, 0.61) : k < 0.53 ? vec3(0.56, 0.37, 0.28)
+    : k < 0.67 ? vec3(0.67, 0.54, 0.43) : k < 0.78 ? vec3(0.52, 0.51, 0.49) : k < 0.87 ? vec3(0.72, 0.61, 0.41)
+    : k < 0.94 ? vec3(0.51, 0.59, 0.55) : (h > 15.0 ? vec3(0.36, 0.37, 0.38) : vec3(0.62, 0.42, 0.35));
   return c * (0.93 + 0.12 * v);
 }
 vec4 roofTint(float bid, float h) {
   float k = fHash(vec3(bid, 7.7, 1.9)), v = fHash(vec3(bid, 2.6, 8.8));
   float sheet = 0.0;
-  vec3 c = mix(vec3(0.55, 0.54, 0.51), vec3(0.76, 0.73, 0.67), v);
+  vec3 c = mix(vec3(0.42, 0.41, 0.39), vec3(0.63, 0.60, 0.55), v);
   if (h < 21.0 && k < 0.34) {
     sheet = 1.0;
     c = k < 0.09 ? vec3(0.50, 0.22, 0.16) : k < 0.17 ? vec3(0.27, 0.44, 0.47) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
@@ -72,7 +75,7 @@ struct Bay { vec2 cell; vec2 p; vec2 size; float kind; float count; };
 Bay bayAt(float u, float len, float y, float h, float bid) {
   Bay b;
   b.kind = vKind;
-  float wide = b.kind < 0.5 ? 3.5 : b.kind < 1.5 ? 4.3 : b.kind < 2.5 ? 3.0 : 2.5;
+  float wide = b.kind < 0.5 ? 3.5 : b.kind < 1.5 ? 4.3 : b.kind < 2.5 ? 3.0 : b.kind < 3.5 ? 2.5 : 3.0;
   b.count = max(1.0, floor(len / wide + 0.5));
   b.size = vec2(len / b.count, h / max(1.0, floor(h / 3.3 + 0.35)));
   vec2 q = vec2(u, y) / b.size;
@@ -86,6 +89,7 @@ vec3 opening(Bay b) {
   if (b.kind < 0.5) return vec3(min(1.15, w * 0.33), 0.95, 2.45);
   if (b.kind < 1.5) return vec3(w * 0.41, 1.02, 2.72);
   if (b.kind < 2.5) return vec3(w * 0.47, 0.95, 2.5);
+  if (b.kind > 3.5) return vec3(w * 0.49, 0.62, b.size.y - 0.12);
   return vec3(w * 0.27, 0.42, 2.78);
 }
 float windowMask(Bay b, vec2 aa) {
@@ -150,8 +154,9 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
   float up = clamp((b.p.y - o.y) / (o.z - o.y), 0.0, 1.0);
   vec3 glass = mix(vec3(0.20, 0.27, 0.30), vec3(0.42, 0.51, 0.54), up * 0.55 + cellA * 0.35);
   glass = mix(glass, vec3(0.72, 0.68, 0.59), step(0.80, cellB) * 0.75);
+  if (b.kind > 3.5) glass = mix(vec3(0.17, 0.27, 0.31), vec3(0.40, 0.52, 0.56), 0.25 + 0.45 * hsh(vec3(bid, 5.1, 2.0)) + 0.14 * cellA + 0.16 * up);
   glass *= 1.0 - 0.35 * bar(b.p.y - o.z, 0.20, aa.y);
-  float mullion = bar(b.kind > 1.5 && b.kind < 2.5 ? fract(u / 1.5) * 1.5 - 0.75 : b.p.x, 0.035, aa.x);
+  float mullion = bar(b.kind > 3.5 || b.kind > 1.5 && b.kind < 2.5 ? fract(u / 1.5) * 1.5 - 0.75 : b.p.x, 0.035, aa.x);
   glass = mix(glass, frame, mullion * 0.8);
   float slab = bar(b.p.y, 0.09, aa.y);
   if (b.kind < 0.5) {
@@ -172,7 +177,7 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
     c = mix(c, min(c * 1.13, vec3(0.94)), bar(b.p.y - 0.5, 0.5, aa.y) * bar(b.p.x, o.x + 0.12, aa.x));
     glass = mix(glass * 0.72, vec3(0.80, 0.78, 0.72), step(cellA, 0.24) * 0.6);
     c *= 1.0 - 0.28 * slab;
-  } else if (b.kind < 2.5) c *= 1.0 - 0.12 * slab;
+  } else if (b.kind < 2.5 || b.kind > 3.5) c *= 1.0 - 0.12 * slab;
   else c = mix(c, c * 0.80, bar(b.p.x, o.x + 0.34, aa.x) * (1.0 - bar(b.p.y, 0.16, aa.y)) * 0.55);
   float upper = step(1.0, b.cell.y) * step(y, h - 0.5);
   if (h < 5.5) upper = 1.0;
