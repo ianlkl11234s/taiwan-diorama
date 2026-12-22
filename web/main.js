@@ -37,6 +37,7 @@ import { createCityGrowth } from './growth.js';
 import tintGrid from '../data/landscape-tints.json';
 import { landscapeTint } from './gen/landscape-tints.js';
 import { ruralFinishes } from './gen/height-review.js';
+import { wallFrames, FACADE_GLSL, FACADE_VERTEX, FACADE_VERTEX_MAIN } from './facades.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
 import { exportPosterPNG, exportSTL, exportGLB } from './exporter.js';
@@ -337,6 +338,7 @@ model.add(buildings);
 const picker2D = new BuildingPicker(blds, 40);
 const finishes = ruralFinishes(blds,genPack?.cover,water);
 markFrontages(bldGeo,pois,picker2D,blds,finishes);
+wallFrames(bldGeo,blds,picker2D);
 let facades, sites, walkers, walkTime = 0;
 const detailLayers = new Map();
 if (tower101) {
@@ -1496,13 +1498,15 @@ function buildingMaterial(st) {
     uSss: { value: b.sss ?? 0.0 },
     uSssC: { value: new THREE.Color(b.sssColor || '#ff9e8a') },
   };
+  const CITY_FACADE = st.id === 'city';
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <common>', '#include <common>\n' + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;
+${CITY_FACADE ? FACADE_GLSL : ''}`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
@@ -1537,6 +1541,14 @@ function buildingMaterial(st) {
                 + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,span));
             }
           }
+          ${CITY_FACADE ? `
+          if (vShop > -0.5) {
+            if (vWall.x > 0.0) tile = wallPaint(vBid, vH);
+            if (vWall.y < 1.5 || vWall.y > 2.5) {
+              float ca = cos(vWall.z), sa = sin(vWall.z), sheet;
+              if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
+            }
+          }` : ''}
           diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)), roof, isRoof);
         }
         if (hasLmCol > 0.5) {
@@ -1613,17 +1625,24 @@ function buildingMaterial(st) {
             float gLow = arcade + 0.05 * fLow + 0.035 * mLow;
 
             float groove = isSky * gSky + isMid * gMid + isLow * gLow;
+            bool framed = ${CITY_FACADE ? 'vWall.x > 0.0 && uMode < 0.5 && isSky < 0.5 && vShop > -0.5' : 'false'};
+            if (framed) {
+              groove = 0.0;
+              ${CITY_FACADE ? 'diffuseColor.rgb = facadePaint(diffuseColor.rgb, vU, above, vH, vBid, street, vec2(fwU, fwY));' : ''}
+            }
             diffuseColor.rgb *= 1.0 - uFacade * groove;
 
             if (CITY_STYLE == 1 && uMode < 0.5) {
               // 帷幕樓板與垂直窗框的間距依樓高變化，避免中距離只剩平面色塊。
               float storey = mix(3.25, 3.8, isSky);
+              if (!framed) {
               float slab = smoothstep(0.23, 0.46, abs(fract(above / storey) - 0.5));
               float clearPane = (1.0 - slab) * (1.0 - smoothstep(1.2, 4.2, fwY));
               diffuseColor.rgb *= 1.0 - clearPane * mix(0.14, 0.38, isSky);
               diffuseColor.rgb += vec3(0.095) * slab * isSky * lodY;
               float pane = (1.0 - mMid) * (1.0 - fMid) * smoothstep(3.8, 4.3, above);
               diffuseColor.rgb *= 1.0 - pane * lodY * mix(0.29, 0.16, isSky);
+              }
               // 近看街屋時顯示外牆小口磚，縮小後淡出磁磚縫。
               if (isSky < 0.5 && max(fwU, fwY) < 0.12) {
                 vec2 tiles = vec2(uCoord, above) / vec2(0.24, 0.12);
@@ -1641,7 +1660,7 @@ function buildingMaterial(st) {
               if (vShop > 1.5) { cloth = vec3(0.57,0.19,0.08); openBay = 1.0; }
               else if (vShop > 0.5) { cloth = vec3(0.14,0.53,0.42); openBay = 1.0; }
               else cloth = mix(diffuseColor.rgb, cloth, 0.36);
-              float frontage = step(-0.5,vShop) * max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
+              float frontage = (framed && vShop < 0.5 ? 0.0 : 1.0) * step(-0.5,vShop) * max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
               diffuseColor.rgb *= 1.0 - frontage * openBay * (1.0 - smoothstep(2.9, 3.3, above)) * 0.64;
               diffuseColor.rgb = mix(diffuseColor.rgb, cloth, frontage * awning * openBay);
             }
@@ -1766,6 +1785,11 @@ function buildingMaterial(st) {
                 vec2 f = vec2(fract(uCoord / 3.6), fract(yy / 3.2));
                 float pane = smoothstep(0.14, 0.22, f.x) * (1.0 - smoothstep(0.78, 0.86, f.x))
                            * smoothstep(0.20, 0.28, f.y) * (1.0 - smoothstep(0.76, 0.84, f.y));
+                ${CITY_FACADE ? `if (vWall.x > 0.0 && vShop > -0.5 && uMode < 0.5) {
+                  Bay b = bayAt(vU, vWall.x, yy, vH, vBid);
+                  cell = b.cell; f = vec2(0.5, b.p.y / b.size.y);
+                  pane = vWall.y < 0.5 ? windowMask(b, max(footprint * 0.75, vec2(0.02))) : 0.0;
+                }` : ''}
                 float depthGrad = 0.70 + 0.40 * smoothstep(0.20, 0.78, f.y);
                 float litProb = 0.26 + 0.14 * smoothstep(10.0, 48.0, vH);
                 float lit = step(hsh(vec3(cell, vBid)), litProb) * pane * step(4.2, yy) * step(yy, vH - 1.2);
@@ -1851,7 +1875,7 @@ function buildingMaterial(st) {
           }
         }`);
   };
-  m.customProgramCacheKey = () => 'bld-v3-' + st.id;
+  m.customProgramCacheKey = () => 'bld-v4-' + st.id;
   return m;
 }
 
@@ -3357,6 +3381,7 @@ if (reviewed.length) {
     for (const b of reviewed) b.h = $('heightSource').value === 'raw' ? b.rawH : b.review.height;
     const next = buildingGeometry(blds, surf, feats);
     markFrontages(next, pois, picker2D, blds, finishes);
+    wallFrames(next, blds, picker2D);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
     tops.set(next.userData.tops);

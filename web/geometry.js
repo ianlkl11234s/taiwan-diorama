@@ -1276,6 +1276,7 @@ export class BuildingPicker {
     this.cell = cellM;
     this.grid = new Map();
     this.centers = new Float32Array(blds.length * 2);
+    this.box = new Float64Array(blds.length * 4);
     for (let i = 0; i < blds.length; i++) {
       const b = blds[i];
       if (b.on !== undefined || !b.rings?.[0]?.length) continue;
@@ -1286,12 +1287,13 @@ export class BuildingPicker {
         if (y < y0) y0 = y; if (y > y1) y1 = y;
         sx += x; sy += y;
       }
+      this.box.set([x0, y0, x1, y1], i * 4);
       this.centers[i * 2] = sx / r.length;
       this.centers[i * 2 + 1] = sy / r.length;
       const cx0 = Math.floor(x0 / cellM), cx1 = Math.floor(x1 / cellM);
       const cy0 = Math.floor(y0 / cellM), cy1 = Math.floor(y1 / cellM);
       for (let cx = cx0; cx <= cx1; cx++) for (let cy = cy0; cy <= cy1; cy++) {
-        const k = `${cx},${cy}`;
+        const k = cx * 65536 + cy;
         let a = this.grid.get(k);
         if (!a) this.grid.set(k, (a = []));
         a.push(i);
@@ -1300,22 +1302,17 @@ export class BuildingPicker {
   }
   // 先精確查落入 footprint，未中則找 maxDistM 內最近的一棟（點選超順手）
   pick(x, y, maxDistM = 35) {
-    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell);
-    const seen = new Set();
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), { box, blds } = this;
+    // A footprint is listed in every cell its box touches, so one cell is enough.
     let bestHit = -1, bestHitH = -1;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const list = this.grid.get(`${cx + dx},${cy + dy}`);
-      if (!list) continue;
-      for (const i of list) {
-        if (seen.has(i)) continue;
-        seen.add(i);
-        const b = this.blds[i];
-        if (pointInPoly(x, y, b.rings) && b.h > bestHitH) { bestHit = i; bestHitH = b.h; }
-      }
+    for (const i of this.grid.get(cx * 65536 + cy) || []) {
+      const o = i * 4;
+      if (x < box[o] || x > box[o + 2] || y < box[o + 1] || y > box[o + 3] || blds[i].h <= bestHitH) continue;
+      if (pointInPoly(x, y, blds[i].rings)) { bestHit = i; bestHitH = blds[i].h; }
     }
-    if (bestHit >= 0) return bestHit;
+    if (bestHit >= 0 || !(maxDistM > 0)) return bestHit;
     let best = -1, bd2 = maxDistM * maxDistM;
-    for (const i of seen) {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const i of this.grid.get((cx + dx) * 65536 + cy + dy) || []) {
       const ddx = this.centers[i * 2] - x, ddy = this.centers[i * 2 + 1] - y;
       const d2 = ddx * ddx + ddy * ddy;
       if (d2 < bd2) { bd2 = d2; best = i; }

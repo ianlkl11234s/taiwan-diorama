@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { streetscape } from '../../web/streetscape.js';
+import { planPlaces } from '../../web/places/spatial.js';
 
 const roads = [{ c: 'primary', w: 12, pts: [[-100, 0], [100, 0]] }, { c: 'residential', w: 6, pts: [[-100, 60], [100, 60]] }, { c: 'residential', w: 4.5, pts: [[-100, -80], [100, -80]] }];
 const block = (x, y) => (y > 65 && y < 80) || (y > -76 && y < -66 && Math.abs(x) < 80);
@@ -44,4 +45,12 @@ assert(low.counts.parkedCars <= scene.counts.parkedCars);
 scene.update(5);
 assert(!scene.group.getObjectByName('parked-scooters').visible, 'fine detail stops drawing from afar');
 assert.deepEqual(streetscape({ ...options, objects: [], roads: [] }).group.children, [], 'nothing is invented without data');
+// The real plan must report a point on Songshan's terminal as taken.
+const [lon0, lat0] = [121.551, 25.069], k = 111320 * Math.cos((lat0 * Math.PI) / 180);
+const plan = await planPlaces({ project: (lon, lat) => [(lon - lon0) * k, (lat - lat0) * 110574], half: 1500 });
+const { coversPoint } = await import('../../web/places/covers.js');
+const airfields = (await import('../../web/places/airfields.json', { with: { type: 'json' } })).default;
+const hall = airfields.airport.terminals[0].position;
+assert(coversPoint(plan, hall[0], -hall[1]), 'the terminal is reserved for its own model');
+assert(!coversPoint(plan, 0, -1400), 'a street away from the field is not');
 console.log(JSON.stringify({ status: 'pass', ...scene.counts }));

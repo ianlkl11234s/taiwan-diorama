@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { inRing } from './gen/geom.js';
 import { planPlaces } from './places/spatial.js';
+import { coversPoint } from './places/covers.js';
 import labels from './places/labels.json' with { type:'json' };
 import { newPlaces } from './places/catalog.js';
 import { loadPlaces } from './places/index.js';
@@ -113,7 +114,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     }
     return trees.slice(0,count);
   }
-  return {grade,covers:(x,y)=>plan.some(p=>p.omit([[x,y]])),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+  return {grade,covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
 // Clip the same fragments in the colour and shadow passes. The local mask
