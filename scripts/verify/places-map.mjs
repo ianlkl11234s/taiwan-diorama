@@ -49,6 +49,16 @@ for(const id of ids) {
   }
   layer.dispose();
 }
+// Homes beside Songshan (x east, z south) stay standing on their own ground.
+{
+  const plan=(await planPlaces({project:tmerc(...locations.airport).fwd,half:1500})).find(p=>p.id==='airport');
+  const block=(x,z)=>[[x-4,-z-4],[x+4,-z-4],[x+4,-z+4],[x-4,-z+4]];
+  for(const [x,z] of [[-1167,144],[-1126,113],[-1088,121],[-1057,121],[-1032,122],[-949,123],[-499,465],[-486,528],[-474,466],[-456,521],[-435,498],[-407,477]]) {
+    assert(!plan.omit(block(x,z)),`Songshan removes a neighbour at ${x},${z}`);
+    assert.equal(plan.weight(x,-z),0,`Songshan levels a neighbour at ${x},${z}`);
+  }
+  for(const [x,z] of [[250,525],[-85,560]]) assert(plan.omit(block(x,z)),'Songshan terminal is drawn twice');
+}
 const near=tmerc(121.220,25.072).fwd;
 assert((await planPlaces({project:near,half:500})).some(p=>p.id==='RCTP'));
 assert.deepEqual(await planPlaces({project:tmerc(121.5648,25.0337).fwd,half:800}),[]);

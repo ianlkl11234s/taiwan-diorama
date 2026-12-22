@@ -13,7 +13,6 @@ const add = (id, name, category, span) => {
   featured.push({ id, name, category, lon: center[0], lat: center[1], span, size: category === '機場' && span > 3000 ? airportLimit(...center) : sizeFor(span) });
 };
 
-add('airport', '臺北松山機場', '機場', 3000);
 for (const [id, place] of Object.entries(newPlaces)) add(id, place.name, place.kind === 'airfield' ? '機場' : '校園', place.span);
 add('port', '高雄港', '港口', 900);
 for (const [id, name] of Object.entries(labels)) add(id, name, '地標', id === 'penghu' ? 3000 : 1200);

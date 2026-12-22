@@ -55,7 +55,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     } else if (seaLevel!==null) z=Math.max(seaLevel+.35,z);
     heights.set(p.id,z);
   }
-  const shadows=plan.some(p=>p.id==='airport'||newPlaces[p.id]?.kind==='airfield')
+  const shadows=plan.some(p=>newPlaces[p.id]?.kind==='airfield')
     ? (await import('./places/aircraft-shadow.js')).aircraftShadows : null;
   const layer=await loadPlaces({project,inside:()=>true,accept:id=>heights.has(id),
     base:id=>heights.get(id),night:true,turnaround:true,terrain:ground});
@@ -72,7 +72,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
       if (Number.isFinite(WL[k])) continue;
       for (const p of pads) {
         // Every triangle touching pavement needs all three corners level.
-        const airfield=p.id==='airport' || newPlaces[p.id]?.kind==='airfield';
+        const airfield=newPlaces[p.id]?.kind==='airfield';
         const w=p.weight(j*step-half,half-i*step,airfield ? step*Math.SQRT2 : 0);
         if (w>0) {
           E[k]+=(heights.get(p.id)-E[k])*w;
@@ -180,11 +180,11 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
   }
   for (const g of layer.groups) {
     const id=g.userData.placeId, item=newPlaces[id];
-    const airport=item?.kind==='airfield'||id==='airport';
+    const airport=item?.kind==='airfield';
     const dist=airport?1.75:id==='port'?1.05:item?.kind==='campus' ? .85 : bridges[id] ? .85 : .34;
     point.copy(g.position);
     point.y+=airport ? .03 : .016;
-    view(item?.name || (id==='port'?'高雄港':airport?'松山機場':labels[id]),point,dist);
+    view(item?.name || (id==='port'?'高雄港':labels[id]),point,dist);
     let plane;
     g.traverse(n=>{if(!plane && n.userData.times) plane=n;});
     if (!plane) continue;
