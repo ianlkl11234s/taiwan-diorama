@@ -3413,7 +3413,7 @@ coastChk.onchange = async () => {
     coastStatus.textContent = '讀取海岸景物…';
     try {
       const { createCoastal } = await import('./coastal.js');
-      coastal = createCoastal({ half, P: P_PROJ, clipRing, surf });
+      coastal = createCoastal({ half, P: P_PROJ, clipRing, surf, beacons: placePlan?.beacons });
       model.add(coastal.group);
       const { towers, turbines, cages } = coastal.counts;
       coastStatus.textContent = towers + turbines + cages ?

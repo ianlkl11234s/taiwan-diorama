@@ -1,32 +1,10 @@
 // Landmarks placed on measured outlines. x is east and z is south, in metres
 // from the site centre. Only buildings that overlap an outline are replaced.
 import * as T from 'three';
+import { overlap } from './outline.js';
 import { bake, shapes } from './shapes.js';
 
 const brick = 0x9a4b38, paleBrick = 0xb0644c, stone = 0xb9ae98, tile = 0x4d4b49, plaster = 0xe6dfd0, dark = 0x3d3a37, amber = 0xffdb92;
-
-const contains = ([x, y], ring) => {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = ring[i], [c, d] = ring[j];
-    if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) inside = !inside;
-  }
-  return inside;
-};
-
-// Share of a building that lies on the replaced outlines.
-export function overlap(ring, outlines) {
-  const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
-  const w = Math.min(...xs), n = Math.min(...zs), dx = Math.max(...xs) - w, dz = Math.max(...zs) - n;
-  let all = 0, hit = 0;
-  for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
-    const p = [w + (dx * (i + 0.5)) / 9, n + (dz * (j + 0.5)) / 9];
-    if (!contains(p, ring)) continue;
-    all++;
-    if (outlines.some((o) => contains(p, o))) hit++;
-  }
-  return all ? hit / all : 0;
-}
 
 // Rectangle centred at x, z and turned by a (three.js y rotation).
 const turn = (x, z, a) => (u, v) => [x + u * Math.cos(a) + v * Math.sin(a), z - u * Math.sin(a) + v * Math.cos(a)];

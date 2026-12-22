@@ -1,4 +1,6 @@
 import extents from './extents.json' with { type: 'json' };
+import outlines from './outlines.json' with { type: 'json' };
+import { overlap } from './outline.js';
 import { locations, resolvePlace } from './index.js';
 import { newPlaces } from './catalog.js';
 
@@ -165,19 +167,22 @@ function outlinedSite(site) {
   };
 }
 
-function genericSite(site) {
+const area = (ring) => Math.abs(ring.reduce((sum, [x, y], i) => {
+  const [u, v] = ring[(i + 1) % ring.length];
+  return sum + x * v - u * y;
+}, 0)) / 2;
+
+function genericSite(site, ring) {
   if (site.outlines) return outlinedSite(site);
   const half = site.span / 2;
-  const radius = site.radius || 0;
   return {
     extent: { west: -half, east: half, south: -half, north: half },
-    omit: (ring) => site.omit(ring),
-    // Omit is deliberately used as the authoritative footprint for older
-    // landmark modules.  Zero-radius bridge sites therefore do not flatten
-    // unrelated ground merely because their camera span is wide.
-    distance(point) {
-      return radius ? Math.max(0, Math.hypot(...point) - radius) : Infinity;
-    },
+    // Replace what stands on the model's own outline, or a building that contains it.
+    // A slim tower beside or inside a much larger block leaves that block standing.
+    omit: (other) => !!ring && (overlap(other, [ring]) > 0.3 ||
+      (overlap(ring, [other]) > 0.3 && area(other) < 8 * area(ring))),
+    // Bridge sites have no outline, so a wide camera span never flattens ground.
+    distance: (point) => (ring ? polygonDistance(point, ring) : Infinity),
   };
 }
 
@@ -253,7 +258,7 @@ export async function spatialSite(id) {
   }
   if (id === 'port') return portSite();
   const { sites } = await import('./landmarks.js');
-  return genericSite(sites[id]);
+  return genericSite(sites[id], outlines[id]);
 }
 
 /**

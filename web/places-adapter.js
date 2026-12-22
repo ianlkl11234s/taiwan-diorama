@@ -11,6 +11,9 @@ import { sampleE } from './geometry.js';
 const bridges = { daxi:[344,-.262,10], bay:[406,-.8,17], arches:[344,.25,4],
   ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10], zhuwei:[182,-.664,7] };
 
+// Authored lighthouse heights. The coastal layer puts its beam on these towers.
+const beacons = { keelung:11, dongyin:14.2, qijin:15.2, qilai:13.4, xiyu:11, dongju:19.5 };
+
 function bridgeAxis(p) {
   const [length,a,h] = bridges[p.id];
   return { u:Math.cos(a), v:Math.sin(a), r:length/2, h };
@@ -114,7 +117,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     }
     return trees.slice(0,count);
   }
-  return {grade,covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+  return {grade,beacons:plan.filter(p=>beacons[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+beacons[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
 // Clip the same fragments in the colour and shadow passes. The local mask

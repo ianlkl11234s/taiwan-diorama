@@ -1,7 +1,8 @@
 // New landmarks may replace only the buildings that lie on their own outline.
 import assert from 'node:assert/strict';
 import { locations } from '../../web/places/index.js';
-import { heritage, overlap } from '../../web/places/heritage.js';
+import { heritage } from '../../web/places/heritage.js';
+import { overlap } from '../../web/places/outline.js';
 import { planPlaces } from '../../web/places/spatial.js';
 import { tmerc } from '../../web/gen/geom.js';
 
@@ -24,5 +25,10 @@ for (const [id, { gone, kept }] of Object.entries(near)) {
 for (const id of ['zhuwei', 'longteng']) {
   const [plan] = (await planPlaces({ project: tmerc(...locations[id]).fwd, half: 400 })).filter((p) => p.id === id);
   for (const [x, y] of [[0, 0], [4, 3], [-88, -76]]) assert.equal(plan.weight(x, y), 0, id);
+}
+// Older landmarks follow their models too, not a circle around the centre.
+for (const [id, kept] of [['depot', [[[60, -20], [70, -20], [70, -10], [60, -10]]]], ['keelung', [[[-30, -20], [4, -20], [4, 20], [-30, 20]]]]]) {
+  const [plan] = (await planPlaces({ project: tmerc(...locations[id]).fwd, half: 400 })).filter((p) => p.id === id);
+  for (const r of kept) assert(!plan.omit(r.map(([x, z]) => [x, -z])), id + ' removed a neighbour');
 }
 console.log(JSON.stringify({ status: 'pass', landmarks: Object.keys(heritage).length }));
