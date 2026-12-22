@@ -1553,6 +1553,10 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
           }` : ''}
           diffuseColor.rgb = mix(mix(tile, glass, ${CITY_FACADE ? '(vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH))' : 'smoothstep(32.0, 80.0, vH)'}), roof, isRoof);
         }
+        if (CITY_STYLE == 1 && uMode < 0.5 && isRoof > 0.5 && abs(vH + 0.5) < 0.1) {
+          diffuseColor.rgb = vec3(0.175, 0.175, 0.18) * (1.0 - 0.9 * uNight);
+          totalEmissiveRadiance += vec3(0.15, 0.062, 0.016) * uNight * uCityPower;
+        }
         if (hasLmCol > 0.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);
           ${CITY_FACADE ? `if (vWall.y > 1.5 && vWall.y < 2.5 && vON.y > 0.3 && vON.y < 0.99) {

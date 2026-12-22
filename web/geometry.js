@@ -885,7 +885,7 @@ export class Solids {
     for (let k = 0; k < segs; k++) { const j = (k + 1) % segs; this.quad(lo[k], lo[j], hi[j], hi[k], bid, 0, 0, col); }
   }
   // 沿 3D 折線掃一個矩形斷面
-  sweep(pts, w, t, bid, h, g, col = WHITE) {
+  sweep(pts, w, t, bid, h, g, col = WHITE, top = h) {
     const n = pts.length;
     if (n < 2) return;
     const side = pts.map((p, i) => {
@@ -897,7 +897,7 @@ export class Solids {
     const R = (i, z) => [pts[i][0] - side[i][0], pts[i][1] - side[i][1], z];
     for (let i = 0; i < n - 1; i++) {
       const t0 = pts[i][2], t1 = pts[i + 1][2], b0 = t0 - t, b1 = t1 - t;
-      this.quad(R(i, t0), R(i + 1, t1), L(i + 1, t1), L(i, t0), bid, h, g, col);
+      this.quad(R(i, t0), R(i + 1, t1), L(i + 1, t1), L(i, t0), bid, top, g, col);
       this.quad(L(i, b0), L(i + 1, b1), R(i + 1, b1), R(i, b0), bid, h, g, col);
       this.quad(L(i, b0), L(i, t0), L(i + 1, t1), L(i + 1, b1), bid, h, g, col);
       this.quad(R(i + 1, b1), R(i + 1, t1), R(i, t0), R(i, b0), bid, h, g, col);
@@ -1007,6 +1007,7 @@ function ensureRect(b) {
 
 // 非建物裝飾物（高架橋、地標橋梁、水塔）統一使用高 bid（>= 65000），避免被建物單色或 POI 貼圖覆蓋
 const DECOR_BID_BASE = 65000;
+const CARRIAGEWAY = -0.5;   // aH 標記：橋面行車道，微縮街景風格改用路面色
 
 export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], bridges: [] }) {
   const { E, N, half } = surf;
@@ -1088,8 +1089,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
 
   // 高架與橋梁（升級為帶兩側精細護欄＋圓柱橋墩的箱梁，呼應圖 3 弧形高架質感）
   let nid = DECOR_BID_BASE;
-  for (const e of feats.elevated || []) {
-    const bid = nid++;
+  const decks = (feats.elevated || []).map((e) => {
     const pts = e.pts.map(([x, y, hr]) => [x, y, sampleE(E, half, N, x, y) + hr]);
     {
       const n = pts.length, pre = new Float32Array(n), suf = new Float32Array(n);
@@ -1097,8 +1097,24 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
       for (let i = n - 1; i >= 0; i--) suf[i] = Math.max(i < n - 1 ? suf[i + 1] : -Infinity, pts[i][2]);
       for (let i = 0; i < n; i++) pts[i][2] = Math.max(pts[i][2], Math.min(pre[i], suf[i]));
     }
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), r = e.w / 2;
+    return { e, pts, r, box: [Math.min(...xs) - r, Math.min(...ys) - r, Math.max(...xs) + r, Math.max(...ys) + r] };
+  });
+  // 同向匝道匯入時，落在另一片車道上的護欄不畫；對向車道之間保留中央護欄。
+  const onDeck = (own, [x, y, z], [ux, uy]) => decks.some((d) => {
+    if (d === own || d.e.foot || x < d.box[0] || y < d.box[1] || x > d.box[2] || y > d.box[3]) return false;
+    for (let i = 1; i < d.pts.length; i++) {
+      const [ax, ay, az] = d.pts[i - 1], [bx, by, bz] = d.pts[i], dx = bx - ax, dy = by - ay;
+      if (ux * dx + uy * dy < -0.7 * Math.hypot(dx, dy)) continue;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) < d.r - 0.7 && Math.abs(az + (bz - az) * t - z) < 1.3) return true;
+    }
+    return false;
+  });
+  for (const deck of decks) {
+    const { e, pts } = deck, bid = nid++;
     const w = e.foot ? Math.max(3.2, e.w) : e.w, t = e.foot ? 0.55 : 1.5;
-    sol.sweep(pts, w, t, bid, 0, 0);
+    sol.sweep(pts, w, t, bid, 0, 0, WHITE, e.foot ? 0 : CARRIAGEWAY);
     // 細緻雙側護欄（車道高架高出橋面 1.0 m、寬 0.6 m）
     if ((e.foot || w >= 6) && pts.length >= 2) {
       const railOff = w / 2 - (e.foot ? 0.08 : 0.35), rail = e.foot ? [0.12, 1.1] : [0.55, 0.95];
@@ -1107,10 +1123,15 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
         const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
         return [-dy / L * railOff, dx / L * railOff];
       });
-      const rL = pts.map((p, i) => [p[0] + side[i][0], p[1] + side[i][1], p[2] + rail[1]]);
-      const rR = pts.map((p, i) => [p[0] - side[i][0], p[1] - side[i][1], p[2] + rail[1]]);
-      sol.sweep(rL, rail[0], rail[1], bid, 0, 0);
-      sol.sweep(rR, rail[0], rail[1], bid, 0, 0);
+      for (const k of [1, -1]) {
+        let run = [];
+        const flush = () => { if (run.length > 1) sol.sweep(run, rail[0], rail[1], bid, 0, 0); run = []; };
+        pts.forEach((p, i) => {
+          const x = p[0] + k * side[i][0], y = p[1] + k * side[i][1];
+          if (!e.foot && onDeck(deck, [x, y, p[2]], [side[i][1] / railOff, -side[i][0] / railOff])) flush(); else run.push([x, y, p[2] + rail[1]]);
+        });
+        flush();
+      }
     }
     // 若此段 OSM 橋梁本身帶結構標記（arch/cable_stayed/truss）則自動加上結構
     if (e.structure && BRIDGE_BUILDERS[e.structure]) {
@@ -1145,7 +1166,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
     const maxZ = Math.max(...pts.map((p) => p[2]));
     for (const p of pts) p[2] = maxZ;
     // 橋面主梁＋圓柱橋墩＋特色橋梁上構（拱肋／斜張塔／桁架；aH 記 -2 供夜景投光）
-    sol.sweep(pts, br.width || 18, 1.8, bid, -2, 0);
+    sol.sweep(pts, br.width || 18, 1.8, bid, -2, 0, WHITE, CARRIAGEWAY);
     const vStart = sol.vLen;
     fn(sol, pts, br.width || 18, bid, col);
     for (let vi = vStart; vi < sol.vLen; vi++) sol.H[vi] = -2;
