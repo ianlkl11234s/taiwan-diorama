@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { S, surfaceHeight, pointInPoly } from './geometry.js';
 import { stationEntrances } from './entrances.js';
 import { streetscape } from './streetscape.js';
+import { rooftops } from './rooftops.js';
 
 const MAX_STATIONS = 72;
 const MAX_POI_DETAILS = 54;
@@ -276,6 +277,9 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
   const street = streetscape({ objects, roads, points, trees, picker, ground, inside, lowPower, streetClear, nearRoad, wet, reserved, taken: access.taken });
   if (street.group.children.length) group.add(street.group);
   views.push(...street.views);
+  const roofs = rooftops({ blds, tops, tanks: feats?.tanks, inside, reserved, lowPower });
+  if (roofs.group.children.length) group.add(roofs.group);
+  counts.roofs = roofs.counts;
   counts.street = street.counts;
 
   // Sports equipment uses the dimensions and orientation of a mapped court.
@@ -469,5 +473,5 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
       material.emissiveIntensity = intensity;
     }
   };
-  return { group, counts, views, clearings: access.clearings, planted: street.planted, update: street.update };
+  return { group, counts, views, clearings: access.clearings, planted: street.planted, update: (distance) => { street.update(distance); roofs.update(distance); } };
 }
