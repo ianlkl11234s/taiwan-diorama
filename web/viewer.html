@@ -71,10 +71,13 @@
   #bar .drawer summary { display:flex; align-items:center; gap:6px; list-style:none; cursor:pointer; min-height:30px; font:500 12px/1.5 var(--sans); letter-spacing:.06em; padding:0; }
   #bar .drawer summary::-webkit-details-marker { display:none }
   #bar .drawer summary::before { content:"＋"; color:var(--ink-soft) }
-  #bar .drawer[open] summary::before { content:"－" }
+  #bar .drawer[open] > summary::before { content:"－" }
   #bar .drawer summary strong { margin-left:auto; color:var(--ink-soft); font-weight:400 }
   #bar .drawer > .grp { margin:0 0 6px; }
   #bar .drawer .sep { margin:8px 0 }
+  #bar .nature-parts { padding:0 0 6px 14px }
+  #cityCounts { margin:6px 0; font-size:12px; line-height:1.6; color:var(--ink-soft) }
+  #cityCounts:empty { display:none }
   #bar .drawer + .drawer { margin-top:-6px }
   #bar select { font:inherit; color:var(--ink); background:transparent; padding:4px; border:1px solid var(--line); border-radius:var(--r); max-width:100% }
   #qualityHint, #reviewRow small { display:block; color:var(--ink-soft); line-height:1.6; font-size:12px; margin-top:4px }
@@ -242,7 +245,7 @@
       </div>
     </div>
     <div class="sub"><strong id="sceneLabel" title="依選區圖資自動判斷"></strong> · <span id="subText"></span></div>
-    <details><summary>資料來源與精度</summary><div id="credits" class="glass"></div></details>
+    <details><summary>資料來源與精度</summary><p id="cityCounts"></p><div id="credits" class="glass"></div></details>
   </div>
 
   <button id="dockSummary" class="glass" title="點擊展開控制側欄">
@@ -328,11 +331,6 @@
         <label class="chk" id="glassRow"><input type="checkbox" id="glass"><span>玻璃罩</span></label>
         <label class="chk" id="floatRow"><input type="checkbox" id="floatChk"><span>浮動</span></label>
         <label class="chk"><input type="checkbox" id="autoRot"><span>慢轉</span></label>
-        <label class="chk"><input type="checkbox" id="hikingChk" aria-controls="hikingPanel"><span>步道標線</span></label>
-      </div>
-      <div id="hikingPanel" hidden>
-        <span id="hikingStatus" role="status"></span>
-        <select id="hikingSelect" aria-label="依步道名稱顯示" hidden></select>
       </div>
     </div>
     <details id="studioPanel" class="drawer">
@@ -379,7 +377,43 @@
     </div>
     <button id="barMoreBtn" type="button"><span>更多地景與設定</span><span>全 ▾</span></button>
 
-    <details class="drawer bar-full" id="terrainPanel"><summary>地形與水域</summary>
+    <details class="drawer bar-full" id="transportPanel" name="world"><summary>交通 <strong>列車、道路</strong></summary>
+      <div class="grp layer-settings">
+        <div class="toggles">
+          <label class="chk"><input type="checkbox" id="tracksChk" checked><span>列車與車站</span></label>
+          <label class="chk"><input type="checkbox" id="roadChk" checked><span>道路與車輛</span></label>
+          <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>路線光帶</span></label>
+          <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
+        </div>
+        <span id="transitStatus" role="status"></span>
+        <select id="facilityView" aria-label="近看交通設施與店面" hidden></select>
+        <div id="railLegend"></div>
+      </div>
+    </details>
+    <details class="drawer bar-full" id="streetPanel" name="world"><summary>街道 <strong>店面、人流</strong></summary>
+      <div class="grp layer-settings">
+        <label class="chk"><input type="checkbox" id="detailsChk" checked><span>YouBike、公車站與店面</span></label>
+        <label class="chk"><input type="checkbox" id="walkChk"><span>街區人流（示意）</span></label>
+        <span id="walkStatus" role="status" hidden></span>
+        <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
+      </div>
+    </details>
+    <details class="drawer bar-full" id="naturePanel" name="world"><summary>自然 <strong>地形、森林、田園</strong></summary>
+      <div class="nature-parts">
+    <details class="drawer" id="landscapePanel" hidden><summary>地方景觀 <strong id="landscapeCount"></strong></summary>
+      <div class="grp layer-settings">
+        <div class="row"><label for="landscapeMode" class="lbl">地景細節</label>
+          <select id="landscapeMode"><option value="natural">自然地景（含推估）</option><option value="mapped">只用圖資分類</option><option value="off">關閉</option></select>
+        </div>
+        <span id="landscapeStatus" role="status"></span>
+        <div id="placeTools" hidden>
+          <label class="chk"><input type="checkbox" id="landscapeLabels"><span>顯示地景名稱</span></label>
+          <select id="landscapePlaces" aria-label="選擇代表地景"></select>
+          <span id="landscapeSource"></span>
+        </div>
+      </div>
+    </details>
+    <details class="drawer" id="terrainPanel"><summary>地形與水域</summary>
       <div class="grp">
         <div class="row"><span class="lbl">垂直比例</span><span id="exagLabel">1.0×</span></div>
         <input type="range" id="exag" min="1" max="3" step="0.1" value="1.0">
@@ -404,40 +438,7 @@
         <span id="coastStatus" role="status" hidden></span>
       </div>
     </details>
-    <details class="drawer bar-full" id="cityPanel"><summary>街區與圖層</summary>
-      <div class="grp layer-settings">
-        <div class="toggles">
-          <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
-          <label class="chk"><input type="checkbox" id="hoverInfo" checked><span>游標提示</span></label>
-          <label class="chk" title="疊加真實捷運／輕軌／臺鐵／高鐵官方路線光帶"><input type="checkbox" id="railChk"><span>軌道光帶</span></label>
-          <label class="chk" title="沿主幹道模擬車流，入夜自動開啟，手動切換後維持你的選擇"><input type="checkbox" id="trafficChk"><span>車流光軌</span></label>
-        </div>
-        <label class="chk"><input type="checkbox" id="tracksChk" checked><span>實體軌道、列車與車站</span></label>
-        <label class="chk"><input type="checkbox" id="detailsChk" checked><span>YouBike、公車站與店面</span></label>
-        <label class="chk"><input type="checkbox" id="roadChk" checked><span>道路細節與車輛</span></label>
-        <label class="chk" title="沿連續路段循環，取消勾選可暫停。行人另由街區人流開啟。"><input type="checkbox" id="cityMotion"><span>城市循環 · 48 秒</span></label>
-        <span id="transitStatus" role="status"></span>
-        <select id="facilityView" aria-label="近看交通設施與店面" hidden></select>
-        <label class="chk"><input type="checkbox" id="walkChk"><span>街區人流（示意）</span></label>
-        <span id="streetNote" hidden>店面、屋脊與立面為示意</span>
-        <span id="walkStatus" role="status" hidden></span>
-        <div id="railLegend"></div>
-      </div>
-    </details>
-    <details class="drawer" id="landscapePanel" hidden><summary>地方景觀 <strong id="landscapeCount"></strong></summary>
-      <div class="grp layer-settings">
-        <div class="row"><label for="landscapeMode" class="lbl">地景細節</label>
-          <select id="landscapeMode"><option value="natural">自然地景（含推估）</option><option value="mapped">只用圖資分類</option><option value="off">關閉</option></select>
-        </div>
-        <span id="landscapeStatus" role="status"></span>
-        <div id="placeTools" hidden>
-          <label class="chk"><input type="checkbox" id="landscapeLabels"><span>顯示地景名稱</span></label>
-          <select id="landscapePlaces" aria-label="選擇代表地景"></select>
-          <span id="landscapeSource"></span>
-        </div>
-      </div>
-    </details>
-    <details class="drawer bar-full" id="forestPanel"><summary>森林與山林景物</summary>
+    <details class="drawer" id="forestPanel"><summary>森林與山林景物</summary>
       <div class="grp layer-settings">
         <label class="chk"><input type="checkbox" id="forestChk"><span>依調查林型調整樹形</span></label>
         <span id="forestStatus" role="status" hidden></span>
@@ -448,7 +449,7 @@
         <label class="chk"><input type="checkbox" id="treeBreeze"><span>樹梢微風</span></label>
       </div>
     </details>
-    <details class="drawer bar-full" id="farmPanel"><summary>田園與魚塭</summary>
+    <details class="drawer" id="farmPanel"><summary>田園與魚塭</summary>
       <div class="grp layer-settings">
         <label class="chk"><input type="checkbox" id="farmChk"><span>農田、魚塭與灌排水路</span></label>
         <div class="row" id="farmModeRow" hidden>
@@ -464,6 +465,24 @@
           <label class="chk"><input id="riceWind" type="checkbox" disabled><span>稻田微風</span></label>
         </div>
         <span id="farmStatus" role="status" hidden></span>
+      </div>
+    </details>
+      <div class="grp layer-settings">
+        <label class="chk"><input type="checkbox" id="hikingChk" aria-controls="hikingPanel"><span>步道標線</span></label>
+      <div id="hikingPanel" hidden>
+        <span id="hikingStatus" role="status"></span>
+        <select id="hikingSelect" aria-label="依步道名稱顯示" hidden></select>
+      </div>
+      </div>
+      </div>
+    </details>
+    <details class="drawer bar-full" id="displayPanel" name="world"><summary>顯示 <strong>地標色、游標提示</strong></summary>
+      <div class="grp layer-settings">
+        <div class="toggles">
+          <label class="chk" title="代表性地標與橋梁保留經典原色，取消則融入純色模型"><input type="checkbox" id="lmColorChk" checked><span>地標色</span></label>
+          <label class="chk"><input type="checkbox" id="hoverInfo" checked><span>游標提示</span></label>
+        </div>
+        <label class="chk" title="沿連續路段循環，取消勾選可暫停。行人另由街區人流開啟。"><input type="checkbox" id="cityMotion"><span>城市循環 · 48 秒</span></label>
       </div>
     </details>
     <details class="drawer bar-full" id="qualityPanel">

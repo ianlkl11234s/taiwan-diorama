@@ -21,6 +21,16 @@ try {
     await frame.waitForFunction(v=>+document.getElementById('time').value===v,before);
     await frame.locator('#toolGrid button',{hasText:'攝影'}).click();
     assert.equal(await frame.locator('#captureLens').count(),0);
+    // 世界面板：四組一次只展開一組，統計在資料來源。
+    await frame.locator('#backTools').click();
+    await frame.locator('#toolGrid button',{hasText:'世界'}).click();
+    const groups=()=>frame.evaluate(()=>[...document.querySelectorAll('details[name=world]')].filter(d=>d.open).map(d=>d.id));
+    assert.deepEqual(await groups(),['transportPanel']);
+    for (const id of ['streetPanel','naturePanel','displayPanel']) {
+      await frame.locator('#'+id+' > summary').click();
+      assert.deepEqual(await groups(),[id]);
+    }
+    assert(await frame.evaluate(()=>/車輛 \d+/.test(document.getElementById('cityCounts').textContent) && !document.getElementById('transitStatus').textContent));
     await frame.locator('#closeTools').click();
   }
   async function check(id,extra) {
@@ -78,7 +88,7 @@ try {
   // 首頁面板：分類數量、選取後切換地圖位置，以及今日某處會回到推薦。
   const chips=page.locator('#presetKinds button');
   await chips.first().waitFor();
-  assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口']);
+  assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口','城市時刻']);
   for (const [kind,count] of [['地標',43],['校園',55],['機場港口',18]]) {
     await page.locator(`#presetKinds [data-kind="${kind}"]`).click();
     assert.equal(await page.locator('#presets .card').count(),count);
@@ -112,6 +122,16 @@ try {
   await page.click('#panelFold');
   assert(!await page.locator('#go').isVisible());
   await page.click('#panelFold');
+  // 城市時刻是第五個分頁，連結會帶 #moments。
+  await page.locator('#presetKinds [data-kind="城市時刻"]').click();
+  assert(await page.locator('.moment-card').isVisible());
+  assert(!await page.locator('#presets').isVisible());
+  assert(await page.locator('#go').isVisible());
+  assert(page.url().endsWith('#moments'));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('.moment-card').waitFor();
+  await page.click('#daily');
+  assert(!await page.locator('.moment-card').isVisible());
   // 舊的 /places/ 頁回首頁，?id= 連結直接生成。
   await page.goto(origin+'/web/places/',{waitUntil:'domcontentloaded'});
   await page.waitForURL(u=>!u.pathname.includes('places'));
@@ -124,6 +144,11 @@ try {
     await page.click('#go');
     await check(id);
   }
+  // 魚塭地區的世界面板直接展開自然與田園。
+  await page.goto(origin+'/web/?lon=120.12068&lat=23.0231&size=1.6&style=city',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.querySelector('#viewer')?.contentWindow?.__diorama?.ready,null,{timeout:60000});
+  assert.deepEqual(await page.frames().find(f=>f.url().includes('/web/viewer')).evaluate(()=>
+    ['transportPanel','naturePanel','farmPanel'].map(id=>document.getElementById(id).open)),[false,true,true]);
   assert.deepEqual(errors,[]);
   console.log('Panel, shapes, wonders, old links, map generation and return navigation passed');
 } finally { await browser.close(); }

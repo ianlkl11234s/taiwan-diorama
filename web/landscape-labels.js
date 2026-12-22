@@ -137,6 +137,7 @@ export function landscapeLabels(features, surf, redraw) {
     btn.onclick = () => {
       choose(Number(btn.value));
       window.__ui.setStage(3);
+      el('naturePanel').open = true;
       el('landscapePanel').open = true;
       select.scrollIntoView({ block: 'nearest' });
       select.focus({ preventScroll: true });
