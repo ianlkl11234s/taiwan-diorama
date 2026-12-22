@@ -1551,7 +1551,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
               if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
             }
           }` : ''}
-          diffuseColor.rgb = mix(mix(tile, glass, smoothstep(32.0, 80.0, vH)${CITY_FACADE ? ' * (vWall.x > 0.0 && vKind < 3.5 ? 0.0 : 1.0)' : ''}), roof, isRoof);
+          diffuseColor.rgb = mix(mix(tile, glass, ${CITY_FACADE ? '(vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH))' : 'smoothstep(32.0, 80.0, vH)'}), roof, isRoof);
         }
         if (hasLmCol > 0.5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vColor, uLandmarkColor);

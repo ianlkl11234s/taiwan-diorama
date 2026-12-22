@@ -61,7 +61,7 @@ vec4 roofTint(float bid, float h) {
   vec3 c = mix(vec3(0.42, 0.41, 0.39), vec3(0.63, 0.60, 0.55), v);
   if (h < 21.0 && k < 0.34) {
     sheet = 1.0;
-    c = k < 0.09 ? vec3(0.50, 0.22, 0.16) : k < 0.17 ? vec3(0.27, 0.44, 0.47) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
+    c = k < 0.11 ? vec3(0.50, 0.19, 0.12) : k < 0.20 ? vec3(0.20, 0.42, 0.46) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
   } else if (k > 0.86) c = mix(vec3(0.30, 0.47, 0.37), vec3(0.42, 0.55, 0.46), v);
   return vec4(c, sheet);
 }`;
@@ -145,7 +145,7 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
 
   Bay b = bayAt(u, len, y, h, bid);
   vec3 o = opening(b);
-  if (px > 3.2) return mix(c, vec3(0.42, 0.45, 0.45), 1.6 * o.x * (o.z - o.y) / (b.size.x * b.size.y) * step(y, h - 0.5));
+  if (px > 3.2) return mix(c, b.kind > 3.5 ? vec3(0.27, 0.42, 0.47) : vec3(0.42, 0.45, 0.45), 1.6 * o.x * (o.z - o.y) / (b.size.x * b.size.y) * step(y, h - 0.5));
   float cellA = hsh(vec3(b.cell, bid)), cellB = hsh(vec3(b.cell + 7.3, bid));
   float mask = windowMask(b, aa);
   // Aluminium frame, then glass with a sky gradient and the odd drawn curtain.
@@ -185,7 +185,7 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
   float far = smoothstep(0.9, 3.2, max(fw.x, fw.y));
   float cover = 2.0 * o.x * (o.z - o.y) / (b.size.x * b.size.y);
   vec3 windowed = mix(mix(c, frame, edge * 0.8), glass, mask);
-  c = mix(c, mix(windowed, mix(c, vec3(0.42, 0.45, 0.45), cover * 0.8), far), upper);
+  c = mix(c, mix(windowed, mix(c, b.kind > 3.5 ? vec3(0.27, 0.42, 0.47) : vec3(0.42, 0.45, 0.45), cover * 0.8), far), upper);
   if (h >= 5.5 && y < b.size.y) {
     float shops = smoothstep(0.10, 0.55, street), g = hsh(vec3(b.cell.x, bid, 0.4)), top = b.size.y;
     float w = b.size.x, inner = bar(b.p.x, w * 0.5 - 0.22, aa.x);

@@ -18,5 +18,6 @@ for (let i = 0; i < mesh.count; i++) {
 assert.deepEqual([...e], [...b.group.children[0].instanceMatrix.array]);
 assert.equal(projectingSigns({ ...options, lowPower: true }).counts.signs, 0);
 assert.equal(projectingSigns({ ...options, nearRoad: () => ({ c: 'motorway', distance: 6, radius: 5 }) }).counts.signs, 0);
+assert.equal(projectingSigns({ ...options, blds: blds.map((q) => ({ ...q, poi: 'edu' })) }).counts.signs, 0);
 a.update(5); assert.equal(a.group.visible, false); a.update(0.3); assert.equal(a.group.visible, true);
 console.log(JSON.stringify({ status: 'pass', signs: a.counts.signs }));

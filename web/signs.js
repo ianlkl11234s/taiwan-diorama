@@ -6,6 +6,9 @@ import { S } from './geometry.js';
 
 const seed = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
 const PAINT = [[0xb5291f, 0xf5ead2], [0xf2efe6, 0xb5291f], [0xe2b23a, 0x7c1f18], [0x1f6f5a, 0xf5ead2], [0x1f4f86, 0xf2efe6], [0xf2efe6, 0x24508a], [0xd8661f, 0xfaf3e0]];
+const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(a / 2); };
+// Schools, hospitals, offices of state and very large blocks carry no shop signs.
+const shops = (b) => (!b.poi || b.poi === 'comm' || b.poi === 'life') && area(b.rings[0]) < 3000;
 const SHOPS = { primary: 0.58, secondary: 0.62, tertiary: 0.56, unclassified: 0.2, residential: 0.14 };
 
 export function projectingSigns({ blds = [], tops = [], picker, nearRoad, streetClear, inside = () => true, reserved = () => false, claimed = new Set(), lowPower = false }) {
@@ -13,7 +16,7 @@ export function projectingSigns({ blds = [], tops = [], picker, nearRoad, street
   group.name = 'shop-signs';
   const none = { group, counts, update() {}, updateNight() {} };
   if (lowPower || !picker?.pick || !nearRoad) return none;
-  const order = blds.map((b, i) => ({ b, i })).filter(({ b, i }) => !b.lm && !b.t && b.on === undefined && !(b.min_h > 0) && b.h >= 6.5 && Number.isFinite(tops[i]) && !claimed.has(i))
+  const order = blds.map((b, i) => ({ b, i })).filter(({ b, i }) => !b.lm && !b.t && b.on === undefined && !(b.min_h > 0) && b.h >= 6.5 && Number.isFinite(tops[i]) && !claimed.has(i) && shops(b))
     .sort((p, q) => Math.hypot(...p.b.rings[0][0]) - Math.hypot(...q.b.rings[0][0]));
   for (const { b, i } of order) {
     if (counts.signs >= 900) break;
