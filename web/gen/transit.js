@@ -83,12 +83,15 @@ export function transitData(features, P, surf, ring) {
       const pts = [];
       for (let i=1;i<part.length;i++) {
         const [ax,ay] = part[i-1], [bx,by] = part[i];
-        const n = Math.max(1,Math.ceil((distances[i]-distances[i-1])/9));
+        const gap = distances[i]-distances[i-1], n = Math.max(1,Math.ceil(gap/9));
+        // On a cross slope the uphill edge of the bed must still clear the ground.
+        const ex = gap ? (ay-by)/gap*2 : 0, ey = gap ? (bx-ax)/gap*2 : 0;
+        const bed = w.mode==='surface' ? (x,y)=>Math.max(ground(x,y),ground(x+ex,y+ey),ground(x-ex,y-ey)) : ground;
         for (let j=i===1?0:1;j<=n;j++) {
           const t=j/n, x=ax+(bx-ax)*t, y=ay+(by-ay)*t;
           const d=distances[i-1]*(1-t)+distances[i]*t;
           const height = Math.max(w.lift,endHeights[0]-d*.09,endHeights[1]-(total-d)*.09);
-          pts.push([x,y,ground(x,y)+height+.23]);
+          pts.push([x,y,bed(x,y)+height+.23]);
         }
       }
       const grassy=w.sys==='LRT' && w.mode==='surface' && w.name.includes('高雄');

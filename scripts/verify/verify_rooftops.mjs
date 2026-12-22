@@ -4,7 +4,7 @@ import { rooftops } from '../../web/rooftops.js';
 
 const box = (x, y, w, d, h, more = {}) => ({ h, rings: [[[x, y], [x + w, y], [x + w, y + d], [x, y + d]]], ...more });
 const L = { h: 9, rings: [[[-100, -100], [-20, -100], [-20, -60], [-60, -60], [-60, -20], [-100, -20]]] };
-const blds = [L, ...Array.from({ length: 24 }, (_, i) => box((i % 6) * 70 - 200, 20 + Math.floor(i / 6) * 60, 40 + i, 30, 6 + i * 2)), box(150, -100, 60, 40, 10, { t: 1 }), box(150, -40, 60, 40, 10, { lm: 'x' }), box(-190, -100, 8, 8, 9), box(-90, -90, 8, 8, 3, { on: 0 })];
+const blds = [L, ...Array.from({ length: 24 }, (_, i) => box((i % 6) * 70 - 200, 20 + Math.floor(i / 6) * 60, 40 + i, 30, 6 + i * 2)), ...Array.from({ length: 18 }, (_, i) => box((i % 6) * 70 - 200, 300 + Math.floor(i / 6) * 60, 50, 36, 9)), box(150, -100, 60, 40, 10, { t: 1 }), box(150, -40, 60, 40, 10, { lm: 'x' }), box(-190, -100, 8, 8, 9), box(-90, -90, 8, 8, 3, { on: 0 })];
 const tops = blds.map((b) => b.h + 5), made = () => rooftops({ blds, tops, tanks: [[-70, -80, 2, 2, 0, 0]], inside: () => true });
 const a = made(), b = made(), rows = [];
 for (const mesh of a.group.children) for (let i = 0; i < mesh.count; i++) { const e = mesh.instanceMatrix.array, k = i * 16; rows.push([e[k + 12] * 1000, -e[k + 14] * 1000, e[k + 13] * 1000]); }

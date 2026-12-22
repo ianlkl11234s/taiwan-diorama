@@ -47,7 +47,7 @@ export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true
       return true;
     };
     const hall = b.h < 15 && area > 700, pick = seed(id, 3, 1);
-    if (hall && pick < 0.4) {
+    if (hall && pick < 0.24) {
       // Solar arrays in rows with service aisles, on part of the roof.
       const from = seed(id, 5) * 0.25, to = 0.65 + seed(id, 6) * 0.35;
       let n = 0;
@@ -55,7 +55,7 @@ export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true
         const t = (u - u0) / (u1 - u0);
         if (t >= from && t <= to && panels.length < 2600 * limit && put(panels, u, v, 6, 2.1, 0.07, 0x223247, 0.42, 0.16)) n++;
       }
-    } else if (hall && pick < 0.8) {
+    } else if (hall && pick < 0.72) {
       // Translucent strips and turbine vents along profiled sheeting.
       for (let u = u0 + 6; u < u1 - 5; u += 9) {
         put(boxes, u, vm - (v1 - v0) * 0.24, 1.1, (v1 - v0) * 0.36, 0.09, 0xcfe0df);
@@ -63,7 +63,7 @@ export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true
         put(boxes, u + 4.5, vm, 0.8, 0.8, 0.9, 0xa9b0b0);
       }
     }
-    if (!hall || pick >= 0.8) {
+    if (!hall || pick >= 0.72) {
       // Air handlers stand in short rows; larger roofs carry more rows.
       const rows = Math.min(7, Math.max(1, Math.round(area / 420)));
       for (let k = 0; k < rows; k++) {
