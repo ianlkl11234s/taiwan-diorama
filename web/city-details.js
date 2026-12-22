@@ -6,6 +6,7 @@ import { S, surfaceHeight, pointInPoly } from './geometry.js';
 import { stationEntrances } from './entrances.js';
 import { streetscape } from './streetscape.js';
 import { rooftops } from './rooftops.js';
+import { projectingSigns } from './signs.js';
 
 const MAX_STATIONS = 72;
 const MAX_POI_DETAILS = 54;
@@ -83,7 +84,7 @@ function roadIndex(roads, cellSize = 72) {
       const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
       const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
       if (len2 < 1) continue;
-      const segment = { ax, ay, dx, dy, len2, yaw: Math.atan2(dy, dx), radius: Math.max(1.8, (road.w || 6) / 2) };
+      const segment = { c: road.c, ax, ay, dx, dy, len2, yaw: Math.atan2(dy, dx), radius: Math.max(1.8, (road.w || 6) / 2) };
       const pad = segment.radius + 8;
       for (let cx = Math.floor((Math.min(ax, bx) - pad) / cellSize); cx <= Math.floor((Math.max(ax, bx) + pad) / cellSize); cx++)
         for (let cy = Math.floor((Math.min(ay, by) - pad) / cellSize); cy <= Math.floor((Math.max(ay, by) + pad) / cellSize); cy++) put(cx, cy, segment);
@@ -463,15 +464,19 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
     group.add(batch('urban-fittings', new THREE.BoxGeometry(), material, district.rows));
   }
   counts.district = district.stats;
+  const signs = projectingSigns({ blds, tops, picker, inside, reserved, claimed, lowPower, streetClear, nearRoad });
+  if (signs.group.children.length) group.add(signs.group);
+  counts.signs = signs.counts.signs;
   group.userData.counts = counts;
   group.userData.sourceBuildings = Array.isArray(blds) ? blds.length : 0;
   group.userData.updateNight = (night) => {
     access.updateNight(night);
+    signs.updateNight(night);
     const intensity = Number(night)*1.25;
     for (const { material, emissive } of nightMaterials) {
       material.emissive.setHex(night ? emissive : 0x000000);
       material.emissiveIntensity = intensity;
     }
   };
-  return { group, counts, views, clearings: access.clearings, planted: street.planted, update: (distance) => { street.update(distance); roofs.update(distance); } };
+  return { group, counts, views, clearings: access.clearings, planted: street.planted, update: (distance) => { street.update(distance); roofs.update(distance); signs.update(distance); } };
 }
