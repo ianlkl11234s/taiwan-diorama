@@ -16,6 +16,7 @@ import {
   makeCircleBezierNodes, fitFreehandToBezier,
 } from './shape-utils.js';
 import { airportLimit } from './places/limits.js';
+import { featured } from './places/featured.js';
 import { guishan, nearGuishan } from './gen/guishan.js';
 import { tmerc } from './gen/geom.js';
 
@@ -485,7 +486,7 @@ function refresh() {
   const hit = state.shapeKind === 'square' ? packFor(state) : null;
   $('go').disabled = !readyShape;
   $('go').textContent = !readyShape ? '請先在地圖畫出輪廓' : (hit && !hit.local ? '開啟模型' : '生成模型');
-  const activePreset = PRESETS.find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
+  const activePreset = presetList().find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === activePreset));
   updateQualityBadge();
   syncDrawUI();
@@ -1128,12 +1129,33 @@ function buildMap() {
 }
 
 // ---------- 預設、搜尋、收藏 ----------
+// 「推薦」是原本的精選選點；其餘分類來自 places/，和地圖選點共用同一組卡片。
+const RECOMMENDED = '推薦';
+let presetKind = RECOMMENDED;
+const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => p.category === presetKind)
+  .map((p) => ({ name: `place-${p.id}`, title: p.short, full: p.name, lon: p.lon, lat: p.lat, size: p.size }));
+function setPresetKind(kind) {
+  if (kind === presetKind) return;
+  presetKind = kind;
+  renderPresets();
+  $('presets').scrollTo(0, 0);
+  refresh();
+}
+for (const kind of [RECOMMENDED, '地標', '校園', '機場', '港口']) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.kind = kind;
+  b.textContent = kind === RECOMMENDED ? kind : `${kind} ${featured.filter((p) => p.category === kind).length}`;
+  b.onclick = () => setPresetKind(kind);
+  $('presetKinds').appendChild(b);
+}
 function renderPresets() {
+  document.querySelectorAll('#presetKinds button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === presetKind)));
   $('presets').innerHTML = '';
-  for (const p of PRESETS) {
+  for (const p of presetList()) {
     const b = document.createElement('button');
     b.className = 'card'; b.dataset.name = p.name;
     const built = state.packs.some((q) => q.name === p.name);
+    if (p.full && p.full !== p.title) b.title = p.full;
     b.innerHTML = `<b>${p.title}</b><small>${p.lat.toFixed(2)}°N ${p.lon.toFixed(2)}°E${built ? '<i>●</i>' : ''}</small>`;
     b.onclick = () => {
       const dLon = p.lon - state.lon, dLat = p.lat - state.lat;
@@ -1146,6 +1168,7 @@ function renderPresets() {
 }
 // 選點只移動地圖，保留自訂裁切，確認後才開始下載模型。
 function choosePreset(index) {
+  setPresetKind(RECOMMENDED);
   $('presets').children[index]?.click();
 }
 $('daily').onclick = () => choosePreset(Math.floor((Date.now()+8*3600000)/86400000) % PRESETS.length);

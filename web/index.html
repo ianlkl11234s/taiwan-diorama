@@ -38,8 +38,6 @@
   /* 與選點並列的城市時刻分類：切換時不重建地圖，因此保留目前中心、裁切與底圖設定。 */
   #exploreTabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border: 1px solid var(--line); }
   #exploreTabs button { flex: 1; border: 0; padding: 7px 10px; background: transparent; color: var(--ink-soft); font: 500 12px var(--sans); letter-spacing: .07em; cursor: pointer; transition: background .16s, color .16s; }
-  #sceneLink{display:grid;place-items:center;padding:5px 8px;font:500 12px var(--sans);color:var(--ink);text-decoration:none;white-space:nowrap}
-  #sceneLink:hover{text-decoration:underline}
   #exploreTabs button:hover { color: var(--ink); }
   #exploreTabs button[aria-selected="true"] { background: var(--chip-on); color: var(--chip-on-ink); }
   #mapPicker:not([hidden]) { display: contents; }
@@ -88,6 +86,10 @@
   .saved-row a:hover { text-decoration:underline; }
   .saved:not(:empty) { max-height:138px; overflow:auto; margin-bottom:12px; }
   #switcher { max-height:calc(100vh - 90px); overflow:auto; }
+  #presetKinds { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0 8px; }
+  #presetKinds button { padding:4px 5px; border:1px solid var(--line); border-radius:4px; background:transparent; color:var(--ink); font:500 12px var(--sans); letter-spacing:0; cursor:pointer; }
+  #presetKinds button:hover { border-color:rgba(0,0,0,.35); }
+  #presetKinds button[aria-pressed="true"] { background:var(--chip-on); color:var(--chip-on-ink); border-color:transparent; }
   #presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .card { border: 1px solid var(--line); border-radius: var(--r); padding: 7px 9px; cursor: pointer; background: rgba(255,255,255,.55); text-align: left; transition: border-color .2s, background .2s; }
   .card:hover { border-color: rgba(0,0,0,.35); }
@@ -313,7 +315,7 @@
   #go { margin-top: 0; padding: 9px; border-radius: 4px; background: #efd698; color: #1a1916; box-shadow: 0 1px 0 rgba(255,255,255,.75) inset; }
   #go:hover { background: #f5dda1; }
   @media (min-width:701px) {
-    #presets { max-height:clamp(106px,calc(100dvh - 540px),320px); overflow-y:auto; scrollbar-width:thin }
+    #presets { max-height:clamp(106px,calc(100dvh - 600px),320px); overflow-y:auto; scrollbar-width:thin }
     #panel { scroll-padding-bottom:55px }
     #go { position:sticky; bottom:0; box-shadow:0 0 0 5px #faf9f6 }
   }
@@ -378,7 +380,6 @@
   </div>
   <nav id="exploreTabs" aria-label="探索模式" role="tablist">
     <button type="button" role="tab" id="mapPickerTab" aria-controls="mapPicker" aria-selected="true" data-explore-tab="map">地圖選點</button>
-    <a id="sceneLink" href="./places/">精選地點 ↗</a>
     <button type="button" role="tab" id="cityMomentsTab" aria-controls="cityMoments" aria-selected="false" data-explore-tab="moments">城市時刻</button>
   </nav>
   <div id="mapPicker" role="tabpanel" aria-labelledby="mapPickerTab">
@@ -390,6 +391,7 @@
   <div>
     <div class="saved" id="savedMap"></div>
     <div class="sec-t explore-heading">探索臺灣 <button type="button" id="daily">今日某處</button><button type="button" id="randomPlace">隨機選點</button></div>
+    <div id="presetKinds" role="group" aria-label="地點分類"></div>
     <div id="presets"></div>
   </div>
   <div>
