@@ -50,3 +50,14 @@ assert.equal(housing.count,2);
 const posts=corner.group.children.filter(m=>m.isInstancedMesh).flatMap(m=>[...Array(m.count).keys()].map(i=>m.instanceMatrix.array.slice(i*16,i*16+16))).filter(e=>Math.abs(e[5]-.0048)<1e-6);
 assert.equal(posts.length,2);
 for(const e of posts) assert.ok(Math.abs(e[12])>.0101&&Math.abs(e[14])>.0101);
+
+// Paving on uneven ground: no part of the verge may stand above the slab it is under.
+{
+  const N=100, half=100, E=new Float32Array((N+1)*(N+1));
+  for(let i=0;i<=N;i++) for(let j=0;j<=N;j++) { const y=half-i*2; E[i*(N+1)+j]=Math.abs(y)<5?5:5.9+.25*Math.sin(j*1.7); }
+  const bumpy={half,N,E}, out=roadDetails({roads:[{c:'primary',w:10,pts:[[-80,0],[80,0]]}],feats:{},surf:bumpy,inside:(x,y,m=0)=>Math.abs(x)<=100-m&&Math.abs(y)<=100-m,picker:{pick:()=>-1}});
+  const mesh=out.group.getObjectByName('road-sidewalks'); let buried=0,checked=0;
+  const m=mesh.matrixWorld.clone(), v=mesh.position.clone(), {surfaceHeight}=await import('../../web/geometry.js');
+  for(let i=0;i<mesh.count;i++) { mesh.getMatrixAt(i,m); for(const a of [-.45,0,.45]) for(const b of [-.45,0,.45]) { v.set(a,.5,b).applyMatrix4(m).multiplyScalar(1000); checked++; if(surfaceHeight(bumpy,v.x,-v.z)>v.y+.03) buried++; } }
+  assert(checked>200 && buried<=checked*.02,`${buried} of ${checked} paving samples are under the verge`);
+}

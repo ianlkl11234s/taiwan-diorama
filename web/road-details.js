@@ -109,14 +109,19 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
         const [u,v]=pointAt(a,b,d/L), x=u+nx*offset,y=v+ny*offset;
         return [x,y,road.elevated?a[2]+(b[2]-a[2])*d/L:ground(x,y)];
       };
-      const strip=(rows,start,end,offset,depth,height,lift)=>{
+      const strip=(rows,start,end,offset,depth,height,lift,raise=false)=>{
         if(end-start<.12 || rows.length>=18000) return;
         const left=sample(start,offset), right=sample(end,offset);
         const [x,y]=pointAt(left,right,.5);
         if(!valid(x,y,depth/2) || !inside(left[0],left[1],depth/2) || !inside(right[0],right[1],depth/2)) return;
+        // Paving stands on the highest ground under its width, or the verge pokes through it.
+        if(raise) for(const [at,p] of [[start,left],[end,right]]) for(const k of [-1,-.5,.5,1]) p[2]=Math.max(p[2],sample(at,offset+k*depth/2)[2]);
+        let lifted=0;
+        if(raise) for(const t of [.25,.5,.75]) for(const k of [-1,0,1])
+          lifted=Math.max(lifted,sample(start+(end-start)*t,offset+k*depth/2)[2]-(left[2]+(right[2]-left[2])*t));
         const rise=right[2]-left[2];
         if(Math.abs(rise)>(end-start)*.35) return;
-        rows.push({x,y,z:(right[2]+left[2])/2+lift,angle,slope:Math.atan2(rise,end-start),
+        rows.push({x,y,z:(right[2]+left[2])/2+lift+Math.min(.5,lifted),angle,slope:Math.atan2(rise,end-start),
           w:Math.hypot(end-start,rise)+.012,d:depth,h:height});
       };
       // Walk in short steps and keep only the runs that are off other carriageways.
@@ -126,7 +131,11 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
         for(let k=0;k<=n;k++) {
           const free=k<n && !onOther(road,...sample(start+(k+.5)*step,offset).slice(0,2),.12-depth/2,along);
           if(free && from===null) from=start+k*step;
-          if(!free && from!==null) { strip(rows,from,start+k*step,offset,depth,height,lift); from=null; }
+          if(!free && from!==null) {
+            // Slivers left between two junction arms read as rubble.
+            if(start+k*step-from>=1.6 || n<2) strip(rows,from,start+k*step,offset,depth,height,lift,true);
+            from=null;
+          }
         }
       };
       const divider=!road.b && road.w>=18 && !one && count>=4 && count%2===0;
@@ -147,9 +156,9 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
         for(const side of [-1,1]) {
           if(road.b) strip(guards,u,end,side*(road.w/2-.12),.14,.7,.05);
           else {
-            fitted(curbs,u,end,side*(road.w/2+.18),.23,.23,-.085);
+            fitted(curbs,u,end,side*(road.w/2+.18),.23,.75,-.605);
             if(road.w>=8 && road.c!=='motorway' && road.c!=='trunk') {
-              fitted(sidewalks,u,end,side*(road.w/2+.96),1.34,.18,-.085);
+              fitted(sidewalks,u,end,side*(road.w/2+.96),1.34,.7,-.605);
             }
           }
         }
