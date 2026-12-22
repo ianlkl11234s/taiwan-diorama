@@ -1,5 +1,5 @@
 {
- "_doc": "瀏覽器生成讀的預烤資料（R2）。每份檔案各自的版本寫在路徑裡，換版本只改這裡；檔名各版相同。v4 建物＝臺中官方 114＋Overture（含馬祖／金門／澎湖／小琉球／綠島真實輪廓）＋15 縣市門牌樓層／切塊／補棟＋臺北建照＋GBA；v2 poi＝迷你台灣九大類 POI；v2 rail＝全臺 38 條軌道光帶。v5＝repo data/ 內的地景、交通設施、步道與衛星分類；本機改讀時 v5 對應 data/。",
+ "_doc": "瀏覽器生成讀的預烤資料（R2）。每份檔案各自的版本寫在路徑裡，換版本只改這裡；檔名各版相同。v4 建物＝臺中官方 114＋Overture（含馬祖／金門／澎湖／小琉球／綠島真實輪廓）＋15 縣市門牌樓層／切塊／補棟＋臺北建照＋GBA；v2 poi＝迷你台灣九大類 POI；v2 rail＝全臺 38 條軌道光帶。v5、v6＝repo data/ 內的地景、交通設施、步道與衛星分類；本機改讀時 v5、v6 對應 data/。",
  "base": "https://data.itsmigu.com/diorama/",
  "files": {
   "buildings": "v4/buildings_z14.pmtiles",
@@ -8,7 +8,7 @@
   "poi": "v2/poi_z14.pmtiles",
   "rail": "v2/rail_z14.pmtiles",
   "landscape": "v5/landscape.pmtiles",
-  "transit": "v5/transit.pmtiles",
+  "transit": "v6/transit.pmtiles",
   "hiking": "v5/hiking_trails.pmtiles",
   "worldcover": "v5/worldcover.pmtiles",
   "watercover": "v5/watercover.pmtiles",

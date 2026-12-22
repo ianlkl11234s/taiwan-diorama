@@ -2,7 +2,8 @@
 // 輸入為 local 東北公尺；Three 世界為 km（x, height, -y）。
 import { urbanDetails } from './places/urban.js';
 import * as THREE from 'three';
-import { S, sampleE } from './geometry.js';
+import { S, surfaceHeight, pointInPoly } from './geometry.js';
+import { stationEntrances } from './entrances.js';
 
 const MAX_STATIONS = 72;
 const MAX_POI_DETAILS = 54;
@@ -113,14 +114,14 @@ function named(p, pattern) { return typeof p?.name === 'string' && pattern.test(
  * 以小型程序化模型增加可辨識的都市服務。沒有通過地面／建物／裁切檢查時直接略過，
  * 所以 counts 是實際繪出的數量，並非輸入資料量。
  */
-export function cityDetails({ points = [], pois = [], blds = [], roads = [], picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
+export function cityDetails({ points = [], pois = [], blds = [], roads = [], water = [], below = [], picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
   const group = new THREE.Group();
   group.name = 'city-details';
   const views=[];
   const counts = { bikeStations: 0, buses: 0, entrances: 0, bikes: 0, poi: 0, skipped: 0 };
   if (!surf?.E || !Number.isFinite(surf.half) || !Number.isFinite(surf.N)) return { group, counts };
 
-  const ground = (x, y) => sampleE(surf.E, surf.half, surf.N, x, y);
+  const ground = (x, y) => surfaceHeight(surf, x, y);
   const streetIndex = roadIndex(roads);
   const streetClear = (x, y, clearance = 0) => {
     const road = closestRoad(streetIndex, x, y);
@@ -183,15 +184,15 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
 
   const docks = [], stationPoles = [], stationPanels = [], rackPosts = [], bikeFrames = [], bikeWheels = [], bikeBaskets = [];
   const shelterPosts = [], shelterRoofs = [], shelterBacks = [], busPoles = [], busSigns = [];
-  const entranceRails = [], entrancePosts = [], marketPosts = [], marketRoofs = [], shopAwnings = [], shopWindows = [], shopSigns = [];
+  const marketPosts = [], marketRoofs = [], shopAwnings = [], shopWindows = [], shopSigns = [];
   const templePosts = [], templeRoofs = [], templeRidges = [], schoolPosts = [], schoolSigns = [], schoolBars = [], medCanopies = [], medCrosses = [], medDoors = [], safetyDoors = [], safetyBeacons = [], safetyDividers = [];
 
-  const orderedPoints = (Array.isArray(points) ? points : []).filter((p) => p && ['bike', 'bus', 'entrance'].includes(p.kind) && Number.isFinite(p.x) && Number.isFinite(p.y))
+  const orderedPoints = (Array.isArray(points) ? points : []).filter((p) => p && ['bike', 'bus'].includes(p.kind) && Number.isFinite(p.x) && Number.isFinite(p.y))
     .slice().sort((a, b) => seedOf(a) - seedOf(b)).slice(0, MAX_STATIONS);
   for (let i = 0; i < orderedPoints.length; i++) {
     const p = orderedPoints[i], yaw = closestRoad(streetIndex, p.x, p.y)?.yaw || 0;
     const isBike = p.kind === 'bike', isBus = p.kind === 'bus';
-    const radius = isBike ? .3 : isBus ? .25 : 1.55;
+    const radius = isBike ? .3 : .25;
     if (!free(p.x, p.y, radius)) { counts.skipped++; continue; }
     const z = ground(p.x, p.y);
     if (isBike) {
@@ -262,13 +263,14 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
       }
       views.push({label:sheltered?'候車亭':'公車站',x:p.x,y:p.y,z:z+1.3,az:Math.atan2(nx,ny)*180/Math.PI+18,dist:.019});
       counts.buses++;
-    } else {
-      for (const side of [-1, 1]) entrancePosts.push({ x: p.x - Math.cos(yaw) * side * 1.25, y: p.y + Math.sin(yaw) * side * 1.25, z: z + 1.29, yaw, sx: 0.12, sy: 2.58, sz: 0.12 });
-      entranceRails.push({ x: p.x, y: p.y, z: z + 1.14, yaw, sx: 2.65, sy: 0.11, sz: 0.11 });
-      entranceRails.push({x:p.x,y:p.y,z:z+2.65,yaw,sx:2.88,sy:.22,sz:1.6});
-      counts.entrances++;
     }
   }
+
+  const access = stationEntrances({ points, picker, blds, below, lowPower, ground, inside, streetClear, nearRoad: (x, y) => closestRoad(streetIndex, x, y),
+    wet: (x, y) => water.some(({ rings }) => pointInPoly(x, y, rings)) });
+  if (access.group.children.length) group.add(access.group);
+  views.push(...access.views);
+  Object.assign(counts, access.counts);
 
   // Sports equipment uses the dimensions and orientation of a mapped court.
   const fixtures=[], hoops=[], occupied=[];
@@ -426,8 +428,6 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
     ['bus-shelter-posts', new THREE.CylinderGeometry(0.5, 0.5, 1, 8), metal, shelterPosts],
     ['bus-shelter-roofs', new THREE.BoxGeometry(1, 1, 1), dark, shelterRoofs],
     ['bus-shelter-backs', new THREE.BoxGeometry(1, 1, 1), glass, shelterBacks],
-    ['entrance-posts', new THREE.CylinderGeometry(0.5, 0.5, 1, 8), metal, entrancePosts],
-    ['entrance-rails', new THREE.BoxGeometry(1, 1, 1), metal, entranceRails],
     ['market-posts', new THREE.CylinderGeometry(0.5, 0.5, 1, 8), metal, marketPosts],
     ['market-roofs', new THREE.BoxGeometry(1, 1, 1), yellow, marketRoofs],
     ['shop-awnings', new THREE.BoxGeometry(1, 1, 1), green, shopAwnings],
@@ -456,11 +456,12 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], pic
   group.userData.counts = counts;
   group.userData.sourceBuildings = Array.isArray(blds) ? blds.length : 0;
   group.userData.updateNight = (night) => {
+    access.updateNight(night);
     const intensity = Number(night)*1.25;
     for (const { material, emissive } of nightMaterials) {
       material.emissive.setHex(night ? emissive : 0x000000);
       material.emissiveIntensity = intensity;
     }
   };
-  return { group, counts, views };
+  return { group, counts, views, clearings: access.clearings };
 }

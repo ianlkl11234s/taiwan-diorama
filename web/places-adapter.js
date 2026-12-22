@@ -37,6 +37,28 @@ export function replaceFootprints(plan, blds, feats) {
   }
 }
 
+// Stations and car parks mapped as wholly below ground are not surface blocks.
+// Match by overlap, since the building tiles hold their own copy of the outline.
+export async function dropBuried(blds, feats, { project, half }) {
+  const { default: rows } = await import('./gen/buried.json', { with:{ type:'json' } });
+  const rings=rows.map(r=>r.map(([lon,lat])=>project(lon,lat)))
+    .filter(r=>r.some(([x,y])=>Math.abs(x)<half*1.5 && Math.abs(y)<half*1.5));
+  if (!rings.length) return 0;
+  const n=blds.length;
+  const area=r=>Math.abs(r.reduce((s,[x,y],i)=>{ const [u,v]=r[(i+1)%r.length]; return s+x*v-u*y; },0))/2;
+  const same=(ring,r)=>{
+    const near=ring.filter(([x,y])=>inRing(x,y,r) || r.some(([u,v],i)=>{
+      const [a,b]=r[(i+1)%r.length], l=(a-u)**2+(b-v)**2, t=l?Math.max(0,Math.min(1,((x-u)*(a-u)+(y-v)*(b-v))/l)):0;
+      return Math.hypot(x-u-t*(a-u),y-v-t*(b-v))<1.5;
+    })).length;
+    // Clipped at the model edge the block is only part of the outline, so allow a smaller area there.
+    const edge=ring.some(([x,y])=>Math.max(Math.abs(x),Math.abs(y))>half-3);
+    return near>=ring.length*.9 && area(ring)>area(r)*(edge?.05:.6);
+  };
+  replaceFootprints([{omit:ring=>rings.some(r=>same(ring,r))}],blds,feats);
+  return n-blds.length;
+}
+
 // Build before suppressing any features. A missing optional chunk must leave
 // the generated city intact. Never lower or fill cells classified as water.
 export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}) {

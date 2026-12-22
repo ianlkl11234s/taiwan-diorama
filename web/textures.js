@@ -64,6 +64,8 @@ export function groundMaskTexture(roads, land, half, W = 2048, trails = []) {
     g.fill('evenodd');
   };
   for (const l of land) { g.fillStyle = l.c === 'green' ? 'rgb(0,255,0)' : 'rgb(0,0,255)'; poly(l.rings); }
+  // Maximum, not sum: two crossing footpaths must not add up to a carriageway.
+  g.globalCompositeOperation = 'lighten';
   g.lineCap = g.lineJoin = 'round';
   const sorted = [...roads].sort((a, b) => TRAILS.has(b.c) - TRAILS.has(a.c));
   for (const r of sorted) {

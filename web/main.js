@@ -1,5 +1,5 @@
 import { landscapeLabels } from './landscape-labels.js';
-import { preparePlaces } from './places-adapter.js';
+import { preparePlaces, dropBuried } from './places-adapter.js';
 import lmCfg from './landmarks.json';
 import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
 import { localLandscapes } from './gen/landscapes.js';
@@ -194,6 +194,7 @@ let trees = hasPackedTrails ? new Float32Array(tBuf) : clearTrailTrees(new Float
 
 const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails);
 cutRoads(surf, groundTex.userData.image, CURB_M);
+await dropBuried(blds,feats,{project:P_PROJ.fwd,half}).catch(()=>0);
 const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta})
   .catch(error=>{console.warn('精選地點載入失敗，保留一般街區',error);return null;});
 if (placePlan) trees=placePlan.grade(trees);
@@ -467,7 +468,7 @@ landscapeMode.onchange = () => {
   dirty=true;
   wakeFrame();
 };
-let treeInst, forestClasses, mountainFeatures;
+let treeInst, forestClasses, mountainFeatures, streetClearings = [];
 let unshadedAO;
 function treeShade(rebaked) {
   const tex = terrainGeo.userData.aoTex;
@@ -483,7 +484,7 @@ function refreshTrees() {
   }
   treeInst = vegetation({ trees, surf, cover:landscapeMode.value==='natural' ? genPack?.cover : null, ground:groundTex.userData.image, landuse, base:BASE, cleared:landscapeLayer?.cleared,
     types:$('forestChk').checked ? forestClasses : null,
-    clearings:$('mountainChk').checked ? mountainFeatures?.clearings : [], farm:farmEnabled.value ? farmMap.value.image : null },
+    clearings:[...($('mountainChk').checked && mountainFeatures?.clearings || []), ...streetClearings], farm:farmEnabled.value ? farmMap.value.image : null },
     treeMat,barkMat,lowPower);
   model.add(treeInst);
   treeShade(false);
@@ -4123,6 +4124,26 @@ async function syncTransit() {
       const { makeTransit } = await import('./transit.js');
       transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, lowPower, picker:picker2D, tops, readyPois });
       model.add(transitLayer.group);
+      // Trees keep out of the stairwells. Replant only when one really stands there.
+      streetClearings = transitLayer.clearings;
+      const parkTrees = model.getObjectByName('landscape-public-trees');
+      if (parkTrees && streetClearings.length) {
+        const m = new THREE.Matrix4(), hidden = new THREE.Matrix4().makeScale(0,0,0);
+        for (let i=0;i<parkTrees.count;i++) {
+          parkTrees.getMatrixAt(i,m);
+          const x=m.elements[12]/S, y=-m.elements[14]/S;
+          if (streetClearings.some(({pts:[a,b],width})=>{
+            const dx=b[0]-a[0], dy=b[1]-a[1], t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
+            return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)<width/2+2;
+          })) parkTrees.setMatrixAt(i,hidden);
+        }
+        parkTrees.instanceMatrix.needsUpdate = true;
+      }
+      if (treeInst && streetClearings.some(({pts:[a,b],width}) => {
+        const cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2, r=(Math.hypot(b[0]-a[0],b[1]-a[1])+width)/2+4;
+        for (let i=0;i<trees.length;i+=3) if (Math.abs(trees[i]-cx)<r && Math.abs(trees[i+1]-cy)<r) return true;
+        return false;
+      })) refreshTrees();
       renderer.shadowMap.needsUpdate = true;
       if (transitLayer.views.length) controls.minDistance = Math.min(controls.minDistance,.019);
       transitLayer.style(current);

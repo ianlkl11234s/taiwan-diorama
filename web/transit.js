@@ -225,10 +225,10 @@ export async function makeTransit(ctx) {
     // Keep the preferred frontage first, but search the whole block when it is walled in.
     // A close facility needs a clear *view cone*, not merely one unblocked centre ray.
     const offsets=v.az!=null?[0,25,-25,52,-52,90,-90,135,-135,180]:[0,180,65,-65,115,-115,90,-90];
-    for (const el of v.rail?[45,58,68]:[27,37,18,52,68]) for (const offset of offsets) {
+    for (const el of v.rail?[45,58,68]:v.el?[v.el,40,56,68]:[27,37,18,52,68]) for (const offset of offsets) {
       const az=base+offset, angle=az*Math.PI/180, pitch=el*Math.PI/180;
       const dx=Math.sin(angle),dy=Math.cos(angle);
-      let cost=el*.018+Math.abs(offset)*.001;
+      let cost=(v.el?Math.abs(el-v.el):el)*.018+Math.abs(offset)*.001;
       for (const side of [0,-1,1]) {
         const span=v.rail?Math.min(22,v.length*.24):1.5;
         for (let i=1;i<=24;i++) {
@@ -258,5 +258,5 @@ export async function makeTransit(ctx) {
     }
     return best;
   }
-  return {group,style,counts,show,views,update,cameraFor,animate,moving,crossings};
+  return {group,clearings:details.clearings || [],style,counts,show,views,update,cameraFor,animate,moving,crossings};
 }

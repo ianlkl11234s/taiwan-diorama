@@ -31,6 +31,7 @@ export function transitData(features, P, surf, ring) {
     (!ring || (ptInRing(x,y,ring) && (!m || distToRing(x,y,ring) >= m)));
   const ground = (x,y) => sampleE(E,half,N,x,y);
   const points = [], stops = [], lines = [], ways = [], ends = new Map();
+  const below = [];
   let tunnels = 0, unknown = 0;
   for (const [f] of features.values()) {
     const p = f.properties, g = f.geometry;
@@ -44,7 +45,14 @@ export function transitData(features, P, surf, ring) {
     const pts = ll.map(v=>P.fwd(...v));
     const parts = ring ? clipLineToRing(pts,ring) : clipLine(pts,half-2.5);
     if (!parts.length) continue;
-    if (p.mode==='tunnel') { tunnels++; continue; }
+    if (p.mode==='tunnel') {
+      tunnels++;
+      for (const part of parts) for (let i=1;i<part.length;i++) {
+        const [ax,ay]=part[i-1], [bx,by]=part[i], n=Math.ceil(Math.hypot(bx-ax,by-ay)/12);
+        for (let j=0;j<n;j++) below.push([ax+(bx-ax)*j/n,ay+(by-ay)*j/n]);
+      }
+      continue;
+    }
     const w = {...p, parts, pts, keys:[ll[0].join(),ll.at(-1).join()]};
     ways.push(w);
     for (const key of w.keys) {
@@ -130,7 +138,7 @@ export function transitData(features, P, surf, ring) {
     if (length>=16) stations.push({...stop,x,y,z:a.z,angle,length,span,width,site:site?.[0],elevated:a.elevated});
   }
   gradeViaducts(lines,stations,ground);
-  return {lines,stations,points,inside,tunnels,unknown};
+  return {lines,stations,points,below,inside,tunnels,unknown};
 }
 
 // Fit the deck along the mapped centreline, independent of the short DEM undulations

@@ -221,3 +221,10 @@ npm run build
 COVER_RUN=next76 COVER_VIEWS=1 node scripts/verify/verify_taiwan_samples.mjs --models http://127.0.0.1:4417 --report work/landscape/next76.json
 COVER_BASELINE=base76 REQUIRE_SENTINEL=1 node scripts/verify/compare_cover.mjs --score next76
 ```
+
+## 車站出入口與地下構造（2026-12-22）
+
+- `data/transit.pmtiles`（遠端 v6）的 `entrance`、`lift`：© OpenStreetMap contributors（ODbL），輔以臺北市資料大平臺「[臺北捷運車站出入口座標](https://data.gov.tw/dataset/128428)」與「[出入口無障礙電梯、無障礙坡道 GPS 座標](https://data.gov.tw/dataset/128414)」（政府資料開放授權條款第 1 版）。共 706 個出入口、174 座電梯；其中 519 個通往地下，95 個有實測的下樓方向。
+- 兩邊都有的出入口採 OSM 位置，官方點只補 OSM 沒有的。桃園捷運的官方座標只到小數三位（約 100 m），不用來定位。
+- 沒有方向資料的出口依人行道方向推定，頂棚、寬度與踏階為示意；踏階刻意放大。高架站不畫往下的樓梯。沒有開放座標的車站不會出現出口（例如桃園 A8、A18）。
+- `web/gen/buried.json`、`web/gen/buried-ways.json`：OSM 標示完全在地下的 76 處構造與 3,157 條通道，供網站略過，由 `scripts/p1/build_buried.py` 產生。只標 `layer=-1` 的一般住宅不算。

@@ -1,6 +1,7 @@
 // 瀏覽器版建包：scripts/01_build_pack.py 的 JS 改寫。輸入中心經緯度＋邊長，讀取靜態圖磚，
 // 產出與 Python 資料包相同的結構（meta、height、buildings、trees、water、roads、landuse、features，另含 trails）。
 // 規則、門檻、推估公式都照 Python 版；差異寫在 docs/P2-VERIFY.md。
+import buriedWays from './buried-ways.json' with { type: 'json' };
 import { auditSites, coverAt } from './worldcover.js';
 import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from './landscapes.js';
 import { airportLimit } from '../places/limits.js';
@@ -598,6 +599,9 @@ function makeOverWater(water, sea, n, ext, res) {
 }
 
 // ---------- OSM ----------
+// Concourses and stairs below street level; the road tiles do not carry their level tags.
+const BURIED = new Set();
+buriedWays.reduce((id, d) => (BURIED.add(id + d), id + d), 0);
 function roadWidth(hw, t, nameWidths, name) {
   const base0 = hw.replace('_link', '');
   const oneway = t.oneway === 'yes' && ['trunk', 'primary', 'secondary', 'tertiary'].includes(base0);
@@ -625,6 +629,7 @@ function buildOSM(o, P, half, osm, nameWidths, overWater, clipRing = null, clipP
     const t = f.properties, hw = t.highway;
     if (!hw || ROAD_SKIP.has(hw) || t.indoor === 'yes' || t.area === 'yes') continue;
     if (['yes', 'building_passage', 'culvert'].includes(t.tunnel) || t.location === 'underground') { stats.skipped_tunnel++; continue; }
+    if (TRAIL.has(hw) && BURIED.has(f.id / 2)) { stats.skipped_tunnel++; continue; }
     if (!(hw in ROAD_WIDTHS) && !(hw.replace('_link', '') in ROAD_WIDTHS)) continue;
     if (hw === 'footway' && ['sidewalk', 'crossing'].includes(t.footway)) { stats.skipped_sidewalk++; continue; }
     for (const full of geoLines(f.geometry, P)) {
