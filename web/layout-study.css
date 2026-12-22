@@ -171,7 +171,7 @@ body[data-study=b] #dock #bar #fireworksPanel .fireworks-tabs { margin:0 }
 }
 body[data-study=b] #bar :is(.seg,select,.chk,#picker button,.time-quick button),body[data-study=b] #bar #filmPlay { border-radius:4px }
 body[data-study=b] #bar #filmPlay { box-shadow:0 1px 0 #fff8 inset }
-body[data-study=b] #dock #bar :is(#movieEditor button,#captureLens,#shotStrip button) { border-radius:3px }
+body[data-study=b] #dock #bar :is(#movieEditor button,#shotStrip button) { border-radius:3px }
 @media(max-width:700px) {
   body[data-study=b] #dock #toolGrid button { min-height:52px; padding:6px 7px }
   body[data-study=b] #dock #toolGrid { padding:6px; gap:4px }
