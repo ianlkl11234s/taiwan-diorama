@@ -62,13 +62,13 @@ try {
   // 首頁面板：分類數量、選取後切換地圖位置，以及今日某處會回到推薦。
   const chips=page.locator('#presetKinds button');
   await chips.first().waitFor();
-  assert.deepEqual(await chips.allTextContents(),['推薦','地標 43','校園 55','機場 17','港口 1']);
-  for (const [kind,count] of [['地標',43],['校園',55],['機場',17],['港口',1]]) {
+  assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口']);
+  for (const [kind,count] of [['地標',43],['校園',55],['機場港口',18]]) {
     await page.locator(`#presetKinds [data-kind="${kind}"]`).click();
     assert.equal(await page.locator('#presets .card').count(),count);
     assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').count(),1);
   }
-  await page.locator('#presetKinds [data-kind="機場"]').click();
+  await page.locator('#presetKinds [data-kind="機場港口"]').click();
   await page.locator('#presets [data-name="place-RCTP"]').click();
   assert.equal(await page.locator('#presets .card.on').getAttribute('data-name'),'place-RCTP');
   assert.deepEqual(await page.evaluate(()=>[__app.state.lon,__app.state.lat,__app.state.title]),[121.234,25.078,'桃園國際機場']);

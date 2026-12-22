@@ -1132,7 +1132,8 @@ function buildMap() {
 // 「推薦」是原本的精選選點；其餘分類來自 places/，和地圖選點共用同一組卡片。
 const RECOMMENDED = '推薦';
 let presetKind = RECOMMENDED;
-const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => p.category === presetKind)
+const KINDS = { [RECOMMENDED]: null, 地標: ['地標'], 校園: ['校園'], 機場港口: ['機場', '港口'] };
+const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => KINDS[presetKind].includes(p.category))
   .map((p) => ({ name: `place-${p.id}`, title: p.short, full: p.name, lon: p.lon, lat: p.lat, size: p.size }));
 function setPresetKind(kind) {
   if (kind === presetKind) return;
@@ -1141,10 +1142,10 @@ function setPresetKind(kind) {
   $('presets').scrollTo(0, 0);
   refresh();
 }
-for (const kind of [RECOMMENDED, '地標', '校園', '機場', '港口']) {
+for (const kind of Object.keys(KINDS)) {
   const b = document.createElement('button');
   b.type = 'button'; b.dataset.kind = kind;
-  b.textContent = kind === RECOMMENDED ? kind : `${kind} ${featured.filter((p) => p.category === kind).length}`;
+  b.textContent = kind;
   b.onclick = () => setPresetKind(kind);
   $('presetKinds').appendChild(b);
 }
@@ -1155,8 +1156,8 @@ function renderPresets() {
     const b = document.createElement('button');
     b.className = 'card'; b.dataset.name = p.name;
     const built = state.packs.some((q) => q.name === p.name);
-    if (p.full && p.full !== p.title) b.title = p.full;
-    b.innerHTML = `<b>${p.title}</b><small>${p.lat.toFixed(2)}°N ${p.lon.toFixed(2)}°E${built ? '<i>●</i>' : ''}</small>`;
+    b.title = `${p.full || p.title}　${p.lat.toFixed(2)}°N ${p.lon.toFixed(2)}°E`;
+    b.innerHTML = `<b>${p.title}</b>${built ? '<i>●</i>' : ''}`;
     b.onclick = () => {
       const dLon = p.lon - state.lon, dLat = p.lat - state.lat;
       Object.assign(state, { lon: p.lon, lat: p.lat, size: p.size, title: p.title });
