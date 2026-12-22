@@ -37,18 +37,41 @@ export function wallFrames(geometry, blds, picker) {
   geometry.setAttribute('aWall', new THREE.BufferAttribute(frame, 4));
 }
 
-export const FACADE_VERTEX = 'attribute vec4 aWall; varying float vU; flat varying vec3 vWall;';
-export const FACADE_VERTEX_MAIN = 'vU = aWall.x * 0.1; vWall = vec3(aWall.y * 0.1, aWall.z, aWall.w * 0.001);';
+// Colours and window type are fixed per building, so they are picked per vertex.
+export const FACADE_VERTEX = /* glsl */`
+attribute vec4 aWall; varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
+float fHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float wallKind(float bid, float h) {
+  float pick = fHash(vec3(bid, 4.4, 2.2));
+  return h > 15.0 ? (pick < 0.30 ? 0.0 : pick < 0.58 ? 1.0 : pick < 0.78 ? 2.0 : 3.0) : (pick < 0.46 ? 0.0 : pick < 0.72 ? 1.0 : pick < 0.86 ? 2.0 : 3.0);
+}
+vec3 wallPaint(float bid, float h) {
+  float k = fHash(vec3(bid, 12.6, 9.1)), v = fHash(vec3(bid, 3.1, 6.7));
+  vec3 c = k < 0.27 ? vec3(0.86, 0.82, 0.73) : k < 0.45 ? vec3(0.80, 0.79, 0.75) : k < 0.58 ? vec3(0.66, 0.46, 0.36)
+    : k < 0.69 ? vec3(0.77, 0.66, 0.57) : k < 0.80 ? vec3(0.65, 0.64, 0.61) : k < 0.88 ? vec3(0.82, 0.73, 0.53)
+    : k < 0.94 ? vec3(0.63, 0.70, 0.66) : (h > 15.0 ? vec3(0.42, 0.43, 0.44) : vec3(0.72, 0.52, 0.45));
+  return c * (0.93 + 0.12 * v);
+}
+vec4 roofTint(float bid, float h) {
+  float k = fHash(vec3(bid, 7.7, 1.9)), v = fHash(vec3(bid, 2.6, 8.8));
+  float sheet = 0.0;
+  vec3 c = mix(vec3(0.55, 0.54, 0.51), vec3(0.76, 0.73, 0.67), v);
+  if (h < 21.0 && k < 0.34) {
+    sheet = 1.0;
+    c = k < 0.09 ? vec3(0.50, 0.22, 0.16) : k < 0.17 ? vec3(0.27, 0.44, 0.47) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
+  } else if (k > 0.86) c = mix(vec3(0.30, 0.47, 0.37), vec3(0.42, 0.55, 0.46), v);
+  return vec4(c, sheet);
+}`;
+export const FACADE_VERTEX_MAIN = 'vU = aWall.x * 0.1; vWall = vec3(aWall.y * 0.1, aWall.z, aWall.w * 0.001); vPaint = wallPaint(aBid, aH); vRoof = roofTint(aBid, aH); vKind = wallKind(aBid, aH);';
 
 export const FACADE_GLSL = /* glsl */`
-varying float vU; flat varying vec3 vWall;
+varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
 float bar(float d, float half_, float aa) { return 1.0 - smoothstep(half_ - aa, half_ + aa, abs(d)); }
 // Bay and storey under this pixel; both divide the wall exactly.
 struct Bay { vec2 cell; vec2 p; vec2 size; float kind; float count; };
 Bay bayAt(float u, float len, float y, float h, float bid) {
   Bay b;
-  float pick = hsh(vec3(bid, 4.4, 2.2));
-  b.kind = h > 15.0 ? (pick < 0.30 ? 0.0 : pick < 0.58 ? 1.0 : pick < 0.78 ? 2.0 : 3.0) : (pick < 0.46 ? 0.0 : pick < 0.72 ? 1.0 : pick < 0.86 ? 2.0 : 3.0);
+  b.kind = vKind;
   float wide = b.kind < 0.5 ? 3.5 : b.kind < 1.5 ? 4.3 : b.kind < 2.5 ? 3.0 : 2.5;
   b.count = max(1.0, floor(len / wide + 0.5));
   b.size = vec2(len / b.count, h / max(1.0, floor(h / 3.3 + 0.35)));
@@ -69,26 +92,14 @@ float windowMask(Bay b, vec2 aa) {
   vec3 o = opening(b);
   return bar(b.p.x, o.x, aa.x) * bar(b.p.y - (o.y + o.z) * 0.5, (o.z - o.y) * 0.5, aa.y);
 }
-vec3 wallPaint(float bid, float h) {
-  float k = hsh(vec3(bid, 12.6, 9.1)), v = hsh(vec3(bid, 3.1, 6.7));
-  vec3 c = k < 0.27 ? vec3(0.86, 0.82, 0.73) : k < 0.45 ? vec3(0.80, 0.79, 0.75) : k < 0.58 ? vec3(0.66, 0.46, 0.36)
-    : k < 0.69 ? vec3(0.77, 0.66, 0.57) : k < 0.80 ? vec3(0.65, 0.64, 0.61) : k < 0.88 ? vec3(0.82, 0.73, 0.53)
-    : k < 0.94 ? vec3(0.63, 0.70, 0.66) : (h > 15.0 ? vec3(0.42, 0.43, 0.44) : vec3(0.72, 0.52, 0.45));
-  return c * (0.93 + 0.12 * v);
-}
 vec3 roofPaint(float bid, float h, vec2 p, out float sheet) {
-  float k = hsh(vec3(bid, 7.7, 1.9)), v = hsh(vec3(bid, 2.6, 8.8));
-  sheet = 0.0;
-  vec3 c = mix(vec3(0.55, 0.54, 0.51), vec3(0.76, 0.73, 0.67), v);
-  if (h < 21.0 && k < 0.34) {
-    sheet = 1.0;
-    c = k < 0.09 ? vec3(0.50, 0.22, 0.16) : k < 0.17 ? vec3(0.27, 0.44, 0.47) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
-  } else if (k > 0.86) c = mix(vec3(0.30, 0.47, 0.37), vec3(0.42, 0.55, 0.46), v);
+  vec3 c = vRoof.rgb;
+  sheet = vRoof.a;
   float span = max(fwidth(p.x), fwidth(p.y));
   if (sheet > 0.5) {
     c *= 1.0 + 0.10 * cos(p.x * 8.0) * (1.0 - smoothstep(0.12, 0.4, span)) - 0.12 * smoothstep(0.46, 0.49, abs(fract(p.y / 6.0) - 0.5)) * (1.0 - smoothstep(0.3, 1.2, span));
   } else {
-    float worn = vnoise2(p * 0.22 + bid) * 0.6 + vnoise2(p * 0.9) * 0.4;
+    float worn = vnoise2(p * 0.32 + bid);
     c *= 0.90 + 0.18 * worn;
     vec2 joint = abs(fract(p / vec2(4.2, 4.2)) - 0.5);
     c *= 1.0 - 0.10 * smoothstep(0.475, 0.495, max(joint.x, joint.y)) * (1.0 - smoothstep(0.12, 0.5, span));
@@ -104,7 +115,9 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
   float len = vWall.x, kind = vWall.y;
   vec2 aa = max(fw * 0.75, vec2(0.02));
   float near = 1.0 - smoothstep(0.05, 0.22, max(fw.x, fw.y));
-  float rain = vnoise2(vec2(u * 0.9 + bid, y * 0.10)) * 0.65 + vnoise2(vec2(u * 3.1, y * 0.35 + bid)) * 0.35;
+  // Skip any pattern finer than the pixel; its mean is used instead.
+  float px = max(fw.x, fw.y);
+  float rain = px > 1.6 ? 0.5 : vnoise2(vec2(u * 1.3 + bid, y * 0.14));
   vec3 c = base * (0.93 + 0.12 * rain);
   if (kind > 2.5) {
     // Long low halls: profiled sheet, a high strip window and roller doors.
@@ -128,6 +141,7 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
 
   Bay b = bayAt(u, len, y, h, bid);
   vec3 o = opening(b);
+  if (px > 3.2) return mix(c, vec3(0.42, 0.45, 0.45), 1.6 * o.x * (o.z - o.y) / (b.size.x * b.size.y) * step(y, h - 0.5));
   float cellA = hsh(vec3(b.cell, bid)), cellB = hsh(vec3(b.cell + 7.3, bid));
   float mask = windowMask(b, aa);
   // Aluminium frame, then glass with a sky gradient and the odd drawn curtain.
@@ -145,7 +159,7 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
     // Projecting window cages, common on older flats; not on every window.
     if (cellA < 0.52) {
       vec3 cage = cellB < 0.3 ? vec3(0.33, 0.46, 0.41) : vec3(0.80, 0.80, 0.77);
-      float bars = max(bar(fract(b.p.x / 0.17) * 0.17 - 0.085, 0.018, aa.x), bar(fract(b.p.y / 0.55) * 0.55 - 0.275, 0.022, aa.y));
+      float bars = near < 0.01 ? 0.0 : max(bar(fract(b.p.x / 0.17) * 0.17 - 0.085, 0.018, aa.x), bar(fract(b.p.y / 0.55) * 0.55 - 0.275, 0.022, aa.y));
       glass = mix(glass, cage, mix(0.30, bars * 0.9, near));
       c *= 1.0 - 0.22 * bar(b.p.y - o.y + 0.22, 0.14, aa.y) * bar(b.p.x, o.x + 0.15, aa.x);
     } else if (cellB < 0.45) {
@@ -178,7 +192,7 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
     float board = bar(y - (top - 0.42), 0.40, aa.y);
     vec3 paint = signPaint(hsh(vec3(b.cell.x, bid, 3.3)));
     // Unreadable strokes stand in for lettering: no real shop is named.
-    float ink = step(0.42, hsh(vec3(floor(b.p.x / 0.42), b.cell.x, bid))) * bar(y - (top - 0.42), 0.19, aa.y) * bar(b.p.x, w * 0.32, aa.x) * bar(fract(b.p.x / 0.42) - 0.5, 0.34, 0.08);
+    float ink = near < 0.01 ? 0.0 : step(0.42, hsh(vec3(floor(b.p.x / 0.42), b.cell.x, bid))) * bar(y - (top - 0.42), 0.19, aa.y) * bar(b.p.x, w * 0.32, aa.x) * bar(fract(b.p.x / 0.42) - 0.5, 0.34, 0.08);
     paint = mix(paint, paint.r + paint.g > 1.3 ? vec3(0.30, 0.16, 0.12) : vec3(0.93, 0.90, 0.82), ink * near * 0.85);
     vec3 shop = mix(c, front, inner * bar(y - (top - 0.9) * 0.5, (top - 0.9) * 0.5, aa.y));
     shop = mix(shop, paint, board * step(hsh(vec3(b.cell.x, bid, 6.1)), 0.72) * inner);

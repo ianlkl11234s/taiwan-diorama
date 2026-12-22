@@ -1543,7 +1543,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
           }
           ${CITY_FACADE ? `
           if (vShop > -0.5) {
-            if (vWall.x > 0.0) tile = wallPaint(vBid, vH);
+            if (vWall.x > 0.0) tile = vPaint;
             if (vWall.y < 1.5 || vWall.y > 2.5) {
               float ca = cos(vWall.z), sa = sin(vWall.z), sheet;
               if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
@@ -1606,6 +1606,10 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
             float isMid  = smoothstep(16.0, 24.0, vH) * (1.0 - isSky);
             float isLow  = 1.0 - smoothstep(16.0, 24.0, vH);
 
+            bool framed = ${CITY_FACADE ? 'vWall.x > 0.0 && uMode < 0.5 && isSky < 0.5 && vShop > -0.5' : 'false'};
+            float groove = 0.0, mMid = 0.0, fMid = 0.0;
+            // 已有整套立面的牆不再計算下面三種舊窗格。
+            if (!framed) {
             // 1) 摩天帷幕大樓：細緻直向鋁料格柵＋深色玻璃層間帶＋每 18 層深色設備避難層＋挑高 1F 大廳
             float mSky = smoothstep(0.30, 0.49, abs(fract(uCoord / 2.2) - 0.5)) * lodU;
             float fSky = smoothstep(0.28, 0.49, abs(fract(above / 3.8) - 0.5)) * lodY;
@@ -1614,8 +1618,8 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
             float gSky = 0.085 * mSky + 0.08 * fSky + 0.14 * mechFlr + lobby;
 
             // 2) 中高樓／現代集合住宅：水平樓板陰影帶＋垂直窗柱分隔
-            float mMid = smoothstep(0.34, 0.49, abs(fract(uCoord / 3.2) - 0.5)) * lodU;
-            float fMid = smoothstep(0.32, 0.49, abs(fract(above / 3.3) - 0.5)) * lodY;
+            mMid = smoothstep(0.34, 0.49, abs(fract(uCoord / 3.2) - 0.5)) * lodU;
+            fMid = smoothstep(0.32, 0.49, abs(fract(above / 3.3) - 0.5)) * lodY;
             float gMid = 0.065 * mMid + 0.075 * fMid;
 
             // 3) 臺灣低矮透天／街屋：1F 騎樓退縮暗帶＋2–5F 規律窗列
@@ -1624,10 +1628,8 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
             float mLow = smoothstep(0.36, 0.49, abs(fract(uCoord / 3.8) - 0.5)) * lodU;
             float gLow = arcade + 0.05 * fLow + 0.035 * mLow;
 
-            float groove = isSky * gSky + isMid * gMid + isLow * gLow;
-            bool framed = ${CITY_FACADE ? 'vWall.x > 0.0 && uMode < 0.5 && isSky < 0.5 && vShop > -0.5' : 'false'};
-            if (framed) {
-              groove = 0.0;
+            groove = isSky * gSky + isMid * gMid + isLow * gLow;
+            } else {
               ${CITY_FACADE ? 'diffuseColor.rgb = facadePaint(diffuseColor.rgb, vU, above, vH, vBid, street, vec2(fwU, fwY));' : ''}
             }
             diffuseColor.rgb *= 1.0 - uFacade * groove;
@@ -1653,6 +1655,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
                   (1.0 - smoothstep(0.025, 0.12, max(fwU, fwY)));
               }
               // 臨路低樓的騎樓陰影、分間柱與紅綠帆布遮簷。
+              if (!framed || vShop > 0.5) {
               float bay = floor(uCoord / 5.5);
               float openBay = smoothstep(0.04, 0.12, abs(fract(uCoord / 5.5) - 0.5));
               float awning = 1.0 - smoothstep(0.28, 0.56, abs(above - 3.5));
@@ -1660,9 +1663,10 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
               if (vShop > 1.5) { cloth = vec3(0.57,0.19,0.08); openBay = 1.0; }
               else if (vShop > 0.5) { cloth = vec3(0.14,0.53,0.42); openBay = 1.0; }
               else cloth = mix(diffuseColor.rgb, cloth, 0.36);
-              float frontage = (framed && vShop < 0.5 ? 0.0 : 1.0) * step(-0.5,vShop) * max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
+              float frontage = step(-0.5,vShop) * max(isLow,step(0.5,vShop)) * street * lodY * smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
               diffuseColor.rgb *= 1.0 - frontage * openBay * (1.0 - smoothstep(2.9, 3.3, above)) * 0.64;
               diffuseColor.rgb = mix(diffuseColor.rgb, cloth, frontage * awning * openBay);
+              }
             }
             // 屋頂邊緣女兒牆高光緣線
             float parapet = smoothstep(vH - 1.5, vH - 0.15, above) * step(above, vH + 0.1);
@@ -1875,7 +1879,7 @@ ${CITY_FACADE ? FACADE_GLSL : ''}`)
           }
         }`);
   };
-  m.customProgramCacheKey = () => 'bld-v4-' + st.id;
+  m.customProgramCacheKey = () => 'bld-v5-' + st.id;
   return m;
 }
 
