@@ -47,7 +47,7 @@ export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true
       return true;
     };
     const hall = b.h < 15 && area > 700, pick = seed(id, 3, 1);
-    if (hall && pick < 0.24) {
+    if (hall && pick < 0.12) {
       // Solar arrays in rows with service aisles, on part of the roof.
       const from = seed(id, 5) * 0.25, to = 0.65 + seed(id, 6) * 0.35;
       let n = 0;
