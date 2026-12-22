@@ -9,9 +9,24 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if (/精選地點載入失敗|GL_INVALID|Shader Error|THREE.WebGLProgram/.test(m.text())) errors.push(m.text());});
   page.on('request',r=>{if (/\/work\/|flight-profile|\/scenes-v7\/|\/preview.html/.test(r.url())) errors.push(r.url());});
-  async function check(id) {
+  // 奇景會把時間調到夜晚，離開後要回到原本的時間。
+  async function wonders(frame) {
+    const time=()=>frame.evaluate(()=>+document.getElementById('time').value);
+    await frame.evaluate(()=>window.__diorama.setTime(.4));
+    const before=await time();
+    await frame.locator('#dock [data-open="menu"]:visible').first().click();
+    await frame.locator('#toolGrid button',{hasText:'奇景'}).click();
+    await frame.waitForFunction(()=>+document.getElementById('time').value>=.9);
+    await frame.locator('#backTools').click();
+    await frame.waitForFunction(v=>+document.getElementById('time').value===v,before);
+    await frame.locator('#toolGrid button',{hasText:'攝影'}).click();
+    assert.equal(await frame.locator('#captureLens').count(),0);
+    await frame.locator('#closeTools').click();
+  }
+  async function check(id,extra) {
     await page.waitForFunction(()=>document.querySelector('#viewer')?.contentWindow?.__diorama?.ready,null,{timeout:60000});
     const frame=page.frames().find(f=>f.url().includes('/web/viewer'));
+    await extra?.(frame);
     const info=await frame.evaluate(()=>{
       const d=window.__diorama;
       const sample=i=>{
@@ -55,6 +70,7 @@ try {
     if(info.state.moving) assert.notDeepEqual(info.a,info.b);
     assert(info.night>0.8 || !info.state.moving);
     console.log(id,info.state.active,info.a.length,'moving objects');
+    await page.locator('#toSwitch').click();
     await page.locator('#toMap').click();
     await page.locator('#go').waitFor();
   }
@@ -74,19 +90,34 @@ try {
   assert.deepEqual(await page.evaluate(()=>[__app.state.lon,__app.state.lat,__app.state.title]),[121.234,25.078,'桃園國際機場']);
   await page.click('#daily');
   assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').getAttribute('data-kind'),'推薦');
-  // 舊的 /places/ 連結仍可用。
+  // 裁切：平常只有三種，自訂先給直線，畫滿三點才出現「完成」。
+  assert.deepEqual(await page.locator('#shapePick button').allTextContents(),['方形','圓形','自訂']);
+  await page.click('#shapePick [data-sh="custom"]');
+  assert.equal(await page.evaluate(()=>__app.state.shapeKind),'polygon');
+  assert(!await page.locator('#drawFinish').isVisible());
+  await page.waitForTimeout(1500);
+  for (const [x,y] of [[700,250],[950,300],[820,520]]) { await page.mouse.click(x,y); await page.waitForTimeout(400); }
+  await page.click('#drawFinish');
+  assert(await page.evaluate(()=>__app.state.ringLL?.length>=3));
+  await page.click('#customPick [data-sh="freehand"]');
+  await page.click('#drawPreset');
+  assert(await page.evaluate(()=>__app.state.bezierClosed));
+  await page.click('#shapePick [data-sh="square"]');
+  assert(!await page.locator('#drawCtrl').isVisible());
+  // 側欄：更多內容與收合。
+  await page.click('#panelMoreBtn');
+  assert(await page.locator('#shelf').isVisible());
+  await page.click('#panelMoreBtn');
+  assert(!await page.locator('#shelf').isVisible());
+  await page.click('#panelFold');
+  assert(!await page.locator('#go').isVisible());
+  await page.click('#panelFold');
+  // 舊的 /places/ 頁回首頁，?id= 連結直接生成。
   await page.goto(origin+'/web/places/',{waitUntil:'domcontentloaded'});
-  await page.locator('#category option').first().waitFor({state:'attached'});
-  const counts=[];
-  for (const cat of await page.locator('#category option').allTextContents()) {
-    await page.selectOption('#category',{label:cat});
-    counts.push(await page.locator('#place option').count());
-  }
-  assert.deepEqual(counts,[17,1,43,55]);
-  await page.selectOption('#category',{index:0});
-  await page.selectOption('#place','RCTP');
-  await page.locator('#picker button').click();
-  await check('RCTP');
+  await page.waitForURL(u=>!u.pathname.includes('places'));
+  await page.locator('#go').waitFor();
+  await page.goto(origin+'/web/places/?id=RCTP',{waitUntil:'domcontentloaded'});
+  await check('RCTP',wonders);
   for(const [id,location] of [['port','22.5959,120.29005'],['ntu','25.017128,121.536774'],['luce','24.178893,120.600546']]){
     await page.fill('#q',location);
     await page.press('#q','Enter');
@@ -94,5 +125,5 @@ try {
     await check(id);
   }
   assert.deepEqual(errors,[]);
-  console.log('Picker, map generation, animation and return navigation passed',counts);
+  console.log('Panel, shapes, wonders, old links, map generation and return navigation passed');
 } finally { await browser.close(); }

@@ -33,7 +33,6 @@
   #panel[data-stage="1"] #panelMiniMeta { display: inline; }
   #panel[data-stage="1"] > :not(#panelHead):not(#exploreTabs) { display: none !important; }
   #panel[data-stage="2"] .stage-full { display: none !important; }
-  #panel[data-stage="3"] #panelMoreBtn { display: none !important; }
 
   /* 與選點並列的城市時刻分類：切換時不重建地圖，因此保留目前中心、裁切與底圖設定。 */
   #exploreTabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border: 1px solid var(--line); }
@@ -57,19 +56,18 @@
   #backToPicker:hover { color: var(--ink); border-bottom-color: var(--ink); }
 
   /* 頂部三段式收合控制列（收｜簡｜全） */
-  .stage-seg { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); overflow: hidden; }
-  .stage-seg button { border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--ink-soft); font-size: 12px; padding: 4px 7px; cursor: pointer; letter-spacing: .04em; line-height: 1.2; transition: all .14s; }
-  .stage-seg button:first-child { border-left: 0; }
-  .stage-seg button:hover { color: var(--ink); background: rgba(0,0,0,.04); }
-  .stage-seg button.on { background: var(--chip-on); color: var(--chip-on-ink); }
-  #panelMoreBtn { border: 1px dashed rgba(36,36,34,.22); background: transparent; color: var(--ink-soft); border-radius: var(--r); padding: 6px 10px; font-size: 12px; letter-spacing: .08em; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: border-color .15s, color .15s; }
-  #panelMoreBtn:hover { border-color: var(--ink); color: var(--ink); }
+  #panelFold, #panelMoreBtn { border: 0; background: transparent; color: var(--ink-soft); font-size: 12px; letter-spacing: .04em; cursor: pointer; }
+  #panelFold { flex: none; padding: 2px 0; }
+  #panelMoreBtn { justify-self: start; align-self: flex-start; padding: 2px 0; }
+  #panelMoreBtn::after { content: ' ▾'; }
+  #panelMoreBtn[aria-expanded="true"]::after { content: ' ▴'; }
+  #panelFold:hover, #panelMoreBtn:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
   #panel > *, #panel h1 { animation: panelIn .22s ease; }
   @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
   .eyebrow { font-size: 12px; font-weight: 500; letter-spacing: .34em; color: rgba(36, 36, 34, .48); }
   #panel h1 { margin: 4px 0 0; font: 500 23px/1.2 var(--display); letter-spacing: .16em; }
-  #panel p.lead { margin: 7px 0 0; font-size: 12px; line-height: 1.68; color: var(--ink-soft); }
+  #panel p.lead { margin: 0; font-size: 12px; line-height: 1.68; color: var(--ink-soft); }
   .sec-t { font-size: 12px; letter-spacing: .2em; color: var(--ink-soft); margin-bottom: 7px; }
   #search { position: relative; }
   #q { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 6px 0; font: 300 12.5px var(--sans); color: var(--ink); outline: none; }
@@ -111,8 +109,9 @@
   #qualityBadge .qb-txt small { color: var(--ink-soft); margin-left: 4px; font-size: 12px; }
   #qualityBadge button { border: 0; background: transparent; color: var(--ink-soft); font-size: 12px; cursor: pointer; padding: 0 2px; flex-shrink: 0; text-decoration: underline; text-underline-offset: 2px; }
   #qualityBadge button:hover { color: var(--ink); }
-  #shapePick { display: flex; width: 100%; margin-bottom: 8px; }
-  #shapePick button { flex: 1 1 0; padding: 4px 2px; font-size: 12px; text-align: center; }
+  #shapePick, #customPick { display: flex; width: 100%; margin-bottom: 8px; }
+  #customPick { margin-bottom: 2px; }
+  #shapePick button, #customPick button { flex: 1 1 0; padding: 4px 2px; font-size: 12px; text-align: center; }
   #drawCtrl { display: none; flex-direction: column; gap: 6px; padding: 7px 9px; border: 1px solid var(--line); border-radius: var(--r); background: var(--chip); margin-bottom: 6px; }
   #drawCtrl.on { display: flex; }
   #drawHint { font-size: 12px; color: var(--ink-soft); line-height: 1.5; }
@@ -279,7 +278,7 @@
   #switcher .shelf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   #switcher .shelf-item, #switcher .shelf-item .th { width: 100%; }
   #switcher .shelf-item .th { height: 52px; }
-  #switcher .more { margin-top: 12px; width: 100%; }
+  #switcher .more { margin-bottom: 14px; width: 100%; }
 
   body:not(.static) .static-only, body.static .dyn-only { display: none !important; }
   #hint { left: 50%; bottom: 34px; transform: translate(-50%, 8px); padding: 10px 18px; font-size: 12px; letter-spacing: .08em;
@@ -304,7 +303,7 @@
   #panel { width: 304px; gap: 12px; padding: 16px 16px 14px; }
   #panel[data-stage="1"] { padding: 9px 11px 9px 14px; min-width: 240px; }
   #panel h1 { font-size: 22px; }
-  #panel p.lead { margin-top: 6px; line-height: 1.6; }
+  #panel p.lead { margin-top: -6px; line-height: 1.6; }
   #exploreTabs { gap: 3px; padding: 3px; border-radius: 4px; }
   #exploreTabs button { padding: 6px 8px; border-radius: 3px; }
   #exploreTabs button[aria-selected="true"] { background: var(--chip-on); color: var(--chip-on-ink); box-shadow: 0 1px 0 rgba(255,255,255,.65) inset; }
@@ -313,11 +312,11 @@
   .moment-card { gap: 2px; padding: 10px 36px 10px 11px; border-radius: 4px; background: color-mix(in srgb, var(--chip) 80%, transparent); }
   .moment-card:hover { background: var(--chip); border-color: var(--line); }
   .moment-card strong { font-size: 13px; }
-  .stage-seg, #panelMoreBtn, .card, #qualityBadge, #drawCtrl, #drawBtns button, #qualityLegend .ql-head button, #qualityLegend .ql-picks button { border-radius: 4px; }
+  .card, #qualityBadge, #drawCtrl, #drawBtns button, #qualityLegend .ql-head button, #qualityLegend .ql-picks button { border-radius: 4px; }
   #go { margin-top: 0; padding: 9px; border-radius: 4px; background: #efd698; color: #1a1916; box-shadow: 0 1px 0 rgba(255,255,255,.75) inset; }
   #go:hover { background: #f5dda1; }
   @media (min-width:701px) {
-    #presets { max-height:clamp(106px,calc(100dvh - 611px),206px); margin-inline:-8px; padding-bottom:16px; overflow-y:auto; scrollbar-width:thin; mask-image:linear-gradient(#000 calc(100% - 26px),transparent) }
+    #presets { max-height:clamp(106px,calc(100dvh - 541px),280px); margin-inline:-8px; padding-bottom:16px; overflow-y:auto; scrollbar-width:thin; mask-image:linear-gradient(#000 calc(100% - 26px),transparent) }
     #panel { scroll-padding-bottom:55px }
     #go { position:sticky; bottom:0; box-shadow:0 0 0 5px #faf9f6 }
   }
@@ -337,7 +336,7 @@
     #panel { width:auto; max-height: 54dvh; border-radius: 7px 7px 0 0; padding: 17px 16px calc(12px + env(safe-area-inset-bottom)); gap: 11px; }
     #panel h1 { font-size: 20px; }
     #panel .lead { display:none }
-    #panel .stage-seg button { padding:8px 10px }
+    #panelFold { padding:8px 0 }
     #panel #presets { grid-auto-flow:column; grid-template-columns:none; grid-auto-columns:40%; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin }
     #presets .card { scroll-snap-align:start }
     #go { min-height:42px; position:sticky; bottom:0; box-shadow:0 0 0 5px #faf9f6,0 5px 16px #0002 }
@@ -371,15 +370,10 @@
     <div class="ph-main">
       <div class="eyebrow">SOMEWHERE</div>
       <h1>某處</h1><span id="panelMiniMeta"></span>
-      <p class="lead dyn-only">在地圖上切下一塊，把臺灣的某處做成玻璃箱裡的小模型。拖曳移動，或點地圖換位置。</p>
-      <p class="lead static-only">把臺灣的某處，放進玻璃箱裡。搜尋地名或點地圖切下一塊，模型就在你的瀏覽器裡生成。</p>
     </div>
-    <div class="stage-seg" id="panelStagePick" title="切換側欄顯示多少內容">
-      <button type="button" data-pstage="1" title="第 1 段：收成標題條">收合</button>
-      <button type="button" data-pstage="2" class="on" title="第 2 段：精簡選點與切形">精簡</button>
-      <button type="button" data-pstage="3" title="第 3 段：完整展開（含完整度與最近生成）">完整</button>
-    </div>
+    <button type="button" id="panelFold" aria-expanded="true">收合</button>
   </div>
+  <p class="lead">在地圖上選一塊臺灣，做成玻璃箱裡的小模型。</p>
   <nav id="exploreTabs" aria-label="探索模式" role="tablist">
     <button type="button" role="tab" id="mapPickerTab" aria-controls="mapPicker" aria-selected="true" data-explore-tab="map">地圖選點</button>
     <button type="button" role="tab" id="cityMomentsTab" aria-controls="cityMoments" aria-selected="false" data-explore-tab="moments">城市時刻</button>
@@ -401,20 +395,23 @@
     <div class="seg" id="shapePick">
       <button data-sh="square" class="on">方形</button>
       <button data-sh="circle">圓形</button>
-      <button data-sh="polygon">多邊形</button>
-      <button data-sh="freehand">貝茲曲線</button>
+      <button data-sh="custom">自訂</button>
     </div>
     <div id="drawCtrl">
+      <div class="seg" id="customPick" role="group" aria-label="自訂範圍的畫法">
+        <button data-sh="polygon">直線</button>
+        <button data-sh="freehand">曲線</button>
+      </div>
       <div id="drawHint"></div>
       <div id="drawBtns">
-        <button id="drawToolMode" title="切換鋼筆點畫或手繪圈畫轉貝茲節點">手繪圈畫</button>
-        <button id="drawPreset" title="在目前中心放一個 6 節點可調貝茲圓">6點圓起手</button>
-        <button id="drawUndo">復原一點</button>
-        <button id="drawFinish" class="primary">完成閉合</button>
-        <button id="drawSmooth" title="依鄰近節點自動算順所有貝茲把手">自動平滑</button>
-        <button id="drawCorner" title="切換選中節點為平滑或尖角">平滑/尖角</button>
-        <button id="drawDelNode" title="刪除選中節點（至少保留 3 點）">刪除此點</button>
-        <button id="drawClear">重新繪製</button>
+        <button id="drawToolMode" >徒手圈畫</button>
+        <button id="drawPreset" title="在地圖中心放一個圓，再拖曳調整">從圓形開始</button>
+        <button id="drawUndo">復原</button>
+        <button id="drawFinish" class="primary">完成</button>
+        <button id="drawSmooth" >整條變平滑</button>
+        <button id="drawCorner" >轉為尖角</button>
+        <button id="drawDelNode" >刪除此點</button>
+        <button id="drawClear">重畫</button>
       </div>
     </div>
     <div id="sizeWrap">
@@ -427,14 +424,14 @@
       <button id="qbToggle" type="button">看分布</button>
     </div>
   </div>
-  <button id="panelMoreBtn" type="button"><span>展開完整度 · 最近生成</span><span>完整 ▾</span></button>
+  <button id="panelMoreBtn" type="button" aria-expanded="false">完整度與最近生成</button>
   <button id="go">生成模型</button>
   <div class="stage-full">
     <div class="sec-t">最近生成與內附模型</div>
     <div id="shelf"></div>
   </div>
   <label class="fine stage-full" hidden><input type="checkbox" id="analyticsConsent"> 允許 Google Analytics 使用 Cookie 統計功能使用情形，可隨時取消。</label>
-  <div class="fine stage-full"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物已涵蓋臺灣本島與澎湖、金門、馬祖、小琉球、綠島、蘭嶼（樹冠目前涵蓋本島）；臺中市用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方整合 Overture Maps、各縣市門牌坐標與 GBA 建物（CC BY-NC 4.0），整站僅供非商業使用。</span>底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
+  <div class="fine stage-full"><span class="dyn-only">內部版：資料包由本機後端（scripts/serve.py）產生。</span><span class="static-only">模型在你的瀏覽器裡生成，資料讀自 data.itsmigu.com；生成過的地點只存在這台瀏覽器。建物已涵蓋臺灣本島與澎湖、金門、馬祖、小琉球、綠島、蘭嶼（樹冠目前涵蓋本島）；臺中市用臺中市政府建物圖（114 年版，政府資料開放授權條款第 1 版），其他地方整合 Overture Maps、各縣市門牌坐標與 GBA 建物（CC BY-NC 4.0），整站僅供非商業使用。</span>機場與校舍輪廓衍生自 <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>，採 <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>，可下載<a href="../scenes-v7/airfields.json">機場</a>與<a href="../scenes-v7/halls.json">校舍</a>輪廓；航班與船舶為示意，非即時資訊。底圖 © OpenFreeMap、© OpenStreetMap、內政部國土測繪中心（NLSC）、Esri World Imagery；地名：內政部地名資訊、OpenStreetMap。模型資料來源在每個模型的「資料來源與推估」。</div>
   </div>
   <section id="cityMoments" role="tabpanel" aria-labelledby="cityMomentsTab" hidden>
     <p class="moments-intro">從不同角度看信義區，試試移軸微縮效果。</p>
@@ -501,16 +498,15 @@
 <div id="curtain" class="ui"><b id="cTitle"></b><small>模型載入中</small></div>
 <nav id="nav" class="ui">
   <button class="pill fold" id="toSwitch">換地點</button>
-  <button class="pill fold" id="toMap">回到地圖</button>
   <button class="pill fold static-only" id="saveView" title="在這台裝置收藏目前畫面">收藏畫面</button>
   <button class="pill fold static-only" id="share" title="複製這個模型的連結">分享</button>
   <button class="pill sq" id="navFold" title="收合右上角">－</button>
 </nav>
 <div id="switcher" class="ui glass fold">
+  <button class="pill more" id="toMap">在地圖上選新地點</button>
   <div class="saved" id="savedViewer"></div>
   <div class="sec-t">最近生成與內附模型</div>
   <div class="shelf-grid" id="shelf2"></div>
-  <button class="pill more" id="toMap2">在地圖上選新地點</button>
 </div>
 
 <script src="./gate.js"></script>

@@ -3797,10 +3797,6 @@ function installMovie(showTool,createMovie) {
   const growthRow=$('grow').parentElement;
   auto.append(...direction.children);
   direction.append(editor,growthRow,auto);
-  const shotButton=document.createElement('button');
-  shotButton.id='captureLens';
-  shotButton.textContent='＋ 記錄目前鏡位到電影';
-  $('composition').before(shotButton);
   function capture(thumbnail) {
     const delta=camera.position.clone().sub(controls.target);
     const pose={az:Math.atan2(delta.x,-delta.z),el:Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),
@@ -3867,7 +3863,6 @@ function installMovie(showTool,createMovie) {
       if(intro) startGrowth();
     },
   });
-  shotButton.onclick=movie.record;
   controls.addEventListener('start',exitMovie);
   for (const id of ['time','timeQuick','focusPicker','lensPicker','composition','resetViewBtn','cameraFilm','dayFilm','grow','fireOn']) {
     $(id).addEventListener('click',exitMovie,true);
@@ -4002,12 +3997,18 @@ async function ensureFireworks() {
     pointAtEvent:fireworks.pointAtEvent,setMoonlight,record:movie?.recordWonder});
   return fireworks;
 }
+// 奇景需要夜空：進場前記住時間，離場時若仍停在夜裡就還原。
+let timeBeforeWonders=null;
 $('fireOn').onchange=async()=>{
   const toggle=$('fireOn');
   if (toggle.checked) {
     finishGrowth(false);
     releaseCamera();
-    if (tTime<.9) setTime(.98,true);
+    timeBeforeWonders=null;
+    if (tTime<.9) {
+      timeBeforeWonders=tTimeTarget;
+      setTime(.98,true);
+    }
     if (!fireworks) {
       try {
         await ensureFireworks();
@@ -4019,6 +4020,10 @@ $('fireOn').onchange=async()=>{
   }
   $('fireworksPanel').hidden=!toggle.checked;
   wonders?.setEnabled(toggle.checked);
+  if (!toggle.checked && timeBeforeWonders!==null) {
+    if (tTimeTarget>=.9) setTime(timeBeforeWonders,true);
+    timeBeforeWonders=null;
+  }
 };
 // All parts share one pivot on the floor. Never move the terrain on its own.
 function seatCity(k) {
