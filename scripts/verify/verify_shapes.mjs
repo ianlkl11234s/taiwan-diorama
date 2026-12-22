@@ -62,7 +62,8 @@ async function main() {
 
   // 2) 地圖頁：手繪曲線自動平滑優化預覽
   console.log('2) 地圖頁手繪曲線平滑預覽...');
-  await page.click('#shapePick button[data-sh="freehand"]');
+  await page.click('#shapePick button[data-sh="custom"]');
+  await page.click('#customPick button[data-sh="freehand"]');
   await page.waitForTimeout(250);
   // 模擬一筆略微抖動的手繪有機豆形輪廓（信義區＋象山）
   await page.evaluate(() => {

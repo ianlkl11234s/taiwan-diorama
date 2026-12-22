@@ -94,7 +94,7 @@ export function route(f, id, stand, dim) {
       { arrival, back, out, self } = r;
     // Hold clear of the runway on the last straight before the entry bend.
     const split = {
-      airport: 3,
+      airport: 9,
       RCNN: 2,
       RCKU: 5,
       RCYU: 1,

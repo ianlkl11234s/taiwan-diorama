@@ -22,7 +22,12 @@ function addLighthouse(group, x, y, ground, nightLights, sizeM = 18) {
   room.position.y = h * 0.88; root.add(room);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(h * 0.15, h * 0.12, 10), band);
   roof.position.y = h * 1.01; root.add(roof);
-  // 透明光錐不增加場景即時光源，漸淡至遠端。
+  group.add(root);
+  addBeam(root, h * 0.88, lantern, nightLights);
+}
+
+// 透明光錐不增加場景即時光源，漸淡至遠端。
+function addBeam(root, height, lantern, nightLights) {
   const beam = new THREE.Mesh(new THREE.ConeGeometry(0.027, 0.32, 20, 1, true), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `varying float intensity;
@@ -36,11 +41,10 @@ function addLighthouse(group, x, y, ground, nightLights, sizeM = 18) {
   beam.rotation.z = Math.PI / 2;
   beam.position.x = 0.16;
   const pivot = new THREE.Group();
-  pivot.position.y = h * 0.88;
+  pivot.position.y = height;
   pivot.add(beam);
   root.add(pivot);
   nightLights.push({ pivot, beam, lantern });
-  group.add(root);
 }
 
 // 風機分批繪製，只有葉片在動態模式下更新矩陣。
@@ -72,7 +76,7 @@ function windFarm(group, sites) {
   };
 }
 
-export function createCoastal({ half, P, clipRing, surf }) {
+export function createCoastal({ half, P, clipRing, surf, beacons = [] }) {
   const group = new THREE.Group(), rotors = [], lights = [], floats = [];
   let updateFloats = null;
   const counts = { towers: 0, turbines: 0, cages: 0 };
@@ -80,6 +84,16 @@ export function createCoastal({ half, P, clipRing, surf }) {
   const bed = (x, y) => sampleE(surf.E, half, surf.N, x, y);
   for (const [lon, lat] of sites.lighthouses) {
     const [x, y] = P.fwd(lon, lat);
+    // 已有專屬模型的燈塔不再放通用塔，只把光束移到模型燈室（登錄座標最多偏約 100 m）。
+    const own = beacons.find(([a, b]) => Math.hypot(a - x, b - y) < 150);
+    if (own) {
+      const root = new THREE.Group();
+      root.position.set(own[0] * S, 0, -own[1] * S);
+      group.add(root);
+      addBeam(root, own[2] * S, new THREE.MeshStandardMaterial(), lights);
+      counts.towers++;
+      continue;
+    }
     if (!inside(x, y)) continue;
     addLighthouse(group, x, y, Math.max(0, bed(x,y)), lights);
     counts.towers++;

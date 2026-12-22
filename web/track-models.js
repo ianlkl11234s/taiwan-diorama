@@ -117,7 +117,7 @@ export function trackModels({ lines = [], stations = [], surf, inside = () => tr
       const a = pts[i - 1], b = pts[i], delta = b.clone().sub(a), len = delta.length(); if (len < .1) continue;
       const axis = delta.multiplyScalar(1 / len), mid = a.clone().add(b).multiplyScalar(.5), f = frame(axis);
       const bedMat = sys === 'THSR' ? slab : sys === 'LRT' ? (line.grassy ? grass : slab) : sys === 'WENHU' ? concrete : ballast;
-      const bedHeight = sys === 'THSR' ? .30 : sys === 'LRT' ? .18 : sys === 'WENHU' ? .48 : .26;
+      const bedHeight = sys === 'THSR' ? .30 : sys === 'LRT' ? .18 : sys === 'WENHU' ? .48 : line.elevated ? .26 : 1.1;
       append(beds, { ...item(mid.clone().addScaledVector(f.y, -bedHeight * .5), axis, len, bedHeight, spec.width), mat: bedMat }, LIMIT.track, counts, 'track');
       for (const side of [-1, 1]) append(rails, item(mid.clone().addScaledVector(f.z, side * spec.gauge * .5).addScaledVector(f.y, .12), axis, len, spec.rail, .105), LIMIT.track * 2, counts, 'track');
       if (sys === 'WENHU') for (const side of [-1, 1]) append(guide, item(mid.clone().addScaledVector(f.z, side * (spec.gauge * .5 + .31)).addScaledVector(f.y, .36), axis, len, .20, .14), LIMIT.track * 2, counts, 'track');

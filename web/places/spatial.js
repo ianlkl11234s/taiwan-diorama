@@ -1,4 +1,6 @@
 import extents from './extents.json' with { type: 'json' };
+import outlines from './outlines.json' with { type: 'json' };
+import { overlap } from './outline.js';
 import { locations, resolvePlace } from './index.js';
 import { newPlaces } from './catalog.js';
 
@@ -133,29 +135,6 @@ function rectIntersectsRing(ring, rect) {
   return corners.some((point) => contains(point, ring));
 }
 
-function airportSite() {
-  // This legacy airport predates airfields.json.  These are the two exact
-  // replacement areas from preview.html, not its much larger camera extent.
-  const areas = [
-    { west: -1170, east: 1470, south: -170, north: 129 },
-    { west: -508, east: 360, south: 95, north: 530 },
-  ];
-  const extent = { west: -1213, east: 1509, south: -219, north: 537 };
-  return {
-    extent,
-    omit(ring) {
-      return areas.some((area) => rectIntersectsRing(ring, area));
-    },
-    distance(point) {
-      // RCSS is rotated and translated relative to the historical origin.
-      const x=point[0]-151, z=point[1]+80;
-      const strip=rectDistance([.99928*x+.03799*z,-.03799*x+.99928*z],
-        {west:-1345,east:1345,south:-87,north:181});
-      return Math.min(strip,...areas.map((area) => rectDistance(point, area)));
-    },
-  };
-}
-
 function portSite() {
   // The harbour apron replacement in preview.html, expressed in its rotated
   // local frame.  Its extent is intentionally broader than the replacement
@@ -176,18 +155,34 @@ function portSite() {
   };
 }
 
-function genericSite(site) {
+function outlinedSite(site) {
+  const near = (point) => Math.min(...site.outlines.map((ring) => polygonDistance(point, ring)));
+  return {
+    extent: site.outlines.length ? expand(bounds(site.outlines.flat()), site.reach)
+      : { west: -site.span / 2, east: site.span / 2, south: -site.span / 2, north: site.span / 2 },
+    omit: (ring) => site.omit(ring),
+    // Ruins and bridges keep the natural ground; everything else sits level.
+    distance: (point) => (site.level ? near(point) : Infinity),
+    clear: (point) => near(point) < 1.5,
+  };
+}
+
+const area = (ring) => Math.abs(ring.reduce((sum, [x, y], i) => {
+  const [u, v] = ring[(i + 1) % ring.length];
+  return sum + x * v - u * y;
+}, 0)) / 2;
+
+function genericSite(site, ring) {
+  if (site.outlines) return outlinedSite(site);
   const half = site.span / 2;
-  const radius = site.radius || 0;
   return {
     extent: { west: -half, east: half, south: -half, north: half },
-    omit: (ring) => site.omit(ring),
-    // Omit is deliberately used as the authoritative footprint for older
-    // landmark modules.  Zero-radius bridge sites therefore do not flatten
-    // unrelated ground merely because their camera span is wide.
-    distance(point) {
-      return radius ? Math.max(0, Math.hypot(...point) - radius) : Infinity;
-    },
+    // Replace what stands on the model's own outline, or a building that contains it.
+    // A slim tower beside or inside a much larger block leaves that block standing.
+    omit: (other) => !!ring && (overlap(other, [ring]) > 0.3 ||
+      (overlap(ring, [other]) > 0.3 && area(other) < 8 * area(ring))),
+    // Bridge sites have no outline, so a wide camera span never flattens ground.
+    distance: (point) => (ring ? polygonDistance(point, ring) : Infinity),
   };
 }
 
@@ -202,13 +197,14 @@ function campusSite(site) {
   };
 }
 
-function airfieldSite(site,id) {
-  const runwayRings = site.runways.map(({ a, b, width }) => {
+function airfieldSite(site,id,margin) {
+  const runwayRings = site.runways.map((r) => {
+    const { a, b, width } = r;
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const length = Math.hypot(dx, dz) || 1;
-    // Match runway(): its grass strip is width + 112 and length + 25.
+    // Match the grass strip drawn by runway().
     const alongX = (dx / length) * 12.5, alongZ = (dz / length) * 12.5;
-    const x = (dz / length) * (width / 2 + 56), z = (-dx / length) * (width / 2 + 56);
+    const x = (dz / length) * (width / 2 + margin(r)), z = (-dx / length) * (width / 2 + margin(r));
     return [[a[0] - alongX + x, a[1] - alongZ + z], [b[0] + alongX + x, b[1] + alongZ + z],
       [b[0] + alongX - x, b[1] + alongZ - z], [a[0] - alongX - x, a[1] - alongZ - z]];
   });
@@ -254,14 +250,15 @@ function airfieldSite(site,id) {
 }
 
 export async function spatialSite(id) {
-  if (id === 'airport') return airportSite();
   if (newPlaces[id]) {
     const site = await resolvePlace(id);
-    return newPlaces[id].kind === 'airfield' ? airfieldSite(site,id) : campusSite(site);
+    if (newPlaces[id].kind !== 'airfield') return campusSite(site);
+    const { turfMargin } = await import('./airfields.js');
+    return airfieldSite(site,id,turfMargin);
   }
   if (id === 'port') return portSite();
   const { sites } = await import('./landmarks.js');
-  return genericSite(sites[id]);
+  return genericSite(sites[id], outlines[id]);
 }
 
 /**
@@ -292,6 +289,7 @@ export async function planPlaces({ project, half, clipRing } = {}) {
       y,
       ring,
       includePavement:site.includePavement,
+      clear:(east,north)=>!!site.clear?.([east-x,y-north]),
       omit(sourceRing) {
         if (!Array.isArray(sourceRing) || sourceRing.length<3) return false;
         const b=bounds(sourceRing);

@@ -9,9 +9,34 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if (/精選地點載入失敗|GL_INVALID|Shader Error|THREE.WebGLProgram/.test(m.text())) errors.push(m.text());});
   page.on('request',r=>{if (/\/work\/|flight-profile|\/scenes-v7\/|\/preview.html/.test(r.url())) errors.push(r.url());});
-  async function check(id) {
+  // 奇景會把時間調到夜晚，離開後要回到原本的時間。
+  async function wonders(frame) {
+    const time=()=>frame.evaluate(()=>+document.getElementById('time').value);
+    await frame.evaluate(()=>window.__diorama.setTime(.4));
+    const before=await time();
+    await frame.locator('#dock [data-open="menu"]:visible').first().click();
+    await frame.locator('#toolGrid button',{hasText:'奇景'}).click();
+    await frame.waitForFunction(()=>+document.getElementById('time').value>=.9);
+    await frame.locator('#backTools').click();
+    await frame.waitForFunction(v=>+document.getElementById('time').value===v,before);
+    await frame.locator('#toolGrid button',{hasText:'攝影'}).click();
+    assert.equal(await frame.locator('#captureLens').count(),0);
+    // 世界面板：四組一次只展開一組，統計在資料來源。
+    await frame.locator('#backTools').click();
+    await frame.locator('#toolGrid button',{hasText:'世界'}).click();
+    const groups=()=>frame.evaluate(()=>[...document.querySelectorAll('details[name=world]')].filter(d=>d.open).map(d=>d.id));
+    assert.deepEqual(await groups(),['transportPanel']);
+    for (const id of ['streetPanel','naturePanel','displayPanel']) {
+      await frame.locator('#'+id+' > summary').click();
+      assert.deepEqual(await groups(),[id]);
+    }
+    assert(await frame.evaluate(()=>/車輛 \d+/.test(document.getElementById('cityCounts').textContent) && !document.getElementById('transitStatus').textContent));
+    await frame.locator('#closeTools').click();
+  }
+  async function check(id,extra) {
     await page.waitForFunction(()=>document.querySelector('#viewer')?.contentWindow?.__diorama?.ready,null,{timeout:60000});
     const frame=page.frames().find(f=>f.url().includes('/web/viewer'));
+    await extra?.(frame);
     const info=await frame.evaluate(()=>{
       const d=window.__diorama;
       const sample=i=>{
@@ -55,28 +80,75 @@ try {
     if(info.state.moving) assert.notDeepEqual(info.a,info.b);
     assert(info.night>0.8 || !info.state.moving);
     console.log(id,info.state.active,info.a.length,'moving objects');
+    await page.locator('#toSwitch').click();
     await page.locator('#toMap').click();
     await page.locator('#go').waitFor();
   }
   await page.goto(origin+'/web/',{waitUntil:'domcontentloaded'});
-  await page.getByText('精選地點',{exact:false}).first().click();
-  await page.locator('#category option').first().waitFor({state:'attached'});
-  const counts=[];
-  for (const cat of await page.locator('#category option').allTextContents()) {
-    await page.selectOption('#category',{label:cat});
-    counts.push(await page.locator('#place option').count());
+  // 首頁面板：分類數量、選取後切換地圖位置，以及今日某處會回到推薦。
+  const chips=page.locator('#presetKinds button');
+  await chips.first().waitFor();
+  assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口','城市時刻']);
+  for (const [kind,count] of [['地標',43],['校園',55],['機場港口',18]]) {
+    await page.locator(`#presetKinds [data-kind="${kind}"]`).click();
+    assert.equal(await page.locator('#presets .card').count(),count);
+    assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').count(),1);
   }
-  assert.deepEqual(counts,[17,1,37,55]);
-  await page.selectOption('#category',{index:0});
-  await page.selectOption('#place','RCTP');
-  await page.locator('#picker button').click();
-  await check('RCTP');
+  await page.locator('#presetKinds [data-kind="機場港口"]').click();
+  await page.locator('#presets [data-name="place-RCTP"]').click();
+  assert.equal(await page.locator('#presets .card.on').getAttribute('data-name'),'place-RCTP');
+  assert.deepEqual(await page.evaluate(()=>[__app.state.lon,__app.state.lat,__app.state.title]),[121.234,25.078,'桃園國際機場']);
+  await page.click('#daily');
+  assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').getAttribute('data-kind'),'推薦');
+  // 裁切：平常只有三種，自訂先給直線，畫滿三點才出現「完成」。
+  assert.deepEqual(await page.locator('#shapePick button').allTextContents(),['方形','圓形','自訂']);
+  await page.click('#shapePick [data-sh="custom"]');
+  assert.equal(await page.evaluate(()=>__app.state.shapeKind),'polygon');
+  assert(!await page.locator('#drawFinish').isVisible());
+  await page.waitForTimeout(1500);
+  for (const [x,y] of [[700,250],[950,300],[820,520]]) { await page.mouse.click(x,y); await page.waitForTimeout(400); }
+  await page.click('#drawFinish');
+  assert(await page.evaluate(()=>__app.state.ringLL?.length>=3));
+  await page.click('#customPick [data-sh="freehand"]');
+  await page.click('#drawPreset');
+  assert(await page.evaluate(()=>__app.state.bezierClosed));
+  await page.click('#shapePick [data-sh="square"]');
+  assert(!await page.locator('#drawCtrl').isVisible());
+  // 側欄：更多內容與收合。
+  await page.click('#panelMoreBtn');
+  assert(await page.locator('#shelf').isVisible());
+  await page.click('#panelMoreBtn');
+  assert(!await page.locator('#shelf').isVisible());
+  await page.click('#panelFold');
+  assert(!await page.locator('#go').isVisible());
+  await page.click('#panelFold');
+  // 城市時刻是第五個分頁，連結會帶 #moments。
+  await page.locator('#presetKinds [data-kind="城市時刻"]').click();
+  assert(await page.locator('.moment-card').isVisible());
+  assert(!await page.locator('#presets').isVisible());
+  assert(await page.locator('#go').isVisible());
+  assert(page.url().endsWith('#moments'));
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('.moment-card').waitFor();
+  await page.click('#daily');
+  assert(!await page.locator('.moment-card').isVisible());
+  // 舊的 /places/ 頁回首頁，?id= 連結直接生成。
+  await page.goto(origin+'/web/places/',{waitUntil:'domcontentloaded'});
+  await page.waitForURL(u=>!u.pathname.includes('places'));
+  await page.locator('#go').waitFor();
+  await page.goto(origin+'/web/places/?id=RCTP',{waitUntil:'domcontentloaded'});
+  await check('RCTP',wonders);
   for(const [id,location] of [['port','22.5959,120.29005'],['ntu','25.017128,121.536774'],['luce','24.178893,120.600546']]){
     await page.fill('#q',location);
     await page.press('#q','Enter');
     await page.click('#go');
     await check(id);
   }
+  // 魚塭地區的世界面板直接展開自然與田園。
+  await page.goto(origin+'/web/?lon=120.12068&lat=23.0231&size=1.6&style=city',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.querySelector('#viewer')?.contentWindow?.__diorama?.ready,null,{timeout:60000});
+  assert.deepEqual(await page.frames().find(f=>f.url().includes('/web/viewer')).evaluate(()=>
+    ['transportPanel','naturePanel','farmPanel'].map(id=>document.getElementById(id).open)),[false,true,true]);
   assert.deepEqual(errors,[]);
-  console.log('Picker, map generation, animation and return navigation passed',counts);
+  console.log('Panel, shapes, wonders, old links, map generation and return navigation passed');
 } finally { await browser.close(); }

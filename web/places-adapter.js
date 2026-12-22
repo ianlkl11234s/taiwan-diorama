@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { inRing } from './gen/geom.js';
 import { planPlaces } from './places/spatial.js';
+import { coversPoint } from './places/covers.js';
 import labels from './places/labels.json' with { type:'json' };
 import { newPlaces } from './places/catalog.js';
 import { loadPlaces } from './places/index.js';
@@ -8,7 +9,10 @@ import { sampleE } from './geometry.js';
 
 // Local x/east, y/north in metres. The scene uses x/east and z/south in km.
 const bridges = { daxi:[344,-.262,10], bay:[406,-.8,17], arches:[344,.25,4],
-  ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10] };
+  ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10], zhuwei:[182,-.664,7] };
+
+// Authored lighthouse heights. The coastal layer puts its beam on these towers.
+const beacons = { keelung:11, dongyin:14.2, qijin:15.2, qilai:13.4, xiyu:11, dongju:19.5 };
 
 function bridgeAxis(p) {
   const [length,a,h] = bridges[p.id];
@@ -37,6 +41,28 @@ export function replaceFootprints(plan, blds, feats) {
   }
 }
 
+// Stations and car parks mapped as wholly below ground are not surface blocks.
+// Match by overlap, since the building tiles hold their own copy of the outline.
+export async function dropBuried(blds, feats, { project, half }) {
+  const { default: rows } = await import('./gen/buried.json', { with:{ type:'json' } });
+  const rings=rows.map(r=>r.map(([lon,lat])=>project(lon,lat)))
+    .filter(r=>r.some(([x,y])=>Math.abs(x)<half*1.5 && Math.abs(y)<half*1.5));
+  if (!rings.length) return 0;
+  const n=blds.length;
+  const area=r=>Math.abs(r.reduce((s,[x,y],i)=>{ const [u,v]=r[(i+1)%r.length]; return s+x*v-u*y; },0))/2;
+  const same=(ring,r)=>{
+    const near=ring.filter(([x,y])=>inRing(x,y,r) || r.some(([u,v],i)=>{
+      const [a,b]=r[(i+1)%r.length], l=(a-u)**2+(b-v)**2, t=l?Math.max(0,Math.min(1,((x-u)*(a-u)+(y-v)*(b-v))/l)):0;
+      return Math.hypot(x-u-t*(a-u),y-v-t*(b-v))<1.5;
+    })).length;
+    // Clipped at the model edge the block is only part of the outline, so allow a smaller area there.
+    const edge=ring.some(([x,y])=>Math.max(Math.abs(x),Math.abs(y))>half-3);
+    return near>=ring.length*.9 && area(ring)>area(r)*(edge?.05:.6);
+  };
+  replaceFootprints([{omit:ring=>rings.some(r=>same(ring,r))}],blds,feats);
+  return n-blds.length;
+}
+
 // Build before suppressing any features. A missing optional chunk must leave
 // the generated city intact. Never lower or fill cells classified as water.
 export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}) {
@@ -55,7 +81,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     } else if (seaLevel!==null) z=Math.max(seaLevel+.35,z);
     heights.set(p.id,z);
   }
-  const shadows=plan.some(p=>p.id==='airport'||newPlaces[p.id]?.kind==='airfield')
+  const shadows=plan.some(p=>newPlaces[p.id]?.kind==='airfield')
     ? (await import('./places/aircraft-shadow.js')).aircraftShadows : null;
   const layer=await loadPlaces({project,inside:()=>true,accept:id=>heights.has(id),
     base:id=>heights.get(id),night:true,turnaround:true,terrain:ground});
@@ -72,7 +98,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
       if (Number.isFinite(WL[k])) continue;
       for (const p of pads) {
         // Every triangle touching pavement needs all three corners level.
-        const airfield=p.id==='airport' || newPlaces[p.id]?.kind==='airfield';
+        const airfield=newPlaces[p.id]?.kind==='airfield';
         const w=p.weight(j*step-half,half-i*step,airfield ? step*Math.SQRT2 : 0);
         if (w>0) {
           E[k]+=(heights.get(p.id)-E[k])*w;
@@ -85,13 +111,13 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     if (gradeVerts) surf.gradeVerts=gradeVerts;
     let count=0;
     for (let i=0;i<trees.length;i+=3) {
-      if (dry.some(p=>p.weight(trees[i],trees[i+1])>.94)) continue;
+      if (dry.some(p=>p.weight(trees[i],trees[i+1])>.94 || p.clear(trees[i],trees[i+1]))) continue;
       trees.copyWithin(count,i,i+3);
       count+=3;
     }
     return trees.slice(0,count);
   }
-  return {grade,mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+  return {grade,beacons:plan.filter(p=>beacons[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+beacons[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
 // Clip the same fragments in the colour and shadow passes. The local mask
@@ -136,7 +162,7 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
   root.name='places-adapter';
   root.add(...layer.groups);
   const shade=shadows?.(root,sun);
-  const colors=new Map(), lamps=[], active=[...heights.keys()];
+  const colors=new Map(), lamps=[], panes=[], active=[...heights.keys()];
   let start=0, seconds=0, night=0, moving=active.includes('port');
   root.traverse(node=>{
     if (node.userData.times) {
@@ -149,9 +175,17 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
       if (colors.has(mat)) continue;
       clip.bind(mat);
       colors.set(mat,mat.color?.clone());
-      if (mat.emissive?.getHex()) lamps.push([mat,mat.emissiveIntensity]);
+      if (mat.emissive?.getHex()) {
+        lamps.push([mat,mat.emissiveIntensity]);
+        if (mat.color.getHex()===0xffdb92 && !mat.transparent) panes.push([mat,mat.color.clone()]);
+      }
     }
   });
+  // Lit windows are modelled in their evening colour. By day they are plain glass.
+  const glass=new THREE.Color(0x5b7985);
+  function glaze() {
+    for (const [mat,lit] of panes) mat.color.copy(glass).lerp(lit,Math.min(1,night*1.6));
+  }
   function restyle() {
     const style=theme(), tone=new THREE.Color(style.building.color);
     const mono=!style.colorLandmarks;
@@ -161,6 +195,8 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
       if (mono) mat.color.copy(tone).multiplyScalar(.42+.58*Math.sqrt(lum));
       else mat.color.copy(original).lerp(tone,style.id==='city'?0:.19);
     }
+    for (const pane of panes) pane[1].copy(pane[0].color);
+    glaze();
   }
   function seek(t,k) {
     seconds=clock(t);
@@ -168,6 +204,7 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
     layer.seek(seconds+start);
     shade?.(k,model.scale.y/model.scale.x);
     for (const [mat,intensity] of lamps) mat.emissiveIntensity=k*intensity;
+    glaze();
   }
   // Offer only viewpoints inside the actual cut. In particular a narrow
   // runway selection can exclude an airport's terminal and touchdown.
@@ -180,11 +217,11 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
   }
   for (const g of layer.groups) {
     const id=g.userData.placeId, item=newPlaces[id];
-    const airport=item?.kind==='airfield'||id==='airport';
+    const airport=item?.kind==='airfield';
     const dist=airport?1.75:id==='port'?1.05:item?.kind==='campus' ? .85 : bridges[id] ? .85 : .34;
     point.copy(g.position);
     point.y+=airport ? .03 : .016;
-    view(item?.name || (id==='port'?'高雄港':airport?'松山機場':labels[id]),point,dist);
+    view(item?.name || (id==='port'?'高雄港':labels[id]),point,dist);
     let plane;
     g.traverse(n=>{if(!plane && n.userData.times) plane=n;});
     if (!plane) continue;
@@ -199,6 +236,8 @@ function mountPlaces({model,theme,attachCityLayer,clock,layer,half,clipRing,heig
   if (moving) layer.seek(start);
   model.add(root);
   restyle();
+  // Lamps start dark. A still landmark opened by day never receives a light change.
+  if (!moving) for (const [mat] of lamps) mat.emissiveIntensity=0;
   const detach=moving?attachCityLayer({seek}):null;
   return {
     state:()=>({active:[...active],moving,seconds,night,heights:Object.fromEntries(heights)}),

@@ -2,7 +2,6 @@
 import { newPlaces } from './catalog.js';
 export const locations = {
   ...Object.fromEntries(Object.entries(newPlaces).map(([key, v]) => [key, v.center])),
-  airport: [121.551, 25.069],
   port: [120.29005, 22.5959],
   luce: [120.600546, 24.178893],
   depot: [120.54017, 24.08544],
@@ -21,13 +20,13 @@ export const locations = {
   neiwan: [121.18254, 24.70533],
   xiangshan: [120.90212, 23.8515],
   chihkan: [120.20253, 22.99732],
-  shengxing: [120.78206, 24.38827],
+  shengxing: [120.781971, 24.387972],
   taichung: [120.685266, 24.136915],
   beimen: [120.45467, 23.48762],
   hsinchu: [120.971641, 24.801596],
   chaotian: [120.304675, 23.568081],
   dongyin: [120.510345, 26.365758],
-  keelung: [121.747629, 25.155317],
+  keelung: [121.747748, 25.155407],
   gate: [120.970256, 24.804211],
   lukang: [120.431415, 24.059333],
   wenwu: [120.927657, 23.86995],
@@ -41,6 +40,12 @@ export const locations = {
   penghu: [119.546977, 23.648894],
   residence: [121.749538, 24.755331],
   guanshan: [121.1647, 23.04668],
+  zhuwei: [121.248362, 25.118109],
+  chen: [121.07646, 24.82819],
+  longteng: [120.77385, 24.35842],
+  huwei: [120.438277, 23.703871],
+  anping: [120.16054, 23.00114],
+  deyue: [118.29847, 24.40968],
 };
 // project(lon,lat) returns [east,north] in local metres. The caller confirms
 // replacement of existing buildings/bridge decks and supplies the base height.
@@ -81,16 +86,15 @@ export async function loadPlaces({
       if (!Number.isFinite(height)) continue;
       const site = newPlaces[id]
         ? await resolvePlace(id)
-        : id === 'airport'
-          ? await import('./airport.js')
-          : id === 'port'
-            ? await import('./port.js')
-            : (await import('./landmarks.js')).sites[id];
+        : id === 'port'
+          ? await import('./port.js')
+          : (await import('./landmarks.js')).sites[id];
       const { finish } = await import('./finish.js');
       const operations =
         turnaround &&
         !events[id] &&
-        (id === 'airport' || (newPlaces[id]?.kind === 'airfield' && id !== 'RCKW'))
+        newPlaces[id]?.kind === 'airfield' &&
+        id !== 'RCKW'
           ? (await import('./turnaround.js')).operations
           : null;
       const obj = site.create({ night, departure, peak, operations, event: events[id],

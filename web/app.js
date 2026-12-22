@@ -16,6 +16,7 @@ import {
   makeCircleBezierNodes, fitFreehandToBezier,
 } from './shape-utils.js';
 import { airportLimit } from './places/limits.js';
+import { featured } from './places/featured.js';
 import { guishan, nearGuishan } from './gen/guishan.js';
 import { tmerc } from './gen/geom.js';
 
@@ -210,7 +211,7 @@ function syncBezierToRing(clampForBuild = false) {
       nd.ho = [nd.ho[0] * sc, nd.ho[1] * sc];
     }
     state.bezierSpanM = 2850;
-    hint('貝茲輪廓超過 3.0 km 上限，已自動等比縮放至 2.9 km', 4000);
+    hint('範圍超過 3.0 km 上限，已自動縮小到 2.9 km', 4000);
   }
   local = ensureCCW(untangleRing(local, 4));
   const [ox0, oy0, ox1, oy1] = ringBBox(local);
@@ -230,7 +231,7 @@ function syncBezierToRing(clampForBuild = false) {
 }
 
 function closeBezierCurve() {
-  if (state.bezierNodes.length < 3) { hint('至少需要 3 個節點才能閉合貝茲曲線', 2600); return false; }
+  if (state.bezierNodes.length < 3) { hint('至少要 3 個點才能完成', 2600); return false; }
   // 幫還沒手動拉過切線把手的節點自動補上平滑 Catmull-Rom 把手
   autoSmoothBezierNodes(state.bezierNodes, true, 0.28, true);
   state.bezierNodes.forEach((nd) => { nd.auto = false; });
@@ -258,7 +259,7 @@ function startCircleBezier() {
   hoverLL = null;
   syncBezierToRing(false);
   refresh();
-  hint('已放好 6 節點貝茲圓：拖白點移節點、拖紅點調曲線、點邊緣小點加節點', 3600);
+  hint('已放好一個圓：拖白點移動、拖紅點改弧度、點邊緣加點', 3600);
 }
 
 function shiftCustomShape(dLon, dLat) {
@@ -286,7 +287,7 @@ function finalizeCustomShape(rawLL, kind = state.shapeKind) {
       return false;
     }
     refresh();
-    hint(`已轉為 ${fitted.length} 個可調貝茲節點，可直接拖曳微調輪廓`, 3200);
+    hint('範圍已完成，拖曳上面的點可以微調', 3200);
     return true;
   }
   if (!rawLL || rawLL.length < 3) { hint('至少需要 3 個頂點才能閉合輪廓', 2800); return false; }
@@ -341,25 +342,28 @@ function setShapeKind(kind) {
   freehandDown = false;
   bezDrag = null;
   state.ringLL = null;
-  document.querySelectorAll('#shapePick button').forEach((b) => b.classList.toggle('on', b.dataset.sh === kind));
+  const custom = kind === 'polygon' || kind === 'freehand';
+  document.querySelectorAll('#shapePick button').forEach((b) => b.classList.toggle('on', b.dataset.sh === (custom ? 'custom' : kind)));
+  document.querySelectorAll('#customPick button').forEach((b) => b.classList.toggle('on', b.dataset.sh === kind));
   syncDrawUI();
   refresh();
 }
 function updateBezierHintText() {
   if (state.shapeKind !== 'freehand') return;
   const hasRing = state.bezierClosed && state.ringLL?.length >= 3;
+  $('drawHint').title = hasRing ? '雙擊一個點可切換尖角與平滑；按住 Alt 拖紅點可分開調整兩側' : '';
   if (hasRing) {
     const spanKm = (state.bezierSpanM / 1000).toFixed(2);
     const over = state.bezierSpanM > 2950 ? '（生成時將等比縮放至 2.9 km）' : '';
     const selNd = state.bezierSel >= 0 ? state.bezierNodes[state.bezierSel] : null;
-    const selTag = selNd ? `・已選 #${state.bezierSel + 1}（${selNd.mode === 'corner' ? '尖角' : '平滑'}）` : '';
-    $('drawHint').textContent = `${state.bezierNodes.length} 節點 · ${spanKm} km${over}${selTag}｜拖白點移節點、拖紅點調曲線、點邊緣加點、雙擊切平滑/尖角（Alt 拆把手）`;
+    const selTag = selNd ? `・已選第 ${state.bezierSel + 1} 點` : '';
+    $('drawHint').textContent = `${spanKm} km${over}${selTag}。拖白點移動、拖紅點改弧度、點邊緣加點。`;
   } else if (state.bezierTool === 'sketch') {
-    $('drawHint').textContent = '按住滑鼠自由圈畫，放開自動轉成可調貝茲節點與把手';
+    $('drawHint').textContent = '按住滑鼠圈出範圍，放開就完成。';
   } else {
     $('drawHint').textContent = state.bezierNodes.length
-      ? `已放 ${state.bezierNodes.length} 個節點（按住拖曳可拉切線把手）；點紅起點、雙擊或按「完成閉合」`
-      : '在地圖點擊放節點、按住拖曳拉出貝茲把手；也可選「手繪圈畫」或「6點圓起手」';
+      ? `已放 ${state.bezierNodes.length} 點。3 點以上可點回起點，或按「完成」。`
+      : '點地圖放點，按住拖曳可以拉出弧度。';
   }
 }
 function syncDrawUI() {
@@ -377,37 +381,33 @@ function syncDrawUI() {
   const show = (id, vis) => { $(id).style.display = vis ? '' : 'none'; };
   if (k === 'polygon') {
     $('drawHint').textContent = hasRing
-      ? `已完成多邊形輪廓（${state.ringLL.length} 頂點 · 涵蓋 ${state.size.toFixed(1)} km），可拖曳移動或直接生成`
-      : (state.drawPts.length ? `已點選 ${state.drawPts.length} 點，雙擊地圖或按「完成閉合」` : '在地圖上依序點擊頂點畫出任意多邊形（3 點以上閉合）');
+      ? `範圍 ${state.size.toFixed(1)} km，可以拖曳移動，或直接生成。`
+      : (state.drawPts.length ? `已點 ${state.drawPts.length} 點。3 點以上可雙擊地圖，或按「完成」。` : '在地圖上依序點出邊界，至少 3 點。');
     show('drawToolMode', false);
     show('drawPreset', false);
     show('drawSmooth', false);
     show('drawCorner', false);
     show('drawDelNode', false);
-    show('drawUndo', !hasRing);
-    $('drawUndo').disabled = !state.drawPts.length;
-    show('drawFinish', !hasRing);
-    $('drawFinish').disabled = state.drawPts.length < 3;
+    show('drawUndo', !hasRing && state.drawPts.length);
+    show('drawFinish', !hasRing && state.drawPts.length >= 3);
+    show('drawClear', hasRing || state.drawPts.length);
   } else if (k === 'freehand') {
     updateBezierHintText();
     show('drawToolMode', !hasRing);
-    $('drawToolMode').textContent = state.bezierTool === 'sketch' ? '改用鋼筆點畫' : '手繪圈畫';
+    $('drawToolMode').textContent = state.bezierTool === 'sketch' ? '改用點畫' : '徒手圈畫';
     $('drawToolMode').classList.toggle('on', state.bezierTool === 'sketch');
-    show('drawPreset', !hasRing);
-    show('drawUndo', !hasRing && state.bezierTool === 'pen');
-    $('drawUndo').disabled = !state.bezierNodes.length;
-    show('drawFinish', !hasRing && state.bezierTool === 'pen');
-    $('drawFinish').disabled = state.bezierNodes.length < 3;
+    show('drawPreset', !hasRing && !state.bezierNodes.length);
+    show('drawUndo', !hasRing && state.bezierTool === 'pen' && state.bezierNodes.length);
+    show('drawFinish', !hasRing && state.bezierTool === 'pen' && state.bezierNodes.length >= 3);
+    show('drawClear', hasRing || state.bezierNodes.length);
     show('drawSmooth', hasRing);
-    show('drawCorner', hasRing);
     const selNd = state.bezierSel >= 0 ? state.bezierNodes[state.bezierSel] : null;
-    $('drawCorner').disabled = !selNd;
+    show('drawCorner', hasRing && selNd);
     $('drawCorner').textContent = selNd?.mode === 'corner' ? '轉為平滑' : '轉為尖角';
-    show('drawDelNode', hasRing);
-    $('drawDelNode').disabled = !selNd || state.bezierNodes.length <= 3;
+    show('drawDelNode', hasRing && selNd && state.bezierNodes.length > 3);
   }
 }
-document.querySelectorAll('#shapePick button').forEach((b) => (b.onclick = () => setShapeKind(b.dataset.sh)));
+document.querySelectorAll('#shapePick button, #customPick button').forEach((b) => (b.onclick = () => setShapeKind(b.dataset.sh === 'custom' ? 'polygon' : b.dataset.sh)));
 $('drawToolMode').onclick = () => {
   state.bezierTool = state.bezierTool === 'pen' ? 'sketch' : 'pen';
   state.bezierNodes = [];
@@ -475,7 +475,7 @@ function refresh() {
   map?.getSource('box')?.setData(boxGeo());
   $('sizeOut').textContent = `${state.size.toFixed(1)} km`;
   $('size').value = state.size;
-  const shTag = state.shapeKind === 'circle' ? '　圓形' : state.shapeKind === 'polygon' ? '　多邊形' : state.shapeKind === 'freehand' ? '　貝茲曲線' : '';
+  const shTag = state.shapeKind === 'circle' ? '　圓形' : state.shapeKind === 'polygon' ? '　自訂範圍' : state.shapeKind === 'freehand' ? '　自訂範圍' : '';
   $('coords').textContent = `${state.lat.toFixed(4)}°N　${state.lon.toFixed(4)}°E${state.title ? '　' + state.title : ''}${shTag}`;
   const miniMeta = $('panelMiniMeta');
   if (miniMeta) miniMeta.textContent = `${state.title || `${state.lat.toFixed(2)}°N`} · ${state.size.toFixed(1)} km`;
@@ -485,7 +485,7 @@ function refresh() {
   const hit = state.shapeKind === 'square' ? packFor(state) : null;
   $('go').disabled = !readyShape;
   $('go').textContent = !readyShape ? '請先在地圖畫出輪廓' : (hit && !hit.local ? '開啟模型' : '生成模型');
-  const activePreset = PRESETS.find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
+  const activePreset = presetList().find((p) => Math.hypot(p.lon - state.lon, p.lat - state.lat) < 0.002)?.name || hit?.name;
   document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.name === activePreset));
   updateQualityBadge();
   syncDrawUI();
@@ -777,7 +777,7 @@ function makeMap() {
   try { buildMap(); } catch (e) {
     // 地圖建不起來（WebGL 不可用）時，面板仍可用：預設地點與收藏照樣能開模型
     console.warn('地圖沒建成', e); map = null;
-    $('map').innerHTML = '<div style="position:absolute;right:30px;bottom:30px;font-size:11px;color:#8a877f">地圖無法顯示（這台瀏覽器的 WebGL 不可用）</div>';
+    $('map').innerHTML = '<div style="position:absolute;right:30px;bottom:30px;font-size:12px;color:#8a877f">地圖無法顯示（這台瀏覽器的 WebGL 不可用）</div>';
   }
 }
 function buildMap() {
@@ -1128,13 +1128,39 @@ function buildMap() {
 }
 
 // ---------- 預設、搜尋、收藏 ----------
+// 「推薦」是原本的精選選點；其餘分類來自 places/，和地圖選點共用同一組卡片。
+const RECOMMENDED = '推薦';
+let presetKind = RECOMMENDED;
+const MOMENTS = '城市時刻';
+const KINDS = { [RECOMMENDED]: null, 地標: ['地標'], 校園: ['校園'], 機場港口: ['機場', '港口'], [MOMENTS]: [] };
+const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => KINDS[presetKind].includes(p.category))
+  .map((p) => ({ name: `place-${p.id}`, title: p.short, full: p.name, lon: p.lon, lat: p.lat, size: p.size }));
+function setPresetKind(kind) {
+  if (kind === presetKind) return;
+  presetKind = kind;
+  $('presets').hidden = kind === MOMENTS;
+  $('cityMoments').hidden = kind !== MOMENTS;
+  history.replaceState(null, '', location.pathname + location.search + (kind === MOMENTS ? '#moments' : ''));
+  renderPresets();
+  $('presets').scrollTo(0, 0);
+  refresh();
+}
+for (const kind of Object.keys(KINDS)) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.kind = kind;
+  b.textContent = kind;
+  b.onclick = () => setPresetKind(kind);
+  $('presetKinds').appendChild(b);
+}
 function renderPresets() {
+  document.querySelectorAll('#presetKinds button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === presetKind)));
   $('presets').innerHTML = '';
-  for (const p of PRESETS) {
+  for (const p of presetList()) {
     const b = document.createElement('button');
     b.className = 'card'; b.dataset.name = p.name;
     const built = state.packs.some((q) => q.name === p.name);
-    b.innerHTML = `<b>${p.title}</b><small>${p.lat.toFixed(3)}°N ${p.lon.toFixed(3)}°E${built ? '<i>●</i>' : ''}</small>`;
+    b.title = `${p.full || p.title}　${p.lat.toFixed(2)}°N ${p.lon.toFixed(2)}°E`;
+    b.innerHTML = `<b>${p.title}</b>${built ? '<i>●</i>' : ''}`;
     b.onclick = () => {
       const dLon = p.lon - state.lon, dLat = p.lat - state.lat;
       Object.assign(state, { lon: p.lon, lat: p.lat, size: p.size, title: p.title });
@@ -1146,6 +1172,7 @@ function renderPresets() {
 }
 // 選點只移動地圖，保留自訂裁切，確認後才開始下載模型。
 function choosePreset(index) {
+  setPresetKind(RECOMMENDED);
   $('presets').children[index]?.click();
 }
 $('daily').onclick = () => choosePreset(Math.floor((Date.now()+8*3600000)/86400000) % PRESETS.length);
@@ -1243,7 +1270,7 @@ function renderShelves() {
   const list = allPacks();
   for (const el of [$('shelf'), $('shelf2')]) {
     el.innerHTML = '';
-    if (!list.length) el.innerHTML = '<span style="font-size:11px;color:var(--ink-soft)">還沒有生成過的地點</span>';
+    if (!list.length) el.innerHTML = '<span style="font-size:12px;color:var(--ink-soft)">還沒有生成過的地點</span>';
     list.forEach((p) => el.appendChild(shelfItem(p)));
   }
 }
@@ -1298,17 +1325,13 @@ function searchGaz(d, q, limit = 12) {
     .sort((x, y) => x[1] - y[1] || (x[1] === 0 ? y[2] - x[2] : 0) || (x[0][4] === 'A' ? 0 : 1) - (y[0][4] === 'A' ? 0 : 1) || x[0][0].length - y[0][0].length)
     .slice(0, limit).map(([r]) => ({ name: r[0], alias: r[1], lon: r[2], lat: r[3], type: r[4], where: r[5] }));
 }
-// 沒有名稱的方框：用最近的地名當標題（1.5 km 內；找不到就留空，顯示經緯度）
+// 沒有名稱的方框：先看是否在機場、校園或地標範圍內，再看最近的車站，最後才用聚落與地物名
 async function nearestName(lon, lat) {
-  let d;
-  try { d = await loadGaz(); } catch { return ''; }
-  const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110574;
-  let best = null, bd = 1500 ** 2;
-  for (const r of d.rows) {
-    const dd = ((r[2] - lon) * kx) ** 2 + ((r[3] - lat) * ky) ** 2;
-    if (dd < bd) { bd = dd; best = r; }
-  }
-  return best ? `${best[0]}附近` : '';
+  const [d, places, stations] = await Promise.all([
+    loadGaz().catch(() => null), import('./place-names.js'),
+    fetch('./station-names.json').then((r) => r.json()).catch(() => []),
+  ]);
+  return places.nameAt(lon, lat, { rows: d?.rows, fame: d?.fame, stations });
 }
 // 解析使用者輸入的經緯度（支援 "25.0337, 121.5648"、空白分隔、"121.5648, 25.0337"、Google Maps @lat,lon、度分秒）
 function parseCoordInput(raw) {
@@ -1423,7 +1446,7 @@ function hint(text, ms = 3200) {
 $('go').onclick = async () => {
   if (state.shapeKind === 'freehand' && state.bezierClosed) {
     if (!syncBezierToRing(true) || state.bezierSpanM < 180) {
-      hint('貝茲輪廓至少需要 200 m 以上，請拉開節點再生成', 3200);
+      hint('範圍至少要 200 m，請把點拉開再生成', 3200);
       return;
     }
     refresh();
@@ -1574,7 +1597,7 @@ async function generate(p) {
     const grid = new Float32Array(cached.height);
     const at = j => pad + Math.floor((j+.5)*(n-2*pad)/64);
     const heights = Float32Array.from({length:4096},(_,i) => grid[at(i>>6)*n + at(i%64)]);
-    showProgress(p.title || '臺灣微縮地景', GEN_STAGES, GEN_LABEL);
+    showProgress(p.title || '某處', GEN_STAGES, GEN_LABEL);
     $('progress').classList.add('exhibit');
     previewTerrain({heights, size:p.size_m, clipRing:cached.meta.clip?.ring});
     previewFeatures(cached);
@@ -1585,7 +1608,7 @@ async function generate(p) {
   if (!p.title && nearGuishan(p.center.lon, p.center.lat)) p.title = guishan.title;
   const title = p.title || nearestName(p.center.lon, p.center.lat);
   const label = p.title || `${p.center.lat.toFixed(4)}°N ${p.center.lon.toFixed(4)}°E`;
-  showProgress(p.title || '臺灣微縮地景', GEN_STAGES, GEN_LABEL);
+  showProgress(p.title || '某處', GEN_STAGES, GEN_LABEL);
   $('progress').classList.add('exhibit');
   const preset = PRESETS.find(place => Math.hypot(place.lon-state.lon,place.lat-state.lat)<.00001);
   if (!p.title && preset) $('pTitle').textContent = preset.title;
@@ -1800,45 +1823,28 @@ function backToMap() {
   refresh();
 }
 $('toMap').onclick = backToMap;
-$('toMap2').onclick = backToMap;
-// 選地點頁側欄三段式收合（1 收成標題條 → 2 精簡選點與切形 → 3 完整展開，記在 localStorage）
+// 選地點頁側欄：收成標題條（1）、一般（2）、加上完整度與最近生成（3），記在 localStorage。
 function setPanelStage(st, remember = true) {
   const s = st === 1 || st === 3 ? st : 2;
   $('panel').dataset.stage = String(s);
   $('panel').classList.toggle('mini', s === 1);
-  document.querySelectorAll('#panelStagePick button').forEach((b) => b.classList.toggle('on', +b.dataset.pstage === s));
+  $('panelFold').textContent = s === 1 ? '展開' : '收合';
+  $('panelFold').setAttribute('aria-expanded', String(s !== 1));
+  $('panelMoreBtn').setAttribute('aria-expanded', String(s === 3));
   if (remember) localStorage.setItem('diorama.panelStage', String(s));
 }
-document.querySelectorAll('#panelStagePick button').forEach((b) => (b.onclick = () => setPanelStage(+b.dataset.pstage)));
-$('panelMoreBtn').onclick = () => setPanelStage(3);
+$('panelFold').onclick = () => setPanelStage($('panel').dataset.stage === '1' ? 2 : 1);
+$('panelMoreBtn').onclick = () => setPanelStage($('panel').dataset.stage === '3' ? 2 : 3);
 {
   const saved = +localStorage.getItem('diorama.panelStage');
   const legacyFold = localStorage.getItem('diorama.panelFolded') === '1';
   setPanelStage(saved === 1 || saved === 2 || saved === 3 ? saved : (legacyFold ? 1 : 2), false);
 }
-// 選點與城市時刻共用同一張地圖：僅切換側欄內容，不重設目前地點、裁切或底圖。
-function setExploreTab(tab) {
-  const moments = tab === 'moments';
-  history.replaceState(null,'',location.pathname+location.search+(moments?'#moments':''));
-  if (moments && $('panel').dataset.stage === '1') setPanelStage(2);
-  $('mapPicker').hidden = moments;
-  $('cityMoments').hidden = !moments;
-  document.querySelectorAll('#exploreTabs [data-explore-tab]').forEach((b) => {
-    b.setAttribute('aria-selected', String(b.dataset.exploreTab === (moments ? 'moments' : 'map')));
-  });
+// 城市時刻的返回連結帶 #moments，直接打開那個分頁。
+if (location.hash === '#moments') {
+  if ($('panel').dataset.stage === '1') setPanelStage(2);
+  setPresetKind(MOMENTS);
 }
-document.querySelectorAll('#exploreTabs [data-explore-tab]').forEach((b) => {
-  b.onclick = () => setExploreTab(b.dataset.exploreTab);
-  b.onkeydown = e => {
-    if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
-    e.preventDefault();
-    const next = b === $('mapPickerTab') ? $('cityMomentsTab') : $('mapPickerTab');
-    next.click();
-    next.focus();
-  };
-});
-$('backToPicker').onclick = () => setExploreTab('map');
-if(location.hash==='#moments') setExploreTab('moments');
 $('toSwitch').onclick = () => {
   // 側邊版面時模型頁右側有控制面板：收藏面板改開在它左邊，不疊在一起
   $('switcher').classList.toggle('side', viewerUI()?.layout() === 'b');
@@ -1847,9 +1853,9 @@ $('toSwitch').onclick = () => {
 const viewerUI = () => { try { return $('viewer').contentWindow.__ui; } catch { return null; } };
 // 右上角收合：只留一顆方形小鈕（記在 localStorage）
 function setNavFolded(f) {
-  for (const id of ['toSwitch', 'toMap', 'saveView', 'share', 'switcher']) $(id).classList.toggle('folded', f);
+  for (const id of ['toSwitch', 'saveView', 'share', 'switcher']) $(id).classList.toggle('folded', f);
   $('navFold').textContent = f ? '＋' : '－';
-  $('navFold').title = f ? '展開：換地點、回到地圖' : '收合右上角';
+  $('navFold').title = f ? '展開：換地點、收藏、分享' : '收合右上角';
   localStorage.setItem('diorama.navFolded', f ? '1' : '');
   const ui = viewerUI();
   if (ui?.layout() === 'b') ui.fold(f);   // 側邊版面：模型頁的控制面板跟著收
@@ -1858,7 +1864,7 @@ $('navFold').onclick = () => {
   if (study && matchMedia('(max-width:700px)').matches) {
     const open=$('nav').classList.toggle('open');
     $('navFold').setAttribute('aria-expanded',String(open));
-  } else setNavFolded(!$('toMap').classList.contains('folded'));
+  } else setNavFolded(!$('toSwitch').classList.contains('folded'));
 };
 if (study) $('navFold').setAttribute('aria-label','地點與分享選單');
 setNavFolded(!!localStorage.getItem('diorama.navFolded'));

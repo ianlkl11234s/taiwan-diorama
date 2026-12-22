@@ -3,7 +3,7 @@ import { shapes, bake } from './shapes.js';
 import { route, schedules } from './ground-route.js';
 import { jet } from './jet.js';
 import { turboprop } from './turboprop.js';
-import { localRoutes, songshan } from './local-routes.js';
+import { localRoutes } from './local-routes.js';
 import { openStand } from './stand.js';
 import { widebody } from './widebody.js';
 const ease = (x, d) => T.MathUtils.smoothstep(x, 0, d);
@@ -170,7 +170,7 @@ function movement(root, f, id, night, [type, stand], index, period) {
     let pose,
       pitch = 0,
       alt = 0,
-      ground = id === 'airport' ? 0.16 : 0.13;
+      ground = 0.13;
     if (t < roll) {
       const d = Math.max(0, -t * v);
       pose = {
@@ -179,17 +179,17 @@ function movement(root, f, id, night, [type, stand], index, period) {
       };
       pitch = (0.024 + 0.046 * ease(t + 3, 3)) * (1 - ease(t, 3.2));
       alt = 0.0524 * (d < 180 ? (d * d) / 360 : d - 90);
-      ground = id === 'airport' ? 0.24 : 0.195;
+      ground = 0.195;
     } else if (t < push) {
       pose = r.taxi.at(t - roll);
-      ground += (id === 'airport' ? 0.08 : 0.065) * (1 - ease(t - roll, 7));
+      ground += 0.065 * (1 - ease(t - roll, 7));
     } else if (t < clear) {
       pose = r.push.at(t - push);
       if (!small) pose.a += Math.PI;
     } else if (t < line) pose = r.leave.at(t - clear);
     else if (t < run) {
       pose = r.lineup.at(t - line);
-      ground += (id === 'airport' ? 0.08 : 0.065) * ease(t - run + 8, 6);
+      ground += 0.065 * ease(t - run + 8, 6);
     } else {
       const air = Math.max(0, t - lift);
       pose = {
@@ -198,7 +198,7 @@ function movement(root, f, id, night, [type, stand], index, period) {
       };
       pitch = 0.143 * ease(t - lift + 3, 4);
       alt = (air < 4 ? air * air : 8 * (air - 2)) * (small ? 0.46 : prop ? 0.68 : 1);
-      ground = id === 'airport' ? 0.24 : 0.195;
+      ground = 0.195;
     }
     const alpha = ease(t + 44, 4) * (1 - ease(t - lift - 34, 5));
     plane.visible = alpha > 0;
@@ -241,7 +241,7 @@ export function operations(root, f, id, night) {
   // stations derive their cycle from the complete, uncut taxi path.
   const period = id === 'RCTP' ? 804 : id === 'RCMQ' ? 960 : 720;
   root.userData.period = period;
-  const seeks = schedules[id].map((job, i) => movement(root, f || songshan, id, night, job, i, period));
+  const seeks = schedules[id].map((job, i) => movement(root, f, id, night, job, i, period));
   return (t) => {
     for (const seek of seeks) seek(t);
     root.userData.taoyuanServiceSeek?.((mod(t, period) * 48 * Math.round(period / 48)) / period);

@@ -18,14 +18,14 @@
 #crowdLab summary { cursor:pointer; }
 #crowdLab details > :not(summary) { margin-top:10px; }
 #crowdLab .finishes { display:grid; grid-template-columns:repeat(3,1fr); }
-#crowdLab .finishes button { font-size:11px; white-space:nowrap; }
+#crowdLab .finishes button { font-size:12px; white-space:nowrap; }
 #crowdLab label input { width:120px; }
 #crowdLab [data-mode="ember"] { grid-column:1/-1; font-size:12px; }
 #crowdLab #warmSettings { margin-top:9px; gap:12px; }
 #crowdLab #warmSettings[hidden] { display:none; }
 #crowdLab #warmRate { width:148px; accent-color:#f4cea0; }
 #crowdLab #warmSettings span { width:29px; text-align:right; }
-#crowdLab button[data-n] { padding-inline:2px; white-space:nowrap; font-size:11px; }
+#crowdLab button[data-n] { padding-inline:2px; white-space:nowrap; font-size:12px; }
 #crowdLab nav { display:flex; align-items:center; justify-content:space-between; margin:0 0 15px; }
 #crowdLab nav a { color:#f4cea0; text-decoration:none; }
 #crowdLab nav a:hover { text-decoration:underline; }

@@ -18,9 +18,9 @@ for(let i=0;i<15;i++){
  const d=__diorama,{model,renderer,terrain,camera,THREE}=d._dbg(),gl=renderer.getContext();
  const g=model.getObjectByName('places-adapter').children.find(o=>o.userData.placeId==='airport');
  d.setCityFrame(210);d.setTime(.4);d.setFloat(false);
- const point=(x,z)=>g.localToWorld(new THREE.Vector3(x,.035,z));
+ const slope=101/2598,point=(x,z)=>g.localToWorld(new THREE.Vector3(x,.035,-117+(x+1147)*slope+z));
  const dist=[1.95,2.7,4,7,3.5][Math.floor(i/3)];
- d.setCamera(90+i*.37,i<12?56-i*.5:18-i*.3,dist,point(-255,65).toArray());
+ d.setCamera(90+i*.37,i<12?56-i*.5:18-i*.3,dist,point(-255,30).toArray());
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
  function pixels(visible){
@@ -31,7 +31,7 @@ for(let i=0;i<15;i++){
  }
  const on=pixels(true),off=pixels(false);terrain.visible=true;d.renderNow();
  let bad=0,n=0;
- for(let x=-735;x<200;x+=3) for(const z of [-70,-55,-40,45,65,90,118,125,132,150,171,175]){
+ for(let x=-735;x<200;x+=3) for(const z of [-80,-70,-55,-40,-20,0,20,40,55,65,75,80]){
   const v=point(x,z).project(camera);
   if(Math.max(Math.abs(v.x),Math.abs(v.y))>.94)continue;
   const k=4*(Math.floor(w*(v.x+1)/2)+w*Math.floor(h*(v.y+1)/2));

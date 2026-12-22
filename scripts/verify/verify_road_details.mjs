@@ -30,3 +30,34 @@ const lit=()=>made.group.children.filter(m=>m.name.startsWith('signal-') && m.ma
 assert.deepEqual(lit(),['signal-8-2']);
 made.animate(8);
 assert.deepEqual(lit(),['signal-8-0']);
+// A kerb never lies across another road's carriageway at a crossing.
+const cross=fittings([{c:'primary',w:20,pts:[[-90,0],[90,0]]},{c:'primary',w:20,pts:[[0,-90],[0,90]]}]);
+for(const name of ['road-curbs','road-sidewalks','road-medians']) {
+  const mesh=cross.group.getObjectByName(name), e=mesh.instanceMatrix.array;
+  for(let i=0;i<mesh.count;i++) {
+    const x=e[i*16+12]*1000, y=e[i*16+14]*1000, alongX=Math.abs(e[i*16])>Math.abs(e[i*16+2]);
+    assert.ok(Math.abs(alongX?x:y)>10-.8,name+' lies on the crossing road');
+  }
+}
+// Yellow paint only splits opposing traffic.
+const oneway=fittings([{c:'primary',w:14,oneway:'yes',lanes:3,pts:[[-90,0],[90,0]]}]), twoway=fittings([{c:'secondary',w:10,pts:[[-90,0],[90,0]]}]);
+assert.ok(oneway.group.getObjectByName('road-lanes')&&!oneway.group.getObjectByName('road-centre-lines'));
+assert.ok(twoway.group.getObjectByName('road-centre-lines')&&!twoway.group.getObjectByName('road-lanes'));
+// A signal mapped at the junction centre keeps both poles, off either carriageway.
+const corner=roadDetails({...options,roads:[{c:'primary',w:20,pts:[[-90,0],[0,0],[90,0]]},{c:'primary',w:20,pts:[[0,-90],[0,0],[0,90]]}],points:[{kind:'signal',x:0,y:0}]});
+const housing=corner.group.getObjectByName('signal-housing');
+assert.equal(housing.count,2);
+const posts=corner.group.children.filter(m=>m.isInstancedMesh).flatMap(m=>[...Array(m.count).keys()].map(i=>m.instanceMatrix.array.slice(i*16,i*16+16))).filter(e=>Math.abs(e[5]-.0048)<1e-6);
+assert.equal(posts.length,2);
+for(const e of posts) assert.ok(Math.abs(e[12])>.0101&&Math.abs(e[14])>.0101);
+
+// Paving on uneven ground: no part of the verge may stand above the slab it is under.
+{
+  const N=100, half=100, E=new Float32Array((N+1)*(N+1));
+  for(let i=0;i<=N;i++) for(let j=0;j<=N;j++) { const y=half-i*2; E[i*(N+1)+j]=Math.abs(y)<5?5:5.9+.25*Math.sin(j*1.7); }
+  const bumpy={half,N,E}, out=roadDetails({roads:[{c:'primary',w:10,pts:[[-80,0],[80,0]]}],feats:{},surf:bumpy,inside:(x,y,m=0)=>Math.abs(x)<=100-m&&Math.abs(y)<=100-m,picker:{pick:()=>-1}});
+  const mesh=out.group.getObjectByName('road-sidewalks'); let buried=0,checked=0;
+  const m=mesh.matrixWorld.clone(), v=mesh.position.clone(), {surfaceHeight}=await import('../../web/geometry.js');
+  for(let i=0;i<mesh.count;i++) { mesh.getMatrixAt(i,m); for(const a of [-.45,0,.45]) for(const b of [-.45,0,.45]) { v.set(a,.5,b).applyMatrix4(m).multiplyScalar(1000); checked++; if(surfaceHeight(bumpy,v.x,-v.z)>v.y+.03) buried++; } }
+  assert(checked>200 && buried<=checked*.02,`${buried} of ${checked} paving samples are under the verge`);
+}

@@ -2,12 +2,7 @@
 import { PMTiles } from 'pmtiles';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
-import coverURL from '../../data/worldcover.pmtiles?url';
-import waterURL from '../../data/watercover.pmtiles?url';
 import { COVER_Z, localCover, localWater } from './worldcover.js';
-import landscapeURL from '../../data/landscape.pmtiles?url';
-import transitURL from '../../data/transit.pmtiles?url';
-import hikingURL from '../../data/hiking_trails.pmtiles?url';
 
 import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   // 具名匯入：說明文字不進打包
 
@@ -15,11 +10,12 @@ import { base as SRC_BASE, files as SRC_FILES } from '../data-sources.json';   /
 const BASE = (import.meta.env.DEV && import.meta.env.VITE_DIORAMA_DATA) || SRC_BASE;
 export const dataURL = (k) => new URL(SRC_FILES[k], new URL(BASE, self.location.href)).href;
 export const DATA = {
-  watercover: new URL(waterURL,self.location.href).href,
-  worldcover: new URL(coverURL,self.location.href).href,
-  landscape: new URL(landscapeURL, self.location.href).href,
-  transit: new URL(transitURL, self.location.href).href,
-  hiking: new URL(hikingURL, self.location.href).href,
+  watercover: dataURL('watercover'),
+  worldcover: dataURL('worldcover'),
+  landscape: dataURL('landscape'),
+  transit: dataURL('transit'),
+  streetscape: dataURL('streetscape'),
+  hiking: dataURL('hiking'),
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),
   canopy: dataURL('canopy'),
@@ -28,34 +24,11 @@ export const DATA = {
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
 };
 
-// Cloudflare 靜態資產有時忽略 Range。僅隨站打包、檔名帶 hash 的步道、地景與衛星分類檔
-// 允許保留完整回應（單檔小於 6 MB）再切片，其他大型圖磚仍嚴格要求 Range。
-function bundledSource(url) {
-  let file;
-  return {
-    getKey: () => url,
-    async getBytes(offset, length, signal) {
-      if (!file) {
-        if ((url === DATA.worldcover || url === DATA.watercover) && AbortSignal.timeout && AbortSignal.any) {
-          const deadline = AbortSignal.timeout(3000);
-          signal = signal ? AbortSignal.any([signal,deadline]) : deadline;
-        }
-        const res = await fetch(url, { signal, headers: { Range: `bytes=${offset}-${offset + length - 1}` } });
-        if (res.status === 206) return { data: await res.arrayBuffer() };
-        if (res.status !== 200) throw new Error(`內附圖磚 HTTP ${res.status}`);
-        if (Number(res.headers.get('content-length')) > 6*1024*1024) {
-          await res.body?.cancel();
-          throw new Error('內附圖磚超過整檔下載上限');
-        }
-        file = res.arrayBuffer().catch(error => { file=null; throw error; });
-      }
-      return { data: (await file).slice(offset, offset + length) };
-    },
-  };
-}
-
 const pm = {};
-const getPM = (k) => (pm[k] ||= new PMTiles(['transit','hiking','landscape','worldcover','watercover'].includes(k) ? bundledSource(DATA[k]) : DATA[k]));
+const getPM = (k) => (pm[k] ||= new PMTiles(DATA[k]));
+// 衛星分類只影響地表細節；逾時就用原有地表，不讓整個模型等它。
+const COVER_TIMEOUT = 8000;
+const coverSignal = (k) => k === 'worldcover' || k === 'watercover' ? AbortSignal.timeout?.(COVER_TIMEOUT) : undefined;
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -88,7 +61,7 @@ function limitTileRequest(source, work) {
 
 // 只快取帶版本（或 Vite hash）的靜態圖磚。其他來源只共用尚在傳輸中的請求，
 // 以免把未版本化資料的更新藏在瀏覽器記憶體裡。
-const immutableTileKeys = new Set(['transit','hiking','landscape','worldcover','watercover', ...Object.keys(SRC_FILES)]);
+const immutableTileKeys = new Set(Object.keys(SRC_FILES));
 const MAX_COMPLETED_TILES = smallDevice ? 12 : 24;
 const inFlightTiles = new Map();
 const completedTiles = new Map();
@@ -133,7 +106,7 @@ function loadTile(key, work, cache = false, source = 'terrain') {
 }
 function getZxy(key, z, x, y) {
   return loadTile(`pm:${key}:${z}/${x}/${y}`, async () => {
-    const tile = await timed(getPM(key).getZxy(z, x, y));
+    const tile = await timed(getPM(key).getZxy(z, x, y, coverSignal(key)));
     if (tile?.data) stats.bytes += tile.data.byteLength;
     return tile;
   }, immutableTileKeys.has(key), key);

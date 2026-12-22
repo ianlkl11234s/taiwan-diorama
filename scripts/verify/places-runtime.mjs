@@ -58,35 +58,3 @@ for (const [id, center] of Object.entries(locations)) {
   layer.dispose();
   assert.equal(scene.children.length, 0);
 }
-
-// Verify contact using the actual axle, not the origin at fuselage height.
-const { create, trajectory } = await import('../../web/places/airport.js');
-for (const departure of [false, true]) {
-  const flight = create({ departure });
-  const plane = flight.group.getObjectByName('movement');
-  const { main, axle, radius } = plane.userData.dim || { main: 2, axle: 2.9, radius: 0.46 };
-  const tyreDepth = (x) =>
-    plane.position.y + x * Math.sin(plane.rotation.z) - axle * Math.cos(plane.rotation.z) - radius;
-  let previous;
-  for (let f = 0; f < 1152; f++) {
-    const t = f / 24;
-    flight.seek(t);
-    const p = trajectory(t, departure);
-    if (previous) {
-      const speed = 24 * Math.hypot(p.x - previous.x, p.z - previous.z);
-      assert(speed < 70.01);
-      assert(Math.abs(p.yaw - previous.yaw) < 0.009);
-    }
-    assert(Math.abs(tyreDepth(-main) - p.y) < 1e-6);
-    if (!departure) {
-      if (f === 336) assert(tyreDepth(14) > 0.95);
-      if (f === 384) assert(Math.abs(tyreDepth(14) - 0.24) < 1e-6);
-      if (t >= 30) assert(p.z >= 0 && p.z <= 153.001);
-    }
-    previous = p;
-  }
-  flight.seek(0);
-  const pose = plane.position.clone();
-  flight.seek(48);
-  assert(plane.position.equals(pose));
-}

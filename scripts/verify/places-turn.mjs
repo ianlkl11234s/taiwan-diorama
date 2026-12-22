@@ -1,8 +1,7 @@
 import { Box3, Vector3 } from 'three';
 import { widebody, widebodyDimensions } from '../../web/places/widebody.js';
-import { localRoutes, pathsFor, otters, songshan } from '../../web/places/local-routes.js';
+import { localRoutes, pathsFor, otters } from '../../web/places/local-routes.js';
 import { turboprop } from '../../web/places/turboprop.js';
-import { create as createSongshan } from '../../web/places/airport.js';
 import { airfield } from '../../web/places/airfields.js';
 import { operations } from '../../web/places/turnaround.js';
 import assert from 'node:assert/strict';
@@ -31,13 +30,6 @@ function paved(id, site, { x, z }, links) {
     );
     return Math.hypot(x - a - t * (c - a), z - b - t * (d - b)) <= limit;
   }
-  if (
-    id === 'airport' &&
-    ((Math.abs(x) < 1245 && Math.abs(z - 153) < 14) ||
-      (x >= -646 && x <= 164 && z >= 166.5 && z <= 569) ||
-      [-1230, 870].some((k) => near([k - 18, 30], [k + 10, 153], 15)))
-  )
-    return true;
   if (links?.some((l) => near(l.a, l.b, l.width / 2))) return true;
   if (site.runways.some((r) => near(r.a, r.b, r.width / 2))) return true;
   if (
@@ -52,8 +44,10 @@ function paved(id, site, { x, z }, links) {
   const paths = id === 'RCTP' ? [...site.taxi, ...[43, 47, 51, 55].map((i) => site.stands[i])] : site.taxi;
   return paths.some((l) => l.some((p, i) => i > 0 && near(l[i - 1], p, 11.6)));
 }
-for (const id of ['RCTP', 'RCMQ', 'RCKH', ...Object.keys(localRoutes)]) {
-  const site = id === 'airport' ? { ...songshan, create: createSongshan } : airfield(id);
+// Optional ICAO arguments split the run across processes.
+const only = process.argv.slice(2);
+for (const id of only.length ? only : ['RCTP', 'RCMQ', 'RCKH', ...Object.keys(localRoutes)]) {
+  const site = airfield(id);
   const { group, seek } = site.create({ operations });
   assert(group.userData.period > 0);
   let inferred = 0;

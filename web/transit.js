@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { readVector } from './gen/sources.js';
+import { readVector, readVectorOptional } from './gen/sources.js';
 import { transitData } from './gen/transit.js';
 import { S, sampleE } from './geometry.js';
 import { cityDetails } from './city-details.js';
@@ -117,12 +117,32 @@ function stationModels(stations,{surf,picker,tops,blds}) {
   return group;
 }
 
+function streetObjects(features,P,half,inside) {
+  const out=[];
+  for (const [f] of features.values()) {
+    const p=f.properties, g=f.geometry;
+    if (g.type==='Point') {
+      const [x,y]=P.fwd(...g.coordinates);
+      if (inside(x,y,1)) out.push({...p,x,y});
+      continue;
+    }
+    const pts=(g.type==='Polygon'?g.coordinates[0]:g.type==='LineString'?g.coordinates:[]).map(c=>P.fwd(...c));
+    if (!pts.some(([x,y])=>Math.max(Math.abs(x),Math.abs(y))<half)) continue;
+    // Distance to the nearest vertex, so a long wall is not ranked by its far end.
+    const [x,y]=pts.reduce((a,b)=>Math.hypot(...b)<Math.hypot(...a)?b:a);
+    out.push({...p,x,y,...(g.type==='Polygon'?{ring:pts.slice(0,-1)}:{pts})});
+  }
+  return out;
+}
+
 export async function makeTransit(ctx) {
   const {P,surf,ring,readyPois}=ctx, h=surf.half*1.04;
   const bounds=[...P.inv(-h,-h),...P.inv(h,h)];
-  const [{transit}]=await Promise.all([readVector('transit',['transit'],bounds,13),readyPois]);
+  const [{transit},{streetscape:street}]=await Promise.all([readVector('transit',['transit'],bounds,13),readVectorOptional('streetscape',['streetscape'],bounds,13),readyPois]);
   const data=transitData(transit,P,surf,ring);
-  const args={...ctx,...data};
+  const objects=streetObjects(street,P,surf.half,data.inside);
+  data.points.push(...objects.filter(o=>o.kind==='underpass'));
+  const args={...ctx,...data,objects};
   const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails(args);
   const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals});
   const crossings=pedestrianCrossings({candidates:streets.crossings,clear:cars.clear,lowPower:ctx.lowPower});
@@ -198,6 +218,7 @@ export async function makeTransit(ctx) {
     if(!group.visible) return;
     streets.update(distance,night);
     details.group.userData.updateNight(night);
+    details.update?.(distance);
     details.group.visible=detailsOn && distance<2.1;
     for (const mesh of fine) mesh.visible=distance<3;
     for (const mat of lights) mat.emissiveIntensity=.55*night;
@@ -225,10 +246,10 @@ export async function makeTransit(ctx) {
     // Keep the preferred frontage first, but search the whole block when it is walled in.
     // A close facility needs a clear *view cone*, not merely one unblocked centre ray.
     const offsets=v.az!=null?[0,25,-25,52,-52,90,-90,135,-135,180]:[0,180,65,-65,115,-115,90,-90];
-    for (const el of v.rail?[45,58,68]:[27,37,18,52,68]) for (const offset of offsets) {
+    for (const el of v.rail?[45,58,68]:v.el?[v.el,40,56,68]:[27,37,18,52,68]) for (const offset of offsets) {
       const az=base+offset, angle=az*Math.PI/180, pitch=el*Math.PI/180;
       const dx=Math.sin(angle),dy=Math.cos(angle);
-      let cost=el*.018+Math.abs(offset)*.001;
+      let cost=(v.el?Math.abs(el-v.el):el)*.018+Math.abs(offset)*.001;
       for (const side of [0,-1,1]) {
         const span=v.rail?Math.min(22,v.length*.24):1.5;
         for (let i=1;i<=24;i++) {
@@ -258,5 +279,5 @@ export async function makeTransit(ctx) {
     }
     return best;
   }
-  return {group,style,counts,show,views,update,cameraFor,animate,moving,crossings};
+  return {group,clearings:details.clearings || [],planted:details.planted || [],style,counts,show,views,update,cameraFor,animate,moving,crossings};
 }

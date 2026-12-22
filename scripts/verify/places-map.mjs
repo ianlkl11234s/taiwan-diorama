@@ -7,18 +7,25 @@ import {airportLimit} from '../../web/places/limits.js';
 import {tmerc} from '../../web/gen/geom.js';
 
 const file=new URL('../../web/places/extents.json',import.meta.url);
+const outlineFile=new URL('../../web/places/outlines.json',import.meta.url);
+// Outlines come from the models themselves, so a changed model cannot keep an old one.
+const {sites}=await import('../../web/places/landmarks.js');
+const {footprint}=await import('../../web/places/outline.js');
+const outlines=Object.fromEntries(Object.entries(sites).filter(([,s])=>s.radius>0 && !s.outlines).map(([id,s])=>[id,footprint(s.create().group)]));
 const extents={};
 for (const id of Object.keys(locations)) {
   const {west,east,south,north}=(await spatialSite(id)).extent;
-  const box=[Math.floor(west),Math.ceil(east),Math.floor(south),Math.ceil(north)];
+  const box=[Math.floor(west),Math.ceil(east),Math.floor(south),Math.ceil(north)].map(v=>v+0);
   assert(box.every(Number.isFinite),id);
   extents[id]=box;
 }
 if (process.argv.includes('--write')) {
   writeFileSync(file,JSON.stringify(extents).replaceAll('],','],\n')+'\n');
+  writeFileSync(outlineFile,JSON.stringify(outlines).replaceAll(']],',']],\n')+'\n');
   console.log('Updated extents. Run again without --write to verify.');
   process.exit(0);
 }
+assert.deepEqual(JSON.parse(readFileSync(outlineFile)),outlines,'Run with --write after changing a landmark model');
 assert.deepEqual(JSON.parse(readFileSync(file)),extents,'Run with --write after updating place footprints');
 const ids=Object.keys(locations);
 for(const id of ids) {
@@ -48,6 +55,16 @@ for(const id of ids) {
     layer.groups[0].traverse(o=>assert(o.matrixWorld.elements.every(Number.isFinite),id));
   }
   layer.dispose();
+}
+// Homes beside Songshan (x east, z south) stay standing on their own ground.
+{
+  const plan=(await planPlaces({project:tmerc(...locations.airport).fwd,half:1500})).find(p=>p.id==='airport');
+  const block=(x,z)=>[[x-4,-z-4],[x+4,-z-4],[x+4,-z+4],[x-4,-z+4]];
+  for(const [x,z] of [[-1167,144],[-1126,113],[-1088,121],[-1057,121],[-1032,122],[-949,123],[-499,465],[-486,528],[-474,466],[-456,521],[-435,498],[-407,477]]) {
+    assert(!plan.omit(block(x,z)),`Songshan removes a neighbour at ${x},${z}`);
+    assert.equal(plan.weight(x,-z),0,`Songshan levels a neighbour at ${x},${z}`);
+  }
+  for(const [x,z] of [[250,525],[-85,560]]) assert(plan.omit(block(x,z)),'Songshan terminal is drawn twice');
 }
 const near=tmerc(121.220,25.072).fwd;
 assert((await planPlaces({project:near,half:500})).some(p=>p.id==='RCTP'));
