@@ -1061,20 +1061,20 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
       for (let i = n - 1; i >= 0; i--) suf[i] = Math.max(i < n - 1 ? suf[i + 1] : -Infinity, pts[i][2]);
       for (let i = 0; i < n; i++) pts[i][2] = Math.max(pts[i][2], Math.min(pre[i], suf[i]));
     }
-    const w = e.foot ? Math.max(4.5, e.w) : e.w, t = e.foot ? 0.8 : 1.5;
+    const w = e.foot ? Math.max(3.2, e.w) : e.w, t = e.foot ? 0.55 : 1.5;
     sol.sweep(pts, w, t, bid, 0, 0);
     // 細緻雙側護欄（車道高架高出橋面 1.0 m、寬 0.6 m）
-    if (!e.foot && w >= 6 && pts.length >= 2) {
-      const railOff = w / 2 - 0.35;
+    if ((e.foot || w >= 6) && pts.length >= 2) {
+      const railOff = w / 2 - (e.foot ? 0.08 : 0.35), rail = e.foot ? [0.12, 1.1] : [0.55, 0.95];
       const side = pts.map((_, i) => {
         const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
         const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
         return [-dy / L * railOff, dx / L * railOff];
       });
-      const rL = pts.map((p, i) => [p[0] + side[i][0], p[1] + side[i][1], p[2] + 0.95]);
-      const rR = pts.map((p, i) => [p[0] - side[i][0], p[1] - side[i][1], p[2] + 0.95]);
-      sol.sweep(rL, 0.55, 0.95, bid, 0, 0);
-      sol.sweep(rR, 0.55, 0.95, bid, 0, 0);
+      const rL = pts.map((p, i) => [p[0] + side[i][0], p[1] + side[i][1], p[2] + rail[1]]);
+      const rR = pts.map((p, i) => [p[0] - side[i][0], p[1] - side[i][1], p[2] + rail[1]]);
+      sol.sweep(rL, rail[0], rail[1], bid, 0, 0);
+      sol.sweep(rR, rail[0], rail[1], bid, 0, 0);
     }
     // 若此段 OSM 橋梁本身帶結構標記（arch/cable_stayed/truss）則自動加上結構
     if (e.structure && BRIDGE_BUILDERS[e.structure]) {
