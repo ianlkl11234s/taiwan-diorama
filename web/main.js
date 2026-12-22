@@ -1372,7 +1372,9 @@ function terrainMaterial(st) {
         }
         float roadMix = min(1.0, gm.r * 1.6) * mix(1.0, 0.75, isTrail) * mix(1.0, 0.28, uEtch);
         tc = mix(tc, rc, roadMix*paved);
-        tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92));
+        // 近看時由立體標線接手，貼圖上的模糊中線淡出。
+        float laneFar = ${st.id === 'city' ? 'uMode < 0.5 ? smoothstep(0.35, 1.1, length(fwidth(vXZ)) * 1000.0) : 1.0' : '1.0'};
+        tc = mix(tc, uLaneC, clamp(ltex.g * uLaneI, 0.0, 0.92) * laneFar);
         float px = 1.5 / 2048.0;
         float rAvg = 0.25 * (texture2D(uGround, guv + vec2(px, 0.0)).r + texture2D(uGround, guv - vec2(px, 0.0)).r
                            + texture2D(uGround, guv + vec2(0.0, px)).r + texture2D(uGround, guv - vec2(0.0, px)).r);

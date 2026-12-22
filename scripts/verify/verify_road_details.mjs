@@ -30,3 +30,23 @@ const lit=()=>made.group.children.filter(m=>m.name.startsWith('signal-') && m.ma
 assert.deepEqual(lit(),['signal-8-2']);
 made.animate(8);
 assert.deepEqual(lit(),['signal-8-0']);
+// A kerb never lies across another road's carriageway at a crossing.
+const cross=fittings([{c:'primary',w:20,pts:[[-90,0],[90,0]]},{c:'primary',w:20,pts:[[0,-90],[0,90]]}]);
+for(const name of ['road-curbs','road-sidewalks','road-medians']) {
+  const mesh=cross.group.getObjectByName(name), e=mesh.instanceMatrix.array;
+  for(let i=0;i<mesh.count;i++) {
+    const x=e[i*16+12]*1000, y=e[i*16+14]*1000, alongX=Math.abs(e[i*16])>Math.abs(e[i*16+2]);
+    assert.ok(Math.abs(alongX?x:y)>10-.8,name+' lies on the crossing road');
+  }
+}
+// Yellow paint only splits opposing traffic.
+const oneway=fittings([{c:'primary',w:14,oneway:'yes',lanes:3,pts:[[-90,0],[90,0]]}]), twoway=fittings([{c:'secondary',w:10,pts:[[-90,0],[90,0]]}]);
+assert.ok(oneway.group.getObjectByName('road-lanes')&&!oneway.group.getObjectByName('road-centre-lines'));
+assert.ok(twoway.group.getObjectByName('road-centre-lines')&&!twoway.group.getObjectByName('road-lanes'));
+// A signal mapped at the junction centre keeps both poles, off either carriageway.
+const corner=roadDetails({...options,roads:[{c:'primary',w:20,pts:[[-90,0],[0,0],[90,0]]},{c:'primary',w:20,pts:[[0,-90],[0,0],[0,90]]}],points:[{kind:'signal',x:0,y:0}]});
+const housing=corner.group.getObjectByName('signal-housing');
+assert.equal(housing.count,2);
+const posts=corner.group.children.filter(m=>m.isInstancedMesh).flatMap(m=>[...Array(m.count).keys()].map(i=>m.instanceMatrix.array.slice(i*16,i*16+16))).filter(e=>Math.abs(e[5]-.0048)<1e-6);
+assert.equal(posts.length,2);
+for(const e of posts) assert.ok(Math.abs(e[12])>.0101&&Math.abs(e[14])>.0101);

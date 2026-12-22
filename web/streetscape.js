@@ -133,6 +133,7 @@ export function streetscape({ objects = [], roads = [], points = [], trees = [],
           if (seed(x, y, 9) < 0.82) scooter(x, y, yaw + Math.PI / 2, r.w >= 8 ? 0.1 : 0);
         } else if (k < 0.54 && (Math.round((run + d) / 0.8) % 7) === 0 && r.w >= 5.5) {
           const [x, y] = spot(r.w / 2 + 1.1);
+          if (![5, 8].some((q) => picker?.pick?.(...spot(r.w / 2 + q), 1.5) >= 0)) continue;
           if ([-2.1, 0, 2.1].every((q) => { const px = x + c * q, py = y + s * q; return free(px, py, 1) && streetClear(px, py, 0.4) && !(picker?.pick?.(px - s * side, py + c * side, 0) >= 0); }) && clear(x, y, 2.1) && cars.length < 900 * limit) { if (car(x, y, side > 0 ? yaw + Math.PI : yaw)) reserve(x, y, 2.2); }
         }
       }
