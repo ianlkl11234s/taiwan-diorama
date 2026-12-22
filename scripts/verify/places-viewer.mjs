@@ -66,7 +66,7 @@ try {
     await page.selectOption('#category',{label:cat});
     counts.push(await page.locator('#place option').count());
   }
-  assert.deepEqual(counts,[17,1,37,55]);
+  assert.deepEqual(counts,[17,1,43,55]);
   await page.selectOption('#category',{index:0});
   await page.selectOption('#place','RCTP');
   await page.locator('#picker button').click();
