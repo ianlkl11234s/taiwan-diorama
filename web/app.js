@@ -1526,7 +1526,7 @@ function getWorker() {
   worker.onerror = (e) => { e.preventDefault?.(); for (const w of genWait.values()) w({ type: 'error', code: 'worker', message: e.message || '生成程式載入失敗' }); genWait.clear(); worker = null; };
   return worker;
 }
-const toolLayout=new URLSearchParams(location.search).get('ui') ?? 'b';
+const toolLayout=new URLSearchParams(location.search).get('ui') ?? 'work';
 const study=/^(b|work|photo|min)$/.test(toolLayout) || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
 if (study) document.body.classList.add('layout-study');
 function viewerURL(p) {
@@ -1730,6 +1730,7 @@ function showPack(p, release, started) {
       const params=new URLSearchParams(location.search);
       url.searchParams.set('ui',params.get('ui') || toolLayout);
       if(params.has('compare')) url.searchParams.set('compare','1');
+      if(params.has('cars')) url.searchParams.set('cars',params.get('cars'));
     }
     history.replaceState(null,'',url);
   }

@@ -101,8 +101,8 @@
   /* 主題以實際材質色票預覽，分組切換不更換場景。 */
   #bar button:focus-visible, #bar select:focus-visible, #bar summary:focus-visible { outline:2px solid var(--ink); outline-offset:2px }
   #themeName { font-size:12px; font-weight:500 }
-  #themeGroups, #focusPicker { display:flex }
-  #seaPresets button, #themeGroups button, #focusPicker button { flex:1; padding:6px 0; font-size:12px }
+  #themeGroups, #focusPicker, #carPicker { display:flex }
+  #seaPresets button, #themeGroups button, #focusPicker button, #carPicker button { flex:1; padding:6px 0; font-size:12px }
   #picker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-top:3px }
   #picker button { display:flex; align-items:center; gap:6px; min-height:36px; padding:4px 6px; background:var(--chip); border:1px solid var(--line); border-radius:4px; font-size:12px; cursor:pointer }
   #picker button[hidden] { display:none }
@@ -281,6 +281,12 @@
 
       <div class="seg" id="themeGroups" role="group" aria-label="主題分類"></div>
       <div id="picker" role="group" aria-label="主題色票"></div>
+    </div>
+    <div class="sep"></div>
+    <div class="grp">
+      <span class="lbl">車款</span>
+      <div class="seg" id="carPicker" role="group" aria-label="車款"></div>
+      <small id="carHint">換掉路上所有車輛，記在這台瀏覽器。</small>
     </div>
     <div class="sep"></div>
 
