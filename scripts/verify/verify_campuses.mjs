@@ -1,16 +1,16 @@
 // 大學周邊資料與套用規則（不開瀏覽器）：node scripts/verify/verify_campuses.mjs
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { known, nearby, rgb, settleCampus, campusTrees, paintCampus } from '../../web/campuses.js';
 import { applyHouses } from '../../web/settlements.js';
 import { tmerc, inRing } from '../../web/gen/geom.js';
 const dir = new URL('../../web/campuses/', import.meta.url), index = JSON.parse(readFileSync(new URL('index.json', dir)));
-const files = readdirSync(dir).filter((f) => f !== 'index.json').map((f) => f.slice(0, -5)).sort();
+const files = readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => f.slice(0, -5)).sort();
 assert.deepEqual(index.map((r) => r.id).sort(), files, '索引與檔案一致'); assert.deepEqual([...known].sort(), files, '每所大學都有載入路徑');
 const area = (r) => Math.abs(r.reduce((s, [x, y], i) => { const [u, v] = r[(i + 1) % r.length]; return s + x * v - u * y; }, 0)) / 2;
 const mid = (r) => r.reduce((s, p) => [s[0] + p[0] / r.length, s[1] + p[1] / r.length], [0, 0]);
 for (const row of index) {
-  const doc = JSON.parse(readFileSync(new URL(row.id + '.json', dir))), facts = JSON.parse(readFileSync(new URL(`../campus/facts/${row.id}.json`, import.meta.url)));
+  const doc = JSON.parse(readFileSync(new URL(row.id + '.json', dir))), sheet = new URL(`../campus/facts/${row.id}.json`, import.meta.url), facts = { buildings: [], ...(existsSync(sheet) ? JSON.parse(readFileSync(sheet)) : {}) };
   assert.ok(doc.note.observed && doc.note.mapped && doc.note.inferred, '要寫明量測、圖資與推估');
   const P = tmerc(...doc.center), half = 1200, at = (x, y) => P.fwd(doc.center[0] + x / doc.metres[0], doc.center[1] + y / doc.metres[1]);
   assert.ok(nearby(P.fwd, 300).some((r) => r.id === row.id)); assert.equal(nearby((a, b) => { const [x, y] = P.fwd(a, b); return [x + 90000, y]; }, 1200).length, 0, '別處的場景不載入');
@@ -23,9 +23,12 @@ for (const row of index) {
   assert.ok(bad <= lots.length * 0.03, `中心落在別棟裡 ${bad}`);
   // 核對表：每一筆校舍都有對到輪廓
   const names = new Set([...doc.edits, ...doc.high].map((e) => e.name)); for (const e of facts.buildings) assert.ok(names.has(e.name), e.name + ' 沒有對到輪廓');
+  if (!facts.sources) for (const e of facts.buildings) assert.ok(e.src || e.basis, e.name + ' 要有出處');
   for (const k of facts.misplaced || []) assert.ok(k.why && k.road && k.no); for (const r of facts.remove || []) assert.ok(r.why);
   // 套用：猜的拿掉、測繪輪廓留下、範圍外不動、加蓋跟著宿主走、塔樓與裙樓分開改
-  const sq = (x, y, r = 5) => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]], e = doc.edits.find((q) => q.f && !q.rings && !q.hip), p = at(...e.at), far = [a[0] - 60, a[1] - 60];
+  // 沒有門牌可切戶的地方只上色：猜測清單是空的，圖磚房屋全部留下
+  if (!lots.length) { assert.equal(doc.guess.length, 0); console.log(row.id, row.title, '只上色', doc.edits.length, '樹', doc.trees.length / 3); continue; }
+  const sq = (x, y, r = 5) => [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]], e = doc.edits.find((q) => q.f && !q.rings && !q.hip) || Object.assign(doc.edits.find((q) => !q.rings && !q.hip), { name: '測試', f: 5 }), p = at(...e.at), far = [a[0] - 60, a[1] - 60];
   const blds = [{ src: 'v4_addr', h: 121.6, f: 38, pn: '某店', rings: [sq(...at(lots[0].c[0], lots[0].c[1]), 3)] }, { src: 'ov_osm', h: 5, rings: [sq(...p)] }, { on: 1, h: 3, rings: [sq(...p, 2)] }, { on: 0, h: 3, rings: [sq(...at(...lots[0].c), 1)] }, { src: 'v4_addr', h: 6, rings: [sq(...far)] }];
   for (const t of doc.high) blds.push({ src: 'ov_osm', h: 140, split: 'OSM building:part', rings: [sq(...at(...t.at), 20)] });
   const plan = settleCampus([{ doc, at, covers }], blds, { half }), feats = { tanks: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 1]] }; applyHouses(blds, feats, plan);

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把大學周邊的猜測房屋換成有依據的輪廓，輸出 web/campuses/<代號>.json。
 
-用法：python3 scripts/campus/build.py ncku
+用法：python3 scripts/campus/build.py ncku [其他代號…]
 先跑 fetch.py。人工核對的樓層與外觀放 facts/<代號>.json，做法見 docs/CAMPUS.md。
 
   1 有測繪輪廓的建物（OSM、Overture）留用，只補樓高與屋頂色。
@@ -9,7 +9,8 @@
   3 影像上看得到屋頂、門牌又很多的大塊，合併成整棟公寓大樓。
   4 屋頂顏色、樹冠位置與鋪面範圍量自正射影像，影像本身不輸出。
 """
-import base64, collections, io, json, math, sys
+import base64, collections, contextlib, csv, io, json, math, sys, traceback
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
@@ -21,7 +22,20 @@ from frame import GUESS, RES, ROOT, WIDTH, Frame, find_sun, polys, shadow, tones
 STOREY = 3.2
 MAX_DEPTH = 20
 ASPHALT = (112, 121, 122)   # 成大影像的柏油顏色，門檻以此為準
+LIT, DARK = (123, 130, 130), (53, 77, 87)   # 成大影像受光的柏油與最暗處，其他地方的影像拉到這兩點
 seed = lambda x, y, k=0: (math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453) % 1
+
+
+def asphalt(fr, a, roads):
+    """受光的柏油顏色。只取路面亮度的中上段，避開樹影、高架陰影、標線與車。"""
+    for kinds in (('primary', 'secondary', 'tertiary'), WIDTH):
+        m = fr.mask([l.buffer(3 if len(kinds) == 3 else 1.5) for p, l in roads if p['highway'] in kinds])
+        if m.sum() > 20000:
+            break
+    px = a[m]
+    lum = px @ [.299, .587, .114]
+    lo, hi = np.percentile(lum, (60, 90))
+    return np.median(px[(lum >= lo) & (lum <= hi)], 0)
 
 
 def rows_of_doors(doors):
@@ -234,31 +248,55 @@ def main(name):
     facts = json.loads((ROOT / 'scripts/campus/facts' / f'{name}.json').read_text()) if (ROOT / 'scripts/campus/facts' / f'{name}.json').exists() else {}
     B = fr.buildings()
     roads = list(fr.roads())
-    # 各地影像色調不同：把柏油拉到同一個顏色，後面的門檻才能共用
+    # 各地影像的霧氣與對比不同：最暗處與受光柏油拉到同樣的顏色，後面的門檻才能共用
     a = fr.photo()
-    tar = fr.mask([l.buffer(3) for p, l in roads if p['highway'] in ('primary', 'secondary', 'tertiary')])
-    a = np.clip(a + (np.array(ASPHALT) - np.median(a[tar], 0)), 0, 255).astype(np.float32)
+    leaf = None
+    if fr.site.get('hazy'):   # 霧太重、最暗處就是樹冠的影像，只拉柏油
+        tar = fr.mask([l.buffer(3) for p, l in roads if p['highway'] in ('primary', 'secondary', 'tertiary')])
+        a = np.clip(a + (np.array(ASPHALT) - np.median(a[tar], 0)), 0, 255).astype(np.float32)
+    else:
+        some = a[::3, ::3]
+        lum = some @ [.299, .587, .114]
+        d, s = np.median(some[lum <= np.percentile(lum, 1.5)], 0), asphalt(fr, a, roads)
+        e = nd.uniform_filter((a - d) / (s - d), (3, 3, 1))
+        y = e.mean(2)
+        over = e[..., 1] - (e[..., 0] + e[..., 2]) / 2   # 扣掉霧氣後，綠色真的比較多才是植物；影子不會
+        leaf = (over > .035) & (over / np.maximum(y, .12) > .12) & (y < .95)
+        a = np.clip((a - d) / (s - d) * np.subtract(LIT, DARK) + DARK, 0, 255).astype(np.float32)
+        grey = np.clip((a - DARK) / np.subtract(LIT, DARK) * (np.mean(LIT) - np.mean(DARK)) + np.mean(DARK), 0, 255)   # 屋頂用：影子裡也是中性灰，不偏藍
     L, gr, gb = tones(a)
     at = lambda lon, lat: Point(*fr.xy(lon, lat))
 
     # 人工核對：拿掉的、改的
+    names = [(fr.local(shape(r['geometry'])), r['name']) for r in fr.load('outlines.json') if r.get('name')]
+    ntree = STRtree([g for g, _ in names]) if names else None
+    for b in B:
+        hit = ntree.query(b['g'].representative_point(), 'within') if ntree is not None else []
+        b['name'] = next((names[i][1] for i in hit), '')
     gone = [at(*d['at']) for d in facts.get('remove', [])]
+    if not fr.site.get('hazy'):   # 地下街畫的是地下範圍，不是地上建物
+        gone += [b['g'].representative_point() for b in B if '地下街' in b['name'] or '地下停車' in b['name']]
     B = [b for b in B if not any(b['g'].distance(p) < .5 for p in gone)]
-    kept = [b for b in B if b['src'] not in GUESS]
-    guess = [b for b in B if b['src'] in GUESS]
+    # 沒有開放門牌的縣市切不出街屋：猜測的房屋留著，只上色並拿掉影像上明顯不是房子的
+    doors_open = bool(fr.site.get('addresses'))
+    soft = (lambda b: b['src'] in GUESS) if doors_open else (lambda b: False)
+    kept = [b for b in B if not soft(b)]
+    guess = [b for b in B if soft(b)]
 
-    school = [fr.local(shape(f['geometry'])).buffer(0) for f in fr.load('school.geojson')['features']]
-    campus = unary_union(school)
+    school = [fr.local(shape(f['geometry'])).buffer(0) for f in fr.load('school.geojson')['features']] if fr.site.get('school') else []
+    campus = unary_union(school) if school else Polygon()
     streets = [l.buffer(min(WIDTH[p['highway']], 16) / 2 * .8, cap_style=2) for p, l in roads if p['highway'] != 'service']
     known = [b for b in kept if b['src'] == 'ov_osm' and b.get('f') and 5 <= b['f'] <= 14 and 300 < b['g'].area < 3500]
-    dark, sun, az, cot = find_sun(fr, L, known)
+    if len(known) < 8:
+        known = [b for b in kept if b['src'].startswith(('ov_osm', 'ov_shi', 'tc114', 'v4_permit')) and 14 <= b['h'] <= 50 and 200 < b['g'].area < 4000][:80]
+    dark, sun, az, cot = find_sun(fr, L, known[:120])
     cast = fr.mask([shadow(b['g'], min(b['h'], 60), sun) for b in kept + guess])
     water = fr.mask([fr.local(shape(f['geometry'])).buffer(0) for f in fr.layers('osm.json', 'water')])
 
     # 綠地、樹冠、屋頂樣子
     std = np.sqrt(np.maximum(0, nd.uniform_filter(a[..., 1] ** 2, 5) - nd.uniform_filter(a[..., 1], 5) ** 2))
-    green = (gr > .155) & (L < 112) & ~water
-    leafy = green & (~cast | (gb > .0))
+    green = ((gr > .155) & (L < 112) if leaf is None else leaf) & ~water
+    leafy = green & (~cast | (gb > .0)) if leaf is None else green & (L < 118)
     roofish = ((L > 118) | (gr < .05)) & ~green
 
     real = fr.mask([b['g'] for b in kept])
@@ -275,7 +313,7 @@ def main(name):
     blocks = merge_blocks(guess, a)
     btree = STRtree([b['g'] for b in blocks]) if blocks else None
     doors, inside_real = [], 0
-    for d in fr.load('addr.json'):
+    for d in fr.load('addr.json') if doors_open else []:
         p = fr.xy(d['lon'], d['lat'])
         q = Point(*p)
         if not fr.zone.contains(q) or campus.buffer(-3).contains(q):
@@ -309,14 +347,14 @@ def main(name):
         houses.append(dict(g=l['g'], f=f, known=known_f))
     for b in blocks:
         houses.append(dict(g=b['g'], f=max(1, round(b['h'] / STOREY)), known=True, block=True))
-    cover = [b['g'] for b in kept] + [h['g'] for h in houses] + streets + [campus]
+    cover = [b['g'] for b in kept if not b['g'].is_empty] + [h['g'] for h in houses] + streets + [campus]
     extra = fill_ins(guess, dict(g=cover, tree=STRtree(cover), look=look), None)
     for b in extra:
         k = seed(round(b['g'].centroid.x), round(b['g'].centroid.y))
         houses.append(dict(g=b['g'], f=int(np.clip(round(b['h'] / STOREY), 1, 7 if b['g'].area > 160 else 4)), known=False))
 
     # 屋頂色：輪廓內縮後取中位數，拉回正射影像被壓低的對比
-    white = np.mean(ASPHALT) - np.array(ASPHALT)   # 柏油當作中性灰，扣掉空氣的藍色調
+    paint, white = (a, np.mean(ASPHALT) - np.array(ASPHALT)) if leaf is None else (grey, 0)   # 柏油當作中性灰，扣掉空氣的藍色調
     lo, hi = np.percentile(L, 4), np.percentile(L, 99.2)
     def roof(g):
         q = g.buffer(-1.2)
@@ -325,13 +363,15 @@ def main(name):
         x1, y0 = fr.px(q.bounds[2], q.bounds[3])
         s = (slice(max(0, int(y0)), int(y1) + 1), slice(max(0, int(x0)), int(x1) + 1))
         m = small_mask(q, fr, s)
-        px = a[s][m]
+        px = paint[s][m]
         if len(px) < 6:
             return None, 0
         lit = px[~cast[s][m]]                       # 落在別棟影子裡的不算
         px = lit if len(lit) > len(px) * .25 else px
         lum = px @ [.299, .587, .114]
         px = px[lum >= np.percentile(lum, 35)]      # 女兒牆的影子與水塔也不算
+        if not len(px):
+            return None, float(green[s][m].mean())
         t = (np.median(px, 0) + white - lo * .55) / (hi - lo * .55)
         mean = t.mean()
         t = max(.16, mean) + np.clip((t - mean) * 1.35, -.22, .28)
@@ -339,12 +379,21 @@ def main(name):
     edits = []
     fixes = [(at(*e['at']), e) for e in facts.get('buildings', [])]
     dropped, used = [], []
+    courts = unary_union([fr.local(shape(f['geometry'])).buffer(0) for f in fr.layers('osm.json', 'landuse') if f['properties'].get('leisure') in ('pitch', 'track')])
     for b in kept:
         c, g = roof(b['g'])
         p = b['g'].representative_point()
         e = next((e for q, e in fixes if b['g'].contains(q) and not e.get('high')), None)
         # 沒有名字、整片是樹或草的估計輪廓不可信
-        if e is None and b['src'] == 'ov_est' and g > .72:
+        if e is None and b['src'] in ('ov_est', *GUESS) and g > .72:
+            dropped.append(b)
+            continue
+        # 球場上沒有名字的估計小輪廓，多半是把場地看成房子
+        if e is None and leaf is not None and not b.get('name') and b['src'] == 'ov_est' and b['g'].area < 600 and b['g'].intersection(courts).area > .8 * b['g'].area:
+            dropped.append(b)
+            continue
+        # 貼著圖磚切線、占地很小卻很高的，是大樓被切剩的碎片；臺中的官方輪廓不算
+        if e is None and leaf is not None and b.get('cut') and not b.get('piece') and b['h'] > 40 and b['g'].area < 90:
             dropped.append(b)
             continue
         r = dict(at=[round(p.x, 1), round(p.y, 1)])
@@ -361,7 +410,7 @@ def main(name):
             used.append(e['name'])
             if not b.get('piece'):
                 r['at'] = [round(v, 1) for v in fr.xy(*e['at'])]
-            r.update({k: e[k] for k in ('name', 'h', 'f', 'wall', 'window', 'roof', 'high') if k in e})
+            r.update({k: e[k] for k in ('name', 'h', 'f', 'min_h', 'wall', 'window', 'roof', 'high') if k in e})
         edits.append(r)
     solids = [b['g'] for b in kept if not any(b is d for d in dropped)] + [h['g'] for h in houses]
     out_houses = []
@@ -370,11 +419,36 @@ def main(name):
         ring = list(h['g'].exterior.coords)[:-1]
         out_houses.append([h['f'], int(h['known']), '%02x%02x%02x' % tuple(c or (140, 138, 132)), [round(v * 10) for p in ring for v in p]])
 
+    # 影子分不出樓高對錯（已核對的 33 棟量過，正確與加倍的樓高大幅重疊），高樓只列清單給人核對
+    seen = [q for q, e in fixes]
+    tall = [(round(h), n, src, round(g.area), [round(fr.lon + g.centroid.x / fr.kx, 6), round(fr.lat + g.centroid.y / fr.ky, 6)])
+            for g, h, n, src in [(b['g'], b['h'], b.get('name') or '', b['src']) for b in kept if not any(b is d for d in dropped)] + [(h['g'], h['f'] * STOREY, '', 'lot') for h in houses]
+            if h >= 60 and not any(g.contains(q) for q in seen)]
+
+    # 待核對清單：校舍，以及校外的大建物與高樓。名字借同位置的 Overture 輪廓
+    todo = []
+    for b in kept:
+        g, inside = b['g'], campus.contains(b['g'].representative_point())
+        if any(b is d for d in dropped) or not (inside and g.area > 200 or g.area > 1800 or b['h'] >= 45):
+            continue
+        n = b['name']
+        c = g.representative_point()
+        todo.append(['校內' if inside else '校外', n, b.get('f') or '', round(b['h'], 1), b['src'], round(g.area), round(fr.lon + c.x / fr.kx, 6), round(fr.lat + c.y / fr.ky, 6), '已核對' if any(g.contains(q) for q in seen) else ''])
+    with open(fr.dir / 'review.csv', 'w', encoding='utf-8-sig', newline='') as fh:
+        w = csv.writer(fh)
+        w.writerow(['位置', '名稱', '樓層', '高度', '來源', '面積', '經度', '緯度', '核對'])
+        w.writerows(sorted(todo, key=lambda r: (r[0], -r[5])))
+
     # 樹：綠色減去影子、屋頂、水面與草坪
     built = fr.mask([g.buffer(.4) for g in solids])
     lawn = fr.mask([Polygon(q.exterior) for f in fr.layers('osm.json', 'landuse') if f['properties'].get('leisure') in ('pitch', 'track') for q in polys(fr.local(shape(f['geometry'])).buffer(0))])   # 跑道中間也算
     rough = nd.uniform_filter(std, 9)
-    canopy = nd.binary_opening(leafy & ~built & ~lawn & (rough > 1.7), iterations=1)
+    crown = rough > 1.7
+    if leaf is not None:   # 草坪與田也是綠的：受光時比樹冠亮，紋理也平
+        flat = fr.mask([Polygon(q.exterior) for f in fr.layers('osm.json', 'landuse') if f['properties'].get('landuse') in ('farmland', 'grass', 'meadow', 'orchard', 'plant_nursery', 'farmyard', 'allotments') or f['properties'].get('natural') in ('grassland',) for q in polys(fr.local(shape(f['geometry'])).buffer(0))])
+        bright = nd.uniform_filter((L - np.mean(DARK)) / (np.mean(LIT) - np.mean(DARK)), 7)
+        crown = np.where(flat, (bright < .31) | (bright < .42) & (rough > 6), (bright < .31) | (bright < .62) & (rough > 2.6))
+    canopy = nd.binary_opening(leafy & ~built & ~lawn & crown, iterations=1)
     T = crowns(canopy, None)
     trees = []
     for x, y, r in T:
@@ -383,8 +457,11 @@ def main(name):
 
     # 地面：1 公尺一格，0 不改 1 鋪面 2 綠地 3 裸土
     soil = (gr < -.035) & (L > 95) & ~built
-    soft = green & (~cast | trees_solid) | nd.binary_dilation(canopy, iterations=2)
+    soft = green & (~cast | trees_solid | (leaf is not None)) | nd.binary_dilation(canopy, iterations=2)
     kind = np.where(soft, 2, np.where(soil, 3, 1)).astype(np.uint8)
+    if leaf is not None:   # 林地與溼地裡偏暗的水面和樹蔭，不當成鋪面
+        wild = fr.mask([fr.local(shape(f['geometry'])).buffer(0) for f in fr.layers('osm.json', 'landuse') if f['properties'].get('natural') in ('wood', 'wetland', 'scrub', 'grassland') or f['properties'].get('landuse') == 'forest'])
+        kind[wild & (kind == 1) & (L < 105)] = 2
     kind[built] = 1
     kind = np.stack([nd.uniform_filter((kind == k).astype(np.float32), 5) for k in (1, 2, 3)]).argmax(0) + 1
     kind = kind.astype(np.uint8)
@@ -395,27 +472,30 @@ def main(name):
     buf = io.BytesIO()
     im.save(buf, 'PNG', optimize=True, bits=2)
 
+    def foot(lonlat):   # 塔樓要落在圖磚實際有的那一塊上，網站才找得到裙樓
+        q = at(*lonlat)
+        b = next((b for b in kept if b['g'].contains(q)), None)
+        q = b['piece'] if b and b.get('piece') else q
+        return [round(q.x, 1), round(q.y, 1)]
     doc = dict(
         id=name, title=fr.site['title'], center=[fr.lon, fr.lat], metres=[fr.kx, fr.ky], extent=[round(fr.X, 1), round(fr.Y, 1)],
-        guess=list(GUESS), storey=STOREY,
+        guess=list(GUESS) if doors_open else [], storey=STOREY,
         note=dict(observed='屋頂顏色、樹冠位置與鋪面範圍：判讀內政部國土測繪中心正射影像（WMTS PHOTO2），影像本身未收錄',
-                  mapped='校舍輪廓：© OpenStreetMap contributors（ODbL）與 Overture Maps；校區範圍：內政部國土測繪中心各級學校範圍圖；街屋臨街位置：縣市門牌坐標（政府資料開放授權條款第 1 版）',
+                  mapped='{0}輪廓：© OpenStreetMap contributors（ODbL）與 Overture Maps；{1}街屋臨街位置：縣市門牌坐標（政府資料開放授權條款第 1 版）'.format(*(('校舍', '校區範圍：內政部國土測繪中心各級學校範圍圖；') if fr.site.get('school') else ('建物', ''))) if doors_open else '建物輪廓：© OpenStreetMap contributors（ODbL）與 Overture Maps；其餘沿用圖磚',
                   inferred='街屋進深、沒有樓層門牌的街屋樓數為推估；houses 第二欄為 1 的樓數有依據'),
         remove=[[round(d['g'].representative_point().x, 1), round(d['g'].representative_point().y, 1)] for d in dropped] + [[round(p.x, 1), round(p.y, 1)] for p in gone],
         high=[dict({k: e[k] for k in ('name', 'h', 'f', 'wall', 'window') if k in e}, at=[round(v, 1) for v in fr.xy(*e['at'])]) for e in facts.get('buildings', []) if e.get('high')],
-        add=[dict({k: v for k, v in e.items() if k not in ('ring', 'base')}, base=[round(v, 1) for v in fr.xy(*e['base'])], ring=[[round(v, 1) for v in fr.xy(*p)] for p in e['ring']]) for e in facts.get('towers', [])],
+        add=[dict({k: v for k, v in e.items() if k not in ('ring', 'base')}, base=foot(e['base']), ring=[[round(v, 1) for v in fr.xy(*p)] for p in e['ring']]) for e in facts.get('towers', [])],
         edits=edits, houses=out_houses, trees=trees, ground=base64.b64encode(buf.getvalue()).decode())
     dst = ROOT / 'web/campuses' / f'{name}.json'
     text = json.dumps(doc, ensure_ascii=False, separators=(',', ':'))
     dst.write_text(text)
-    idx = dst.parent / 'index.json'
-    rows = [r for r in (json.loads(idx.read_text()) if idx.exists() else []) if r['id'] != name] + [dict(id=name, title=fr.site['title'], short=fr.site['short'], box=fr.site['bbox'])]
-    idx.write_text(json.dumps(sorted(rows, key=lambda r: r['id']), ensure_ascii=False, indent=1) + '\n')
-    zone_guess = len(guess)
-    print(f'{name} 太陽 {az}° 影長比 {cot:.2f}；沿用輪廓 {len(edits)}、剔除 {len(dropped)}；猜測 {zone_guess} 棟 → 街屋 {len(lots)}、大樓 {len(blocks)}；門牌 {len(doors) + inside_real}（已有輪廓 {inside_real}）；樹 {len(T)}；{len(text) / 1024:.0f} KB')
+    print('  被規則拿掉的測繪輪廓（應該很少，逐筆看影像）：', [(b['src'], round(b['h']), round(b['g'].area)) for b in dropped if b['src'] not in ('ov_est', *GUESS)])
+    print(f'{name} 太陽 {az}° 影長比 {cot:.2f}；沿用輪廓 {len(edits)}、剔除 {len(dropped)}；猜測 {len(guess)} 棟 → 街屋 {len(lots)}、大樓 {len(blocks)}；門牌 {len(doors) + inside_real}（已有輪廓 {inside_real}）；樹 {len(T)}；{len(text) / 1024:.0f} KB')
     print('  補中段', len(extra), '；補回切半', [r.get('name', r['at']) for r in edits if 'rings' in r])
     print('  核對表沒對到輪廓：', [e['name'] for e in facts.get('buildings', []) if e['name'] not in used and not e.get('high')])
     print('  門牌樓層高得不合理、已改用同排樓層，請核對：', [(d['road'], d['lane'], d['no'], f) for d, f in odd])
+    print('  60 公尺以上、尚未核對：', *('\n    ' + ' '.join(map(str, d)) for d in sorted(tall, key=lambda d: -d[0])))
     return fr, a, doc
 
 
@@ -431,5 +511,34 @@ def small_mask(g, fr, s):
     return np.asarray(im)[:min(h, fr.h - s[0].start), :min(w, fr.w - s[1].start)]
 
 
+def index():
+    """網站讀的清單，以實際存在的資料檔為準。"""
+    d = ROOT / 'web/campuses'
+    sites = json.loads((ROOT / 'scripts/campus/sites.json').read_text())
+    ids = sorted(q.stem for q in d.glob('*.json') if q.stem != 'index')
+    rows = [dict(id=k, title=sites[k]['title'], short=sites[k]['short'], box=sites[k]['bbox']) for k in ids]
+    (d / 'index.json').write_text(json.dumps(rows, ensure_ascii=False, indent=1) + '\n')
+    (d / 'files.js').write_text('// scripts/campus/build.py 產生\nexport const files = {\n' + ''.join(f"  '{k}': () => import('./{k}.json', {{ with: {{ type: 'json' }} }}),\n" for k in ids) + '};\n')
+
+
+def quiet(name):
+    """批次時各站的報告寫進 work/campus/<代號>/report.txt，畫面只留第一行。"""
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            main(name)
+    except Exception:
+        out.write(name + ' 失敗\n' + traceback.format_exc())
+    (ROOT / 'work/campus' / name / 'report.txt').write_text(out.getvalue())
+    return out.getvalue()
+
+
 if __name__ == '__main__':
-    main(sys.argv[1])
+    todo = sys.argv[1:]
+    if len(todo) == 1:
+        main(todo[0])
+    else:
+        with ProcessPoolExecutor(3) as ex:
+            for text in ex.map(quiet, todo):
+                print(text.strip().split("\n")[-1 if "失敗" in text else 0], flush=True)
+    index()

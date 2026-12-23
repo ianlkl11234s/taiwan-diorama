@@ -3644,7 +3644,7 @@ function updateCredits() {
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     towns.length ? `山城：${towns.some((t) => t.doc.houses.length) ? '房屋位置與' : ''}屋頂色系判讀自內政部國土測繪中心正射影像（2024／2025 年）。樓層與屋頂形式為推估，石階、燈籠與墓座造型為示意。` : null,
-    campuses.length ? `${campuses.map((c) => c.short).join('、')}周邊：街屋依縣市門牌坐標（政府資料開放授權條款第 1 版）切分，校區範圍為內政部國土測繪中心各級學校範圍圖，屋頂顏色、樹冠與鋪面判讀自正射影像。校舍樓層依校方清冊，街屋進深與多數樓層為推估。` : null,
+    campuses.length ? `${campuses.map((c) => c.short).join('、')}周邊：屋頂顏色、樹冠與鋪面判讀自內政部國土測繪中心正射影像。${campuses.some((c) => c.doc.houses.length) ? '街屋依縣市門牌坐標（政府資料開放授權條款第 1 版）切分，進深與多數樓層為推估。' : ''}${campuses.some((c) => c.doc.note.mapped.includes('校區範圍')) ? '校區範圍為國土測繪中心各級學校範圍圖。' : ''}有公開資料可查的校舍與站體已核對樓層，其餘沿用圖資。` : null,
     placePlan?.has('smelter') ? '水湳洞選煉廠遺址：平面量自內政部國土測繪中心正射影像，高度由維基共享資源照片（CC BY-SA 4.0）反算，西北側廠房高度為推估。' : null,
     tint ? '城市風格的自然地景採用 ESA WorldCover 2021 S2 RGBNIR 區域均色（約 5 公里，CC BY 4.0），僅示意地表與水色。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
     src.optical ? src.optical.label+' · '+src.optical.license : null,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """抓一所大學周邊的輸入資料，放進 work/campus/<代號>/（不進 git）。已有的檔案不重抓。
 
-用法：python3 scripts/campus/fetch.py ncku
+用法：python3 scripts/campus/fetch.py ncku [其他代號…]，或 all
 需要：pmtiles、tippecanoe-decode（Homebrew），Python 的 pyproj、geopandas、shapely、Pillow、duckdb。
 
   buildings.json  目前圖磚裡的建物（data-sources.json 指定的版本）
@@ -44,27 +44,33 @@ def tiles(site, out):
         dst.write_bytes(subprocess.run(['tippecanoe-decode', '-z14', '-Z14', str(pm)], check=True, capture_output=True).stdout)
 
 
-def outlines(site, out):
-    dst = out / 'outlines.json'
-    if dst.exists():
+def outlines(names):
+    """幾個地點一起查，只掃一次雲端檔案。"""
+    want = {k: SITES[k]['bbox'] for k in names if not (ROOT / 'work/campus' / k / 'outlines.json').exists()}
+    if not want:
         return
     import duckdb
-    w, s, e, n = site['bbox']
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs; SET s3_region='us-west-2'; SET threads=4")
-    rows = []
+    hit = lambda x0, y0, x1, y1, b: x0 < b[2] + PAD and x1 > b[0] - PAD and y0 < b[3] + PAD and y1 > b[1] - PAD
+    where = ' OR '.join(f'(bbox.xmin < {e + PAD} AND bbox.xmax > {w - PAD} AND bbox.ymin < {n + PAD} AND bbox.ymax > {s - PAD})' for w, s, e, n in want.values())
+    rows = {k: [] for k in want}
     for kind in ('building', 'building_part'):
-        rows += [dict(kind=kind, name=a, h=b, f=c, min_h=d, geometry=json.loads(g)) for a, b, c, d, g in con.execute(f'''
-            SELECT names.primary, height, num_floors, min_height, ST_AsGeoJSON(geometry)
+        for a, b, c, d, g, *box in con.execute(f'''
+            SELECT names.primary, height, num_floors, min_height, ST_AsGeoJSON(geometry), bbox.xmin, bbox.ymin, bbox.xmax, bbox.ymax
             FROM read_parquet('s3://overturemaps-us-west-2/release/{OVERTURE}/theme=buildings/type={kind}/*', hive_partitioning=1)
-            WHERE bbox.xmin < {e + PAD} AND bbox.xmax > {w - PAD} AND bbox.ymin < {n + PAD} AND bbox.ymax > {s - PAD}''').fetchall()]
-    dst.write_text(json.dumps(rows, ensure_ascii=False))
-    print('輪廓', len(rows), '分段', sum(r['kind'] != 'building' for r in rows))
+            WHERE bbox.xmin < 122.2 AND bbox.xmax > 118 AND bbox.ymin < 26.5 AND bbox.ymax > 21.8 AND ({where})''').fetchall():
+            for k, q in want.items():
+                if hit(*box, q):
+                    rows[k].append(dict(kind=kind, name=a, h=b, f=c, min_h=d, geometry=json.loads(g)))
+    for k, r in rows.items():
+        (ROOT / 'work/campus' / k).mkdir(parents=True, exist_ok=True)
+        (ROOT / 'work/campus' / k / 'outlines.json').write_text(json.dumps(r, ensure_ascii=False))
 
 
 def school(site, out):
     dst = out / 'school.geojson'
-    if dst.exists():
+    if dst.exists() or not site.get('school'):   # 車站沒有校區
         return
     import geopandas as gpd
     from shapely.geometry import box
@@ -110,7 +116,7 @@ def door_url(spec):
 
 def addresses(site, out):
     dst = out / 'addr.json'
-    if dst.exists():
+    if dst.exists() or not site.get('addresses'):   # 有些縣市沒有開放門牌
         return
     from pyproj import Transformer
     back = Transformer.from_crs(4326, 3826, always_xy=True)
@@ -119,13 +125,13 @@ def addresses(site, out):
     x0, y0 = back.transform(w - PAD, s - PAD)
     x1, y1 = back.transform(e + PAD, n + PAD)
     pts = {}
-    src = get(door_url(site['addresses']), out / 'addresses.csv')
+    src = get(door_url(site['addresses']), out.parent / f"addresses-{site['addresses']['dataset']}-{site['addresses'].get('match', '')}.csv", 200)
     head = src.open('rb').read(4000)
-    enc = 'utf-8-sig' if '座標' in head.decode('utf-8', 'ignore') or b'x_3826' in head else 'cp950'
+    enc = 'utf-8-sig' if re.search('[坐座]標', head.decode('utf-8', 'ignore')) or b'x_3826' in head else 'cp950'
     with src.open(encoding=enc, errors='replace') as f:
         rows = csv.DictReader(f)
         # 各縣市欄名不同；新竹市只有一欄完整地址
-        want = dict(x='橫座標|x_3826', y='縱座標|y_3826', road='街路段|street|^地址$', lane='^巷$|^lane$', alley='^弄$|^alley$', no='^號$|^number$')
+        want = dict(x='橫[坐座]標|x_3826', y='縱[坐座]標|y_3826', road='街、?路段|street|^地址$', place='^地區$', lane='^巷$|^lane$', alley='^弄$|^alley$', no='^號樓?$|^number$')
         col = {k: next((c for c in rows.fieldnames if re.search(t, c)), None) for k, t in want.items()}
         if not (col['x'] and col['y'] and col['road']):
             sys.exit(f'門牌欄位認不得：{rows.fieldnames}')
@@ -137,7 +143,7 @@ def addresses(site, out):
             if not (x0 < x < x1 and y0 < y < y1):
                 continue
             if col['no']:
-                road, lane, no = r[col['road']], (r[col['lane']] or '') + (r[col['alley']] or ''), r[col['no']] or ''
+                road, lane, no = r[col['road']] or col['place'] and r[col['place']] or '', (r[col['lane']] or '') + (r[col['alley']] or ''), r[col['no']] or ''
             else:
                 road, lane, no = re.match('(.*?(?:路|街|大道)(?:.段)?|)((?:[^號]*[巷弄])?)(.*)', r[col['road']]).groups()
             p = pts.setdefault((round(x, 1), round(y, 1)), dict(x=x, y=y, road=road, lane=lane, no=None, floor=0, units=0))
@@ -196,12 +202,14 @@ def photo(site, out, z=19):
 
 
 if __name__ == '__main__':
-    name = sys.argv[1]
-    site, out = SITES[name], ROOT / 'work/campus' / name
-    out.mkdir(parents=True, exist_ok=True)
-    def timed(step):
-        t = time.time()
-        step(site, out)
-        print(step.__name__, f'{time.time() - t:.0f}s', flush=True)
-    with ThreadPoolExecutor(3) as ex:   # 五份來源互不相依
-        list(ex.map(timed, (tiles, outlines, school, addresses, photo)))
+    names = list(SITES) if sys.argv[1:] == ['all'] else sys.argv[1:]
+    t = time.time()
+    with ThreadPoolExecutor(1) as cloud, ThreadPoolExecutor(3) as ex:
+        far = cloud.submit(outlines, names)
+        for name in names:   # 一個地點接一個，四份來源同時抓
+            out = ROOT / 'work/campus' / name
+            out.mkdir(parents=True, exist_ok=True)
+            list(ex.map(lambda step: step(SITES[name], out), (tiles, school, addresses, photo)))
+            print(name, f'{time.time() - t:.0f}s', flush=True)
+        far.result()
+    print('完成', f'{time.time() - t:.0f}s')

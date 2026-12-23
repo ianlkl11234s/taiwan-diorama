@@ -7,7 +7,7 @@
   {"id": "agora-garden", "name": "陶朱隱園", "kind": "agora", "where": "臺北市信義區", "at": [121.57038, 25.03853], "radius_m": 45},
   {"id": "cks-memorial", "name": "中正紀念堂", "kind": "cks", "where": "臺北市中正區", "at": [121.52152, 25.03481], "radius_m": 90, "color": "#2b4f80"},
   {"id": "presidential-office", "name": "總統府", "kind": "presidential", "where": "臺北市中正區", "at": [121.51197, 25.03999], "radius_m": 95, "color": "#a44b3c"},
-  {"id": "taipei-main-station", "name": "臺北車站", "kind": "station_gable", "where": "臺北市中正區", "at": [121.51705, 25.04752], "radius_m": 100, "color": "#4e5964"},
+  {"id": "taipei-main-station", "name": "臺北車站", "kind": "station_gable", "where": "臺北市中正區", "at": [121.51705, 25.04752], "radius_m": 100, "color": "#a35a4c"},
   {"id": "grand-hotel", "name": "圓山大飯店", "kind": "palace", "where": "臺北市中山區", "at": [121.52625, 25.07855], "radius_m": 95, "color": "#b0322b"},
   {"id": "tpac", "name": "臺北表演藝術中心", "kind": "tpac", "where": "臺北市士林區", "at": [121.52435, 25.08520], "radius_m": 75, "color": "#d8dde3"},
   {"id": "taichung-opera", "name": "臺中國家歌劇院", "kind": "opera", "where": "臺中市西屯區", "at": [120.64039, 24.16287], "radius_m": 85},

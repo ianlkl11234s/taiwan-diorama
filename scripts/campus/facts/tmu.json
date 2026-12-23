@@ -1,0 +1,6 @@
+{
+ "note": "樓層各附來源網址；沒列的校舍沿用圖磚值。",
+ "buildings": [
+  {"name": "台北醫學大學教研大樓", "at": [121.562188, 25.026583], "f": 10, "src": "https://history.tmu.edu.tw/portfolio-item/%E6%95%99%E7%A0%94%E5%A4%A7%E6%A8%93/"}
+ ]
+}

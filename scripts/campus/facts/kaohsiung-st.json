@@ -1,0 +1,16 @@
+{
+ "buildings": [
+  {
+   "name": "高雄車站天棚",
+   "at": [
+    120.304021,
+    22.639442
+   ],
+   "h": 9.5,
+   "min_h": 6.5,
+   "window": 0,
+   "src": "https://www.bella.tw/articles/design&gadget/46551",
+   "basis": "報導載淨高 6 公尺以上，板厚為估計"
+  }
+ ]
+}
