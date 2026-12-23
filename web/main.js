@@ -2261,7 +2261,7 @@ function waterMaterial(st) {
     uShoreC: { value: new THREE.Color(w.shore || '#ffffff') },
     uShoreI: { value: w.shoreI ?? 0.3 },
     uSheenC: { value: new THREE.Color(w.sheen || '#ffd199') },
-    uSheenI: { value: w.sheenI ?? 0.0 }, uSkyKeep: waterSky, uNightSky: { value: scene.background }, uWaterDark: waterDark, uLights: groundUniforms.uLights,
+    uSheenI: { value: w.sheenI ?? 0.0 }, uSkyKeep: waterSky, uNightSky: { value: scene.background }, uWaterDark: waterDark, uLights: groundUniforms.uLights, uOutdoor: outdoor,
   };
   // 湖面與河面的細波。完全平滑的水只會映出一塊圓形燈斑；有了細波，反光才會碎成一道波光。
   // 波紋小於像素時不再擾動法線，改成等量的粗糙度，轉動時不會閃。
@@ -2279,7 +2279,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vMeshDepth = aDepth; vMeshShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uSkyKeep; uniform vec3 uNightSky; uniform float uWaterDark; uniform sampler2D uLights; uniform vec3 uSeaWind; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uSkyKeep; uniform vec3 uNightSky; uniform float uWaterDark, uOutdoor; uniform sampler2D uLights; uniform vec3 uSeaWind; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float vDepth=vMeshDepth, vShore=vMeshShore;
         ${lakeMap ? `
@@ -2387,6 +2387,12 @@ function waterMaterial(st) {
       .replace('#include <opaque_fragment>', `
         if (uPondDistrict) outgoingLight -= (reflectedLight.directSpecular + reflectedLight.indirectSpecular) * (0.88 * farmWater);
         ${LAB.clear ? '// 雲遮住太陽時，水面沒有銳利的陽光碎光。\n        outgoingLight -= reflectedLight.directSpecular * max(0.92 * uRain, 0.80 * uCloud);' : ''}
+        // 暖光直接加在青色的水上會中和成死白。波光越強，越蓋過水色，並壓住亮度留下陽光的顏色。
+        if (uOutdoor > 0.0) {
+          float glint = dot(reflectedLight.directSpecular, vec3(0.2126, 0.7152, 0.0722)), seen = uOutdoor * (1.0 - max(0.92 * uRain, 0.80 * uCloud)), cover = glint / (glint + 0.9);
+          vec3 tint = reflectedLight.directSpecular / max(glint, 1e-4);
+          outgoingLight = mix(outgoingLight, (outgoingLight - reflectedLight.directSpecular) * (1.0 - 0.85 * cover) + tint * tint * 1.15 * cover, seen);
+        }
         #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, uPondDistrict ? 0.43 : 0.38, farmWater);
@@ -2435,7 +2441,7 @@ function waterMaterial(st) {
       sh.fragmentShader='uniform sampler2D uLakeDistance; varying float vInland;\n'+sh.fragmentShader;
     }
   };
-  m.customProgramCacheKey = () => 'water-v13-' + (lakeMap ? 'inland-' : '') + st.id;
+  m.customProgramCacheKey = () => 'water-v15-' + (lakeMap ? 'inland-' : '') + st.id;
   return m;
 }
 
@@ -3480,10 +3486,14 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   if (film) fogFar.copy(untone(fogCol, p.exposure, true));
   key.color.copy(new THREE.Color(p.sun));
   if (st.id === 'city') key.color.lerp(new THREE.Color('#96c6ff'), nightK);
-  key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK);
+  // 雲層會擋掉大部分直射光，改由整片天空照亮；戶外光影下影子要跟著變淡，牆面不留金色日照。
+  const veil = skyOn ? (1 - nightK) * Math.min(1, Math.max(cloudK * 0.75, rainK)) : 0;
+  if (veil) key.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(luma(key.color)), 0.8 * veil);
+  key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK) * (1 - 0.72 * veil);
   rim.position.set(-dir.x * 5, 2.5, -dir.z * 5);
   rim.color.copy(new THREE.Color(p.rim));
-  rim.intensity = p.rimI * (1 - 0.25 * rainK);
+  // 輪廓補光打在太陽的反方向，戶外沒有這盞燈：它會在水面上映出一片方向錯誤的白色波光。
+  rim.intensity = skyOn ? 0 : p.rimI * (1 - 0.25 * rainK);
   if (p.fillI) {
     const fa = THREE.MathUtils.degToRad(p.fillAz), fe = THREE.MathUtils.degToRad(p.fillEl ?? 32);
     fill.position.set(Math.cos(fe) * Math.sin(fa) * 6, Math.sin(fe) * 6, -Math.cos(fe) * Math.cos(fa) * 6);
@@ -3493,7 +3503,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   fill.intensity = (p.fillI || 0) * (1 - 0.3 * rainK);
   hemi.color.copy(new THREE.Color(p.sky));
   hemi.groundColor.copy(new THREE.Color(p.gnd));
-  hemi.intensity = p.hemiI * (1 + 0.14 * cloudK - 0.12 * rainK);
+  hemi.intensity = p.hemiI * (1 + 0.14 * cloudK - 0.12 * rainK) * (1 + 0.55 * veil) + (skyOn ? 0.35 * p.rimI * (1 - 0.25 * rainK) : 0);
   scene.environmentIntensity = p.env * (1 - 0.2 * rainK);
   if (skyOn) {
     const moved = 0.62 * hemi.intensity, el0 = sunAt(tTime).el;
@@ -3542,7 +3552,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     floor.material.color.set(st.floor.color).multiplyScalar(p.floorK * (1 - 0.12 * rainK));
     if (st.id === 'city') floor.material.color.lerp(new THREE.Color('#55769b'), nightK);
   }
-  const shWeather = 1 - 0.30 * cloudK - 0.25 * rainK;
+  const shWeather = (1 - 0.30 * cloudK - 0.25 * rainK) * (1 - 0.5 * veil);
   shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
   bakedShadow.material.color.copy(lerpC('#7d776d', '#03060c', nightK));
   bakedShadow.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
