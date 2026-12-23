@@ -1,6 +1,8 @@
 // 幾何：高程取樣、頂面地形、四面剖面側牆、索引化 TypedArray 建物合併網格、代表性地標與橋梁、深淺水體、樹、AO 預烤與 2D 建物快速點選。
 // 座標約定（全專案一致）：資料包是 x＝東、y＝北（公尺，原點在中心）。
 // Three.js 世界：X＝東、Y＝上、Z＝南（所以 z = -y）。1 單位 = 1 km（S = 0.001）。
+import { arcadeWall } from './arcade.js';
+import { lowRoof } from './lowroof.js';
 import { waterSupport } from './gen/worldcover.js';
 import * as THREE from 'three';
 import { LANDMARK_BUILDERS, BRIDGE_BUILDERS, T101, hexToRgb01 } from './landmarks-geo.js';
@@ -226,6 +228,7 @@ function tidalBanks(cg,water,roads,buildings,surf,shore,marine) {
   surf.tidalMargin={n:M,cells:margin};
 }
 
+// depth 可為函式：山路與鄉間道路沒有人行道，下切會在約 2 公尺的格網上形成鋸齒深溝。
 export function cutRoads(surf, mask, depth) {
   const { E, M, step, half, WL } = surf, W = mask.width, d = mask.data;
   const sea = surf.seaLevel;
@@ -237,7 +240,7 @@ export function cutRoads(surf, mask, depth) {
     const k = Math.min(1, Math.max(0, (r - 0.62) / 0.3));
     if (k <= 0 || !isNaN(WL[i * M + j])) continue;
     const e0 = E[i * M + j];
-    let e = e0 - depth * k;
+    let e = e0 - (typeof depth === 'function' ? depth(x, y) : depth) * k;
     if (sea !== null && e0 > sea + 0.3) e = Math.max(e, sea + 0.3);
     E[i * M + j] = e;
   }
@@ -956,6 +959,13 @@ function templeHall(sol, at, L, W, top, bid) {
 function templeRoof(sol, b, bid, top) {
   const r = b.rect, co = Math.cos(r.ang), si = Math.sin(r.ang);
   const at = (u, v, z) => [r.cx + u * co - v * si, r.cy + u * si + v * co, z];
+  // 佔地很大的廟多半是平頂大樓上立主殿與前殿，不會整片鋪滿瓦頂。
+  if (r.L * r.W > 900) {
+    const hall = (cv, L, W) => templeHall(sol, (u, v, z) => at(u, v + cv, z), L, W, top, bid);
+    hall(r.W * 0.14, Math.min(34, r.L * 0.6), Math.min(20, r.W * 0.36));
+    hall(-r.W * 0.26, Math.min(24, r.L * 0.4), Math.min(12, r.W * 0.2));
+    return;
+  }
   // 深長的平面：殿沿縱深排列，屋脊與正面平行；其餘沿短邊並列。
   const deep = r.L > r.W * 1.3 && r.W >= 9, span = deep ? r.L : r.W, wide = deep ? r.W : r.L;
   const n = Math.max(1, Math.min(4, Math.round(span / Math.max(11, Math.min(16, wide * 0.7))))), depth = span / n;
@@ -1009,12 +1019,16 @@ function ensureRect(b) {
 const DECOR_BID_BASE = 65000;
 const CARRIAGEWAY = -0.5;   // aH 標記：橋面行車道，微縮街景風格改用路面色
 
+// 騎樓所在的牆以兩端座標比對，輪廓反向或裁切後仍找得到同一面。
+const same = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < 1e-6;
+const onArcade = ({ p, q }, a, b) => (same(p, a) && same(q, b)) || (same(p, b) && same(q, a));
 export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], bridges: [] }) {
   const { E, N, half } = surf;
   const lim = half - 0.25;
   const estVerts = Math.max(32768, blds.length * 24);
   const sol = new Solids(estVerts);
-  const tops = new Float32Array(blds.length);
+  // tops 是最高點（含機房），roofZ 是屋面；水塔、設備與加蓋要站在屋面上。
+  const tops = new Float32Array(blds.length), roofZ = new Float32Array(blds.length);
   const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += (r[j][0] * r[i][1] - r[i][0] * r[j][1]); return a / 2; };
 
   blds.forEach((b, bid) => {
@@ -1023,32 +1037,36 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
     for (const [x, y] of rings[0]) { const g = sampleE(E, half, N, x, y); gmin = Math.min(gmin, g); gsum += g; cnt++; }
     let gmean = gsum / cnt, zb = gmin - 0.6, zt = gmean + b.h;
     if (b.min_h > 0) zb = gmean + b.min_h;
-    if (b.on !== undefined) { gmean = tops[b.on]; zb = tops[b.on] - 0.2; zt = tops[b.on] + b.h; }
-    tops[bid] = zt;
+    if (b.on !== undefined) { gmean = roofZ[b.on]; zb = roofZ[b.on] - 0.2; zt = roofZ[b.on] + b.h; }
+    tops[bid] = roofZ[bid] = zt;
 
     // 模組化代表性建築地標（台北 101、高雄 85、大巨蛋、中正紀念堂、陶朱隱園、國父紀念館、北藝、歌劇院、高流…）
     if (b.lm && LANDMARK_BUILDERS[b.lm]) {
       ensureRect(b);
       const accent = b.lm_color ? hexToRgb01(b.lm_color) : undefined;
-      tops[bid] = LANDMARK_BUILDERS[b.lm](sol, b, bid, gmin, gmean, accent);
+      tops[bid] = roofZ[bid] = LANDMARK_BUILDERS[b.lm](sol, b, bid, gmin, gmean, accent);
       return;
     }
 
     const fixed = rings.map((r, k) => { const ccw = area(r) > 0; return (k === 0) === ccw ? r : [...r].reverse(); });
+    const zw = b.low ? zt - b.low.low : zt;   // 斜屋頂的牆只到屋簷
     for (const r of fixed) {
       for (let i = 0; i < r.length; i++) {
         const [px, py] = r[i], [qx, qy] = r[(i + 1) % r.length];
         if (Math.hypot(qx - px, qy - py) < 1e-3) continue;
-        sol.quad([px, py, zb], [qx, qy, zb], [qx, qy, zt], [px, py, zt], bid, b.on !== undefined ? 0 : b.h, gmean);
+        if (b.arcade && r === fixed[0] && onArcade(b.arcade, r[i], r[(i + 1) % r.length])) { arcadeWall(sol, r[i], r[(i + 1) % r.length], zb, zt, b.arcade, bid, b.h, gmean); continue; }
+        sol.quad([px, py, zb], [qx, qy, zb], [qx, qy, zw], [px, py, zw], bid, b.on !== undefined ? 0 : b.h, gmean);
       }
     }
+    if (b.low) { lowRoof(sol, b.low, zt, bid, b.h, gmean); return; }
+    const flatTint = b.tint ? b.tint.map((v) => v - 2) : undefined;
     const contour = fixed[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = fixed.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
     for (let [a, bb, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       const A = all[a], B = all[bb], C = all[c];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) [bb, c] = [c, bb];
-      sol.tri([all[a].x, all[a].y, zt], [all[bb].x, all[bb].y, zt], [all[c].x, all[c].y, zt], bid, b.h, gmean);
+      sol.tri([all[a].x, all[a].y, zt], [all[bb].x, all[bb].y, zt], [all[c].x, all[c].y, zt], bid, b.h, gmean, flatTint);
     }
     if (b.t && b.rect && b.h <= 28 && b.rect.L * b.rect.W <= Math.abs(area(fixed[0])) * 1.45 &&
         pointInPoly(b.rect.cx,b.rect.cy,fixed)) templeRoof(sol, b, bid, zt);
@@ -1184,13 +1202,17 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
 
   // 頂樓水塔（圓柱 10 邊或方形）
   for (const [x, y, rr, hh, host, square] of feats.tanks || []) {
-    const bid = nid++, z0 = tops[host];
+    const bid = nid++, z0 = roofZ[host];
     if (square) { sol.frustum(x, y, 0.3, 2 * rr, 2 * rr, z0 - 0.1, z0 + hh, bid, 0, z0); continue; }
-    sol.ngonFrustum(x, y, 0, 10, rr, rr, z0 - 0.1, z0 + hh, bid, 0, z0);
+    // 不鏽鋼水塔：帶一點冷灰與深淺差，上面有淺錐頂。
+    const k = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, steel = k < 0.86 ? [0.40 + 0.16 * k, 0.43 + 0.16 * k, 0.455 + 0.16 * k] : [0.50, 0.48, 0.42];
+    sol.ngonFrustum(x, y, 0, 10, rr, rr, z0 - 0.1, z0 + hh, bid, 0, z0, steel);
+    sol.ngonFrustum(x, y, 0, 10, rr * 0.97, rr * 0.22, z0 + hh, z0 + hh + rr * 0.34, bid, 0, z0, steel.map((v) => v * 1.12));
   }
 
   const g = sol.geometry();
   g.userData.tops = tops;
+  g.userData.roofZ = roofZ;
   return g;
 }
 
@@ -1428,4 +1450,13 @@ export function bakeTerrainAO(surf, blds, exag, strength, geo) {
     col[(N - i) * M + j] = Math.round(ao * 255);
   }
   tex.needsUpdate = true;
+}
+
+// 資料把短橋的中段一律墊高 9 公尺，山路上十幾公尺的小橋會摺成尖塔。
+// 兩端都落地、60 公尺以內的車行橋改用行車坡度限制拱起；人行天橋、長橋與接到高架的路段照原值。載入時套用一次，橋面、標線與車輛共用同一份高度。
+export function deckRise(e) {
+  const rise = e.pts.map((p) => p[2] || 0), last = rise.length - 1;
+  if (e.foot || last < 1 || rise[0] > 0.5 || rise[last] > 0.5) return rise;
+  const at = [0]; for (let i = 1; i <= last; i++) at.push(at[i - 1] + Math.hypot(e.pts[i][0] - e.pts[i - 1][0], e.pts[i][1] - e.pts[i - 1][1]));
+  return at[last] > 60 ? rise : rise.map((h, i) => Math.min(h, 0.3 + 0.08 * Math.min(at[i], at[last] - at[i])));
 }

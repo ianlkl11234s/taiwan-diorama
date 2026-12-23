@@ -117,7 +117,7 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
     }
     return trees.slice(0,count);
   }
-  return {grade,beacons:plan.filter(p=>beacons[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+beacons[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+  return {grade,has:id=>heights.has(id),beacons:plan.filter(p=>beacons[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+beacons[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
 // Clip the same fragments in the colour and shadow passes. The local mask

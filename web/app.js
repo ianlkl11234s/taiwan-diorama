@@ -1132,7 +1132,7 @@ function buildMap() {
 const RECOMMENDED = '推薦';
 let presetKind = RECOMMENDED;
 const MOMENTS = '城市時刻';
-const KINDS = { [RECOMMENDED]: null, 地標: ['地標'], 校園: ['校園'], 機場港口: ['機場', '港口'], [MOMENTS]: [] };
+const KINDS = { [RECOMMENDED]: null, 地標: ['地標'], 校園: ['校園'], 機場港口: ['機場', '港口'], 山城: ['山城'], [MOMENTS]: [] };
 const presetList = () => presetKind === RECOMMENDED ? PRESETS : featured.filter((p) => KINDS[presetKind].includes(p.category))
   .map((p) => ({ name: `place-${p.id}`, title: p.short, full: p.name, lon: p.lon, lat: p.lat, size: p.size }));
 function setPresetKind(kind) {
@@ -1527,7 +1527,7 @@ function getWorker() {
   return worker;
 }
 const toolLayout=new URLSearchParams(location.search).get('ui') ?? 'b';
-const study=toolLayout==='b' || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
+const study=/^(b|work|photo|min)$/.test(toolLayout) || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
 if (study) document.body.classList.add('layout-study');
 function viewerURL(p) {
   return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${p.shot ? '#' + p.shot : ''}`;

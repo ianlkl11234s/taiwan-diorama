@@ -29,8 +29,12 @@ export function wallFrames(geometry, blds, picker) {
     let kind = b.kind;
     if (kind === WALL.plain && length < 45) {
       const px = (x + x1) / 2 / S + normal.getX(i) * 0.9, py = -(z + z1) / 2 / S - normal.getZ(i) * 0.9;
-      if (picker.pick(px, py, 0) >= 0) kind = WALL.party;
+      const hit = picker.pick(px, py, 0);
+      // 騎樓內退縮的店面後方仍是自己的輪廓，不算貼著鄰房。
+      if (hit >= 0 && !(hit === id && blds[id].arcade)) kind = WALL.party;
     }
+    // 由街屋規則選定的窗型寫在同一格，著色器先讀它，沒有才用建物編號抽選。
+    if (kind === WALL.plain && blds[id].window != null) kind += 8 * (blds[id].window + 1);
     for (let k = 0; k < 4; k++) { const o = (i + k) * 4; frame[o] = k === 1 || k === 2 ? L : 0; frame[o + 1] = L; frame[o + 2] = kind; frame[o + 3] = b.angle; }
     i += 3;
   }
@@ -39,7 +43,7 @@ export function wallFrames(geometry, blds, picker) {
 
 // Colours and window type are fixed per building, so they are picked per vertex.
 export const FACADE_VERTEX = /* glsl */`
-attribute vec4 aWall; varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
+uniform float uRoofAge; attribute vec4 aWall; varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
 float fHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float wallKind(float bid, float h) {
   float pick = fHash(vec3(bid, 4.4, 2.2));
@@ -62,10 +66,12 @@ vec4 roofTint(float bid, float h) {
   if (h < 21.0 && k < 0.34) {
     sheet = 1.0;
     c = k < 0.11 ? vec3(0.50, 0.19, 0.12) : k < 0.20 ? vec3(0.20, 0.42, 0.46) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
-  } else if (k > 0.86) c = mix(vec3(0.30, 0.47, 0.37), vec3(0.42, 0.55, 0.46), v);
+    // 日曬褪色的烤漆浪板：明度降下來、彩度收斂，每棟深淺不同。
+    if (uRoofAge > 0.5) c = (k < 0.09 ? vec3(0.33, 0.150, 0.105) : k < 0.15 ? vec3(0.135, 0.235, 0.265) : k < 0.27 ? vec3(0.43, 0.445, 0.435) : vec3(0.205, 0.285, 0.235)) * (0.78 + 0.50 * v);
+  } else if (k > 0.86) c = uRoofAge > 0.5 ? mix(vec3(0.215, 0.315, 0.255), vec3(0.335, 0.41, 0.35), v) : mix(vec3(0.30, 0.47, 0.37), vec3(0.42, 0.55, 0.46), v);
   return vec4(c, sheet);
 }`;
-export const FACADE_VERTEX_MAIN = 'vU = aWall.x * 0.1; vWall = vec3(aWall.y * 0.1, aWall.z, aWall.w * 0.001); vPaint = wallPaint(aBid, aH); vRoof = roofTint(aBid, aH); vKind = wallKind(aBid, aH);';
+export const FACADE_VERTEX_MAIN = 'vU = aWall.x * 0.1; vWall = vec3(aWall.y * 0.1, mod(aWall.z, 8.0), aWall.w * 0.001); vPaint = wallPaint(aBid, aH); vRoof = roofTint(aBid, aH); vKind = aWall.z > 7.5 ? floor(aWall.z / 8.0) - 1.0 : wallKind(aBid, aH);';
 
 export const FACADE_GLSL = /* glsl */`
 varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
@@ -96,11 +102,13 @@ float windowMask(Bay b, vec2 aa) {
   vec3 o = opening(b);
   return bar(b.p.x, o.x, aa.x) * bar(b.p.y - (o.y + o.z) * 0.5, (o.z - o.y) * 0.5, aa.y);
 }
+uniform float uRoofAge;
 vec3 roofPaint(float bid, float h, vec2 p, out float sheet) {
   vec3 c = vRoof.rgb;
   sheet = vRoof.a;
   float span = max(fwidth(p.x), fwidth(p.y));
   if (sheet > 0.5) {
+    if (uRoofAge > 0.5) { float run = vnoise2(p * vec2(0.85, 0.10) + bid), patch_ = vnoise2(p * 0.16 + bid * 0.7); c *= 0.80 + 0.26 * run + 0.16 * patch_; c = mix(c, vec3(0.27, 0.165, 0.11), 0.38 * smoothstep(0.66, 0.92, run * 0.6 + patch_ * 0.4)); }
     c *= 1.0 + 0.10 * cos(p.x * 8.0) * (1.0 - smoothstep(0.12, 0.4, span)) - 0.12 * smoothstep(0.46, 0.49, abs(fract(p.y / 6.0) - 0.5)) * (1.0 - smoothstep(0.3, 1.2, span));
   } else {
     float worn = vnoise2(p * 0.32 + bid);
@@ -115,6 +123,19 @@ vec3 signPaint(float k) {
     : k < 0.64 ? vec3(0.15, 0.31, 0.49) : k < 0.84 ? vec3(0.88, 0.86, 0.80) : vec3(0.78, 0.40, 0.16);
 }
 // Full wall colour. fw is the pixel size in metres along and up the wall.
+// 坡地上露出的基座：六成是亂石砌，其餘是帶水痕的混凝土。石塊小於像素時改成平均色。
+uniform float uPlinth;
+vec3 plinthPaint(vec3 wall, float u, float z, float above, float bid, vec2 fw) {
+  float k = 1.0 - smoothstep(-0.10, 0.12, above);
+  if (k <= 0.0) return wall;
+  float pick = hsh(vec3(bid, 8.3, 4.1)), px = max(fw.x, fw.y), row = floor(z / 0.46), shift = hsh(vec3(row, 3.0, bid)) * 0.7;
+  vec2 cell = vec2((u + shift) / 0.72, z / 0.46), at = abs(fract(cell) - 0.5);
+  float tone = hsh(vec3(floor(cell), bid)), joint = smoothstep(0.40, 0.49, max(at.x, at.y)) * (1.0 - smoothstep(0.10, 0.34, px));
+  vec3 stone = mix(vec3(0.235, 0.225, 0.20), vec3(0.40, 0.375, 0.325), mix(0.5, tone, 1.0 - smoothstep(0.14, 0.5, px))) * (1.0 - 0.45 * joint);
+  float run = px > 1.6 ? 0.5 : vnoise2(vec2(u * 1.1 + bid, z * 0.22));
+  vec3 cement = vec3(0.41, 0.395, 0.36) * (0.70 + 0.46 * run);
+  return mix(wall, mix(cement, stone, step(pick, 0.62)), k);
+}
 vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, vec2 fw) {
   float len = vWall.x, kind = vWall.y;
   vec2 aa = max(fw * 0.75, vec2(0.02));
@@ -191,8 +212,8 @@ vec3 facadePaint(vec3 base, float u, float y, float h, float bid, float street, 
     float w = b.size.x, inner = bar(b.p.x, w * 0.5 - 0.22, aa.x);
     vec3 front;
     if (g < 0.34) front = vec3(0.62, 0.63, 0.60) * (1.0 + 0.10 * cos(y * 34.0) * near);
-    else if (g < 0.78) front = mix(vec3(0.22, 0.25, 0.25), vec3(0.50, 0.47, 0.39), hsh(vec3(b.cell.x, bid, 8.1)) * 0.6) * (0.75 + 0.35 * y / top);
-    else front = vec3(0.20, 0.19, 0.17);
+    else if (g < 0.78) front = mix(vec3(0.29, 0.32, 0.325), vec3(0.52, 0.49, 0.41), hsh(vec3(b.cell.x, bid, 8.1)) * 0.6) * (0.84 + 0.28 * y / top);
+    else front = vec3(0.30, 0.285, 0.255) * (0.88 + 0.22 * y / top);   // 敞開的店面：再暗的話，陰影裡會像一個洞
     front = mix(front, frame, bar(fract(b.p.x / 1.3) * 1.3 - 0.65, 0.03, aa.x) * step(0.34, g) * step(g, 0.78) * near);
     float board = bar(y - (top - 0.42), 0.40, aa.y);
     vec3 paint = signPaint(hsh(vec3(b.cell.x, bid, 3.3)));

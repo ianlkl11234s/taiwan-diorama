@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { STLExporter } from 'three/examples/jsm/exporters/STLExporter.js';
 
-function triggerDownload(blob, filename) {
+export function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -16,11 +16,18 @@ function triggerDownload(blob, filename) {
   setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
 }
 
-function safeName(s) {
+export function safeName(s) {
   return (s || 'taiwan-diorama').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 48);
 }
 
 // ---------- 1. 高畫質展覽明信片／海報 PNG ----------
+// 圖面與檔案欄位共用同一段出處，避免各寫各的。
+export function credits({ hasForest = false, hasTrails = false, extra = '' } = {}) {
+  return '地形：內政部 20 m DTM　建物：臺中官方／Overture／門牌／GBA　樹冠：Meta × WRI　© OpenStreetMap contributors (ODbL)　建築附飾與人流為示意'
+    + (hasTrails ? '　步道：Mini Taiwan Pulse（林業保育署、雪霸及金門國家公園、北市與新北市政府）' : '')
+    + (hasForest ? '　山林：林業保育署、玉山國家公園、國土測繪中心（外觀示意）' : '') + (extra ? `　${extra}` : '');
+}
+
 export function exportPosterPNG({
   renderSync, canvas, meta, hasForest, hasTrails, styleName, modeName, timeLabel, weatherName, exag, isDark, shapeLabel,
 }) {
@@ -105,8 +112,7 @@ export function exportPosterPNG({
 
   ctx.fillStyle = soft;
   ctx.font = '300 17px "PingFang TC", "Noto Sans TC", sans-serif';
-  const hikingCredit = hasTrails ? '　步道：Mini Taiwan Pulse（林業保育署、雪霸及金門國家公園、北市與新北市政府）' : '';
-  ctx.fillText('地形：內政部 20 m DTM　建物：臺中官方／Overture／門牌／GBA　樹冠：Meta × WRI　© OpenStreetMap contributors (ODbL)' + '　建築附飾與人流為示意' + hikingCredit + (hasForest ? '　山林：林業保育署、玉山國家公園、國土測繪中心（外觀示意）' : ''), padX, scY + 34, W - 2 * padX - 250);
+  ctx.fillText(credits({ hasForest, hasTrails }), padX, scY + 34, W - 2 * padX - 250);
   ctx.textAlign = 'right';
   ctx.fillText(`預覽尺寸 ${scalePx ? '2400 × 1740 px' : ''}`, W - padX, scY + 34);
 

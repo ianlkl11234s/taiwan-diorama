@@ -149,6 +149,12 @@
   }
   .exp-item:hover:not(:disabled) .exp-tag { color: var(--ink); border-color: var(--ink-soft); }
   #hikingPanel { font-size:12px; line-height:1.6 }
+  #askShot { display:flex; gap:4px; margin-top:4px; }
+  #askShot input { flex:1; min-width:0; min-height:30px; padding:4px 8px; border:1px solid var(--line); border-radius:var(--r); background:var(--chip); color:var(--ink); font:inherit; font-size:12px; }
+  #askShot button, #ownView { min-height:30px; padding:4px 10px; border:1px solid var(--line); border-radius:var(--r); background:var(--chip); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
+  #askShot button:hover, #ownView:hover { border-color:var(--ink-soft); }
+  #shotReason, #workNote { display:block; font-size:12px; line-height:1.6; color:var(--ink-soft); }
+  #shotReason[hidden], #ownView[hidden] { display:none; }
   #bar select {
     appearance:none; color-scheme:dark; color:var(--ink); font:inherit; font-size:12px; letter-spacing:.04em;
     min-width:0; min-height:28px; padding:4px 24px 4px 8px; cursor:pointer;
@@ -262,8 +268,12 @@
       </select>
       <select id="composition" aria-label="重新構圖">
         <option value="" disabled selected>重新構圖</option>
-        <option value="wide">最佳全景</option><option value="mini">微縮俯瞰</option><option value="scenic">低角度風景</option>
+        <optgroup id="autoShots" label="依這塊地自動構圖"></optgroup>
+        <optgroup label="固定角度"><option value="wide">最佳全景</option><option value="mini">微縮俯瞰</option><option value="scenic">低角度風景</option></optgroup>
       </select>
+      <form id="askShot"><input id="askText" maxlength="60" autocomplete="off" placeholder="例：黃昏側光，低一點看河岸" aria-label="用一句話描述想要的畫面"><button>取景</button></form>
+      <button id="ownView" type="button" hidden>回到我的視角</button>
+      <small id="shotReason" role="status" hidden></small>
     </div>
     <details class="drawer" id="themePanel">
       <summary>主題與建物顯色 <strong id="themeName" aria-live="polite"></strong></summary>
@@ -315,6 +325,14 @@
         <button data-w="cloudy">多雲</button>
         <button data-w="drizzle">細雨</button>
         <button data-w="rain">驟雨</button>
+      </div>
+      <div class="seg" id="worldMode" role="group" aria-label="天氣來源">
+        <button data-world="art" class="on">自由創作</button><button data-world="data">資料回放</button>
+      </div>
+      <div id="replayPanel" hidden>
+        <select id="replayDate" aria-label="資料日期"></select>
+        <small id="replayText" role="status" style="display:block;white-space:pre-line"></small>
+        <small id="replaySource" style="display:block"></small><small id="replayCredit" style="display:block"></small>
       </div>
       <label class="chk"><input type="checkbox" id="satelliteChk"><span>依衛星雲圖調整光影</span></label>
       <div id="satellitePreview" hidden></div>
@@ -499,6 +517,25 @@
             <span class="exp-info"><span class="exp-title">展覽海報</span><span class="exp-sub">高解析白邊截圖</span></span>
             <span class="exp-tag">PNG</span>
           </button>
+          <button class="exp-item" data-work="desk" title="依 16:9 重新取景，輸出 3840×2160">
+            <span class="exp-info"><span class="exp-title">電腦桌布</span><span class="exp-sub">3840 × 2160</span></span>
+            <span class="exp-tag">PNG</span>
+          </button>
+          <button class="exp-item" data-work="phone" title="依 9:16 重新取景，上下留給時鐘與操作列">
+            <span class="exp-info"><span class="exp-title">手機桌布</span><span class="exp-sub">1440 × 2560</span></span>
+            <span class="exp-tag">PNG</span>
+          </button>
+          <button class="exp-item" data-work="square" title="依 1:1 重新取景，輸出 2048×2048">
+            <span class="exp-info"><span class="exp-title">方形</span><span class="exp-sub">2048 × 2048</span></span>
+            <span class="exp-tag">PNG</span>
+          </button>
+          <button class="exp-item" data-work="poster" title="依 4:5 重新取景，輸出 2400×3000">
+            <span class="exp-info"><span class="exp-title">直式海報</span><span class="exp-sub">2400 × 3000</span></span>
+            <span class="exp-tag">PNG</span>
+          </button>
+          <label class="chk"><input type="checkbox" id="workMark" checked><span>桌布加上地名</span></label>
+          <label class="chk"><input type="checkbox" id="workCoords"><span>地名旁寫座標</span></label>
+          <small id="workNote" role="status"></small>
           <button class="exp-item" id="expStl" title="匯出 150 mm 水密實心 3D 列印 STL（支援所有切型）">
             <span class="exp-info"><span class="exp-title">3D 列印模型</span><span class="exp-sub">150 mm 水密實心</span></span>
             <span class="exp-tag">STL</span>

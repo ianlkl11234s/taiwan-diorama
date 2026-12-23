@@ -46,6 +46,7 @@ export const locations = {
   huwei: [120.438277, 23.703871],
   anping: [120.16054, 23.00114],
   deyue: [118.29847, 24.40968],
+  smelter: [121.8646, 25.118938],
 };
 // project(lon,lat) returns [east,north] in local metres. The caller confirms
 // replacement of existing buildings/bridge decks and supplies the base height.

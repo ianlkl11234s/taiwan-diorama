@@ -35,7 +35,7 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
     vertexShader: /* glsl */`
       attribute vec4 root;
       attribute float rowAngle, edgeFade, aLeaf, aT, aSide, aEar;
-      uniform float uRiceTime, uRiceWind, uRiceStage;
+      uniform vec2 uWindDir; uniform float uRiceTime, uRiceWind, uRiceStage, uWindAmp;
       varying float light, vEar, vFade;
       float hsh(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
       float vnoise2(vec2 p){
@@ -46,11 +46,11 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
       void main(){
-        vec2 p = root.xz, windDir = vec2(0.83, 0.557);
+        vec2 p = root.xz, windDir = uWindDir;
         float along = dot(p, windDir), across = dot(p, vec2(-windDir.y, windDir.x));
         float gust = vnoise2(vec2((along - 10.0*uRiceTime)*0.016, across*0.008));
         float wave = sin(along * 0.070 - uRiceTime * 0.70 + 3.2 * gust);
-        float bend = uRiceWind * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65 * gust);
+        float bend = uRiceWind * min(1.5, uWindAmp) * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65 * gust);
         float heading = step(2.5, uRiceStage);
         float bladeSeed = fract(root.w * 17.0 + aLeaf * 0.618);
         vec2 row = vec2(cos(rowAngle), -sin(rowAngle)), lateral = vec2(-row.y, row.x);

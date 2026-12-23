@@ -63,6 +63,8 @@ export function markFrontages(geometry, pois, picker, blds, finishes) {
     const id=aBid.getX(i);
     if (finishes[id] && aH.getX(i)>0 && !shops.has(id)) tags[i]=finishes[id];
   }
+  // 斜屋頂只標屋面，牆面維持一般立面。
+  for (const b of blds) if (b.low?.at) for (let k = 0; k < b.low.at.length; k += 3) tags.fill(b.low.at[k + 2], b.low.at[k], b.low.at[k + 1]);
   // Solids 將每面牆展開為四個頂點，屋頂三角面及附屬造型略過。
   if (shops.size) for (let i=0; i+3<aBid.count; i++) {
     const shop = shops.get(aBid.getX(i));
