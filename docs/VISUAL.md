@@ -20,6 +20,22 @@
 | `web/main.js`、`web/textures.js` 的著色器 | 夜間光池與逐戶亮燈、草木地與樹冠、雨雲讓開鏡頭 | `night`、`dusk`、`cover`、`turf`、`leaf`、`clear` |
 | 同上，小細節 | 牆面舊化、牆角亮邊、路緣石、柏油邊緣、坡地石砌基座、桌面柔影 | `age`、`bevel`、`curb`、`edge`、`plinth`、`table` |
 
+## 戶外光影（2026-12-24，只用在「微縮街景」）
+
+| 模組 | 做什麼 | 開關 |
+|---|---|---|
+| `web/sky-env.js` | 環境光由室內攝影棚貼圖換成隨太陽高度變化的天空與地面反光。玻璃、車漆、水面映出這片天，陰影的補光也來自它 | `sky` |
+| `web/main.js` 建物著色器 | 帷幕牆整面反光、住宅窗戶反光，每片玻璃角度略有差異 | `glass` |
+| `web/film.js` | 低角度陽光變暖、遠處有空氣、輕度調色 | `film`（關掉時整組戶外光影一起關） |
+| `web/backdrop.js` | 模型後面的天空漸層與日落餘光 | 跟 `sky` |
+| `web/car-light.js` | 行駛與停放車輛的影子、頭燈照在路面、尾燈與煞車燈 | 無 |
+| `web/geometry.js` 的 `groundNormalTexture` | 地面法線逐像素取樣，低角度陽光下不再有大塊折面 | 跟 `film` |
+
+- 天空貼圖的平均亮度對齊原本的攝影棚貼圖，所以曝光與光比不用重調。太陽方位只轉動貼圖，高度每變 0.75 度才重畫一次。
+- 車影是由太陽方向解出來的，不進陰影圖；已在樓影裡的路面不會再暗一次。
+- 傍晚會開啟柔光，走離屏合成，比白天多一道處理；低效能裝置不開。
+- 玻璃只映出天空，不映出對面的大樓。
+
 ## 要守住的事
 - 分享網址、收藏與手動鏡頭優先，自動構圖不接管；手動拖曳後不再自動移動。
 - 推估與示意的內容不寫成事實：店招不寫字，樓層與屋頂形式標為推估。
@@ -27,7 +43,7 @@
 - `web/world/*.json` 是固定日期的切片，不是即時天氣。
 
 ## 檢查
-`scripts/verify/` 新增 `verify_{banks,compose,light_rig,lowroof,plaque,print,replay,road_widths,settlements,shadow_rig,smelter,twilight,ui_modes,vernacular}.mjs`，都不需要瀏覽器：`node scripts/verify/<檔名>`。
+`scripts/verify/` 新增 `verify_{banks,compose,light_rig,outdoor_light,lowroof,plaque,print,replay,road_widths,settlements,shadow_rig,smelter,twilight,ui_modes,vernacular}.mjs`，都不需要瀏覽器：`node scripts/verify/<檔名>`。
 
 ## 畫質三級
 

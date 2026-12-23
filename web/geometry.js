@@ -359,6 +359,17 @@ export function surfaceHeight(surf, x, y) {
   }
 }
 
+// 地形網格為了效能會併成大三角形，低角度的陽光下折面很明顯。法線改用原始高程逐像素取樣。
+export function groundNormalTexture({ E, M, N, step }) {
+  const data = new Uint16Array(M * M * 2), half = THREE.DataUtils.toHalfFloat, at = (i, j) => E[Math.min(N, Math.max(0, i)) * M + Math.min(N, Math.max(0, j))];
+  for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
+    const o = ((M - 1 - i) * M + j) * 2, x = (at(i, j - 1) - at(i, j + 1)) / (2 * step), z = (at(i - 1, j) - at(i + 1, j)) / (2 * step);
+    data[o] = half(x); data[o + 1] = half(z);
+  }
+  const t = new THREE.DataTexture(data, M, M, THREE.RGFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
   const { E, N, M, step, half } = surf;
   const pos = new Float32Array(M * M * 3), elev = new Float32Array(M * M), slope = new Float32Array(M * M);

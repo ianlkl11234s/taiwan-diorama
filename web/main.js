@@ -15,7 +15,7 @@ import { cameraFloor } from './camera-floor.js';
 import { CAR_STYLES, DEFAULT_CARS } from './car-models.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
-  S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
+  S, HeightGrid, buildSurface, terrainGeometry, groundNormalTexture, wallGeometry, buildingGeometry,
   surfaceHeight, waterGeometry, waterWallGeometry, bakeTerrainAO, cutRoads, BuildingPicker, sampleE,
   shapePrismGeometry, shapeEdgesGeometry, pointInRing, deckRise,
 } from './geometry.js';
@@ -43,12 +43,16 @@ import { wallFrames, FACADE_GLSL, FACADE_VERTEX, FACADE_VERTEX_MAIN } from './fa
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
 import { installShadowShader, createShadowRig, fineShadowOnly } from './shadow-rig.js';
 import { roofLight, keepRoof, tableBounce, lightBalance } from './light-rig.js';
-import { applyTwilight } from './twilight.js';
+import { applyTwilight, goldAmount, blueAmount } from './twilight.js';
 import { createPlaque, plaqueSide } from './plaque.js';
 import { canyonTexture, CANYON_GLSL } from './canyon.js';
 import { survey, placeParts, vernacularLayer } from './vernacular.js';
 import { planRoofs } from './lowroof.js';
 import { loadSettlements, settleHouses, applyHouses, clearHouseTrees, townDetails, bindNight, roadClearance } from './settlements.js';
+import { setCarSun } from './car-light.js';
+import { createSkyLight, ROOM_UP } from './sky-env.js';
+import { backdrop, BACKDROP_GLSL, backdropPlane, aimBackdrop } from './backdrop.js';
+import { installFilm, FILM_GLSL, filmOn, sunTint, haze, untone } from './film.js';
 import { loadCampuses, settleCampus, campusTrees, paintCampus } from './campuses.js';
 import { fitRoads, fitDecks, clearStreets } from './road-widths.js';
 import { createReplay, covers, describe, stamp } from './replay.js';
@@ -74,7 +78,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1 };
+const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -299,6 +303,9 @@ renderer.setPixelRatio(currentDpr);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const filmReady = LAB.film && installFilm();
+let fogBase = 0, hazeAmount = 0;
+const fogFar = new THREE.Color();
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -306,11 +313,17 @@ renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xffffff, 0);
 scene.background = new THREE.Color();
+const backSky = backdropPlane(scene.background), backGlow = new THREE.Color(), tableFade = { value: new THREE.Vector2(6, 24) };
+let sunRad = [0, 0];
+scene.add(backSky);
 const pmrem = new THREE.PMREMGenerator(renderer);
 const room = new RoomEnvironment();
 scene.environment = pmrem.fromScene(room, 0.04).texture;
 room.dispose();
 pmrem.dispose();
+const studioLight = scene.environment, skyLight = createSkyLight(renderer);
+// 戶外材質：玻璃反射、柏油的光澤與樹葉透光。0 為其他主題，維持原樣。
+const outdoor = { value: 0 };
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 80);
 const controls = new OrbitControls(camera, canvas);
@@ -514,7 +527,7 @@ const treeWind = { value: 0 };
 const ART_WIND = [0.83, 0.557], windDir = { value: new THREE.Vector2(...ART_WIND) }, windAmp = { value: 1 }, seaWind = { value: new THREE.Vector3(0, 0, 0) };
 const treeClock = { value: 0 }, treeLeaf = { value: 0 };
 treeMat.onBeforeCompile = shader => {
-  Object.assign(shader.uniforms, { uTreeWind: treeWind, uTreeTime: treeClock, uWindDir: windDir, uWindAmp: windAmp, uLeaf: treeLeaf });
+  Object.assign(shader.uniforms, { uTreeWind: treeWind, uTreeTime: treeClock, uWindDir: windDir, uWindAmp: windAmp, uLeaf: treeLeaf, uOutdoor: outdoor });
   shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
     ${COMMON_GLSL}
     varying vec3 vLeaf;
@@ -533,7 +546,7 @@ treeMat.onBeforeCompile = shader => {
   // 近看時的葉團：像模型用的海綿樹粉，有凹凸、深淺與不整齊的邊緣。葉團小於像素時淡出，遠景照舊。
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
     ${COMMON_GLSL}
-    varying vec3 vLeaf; uniform float uLeaf;
+    varying vec3 vLeaf; uniform float uLeaf, uOutdoor;
     float leafNoise(vec3 p) {
       vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
       return mix(mix(mix(hsh(i), hsh(i + vec3(1,0,0)), f.x), mix(hsh(i + vec3(0,1,0)), hsh(i + vec3(1,1,0)), f.x), f.y),
@@ -553,6 +566,15 @@ treeMat.onBeforeCompile = shader => {
       float det = dot(dpx, r1); vec2 dH = vec2(dFdx(leafN), dFdy(leafN)) * .00062 * leafOn * mix(1., .42, 1. - smoothstep(.030, .110, leafPx));
       normal = normalize(abs(det) * normal - sign(det) * (dH.x * r1 + dH.y * r2));
     }`);
+  // 葉子會透光：受光面的邊界往暗面暈開一段黃綠色，逆光看過去樹冠邊緣發亮。
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+    void RE_Direct_Leaf(const in IncidentLight light, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cn, const in PhysicalMaterial material, inout ReflectedLight r) {
+      RE_Direct_Physical(light, p, n, v, cn, material, r);
+      float nl = dot(n, light.direction), wrap = saturate((nl + 0.45) / 1.45) - saturate(nl), through = pow(saturate(-dot(v, light.direction)), 4.0);
+      r.directDiffuse += light.color * BRDF_Lambert(material.diffuseColor) * vec3(1.15, 1.10, 0.35) * (wrap * 0.9 + through * 0.9 * saturate(nl + 0.6)) * uOutdoor;
+    }
+    #undef RE_Direct
+    #define RE_Direct RE_Direct_Leaf`);
 };
 const landscapeFeatures = await landscapeData;
 const coast = SEA === null ? null : coastTexture(surf, water, landscapeFeatures || []);
@@ -976,17 +998,19 @@ const ACES_GLSL = /* glsl */`
 `;
 
 const compositeMat = new THREE.ShaderMaterial({
-  uniforms: { tScene: { value: null }, tBloom: { value: null }, uBloomI: { value: 0 }, uBg: { value: new THREE.Color('#f4f3f0') }, uExposure: { value: 1.0 } },
+  uniforms: { tScene: { value: null }, uFilm: filmOn, tBloom: { value: null }, uBloomI: { value: 0 }, ...backdrop, uBg: { value: new THREE.Color('#f4f3f0') }, uExposure: { value: 1.0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
   fragmentShader: /* glsl */`
     uniform sampler2D tScene, tBloom; uniform float uBloomI, uExposure; uniform vec3 uBg; varying vec2 vUv;
     ${ACES_GLSL}
+    ${FILM_GLSL}
+    ${BACKDROP_GLSL}
     void main() {
       vec4 sc = texture2D(tScene, vUv);
       float a = clamp(sc.a, 0.0, 1.0);
       vec3 fg = a > 1e-4 ? sc.rgb / a : vec3(0.0);
-      vec3 fgTM = acesToneMap(fg * uExposure);
-      vec3 outLin = mix(uBg, fgTM, a);
+      vec3 fgTM = filmTone(acesToneMap(fg * uExposure));
+      vec3 outLin = mix(paintBackdrop(uBg, vUv), fgTM, a);
       if (uBloomI > 0.005) outLin += acesToneMap(texture2D(tBloom, vUv).rgb * uBloomI * uExposure);
       gl_FragColor = vec4(outLin, 1.0);
       #include <colorspace_fragment>
@@ -1088,12 +1112,13 @@ const dofFinalMat = new THREE.ShaderMaterial({
   uniforms: {
     tSrc: { value: null },
     tBloom: { value: null },
+    uFilm: filmOn,
     uBloomI: { value: 0 },
     uDir: { value: new THREE.Vector2(0, 1) },
     uFocusY: { value: 0.50 },
     uBand: { value: 0.17 },
     uStrength: { value: 1.75 },
-    uBg: { value: new THREE.Color('#f4f3f0') },
+    ...backdrop, uBg: { value: new THREE.Color('#f4f3f0') },
     uExposure: { value: 1.0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -1101,13 +1126,15 @@ const dofFinalMat = new THREE.ShaderMaterial({
     uniform sampler2D tSrc, tBloom; uniform vec2 uDir; uniform float uFocusY, uBand, uStrength, uBloomI, uExposure; uniform vec3 uBg;
     varying vec2 vUv;
     ${ACES_GLSL}
+    ${FILM_GLSL}
+    ${BACKDROP_GLSL}
     ${DOF_BLUR_GLSL}
     void main() {
       vec4 sc = dofSample(tSrc, vUv, uDir, uFocusY, uBand, uStrength);
       float a = clamp(sc.a, 0.0, 1.0);
       vec3 fg = a > 1e-4 ? sc.rgb / a : vec3(0.0);
-      vec3 fgTM = acesToneMap(fg * uExposure);
-      vec3 outLin = mix(uBg, fgTM, a);
+      vec3 fgTM = filmTone(acesToneMap(fg * uExposure));
+      vec3 outLin = mix(paintBackdrop(uBg, vUv), fgTM, a);
       if (uBloomI > 0.005) outLin += acesToneMap(texture2D(tBloom, vUv).rgb * uBloomI * uExposure);
       gl_FragColor = vec4(outLin, 1.0);
       #include <colorspace_fragment>
@@ -1186,12 +1213,16 @@ function renderMain(poster = false, ambient = false) {
     const near=Math.max(Math.min(.02,dist*.038),Math.min(dist*.32,Math.max(clear,side)*.5));
     if (camera.near!==near) { camera.near=near; camera.updateProjectionMatrix(); }
   }
+  if (hazeAmount) scene.fog.density = fogBase + hazeAmount * haze(camera.position.distanceTo(controls.target) / model.scale.x);
+  if (outdoor.value || backdrop.uTopK.value) { const near = aimBackdrop(camera, ...sunRad); backdrop.uGlow.value.copy(backGlow).multiplyScalar(near * near); }
   const useBloom = bloomStrength > 0.015;
   const photo = focusMode === 'lens';
   if (focusMode === 'off' && !useBloom && !crowdMode) {
     if (rtScene && !poster) disposePostTargets();
     renderer.setRenderTarget(null);
+    backSky.visible = backdrop.uTopK.value > 0;
     renderer.render(scene, camera);
+    backSky.visible = false;
     return;
   }
   ensurePostTargets();
@@ -1201,6 +1232,8 @@ function renderMain(poster = false, ambient = false) {
   const savedAlpha = renderer.getClearAlpha();
   scene.background = null;
   renderer.setClearColor(0x000000, 0);
+  const nearFog = scene.fog.color.clone();
+  if (hazeAmount) scene.fog.color.copy(fogFar);
   const reuse = crowdCache && motionFrames<3 && !poster && !photo && !hikingChk.checked && !railOn && !floatOn && weather.mode()==='clear';
   // 移動中不取用底圖，省去多重取樣深度的解析。鏡頭景深仍需深度紋理。
   rtScene.resolveDepthBuffer = !!reuse || photo;
@@ -1211,6 +1244,7 @@ function renderMain(poster = false, ambient = false) {
     renderer.setRenderTarget(rtScene);
     renderer.render(scene, camera);
   }
+  scene.fog.color.copy(nearFog);
   const hdr = reuse ? rtDofB : rtScene;
   scene.background = savedBg;
   renderer.setClearColor(savedClear, savedAlpha);
@@ -1431,7 +1465,7 @@ function terrainMaterial(st) {
     uEtch: { value: g.etch ?? 0.0 }, uWarmBase: { value: g.warmBase ?? 0.0 },
     uGrain: { value: g.grain || 0 }, uCurb: { value: g.curb ?? 0.35 },
     uLampC: { value: new THREE.Color(g.lamp || '#ffcf8a') }, uLampI: { value: g.lampI ?? 0.6 },
-    uAO: { value: terrainGeo.userData.aoTex }, uAON: { value: surf.N }, uTurf: { value: lowPower ? Math.min(LAB.turf, 0.6) : LAB.turf }, uRoadEdge: { value: LAB.edge },
+    uAO: { value: terrainGeo.userData.aoTex }, uAON: { value: surf.N }, uOutdoor: outdoor, uGroundN: { value: st.id === 'city' && LAB.film ? groundNormalTexture(surf) : null }, uTurf: { value: lowPower ? Math.min(LAB.turf, 0.6) : LAB.turf }, uRoadEdge: { value: LAB.edge },
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, groundUniforms, weather.uniforms, { uNightRig: nightRig, uDuskRig: duskRig, uCityPower:cityPower, uNight: windowUniforms.uNight, uMode: exprUniforms.uMode });
@@ -1439,7 +1473,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uGroundN; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1610,6 +1644,8 @@ function terrainMaterial(st) {
         ${LAB.clear ? 'outgoingLight -= reflectedLight.directSpecular * 0.85 * uRain;' : ''}
         #include <opaque_fragment>`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+        // 柏油被輪胎磨得比泥土光滑，逆光時路面會泛光。
+        roughnessFactor = mix(roughnessFactor, 0.72, roadS * uOutdoor);
         roughnessFactor = mix(roughnessFactor, uPondDistrict ? 0.43 : 0.18, pond);
         if (uRain > 0.01) {
           float roadR = uRoadEdge > 0.5 ? roadS : smoothstep(0.68, 0.95, gm.r);
@@ -1618,6 +1654,8 @@ function terrainMaterial(st) {
           roughnessFactor = mix(roughnessFactor, mix(0.24, 0.09, pud), roadR * uRain);
           roughnessFactor = mix(roughnessFactor, 0.58, (1.0 - roadR) * uRain * 0.42);
         }`)
+      .replace('#include <normal_fragment_maps>', st.id === 'city' && LAB.film ? `#include <normal_fragment_maps>
+        { vec2 lean = texture2D(uGroundN, (guv * uAON + 0.5) / (uAON + 1.0)).rg; normal = normalize(normalMatrix * vec3(lean.x, 1.0, lean.y)); }` : '#include <normal_fragment_maps>')
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
         {
           float roadM = uRoadEdge > 0.5 ? roadS : smoothstep(0.65, 0.95, gm.r);
@@ -1674,7 +1712,7 @@ function terrainMaterial(st) {
           totalEmissiveRadiance *= uCityPower;
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain-v11-' + st.id;
+  m.customProgramCacheKey = () => 'terrain-v12-' + st.id;
   return m;
 }
 
@@ -1685,10 +1723,11 @@ function tableMaterial(color) {
   m.transparent = true;
   m.defines.SOFT_TABLE = '0.11';
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTableFade = tableFade;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vTable;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTable = position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTable;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - smoothstep(6.0, 24.0, length(vTable));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTable; uniform vec2 uTableFade;').replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - smoothstep(uTableFade.x, uTableFade.y, length(vTable));');
   };
-  m.customProgramCacheKey = () => 'table-v2';
+  m.customProgramCacheKey = () => 'table-v3';
   return m;
 }
 const slabBounce = { value: 0 };
@@ -1742,12 +1781,12 @@ function buildingMaterial(st) {
   };
   const CITY_FACADE = st.id === 'city';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms, { uRoofAge: { value: LAB.age }, uPlinth: { value: LAB.plinth }, uCanyon: canyonMap, uCanyonI: canyonAmount, uNightRig: nightRig, uDuskRig: duskRig, uBevel: bevelAmount });
+    Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms, { uOutdoor: outdoor, uRoofAge: { value: LAB.age }, uPlinth: { value: LAB.plinth }, uCanyon: canyonMap, uCanyonI: canyonAmount, uNightRig: nightRig, uDuskRig: duskRig, uBevel: bevelAmount });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;
 ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
         if (uBevel > 0.0 && vWall.x > 0.0 && vON.y < 0.5 && isBld > 0.5 && vH > 2.5) {
@@ -1756,10 +1795,12 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           float side = smoothstep(r, 0.0, vWall.x - vU) - smoothstep(r, 0.0, vU), lip = smoothstep(r, 0.0, vH - above);
           vec3 bent = vON + (vec3(vON.z, 0.0, -vON.x) * side * 0.85 + vec3(0.0, lip, 0.0)) * keep;
           normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
-        }`)
+        }
+        if (glassy > 0.0) normal = normalize(normal + (viewMatrix * vec4(-vON.z * paneTilt.x, paneTilt.y, vON.x * paneTilt.x, 0.0)).xyz);`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
+        float glassy = 0.0, curtain = 0.0; vec2 paneTilt = vec2(0.0);
         float isRoof = step(0.5, vON.y);
         float isBld = step(vBid, 64999.5);
         float tinted = step(vColor.x, -0.5), hasLmCol = step(0.02, length(vec3(1.0) - vColor)) * (1.0 - tinted);
@@ -1909,6 +1950,24 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
               ${CITY_FACADE ? 'diffuseColor.rgb = facadePaint(diffuseColor.rgb, vU, above, vH, vBid, street, vec2(fwU, fwY)); if (uPlinth > 0.5 && vH > 0.5) diffuseColor.rgb = plinthPaint(diffuseColor.rgb, vU, vLP.y, above, vBid, vec2(fwU, fwY));' : ''}
             }
             diffuseColor.rgb *= 1.0 - uFacade * groove;
+            ${CITY_FACADE ? `
+            // 哪裡是玻璃。帷幕牆整面反光，住宅只有窗戶；窗戶小於像素時改成平均值。
+            if (uOutdoor > 0.0 && uMode < 0.5) {
+              float px = max(fwU, fwY), blur = smoothstep(0.9, 3.2, px);
+              vec2 cell;
+              if (framed && vWall.y < 0.5) {
+                Bay b = bayAt(vU, vWall.x, above, vH, vBid);
+                vec3 o = opening(b);
+                curtain = step(3.5, b.kind); cell = b.cell;
+                glassy = mix(windowMask(b, max(vec2(fwU, fwY) * 0.75, vec2(0.02))), 2.0 * o.x * (o.z - o.y) / (b.size.x * b.size.y), blur) * step(vH < 5.5 ? 0.0 : 1.0, max(b.cell.y, 0.0)) * step(above, vH - 0.5);
+                if (curtain < 0.5) glassy *= 1.0 - 0.75 * step(0.80, hsh(vec3(b.cell + 7.3, vBid))) * (1.0 - blur);   // 拉上窗簾的
+              } else if (!framed) {
+                curtain = isSky; cell = floor(vec2(uCoord / 2.2, above / 3.8));
+                glassy = isSky * mix((1.0 - smoothstep(0.30, 0.49, abs(fract(uCoord / 2.2) - 0.5))) * (1.0 - smoothstep(0.28, 0.49, abs(fract(above / 3.8) - 0.5))), 0.6, blur);
+              }
+              // 每片玻璃裝得都不太平，反射才會一格一格錯開。
+              paneTilt = (vec2(hsh(vec3(cell, vBid + 1.7)), hsh(vec3(cell, vBid + 4.9))) - 0.5) * mix(0.030, 0.022, curtain) * glassy * (1.0 - blur);
+            }` : ''}
 
             if (CITY_STYLE == 1 && uMode < 0.5) {
               // 帷幕樓板與垂直窗框的間距依樓高變化，避免中距離只剩平面色塊。
@@ -1973,7 +2032,10 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
         diffuseColor.rgb *= 1.0 - 0.14 * uRain;
         diffuseColor.rgb *= mix(1.0, 0.72, uNight);
         if (uMode < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.51, 0.72), uNight * 0.28);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, mix(0.16, 0.62, curtain), glassy * uOutdoor * (1.0 - 0.7 * uNight));`)
       .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, mix(0.16, 0.09, curtain), glassy * uOutdoor);
         // 下雨時平屋頂積水反光＋玻璃帷幕微濕滑光澤
         if (uRain > 0.01) {
           float isRoofR = step(0.5, vON.y);
@@ -2171,7 +2233,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           reflectedLight.indirectSpecular *= sky;
         }`);
   };
-  m.customProgramCacheKey = () => 'bld-v12-' + st.id;
+  m.customProgramCacheKey = () => 'bld-v13-' + st.id;
   return m;
 }
 
@@ -3344,6 +3406,7 @@ let floatOn = false;
 let lastShadowBakeMs = 0, settleShadowTimer = null;
 
 const SHADE_COOL = new THREE.Color('#c9dcff'), BOUNCE_WARM = new THREE.Color('#d9b98c');
+const SKY_TOP = Object.fromEntries(Object.entries({ day: '#a9bfd2', gold: '#a3a0b4', blue: '#22346c', night: '#060b1c', sun: '#ffb469', after: '#ff8a5c' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const luma = (c) => { const k = new THREE.Color(c); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b; };
 function applyLook(fastDrag = false, weatherOnly = false) {
   syncReplay();
@@ -3356,8 +3419,19 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     waterSky.value = Math.pow(1 / k.env, lerpN(0.75, -0.35, Math.min(1, Math.max(0, (luma(st.water.color) - 0.25) / 0.35))) * LAB.ripple);
     p.hemiI *= k.hemi; p.env *= k.env; p.fillI *= k.fill; p.sunI *= k.sun;
     p.exposure *= lerpN(1, keepRoof(before, roofLight({ ...p, skyL: luma(p.sky) })), LAB.expo);
-    p.sky.lerp(SHADE_COOL, k.cool); p.gnd.lerp(BOUNCE_WARM, k.cool);
+    p.sky.lerp(SHADE_COOL, k.cool * (st.id === 'city' && filmReady ? 0.5 : 1)); p.gnd.lerp(BOUNCE_WARM, k.cool);
   }
+  // 底片感只用在微縮街景：低角度的陽光變暖，遠處有空氣。
+  const film = filmReady && st.id === 'city' && !worldLook ? LAB.film : 0;
+  filmOn.value = film ? 1 : 0; renderer.toneMapping = film ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping;
+  if (film) { const [r, g, b] = sunTint(sunAt(tTime).el), day = film * (1 - nightAmount(tTime)); p.sun.multiply(new THREE.Color(lerpN(1, r, day), lerpN(1, g, day), lerpN(1, b, day)));
+    // 天空的補光再收一點，亮面不洗白，影子才有層次。
+    const high = day * sstep(6, 30, sunAt(tTime).el);
+    p.env *= lerpN(1, 0.76, high); p.hemiI *= lerpN(1, 0.90, high); p.exposure *= lerpN(1, 0.95, high) * lerpN(1, 1.24, nightAmount(tTime)); }
+  // 環境光換成當下的天空，並由它接手大半的補光：朝上的面總亮度不變，牆面才分得出向陽與背陽。
+  const skyOn = film && LAB.sky && !(frameType !== 'off' && lightMode !== 'sun') && !moonMix;
+  outdoor.value = skyOn ? LAB.glass : 0;
+  hazeAmount = film * (1 - 0.55 * nightAmount(tTime));
   canyonAmount.value = LAB.canyon; nightRig.value = LAB.night; duskRig.value = LAB.dusk; bevelAmount.value = LAB.bevel;
   // 棚燈只調整既有光源，不增加投影燈或改動城市的時間與窗燈。
   const mounted = frameType !== 'off';
@@ -3394,7 +3468,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   const fogCol = new THREE.Color(p.fogD > 0 ? p.fog : bgCol);
   fogCol.lerp(bgCol, rainK * 0.65);
   scene.fog.color.copy(fogCol);
-  scene.fog.density = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008;
+  scene.fog.density = fogBase = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008;
 
   const az = THREE.MathUtils.degToRad(p.sunAz), el = THREE.MathUtils.degToRad(p.sunEl);
   const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
@@ -3403,6 +3477,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   key.target.position.set(0, 0, 0);
   key.shadow.radius = mounted && lightMode === 'soft' ? 4.5 : (st.shadowRadius ?? 1.5);
   shadowRig?.aim(dir, shadowExtent(), LAB.soft || (mounted && lightMode === 'soft' ? 3.2 : 0.7 + 0.35 * (st.shadowRadius ?? 1.5)));
+  if (film) fogFar.copy(untone(fogCol, p.exposure, true));
   key.color.copy(new THREE.Color(p.sun));
   if (st.id === 'city') key.color.lerp(new THREE.Color('#96c6ff'), nightK);
   key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK);
@@ -3420,7 +3495,15 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   hemi.groundColor.copy(new THREE.Color(p.gnd));
   hemi.intensity = p.hemiI * (1 + 0.14 * cloudK - 0.12 * rainK);
   scene.environmentIntensity = p.env * (1 - 0.2 * rainK);
+  if (skyOn) {
+    const moved = 0.62 * hemi.intensity, el0 = sunAt(tTime).el;
+    scene.environment = skyLight.texture(el0, nightK, Math.min(1, Math.max(cloudK * 0.6, rainK)));
+    scene.environmentRotation.y = -THREE.MathUtils.degToRad(sunAt(tTime).az);
+    hemi.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(luma(hemi.color)), 0.5);
+    hemi.intensity -= moved; scene.environmentIntensity += moved * luma(hemi.color) / (Math.PI * ROOM_UP);
+  } else { scene.environment = studioLight; scene.environmentRotation.y = 0; }
   renderer.toneMappingExposure = p.exposure;
+  { const up = Math.max(0, dir.y); setCarSun(dir, key.intensity * luma(key.color) * up * key.shadow.intensity, hemi.intensity * luma(hemi.color) + Math.PI * 1.58 * scene.environmentIntensity, hemi.color); }
   slabBounce.value = LAB.light && LAB.bounce ? LAB.bounce * tableBounce({ sunI: key.intensity, sunEl: p.sunEl, floorL: luma(bgCol) }) * (1 - nightK) : 0;
   windowUniforms.uNight.value = p.win;
   litNight.value=p.win*cityPower.value;
@@ -3438,6 +3521,20 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   const styleBloom = st.id === 'paper' ? 0.22 : (st.id === 'warm' ? 0.18 : 0);
   bloomExtractMat.uniforms.uThresh.value = lerpN(0.78, 0.24, nightK);
   bloomStrength = Math.max(styleBloom, nightK * (0.63 + 0.16 * rainK));
+  // 天空底：白天只是上緣稍涼，日落時地平線透出光，入夜後收成深藍。
+  {
+    const at = sunAt(tTime), gold = goldAmount(at.el, nightK), blue = blueAmount(nightK), wet = 1 - Math.min(1, Math.max(cloudK * 0.7, rainK));
+    backdrop.uTopK.value = skyOn ? 1 : 0;
+    tableFade.value.set(...(skyOn ? [2.4 * KS, 7 * KS] : [6, 24]));
+    if (skyOn) {
+      const top = backdrop.uTop.value.copy(bgCol).lerp(SKY_TOP.day, 0.42 * wet * (1 - nightK));
+      top.lerp(SKY_TOP.gold, 0.6 * gold * wet).lerp(SKY_TOP.blue, 0.85 * blue * wet).lerp(SKY_TOP.night, 0.6 * sstep(0.7, 1, nightK));
+      backGlow.copy(SKY_TOP.sun).multiplyScalar((0.05 * (1 - nightK) + 0.62 * gold) * wet).add(SKY_TOP.after.clone().multiplyScalar(0.15 * blue * wet));
+      sunRad = [THREE.MathUtils.degToRad(at.az), THREE.MathUtils.degToRad(blue > 0 ? at.el * (1 - blue) : at.el)];
+      // 斜陽打在玻璃上的反光要有一點暈開。只取遠比牆面亮的部分。
+      if (!lowPower && gold > 0.05 && nightK < 0.2) { bloomStrength = Math.max(bloomStrength, 0.34 * gold * wet * LAB.glass); bloomExtractMat.uniforms.uThresh.value = lerpN(1.7, bloomExtractMat.uniforms.uThresh.value, sstep(0.02, 0.2, nightK)); }
+    }
+  }
 
   if (mounted) {
     floor.material.color.set(frameType === 'black' ? '#b1a89c' : '#d5cec1').multiplyScalar(p.floorK);

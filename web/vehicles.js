@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { S, sampleE, surfaceHeight } from './geometry.js';
 import { throughRoutes, routePath, exitBuffer, LOOP_SECONDS, wrap } from './city-motion.js';
 import { carStyle } from './car-models.js';
+import { carSun, shadowPlane, shadowMaterial, beamPlane, beamMaterial, lampMaterial } from './car-light.js';
 
 // 各級道路的速限（km/h）。圖磚沒有逐路段限速，一般道路依道路交通安全規則第 93 條：
 // 有車道線 50、未劃分向線 30；國道與快速公路實際以標誌為準，這裡取常見的都會段數值。
@@ -179,12 +180,13 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
   }
   // 路線與時刻表固定，換車款只換外型。
   const batches=[];
-  let lampMaterial, shadeMaterial;
+  let lamps, beams=[];
   function batch(geometry,material,rows,name) {
     const mesh=new THREE.InstancedMesh(geometry,material,rows.length);
     mesh.userData.moving=true;
     mesh.frustumCulled=false;
     mesh.name=name;
+    mesh.receiveShadow=true;   // 開進樓影裡，車身也要變暗
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
     batches.push([mesh,rows]);
@@ -193,7 +195,7 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
   function dress(id) {
     const look=carStyle(id);
     for(const [mesh] of batches) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
-    batches.length=0;
+    batches.length=0; beams=[];
     for(const v of fleet) {
       [v.type,v.coat]=v.bus?['bus',look.bus]:v.taxi?look.taxi:look.mix[v.pick%look.mix.length];
       // 機車不上國道與快速公路。
@@ -202,22 +204,27 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
     }
     const paintMaterial=new THREE.MeshStandardMaterial({roughness:look.rough,metalness:look.metal||0});
     const trimMaterial=new THREE.MeshStandardMaterial({roughness:.55,vertexColors:true});
-    lampMaterial=new THREE.MeshBasicMaterial({vertexColors:true});
-    shadeMaterial=new THREE.MeshBasicMaterial({color:0x14181a,transparent:true,opacity:.26,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    lamps=lampMaterial();
+    const shade=shadowMaterial(), beam=beamMaterial();
     for(const [type,model] of Object.entries(look.models)) {
       const rows=fleet.filter(v=>v.type===type);
       if(!rows.length) continue;
       const body=batch(model.paint,paintMaterial,rows,'汽車與公車');
       rows.forEach((v,i)=>body.setColorAt(i,new THREE.Color(v.coat)));
       batch(model.trim,trimMaterial,rows,'車窗與輪胎');
-      batch(model.lamp,lampMaterial,rows,'車頭與尾燈').userData.lamp=true;
-      // 車底的淡影，讓小車看起來放在路面上。
-      batch(new THREE.PlaneGeometry(model.L+.5,model.W+.45).rotateX(-Math.PI/2).translate(0,.03,0),shadeMaterial,rows,'車底陰影');
+      const brake=new THREE.InstancedBufferAttribute(new Float32Array(rows.length),1).setUsage(THREE.DynamicDrawUsage);
+      const pool=beamPlane(model);
+      for(const g of [model.lamp,pool]) g.setAttribute('aBrake',brake);
+      batch(model.lamp,lamps,rows,'車頭與尾燈').userData.brake=brake;
+      batch(shadowPlane(model.paint,model.trim),shade,rows,'車影');
+      beams.push(batch(pool,beam,rows,'車燈光斑'));
     }
   }
   function poseAt(v,seconds) {
       const age=wrap(seconds-v.departure,LOOP_SECONDS)+v.slot*LOOP_SECONDS;
       const distance=v.schedule.position(age);
+      // 等紅燈與減速時踩著煞車。
+      v.brake=v.schedule.events.some(e=>age>e.brake && age<e.release) ? 1 : 0;
       return v.path.pose(distance-v.margin,v.L*.34,v.m).elements;
   }
   // Sweep the entire stripe, including the waiting area, against both
@@ -236,10 +243,12 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
   function update(seconds,night=0,power=1) {
     if(!fleet.length) return;
     for(const v of fleet) poseAt(v,seconds);
-    lampMaterial.color.setScalar((.84+night*2.8)*power);
-    shadeMaterial.opacity=.26*(1-night*.7);
+    lamps.color.setScalar((.84+night*2.8)*power);
+    carSun.uLamp.value=THREE.MathUtils.smoothstep(night,.02,.45)*power;
     for(const [mesh,rows] of batches) {
-      if(mesh.userData.lamp) mesh.visible=power>0;
+      const {brake}=mesh.userData;
+      if(brake) { mesh.visible=power>0; rows.forEach((v,i)=>{ brake.array[i]=v.brake; }); brake.needsUpdate=true; }
+      if(beams.includes(mesh)) mesh.visible=carSun.uLamp.value>.002;
       rows.forEach((v,i)=>mesh.setMatrixAt(i,v.m));
       mesh.instanceMatrix.needsUpdate=true;
     }
