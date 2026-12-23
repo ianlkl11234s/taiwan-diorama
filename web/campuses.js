@@ -92,11 +92,13 @@ function edit(b, e, at) {
   if (e.hip) { const [v, t] = e.hip, V = []; for (let i = 0; i < v.length; i += 3) V.push([...at(v[i] / 10, v[i + 1] / 10), v[i + 2] / 10]); b.hip = { V, T: t }; }
 }
 
+// 地面圖標為「不改」的地方沒有判讀結果，原本的樹要留著。
+const unread = ({ ground: g, from, to }, x, y) => !!g && !g.kind[Math.min(g.h - 1, Math.floor((to[1] - y) / (to[1] - from[1]) * g.h)) * g.w + Math.min(g.w - 1, Math.floor((x - from[0]) / (to[0] - from[0]) * g.w))];
 // 範圍內的樹改用影像上看到的樹冠；範圍外照舊。
 export function campusTrees(list, trees, { half, inside = () => true }) {
   if (!list.length) return trees;
   const out = [];
-  for (let i = 0; i < trees.length; i += 3) if (!list.some((c) => c.covers(trees[i], trees[i + 1]))) out.push(trees[i], trees[i + 1], trees[i + 2]);
+  for (let i = 0; i < trees.length; i += 3) if (!list.some((c) => c.covers(trees[i], trees[i + 1]) && !unread(c, trees[i], trees[i + 1]))) out.push(trees[i], trees[i + 1], trees[i + 2]);
   for (const { doc, at } of list) for (let i = 0; i < doc.trees.length; i += 3) {
     const [x, y] = at(doc.trees[i] / 10, doc.trees[i + 1] / 10);
     if (Math.max(Math.abs(x), Math.abs(y)) < half - 1 && inside(x, y)) out.push(x, y, doc.trees[i + 2] / 10);

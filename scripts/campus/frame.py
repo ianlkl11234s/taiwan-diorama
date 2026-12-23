@@ -161,3 +161,15 @@ def find_sun(fr, L, known):
                     if best is None or s < best[0]:
                         best = (s, v, c0 + a, k)
     return best
+
+
+def veiled(a):
+    """官方影像把部分設施打上馬賽克。那裡的顏色是色塊平均，不能拿來判讀屋頂、樹或鋪面。"""
+    g = a.mean(2)
+    flat = nd.maximum_filter(g, 3) - nd.minimum_filter(g, 3) < 4
+    solid = nd.uniform_filter(flat.astype(np.float32), 21) > .97
+    m = nd.binary_closing(np.pad(solid, 40), iterations=30)[40:-40, 40:-40]
+    lab, n = nd.label(m)
+    size = nd.sum(m, lab, range(1, n + 1)) * RES * RES
+    keep = [i + 1 for i in range(n) if size[i] > 1200 and g[(lab == i + 1) & solid].std() > 7]   # 只有一種顏色的多半是水面或大屋頂
+    return np.isin(lab, keep)

@@ -17,7 +17,7 @@ from scipy import ndimage as nd
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import nearest_points, unary_union
-from frame import GUESS, RES, ROOT, WIDTH, Frame, find_sun, polys, shadow, tones
+from frame import GUESS, RES, ROOT, WIDTH, Frame, find_sun, polys, shadow, tones, veiled
 
 STOREY = 3.2
 MAX_DEPTH = 20
@@ -250,6 +250,7 @@ def main(name):
     roads = list(fr.roads())
     # 各地影像的霧氣與對比不同：最暗處與受光柏油拉到同樣的顏色，後面的門檻才能共用
     a = fr.photo()
+    hidden = veiled(a)
     leaf = None
     if fr.site.get('hazy'):   # 霧太重、最暗處就是樹冠的影像，只拉柏油
         tar = fr.mask([l.buffer(3) for p, l in roads if p['highway'] in ('primary', 'secondary', 'tertiary')])
@@ -295,9 +296,9 @@ def main(name):
 
     # 綠地、樹冠、屋頂樣子
     std = np.sqrt(np.maximum(0, nd.uniform_filter(a[..., 1] ** 2, 5) - nd.uniform_filter(a[..., 1], 5) ** 2))
-    green = ((gr > .155) & (L < 112) if leaf is None else leaf) & ~water
+    green = ((gr > .155) & (L < 112) if leaf is None else leaf) & ~water & ~hidden
     leafy = green & (~cast | (gb > .0)) if leaf is None else green & (L < 118)
-    roofish = ((L > 118) | (gr < .05)) & ~green
+    roofish = ((L > 118) | (gr < .05)) & ~green & ~hidden
 
     real = fr.mask([b['g'] for b in kept])
     paved_use = [fr.local(shape(f['geometry'])).buffer(0) for f in fr.layers('osm.json', 'landuse') if f['properties'].get('amenity') == 'parking' or f['properties'].get('leisure') in ('pitch', 'track', 'park', 'playground')]
@@ -305,12 +306,13 @@ def main(name):
         x0, y1 = fr.px(*g.bounds[:2]); x1, y0 = fr.px(*g.bounds[2:])
         q = (slice(max(0, int(y0)), int(y1) + 1), slice(max(0, int(x0)), int(x1) + 1))
         m = small_mask(g, fr, q)
-        return float(((L[q] > 132) | (gr[q] < -.05))[m].mean()) if m.any() else 0
+        return float((((L[q] > 132) | (gr[q] < -.05)) & ~hidden[q])[m].mean()) if m.any() else 0
     trees_solid = nd.binary_opening(leafy, iterations=4)
 
     # 街屋
     tree = STRtree([b['g'] for b in kept])
-    blocks = merge_blocks(guess, a)
+    ways = unary_union(streets)   # 壓在車道上的大塊是地下車站的範圍。真的大樓最多壓到四分之一
+    blocks = [b for b in merge_blocks(guess, a) if b['g'].intersection(ways).area < .4 * b['g'].area]
     btree = STRtree([b['g'] for b in blocks]) if blocks else None
     doors, inside_real = [], 0
     for d in fr.load('addr.json') if doors_open else []:
@@ -362,7 +364,9 @@ def main(name):
         x0, y1 = fr.px(q.bounds[0], q.bounds[1])
         x1, y0 = fr.px(q.bounds[2], q.bounds[3])
         s = (slice(max(0, int(y0)), int(y1) + 1), slice(max(0, int(x0)), int(x1) + 1))
-        m = small_mask(q, fr, s)
+        if x1 < 0 or y1 < 0 or x0 >= paint.shape[1] or y0 >= paint.shape[0]:   # 整棟在影像外
+            return None, 0
+        m = small_mask(q, fr, s) & ~hidden[s]
         px = paint[s][m]
         if len(px) < 6:
             return None, 0
@@ -465,7 +469,7 @@ def main(name):
     kind[built] = 1
     kind = np.stack([nd.uniform_filter((kind == k).astype(np.float32), 5) for k in (1, 2, 3)]).argmax(0) + 1
     kind = kind.astype(np.uint8)
-    kind[lawn | water] = 0
+    kind[lawn | water | hidden] = 0
     kind = kind[::2, ::2]
     im = Image.fromarray(kind, 'P')
     im.putpalette([0, 0, 0, 150, 150, 150, 0, 160, 0, 170, 130, 90] + [0] * 756)
@@ -538,7 +542,11 @@ if __name__ == '__main__':
     if len(todo) == 1:
         main(todo[0])
     else:
+        bad = 0
         with ProcessPoolExecutor(3) as ex:
             for text in ex.map(quiet, todo):
+                bad += '失敗\nTraceback' in text
                 print(text.strip().split("\n")[-1 if "失敗" in text else 0], flush=True)
     index()
+    if len(todo) > 1 and bad:
+        sys.exit(f'{bad} 框失敗，原因在各自的 report.txt')
