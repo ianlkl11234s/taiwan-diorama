@@ -95,3 +95,16 @@ for(const seconds of [0,5,12,15.999,16,33]) {
   }
 }
 console.log('Traffic speed OK, posted limits for every road class and car style, seamless 48 s loop');
+
+// Switching styles at runtime only swaps bodies: same fleet, same places, and no mesh left behind.
+{
+  const f=vehicles({roads:[{c:'primary',w:14,lanes:3,oneway:'yes',pts:[[-400,20],[400,20]]}],surf,inside,picker});
+  const places=()=>{ f.update(9); return f.group.children.filter(m=>m.name==='汽車與公車').flatMap(m=>Array.from({length:m.count},(_,i)=>Math.round(m.instanceMatrix.array[i*16+12]))).sort((a,b)=>a-b); };
+  const before=places();
+  for(const {id} of [...CAR_STYLES,...CAR_STYLES]) {
+    f.dress(id);
+    assert.deepEqual(places(),before,id);
+    assert.equal(f.group.children.filter(m=>m.name==='汽車與公車').reduce((n,m)=>n+m.count,0),f.cars);
+  }
+}
+console.log('Car style switch OK');

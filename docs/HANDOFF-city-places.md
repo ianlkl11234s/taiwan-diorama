@@ -6,7 +6,7 @@
 
 - 鏡頭：`web/camera-floor.js`。操作中且距離夠近時，旋轉中心貼到地表；鏡頭不低於地形。程式擺的鏡位與遠景構圖不變。只避開地形，不避開建物。
 - 車速：`web/vehicles.js` 的 `SPEED_LIMIT`。圖磚沒有逐路段限速，一般道路依道路交通安全規則第 93 條的 50／30 km/h；國道 90、快速公路 70 是常見值，實際以標誌為準。長路跨多個 48 秒循環跑完，不再加速。
-- 車款：`web/car-models.js` 五款，網址加 `?cars=wood|white|diecast|street|bubble`。預設款待站主選定，選定後移除其餘款式與網址開關。
+- 車款：`web/car-models.js` 五款，使用者在「風格」面板當場切換，記在瀏覽器並寫進分享連結；網址也可加 `?cars=wood|white|diecast|street|bubble`。沒選過的人看到 `DEFAULT_CARS`。
 - 工具列預設改為作品優先；`?ui=b` 是改版前的版面。
 
 ## 2026-12-23 視覺品質批次

@@ -8,6 +8,8 @@ import { carStyle } from './car-models.js';
 export const SPEED_LIMIT={motorway:90,trunk:70,primary:50,secondary:50,tertiary:50,residential:30,unclassified:30};
 const speed=Object.fromEntries(Object.entries(SPEED_LIMIT).map(([c,kmh])=>[c,kmh/3.6]));
 const SPACING=130;
+// 行人過街用各車款中最長的車來避讓，換車款時不必重排。
+const CAR_LENGTH=5.5, BUS_LENGTH=11.9;
 
 export function roadProfile(r,surf) {
   const pts=r.pts.map(([x,y,h])=>[x,y,h==null?surfaceHeight(surf,x,y):sampleE(surf.E,surf.half,surf.N,x,y)+h]);
@@ -142,7 +144,7 @@ function laneStops(route,path,signals) {
 }
 
 export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new Map(),style='street'}) {
-  const group=new THREE.Group(), fleet=[], look=carStyle(style);
+  const group=new THREE.Group(), fleet=[];
   group.name='道路車輛';
   group.scale.setScalar(S);
   const routes=throughRoutes(roadEdges(roads,feats,surf),inside)
@@ -172,17 +174,12 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
       const id=first+Math.floor(j/slots);
       const bus=id%11===2 && r.road.w>=10 && r.road.c!=='motorway';
       const taxi=!bus && id%7===3;
-      let [type,coat]=bus?['bus',look.bus]:taxi?look.taxi:look.mix[(id*5+index*3)%look.mix.length];
-      // 機車不上國道與快速公路。
-      if(type==='scooter' && /^(motorway|trunk)$/.test(r.road.c)) type='suv';
-      const {L,W}=look.models[type];
-      fleet.push({schedule,signal:stops.length>0,departure:departure+Math.floor(j/slots)*gap,slot:j%slots,path,L,W,type,coat,margin,bus,m:new THREE.Matrix4()});
+      fleet.push({schedule,signal:stops.length>0,departure:departure+Math.floor(j/slots)*gap,slot:j%slots,path,L:bus?BUS_LENGTH:CAR_LENGTH,margin,bus,taxi,pick:id*5+index*3,fast:/^(motorway|trunk)$/.test(r.road.c),m:new THREE.Matrix4()});
     }
   }
-  const batches=[], lampMaterial=new THREE.MeshBasicMaterial({vertexColors:true});
-  const paintMaterial=new THREE.MeshStandardMaterial({roughness:look.rough,metalness:look.metal||0});
-  const trimMaterial=new THREE.MeshStandardMaterial({roughness:.55,vertexColors:true});
-  const shadeMaterial=new THREE.MeshBasicMaterial({color:0x14181a,transparent:true,opacity:.26,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  // 路線與時刻表固定，換車款只換外型。
+  const batches=[];
+  let lampMaterial, shadeMaterial;
   function batch(geometry,material,rows,name) {
     const mesh=new THREE.InstancedMesh(geometry,material,rows.length);
     mesh.userData.moving=true;
@@ -193,15 +190,30 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
     batches.push([mesh,rows]);
     return mesh;
   }
-  for(const [type,model] of Object.entries(look.models)) {
-    const rows=fleet.filter(v=>v.type===type);
-    if(!rows.length) continue;
-    const body=batch(model.paint,paintMaterial,rows,'汽車與公車');
-    rows.forEach((v,i)=>body.setColorAt(i,new THREE.Color(v.coat)));
-    batch(model.trim,trimMaterial,rows,'車窗與輪胎');
-    batch(model.lamp,lampMaterial,rows,'車頭與尾燈').userData.lamp=true;
-    // 車底的淡影，讓小車看起來放在路面上。
-    batch(new THREE.PlaneGeometry(model.L+.5,model.W+.45).rotateX(-Math.PI/2).translate(0,.03,0),shadeMaterial,rows,'車底陰影');
+  function dress(id) {
+    const look=carStyle(id);
+    for(const [mesh] of batches) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+    batches.length=0;
+    for(const v of fleet) {
+      [v.type,v.coat]=v.bus?['bus',look.bus]:v.taxi?look.taxi:look.mix[v.pick%look.mix.length];
+      // 機車不上國道與快速公路。
+      if(v.type==='scooter' && v.fast) v.type='suv';
+      v.L=look.models[v.type].L;
+    }
+    const paintMaterial=new THREE.MeshStandardMaterial({roughness:look.rough,metalness:look.metal||0});
+    const trimMaterial=new THREE.MeshStandardMaterial({roughness:.55,vertexColors:true});
+    lampMaterial=new THREE.MeshBasicMaterial({vertexColors:true});
+    shadeMaterial=new THREE.MeshBasicMaterial({color:0x14181a,transparent:true,opacity:.26,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    for(const [type,model] of Object.entries(look.models)) {
+      const rows=fleet.filter(v=>v.type===type);
+      if(!rows.length) continue;
+      const body=batch(model.paint,paintMaterial,rows,'汽車與公車');
+      rows.forEach((v,i)=>body.setColorAt(i,new THREE.Color(v.coat)));
+      batch(model.trim,trimMaterial,rows,'車窗與輪胎');
+      batch(model.lamp,lampMaterial,rows,'車頭與尾燈').userData.lamp=true;
+      // 車底的淡影，讓小車看起來放在路面上。
+      batch(new THREE.PlaneGeometry(model.L+.5,model.W+.45).rotateX(-Math.PI/2).translate(0,.03,0),shadeMaterial,rows,'車底陰影');
+    }
   }
   function poseAt(v,seconds) {
       const age=wrap(seconds-v.departure,LOOP_SECONDS)+v.slot*LOOP_SECONDS;
@@ -213,7 +225,7 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
   function clear(mark,start) {
     const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle);
     for (const v of fleet) {
-      const radius=Math.hypot(v.L/2,1.25)+.5;
+      const radius=Math.hypot((v.bus?BUS_LENGTH:CAR_LENGTH)/2,1.25)+.5;
       for (let i=-30;i<=Math.ceil((mark.duration+1.5)*24);i++) {
         const m=poseAt(v,start+i/24),x=m[12]-mark.x,y=-m[14]-mark.y;
         if (Math.abs(x*dx+y*dy)<radius+1.55 && Math.abs(y*dx-x*dy)<radius+mark.length/2) return false;
@@ -232,6 +244,7 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
       mesh.instanceMatrix.needsUpdate=true;
     }
   }
+  dress(style);
   update(0);
-  return {group,update,clear,controlled:fleet.filter(v=>v.signal).length,cars:fleet.length,buses:fleet.filter(v=>v.bus).length};
+  return {group,update,clear,dress,controlled:fleet.filter(v=>v.signal).length,cars:fleet.length,buses:fleet.filter(v=>v.bus).length};
 }

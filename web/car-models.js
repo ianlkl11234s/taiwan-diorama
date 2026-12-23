@@ -142,7 +142,7 @@ const scaled = (part, k) => ({ L: part.L * k, W: part.W * k, ...Object.fromEntri
 
 // mix：依序抽車種與顏色，重複次數就是比例。bus 是公車的顏色。
 export const CAR_STYLES = [
-  { id: 'wood', name: '木頭積木車', scale: 1.12, rough: .82,
+  { id: 'wood', name: '木頭積木車', short: '木頭', scale: 1.12, rough: .82,
     models: () => ({
       sedan: block({ L: 4.3, W: 1.85, line: [[-2.15, .32], [2.15, .32], [2.15, .92], [1.2, 1.06], [.62, 1.62], [-1.0, 1.62], [-1.5, 1.08], [-2.15, 1.0]], windows: [[-.62, 1.28, .62, .34], [.2, 1.28, .62, .34]] }),
       van: block({ L: 4.4, W: 1.9, line: [[-2.2, .32], [2.2, .32], [2.2, 1.05], [1.6, 1.95], [-2.2, 1.95]], windows: [[-1.35, 1.5, .7, .4], [-.4, 1.5, .7, .4], [.65, 1.5, .8, .4]] }),
@@ -150,24 +150,25 @@ export const CAR_STYLES = [
       bus: block({ L: 10, W: 2.5, line: [[-5, .4], [5, .4], [5, 2.9], [-5, 2.9]], windows: [-3.9, -2.5, -1.1, .3, 1.7, 3.3].map(x => [x, 2.05, .95, .75]), r: .56, bevel: .24 }),
     }),
     mix: [['sedan', 0xd8b384], ['van', 0xc49a6a], ['sedan', 0xb5523c], ['sedan', 0xe3c9a0], ['truck', 0xd8b384], ['sedan', 0x5f7f6b], ['van', 0xe3c9a0], ['sedan', 0x9a6d45], ['sedan', 0x55728a]], taxi: ['sedan', 0xdca63a], bus: 0xc49a6a },
-  { id: 'white', name: '建築白模車', scale: 1, rough: .9,
+  { id: 'white', name: '建築白模車', short: '白模', scale: 1, rough: .9,
     models: () => { const o = { tyre: 0xb9b7b0, hub: null, glass: 0xc6c6c0, bevel: .05, seg: 1 };
       return { sedan: saloon(o), hatch: saloon({ ...o, kind: 'hatch', L: 3.9, roof: 1.5 }), suv: saloon({ ...o, kind: 'suv', L: 4.5, roof: 1.68, belt: 1.02 }), van: saloon({ ...o, kind: 'van', L: 4.7, roof: 1.95, belt: 1.08 }), bus: coach({ ...o, band: 0xdcdbd5, panes: false }) }; },
     mix: [['sedan', 0xf4f2ec], ['hatch', 0xf4f2ec], ['suv', 0xe6e4dd], ['sedan', 0xf4f2ec], ['van', 0xf4f2ec], ['sedan', 0xd4d2ca], ['suv', 0xf4f2ec]], taxi: ['sedan', 0xe3c36a], bus: 0xefede6 },
-  { id: 'diecast', name: '合金小車', scale: 1.12, rough: .2, metal: .3,
+  { id: 'diecast', name: '合金小車', short: '合金', scale: 1.12, rough: .2, metal: .3,
     models: () => { const o = { bevel: .13, seg: 3, r: .4, wheel: .32, hub: 0xe2e4e4, glass: 0x172126 };
       return { sedan: saloon(o), hatch: saloon({ ...o, kind: 'hatch', L: 3.8, roof: 1.52 }), suv: saloon({ ...o, kind: 'suv', L: 4.4, roof: 1.72, belt: 1.02 }), van: saloon({ ...o, kind: 'van', L: 4.6, roof: 1.98, belt: 1.08 }), truck: truck({ bevel: .1, seg: 3, bed: 0xd9dcdb, load: false, hub: 0xe2e4e4, glass: 0x172126 }), bus: coach({ bevel: .2, seg: 3, hub: 0xe2e4e4, glass: 0x172126 }) }; },
     mix: [['sedan', 0xc4281f], ['hatch', 0xf0ead8], ['suv', 0x1f5f9e], ['sedan', 0x2f7a4c], ['van', 0xe9e3d2], ['sedan', 0x23282c], ['hatch', 0xe57a24], ['truck', 0x2c79a8], ['suv', 0xb9c0c2], ['sedan', 0x7cb8c9]], taxi: ['sedan', 0xf5b81c], bus: 0x1f7f78 },
-  { id: 'street', name: '臺灣街頭', scale: 1.05, rough: .5,
+  { id: 'street', name: '臺灣街頭', short: '街頭', scale: 1.05, rough: .5,
     models: () => ({ sedan: saloon({}), taxi: saloon({ L: 4.55, sign: true }), hatch: saloon({ kind: 'hatch', L: 3.95, roof: 1.5 }), suv: saloon({ kind: 'suv', L: 4.5, roof: 1.7, belt: 1.02 }), van: saloon({ kind: 'van', L: 4.75, roof: 1.98, belt: 1.08, W: 1.75 }), truck: truck({}), scooter: scooter(), bus: coach({}) }),
     mix: [['suv', 0xf1f0ea], ['scooter', 0xd8d9d6], ['sedan', 0xb4b9bb], ['truck', 0x3f75a6], ['scooter', 0x8e2f2b], ['hatch', 0xf1f0ea], ['suv', 0x33383c], ['scooter', 0x33383c], ['van', 0xe9e8e1], ['sedan', 0x2a2e31], ['scooter', 0x4d7f8c], ['suv', 0x7b8286], ['hatch', 0x7c2f2d]], taxi: ['taxi', 0xf4b51e], bus: 0x3a8a80 },
-  { id: 'bubble', name: '圓滾滾 Q 版', scale: 1.15, rough: .55,
+  { id: 'bubble', name: '圓滾滾 Q 版', short: 'Q 版', scale: 1.15, rough: .55,
     models: () => ({ mini: bubble({}), van: bubble({ kind: 'van', L: 3.8, roof: 2.15 }), bus: coach({ L: 7.6, W: 2.6, bevel: .24, seg: 4, r: .54, hub: 0xf2ece0, glass: 0x3b4a52 }) }),
     mix: [['mini', 0xe58f7b], ['mini', 0xf3ead8], ['van', 0x8fb7ab], ['mini', 0xe9c46a], ['mini', 0x7fa3c0], ['van', 0xf3ead8], ['mini', 0xb7c79a], ['mini', 0xd9a5a0]], taxi: ['mini', 0xf2b632], bus: 0x7fb0a4 },
 ];
 
+export const DEFAULT_CARS = 'street';
 export function carStyle(id) {
-  const style = CAR_STYLES.find(s => s.id === id) || CAR_STYLES[0], models = {};
+  const style = CAR_STYLES.find(s => s.id === id) || CAR_STYLES.find(s => s.id === DEFAULT_CARS), models = {};
   for (const [name, raw] of Object.entries(style.models())) {
     const part = scaled(raw, style.scale), plain = g => { const n = g.index ? g.toNonIndexed() : g; n.deleteAttribute('uv'); n.deleteAttribute('color'); return n; };
     models[name] = { L: part.L, W: part.W, paint: roundEdges(mergeGeometries(part.paint.map(plain))), trim: mergeGeometries(part.trim), lamp: mergeGeometries(part.lamp) };

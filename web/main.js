@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { displayStand } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cameraFloor } from './camera-floor.js';
+import { CAR_STYLES, DEFAULT_CARS } from './car-models.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
@@ -4565,6 +4566,28 @@ function setCityFrame(index) {
   wakeFrame();
   return cityTime;
 }
+// 車款：分享連結優先，其次是網址 ?cars=，再來是這台瀏覽器上次選的。
+let carPick=[shared && shot.get('cars'),new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('cars'),
+  (() => { try { return localStorage.getItem('diorama.cars'); } catch { return null; } })()].find(id=>CAR_STYLES.some(s=>s.id===id)) || DEFAULT_CARS;
+for (const {id,name,short} of CAR_STYLES) {
+  const b=document.createElement('button');
+  b.type='button'; b.dataset.cars=id; b.textContent=short; b.title=name;
+  markSelected(b,id===carPick);
+  b.onclick=()=>setCars(id);
+  $('carPicker').append(b);
+}
+function setCars(id) {
+  carPick=id;
+  for (const b of $('carPicker').children) markSelected(b,b.dataset.cars===id);
+  try { localStorage.setItem('diorama.cars',id); } catch { /* 本次有效 */ }
+  if (!$('roadChk').checked) $('roadChk').click();
+  if (transitLayer) {
+    transitLayer.setCars(id);
+    transitLayer.animate(cityTime,windowUniforms.uNight.value,cityPower.value);
+  }
+  dirty=true;
+  wakeFrame();
+}
 async function syncTransit() {
   const status = $('transitStatus'), select = $('facilityView');
   select.hidden = true;
@@ -4581,7 +4604,9 @@ async function syncTransit() {
     loadingTransit = true;
     try {
       const { makeTransit } = await import('./transit.js');
-      transitLayer = await makeTransit({ carStyle:new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('cars') || 'street', P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      const built = carPick;
+      transitLayer = await makeTransit({ carStyle:built, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      if (carPick!==built) transitLayer.setCars(carPick);   // 載入期間換過車款
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
       streetClearings = transitLayer.clearings;
@@ -4620,6 +4645,7 @@ async function syncTransit() {
   const rail=$('tracksChk').checked, detail=$('detailsChk').checked;
   status.textContent = '';
   $('cityCounts').textContent = transitLayer.show(rail,detail,$('roadChk').checked);
+  if (!transitLayer.counts.cars) $('carHint').textContent = '這塊範圍沒有車流，換到有大馬路的地點才看得到。';
   if (transitLayer.moving()) lastCityTick=null;
   transitLayer.animate(cityTime,windowUniforms.uNight.value,cityPower.value);
   const views=transitLayer.views.filter(v=>v.rail?rail:detail);
@@ -5322,7 +5348,7 @@ function snapshot() {
   const params = new URLSearchParams({
     v:'1', land:landscapeMode.value, labels:+$('landscapeLabels').checked, cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : replay.active ? beforeReplay : weather.mode(),
     dof:focusMode, glass:+$('glass').checked, studio:frameType, lens:focal, light:lightMode,
-    layers:shareLayers.filter(id => $(id).checked).join(','),
+    layers:shareLayers.filter(id => $(id).checked).join(','), cars:carPick,
   });
   for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
   if (weather.mode()==='satellite') params.set('cloud',weather.uniforms.uCloud.value.toFixed(3));
