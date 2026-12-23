@@ -57,7 +57,7 @@ export const COVER = { sheet: 0, tar: 1, tile: 2 };
 // 每棟的屋頂計畫；不適合時回傳 null 與原因。hill 為真時（坡地聚落）多用深色油毛氈。
 export function planRoof(b, { hill = false, stacked = false } = {}) {
   const ring = b.rings?.[0];
-  if (!ring || b.rings.length > 1 || b.lm || b.t || b.on !== undefined || b.min_h > 0 || PUBLIC.has(b.poi)) return null;
+  if (!ring || b.rings.length > 1 || b.lm || b.t || b.on !== undefined || b.min_h > 0 || b.school || PUBLIC.has(b.poi)) return null;
   if (!(b.h >= 2 && b.h <= (b.tone ? 9.9 : 8.2)) || stacked) return null;
   const r = fitRect(ring), convex = r && r.fill < 0.9 ? convexRing(ring) : null, size = Math.abs(signed(ring));
   if (!r || r.fill < 0.9 && !convex || r.W < 3 || r.W > 17 || size < 16 || size >= 320) return null;   // 大屋頂另有設備層
