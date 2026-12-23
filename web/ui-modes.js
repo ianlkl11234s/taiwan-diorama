@@ -1,4 +1,4 @@
-// 三種操作取向的原型：作品優先 work、攝影優先 photo、極簡 min。網址加 ?ui=work|photo|min 切換。
+// 作品優先 work 是預設版面；攝影優先 photo、極簡 min 仍是原型，網址加 ?ui=photo|min 切換。改版前的工具列是 ?ui=b。
 // 疊在 layout-study 的 b 版上。既有控制項只搬移節點，狀態仍由 main.js 管，這裡不另存一份。
 const $ = id => document.getElementById(id);
 const RAD = Math.PI / 180;

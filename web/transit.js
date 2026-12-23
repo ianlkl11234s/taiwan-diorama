@@ -144,7 +144,7 @@ export async function makeTransit(ctx) {
   data.points.push(...objects.filter(o=>o.kind==='underpass'));
   const args={...ctx,...data,objects};
   const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails({...args,tops:args.roofZ||args.tops});
-  const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals});
+  const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals,style:ctx.carStyle});
   const crossings=pedestrianCrossings({candidates:streets.crossings,clear:cars.clear,lowPower:ctx.lowPower});
   const clip=motionMask(surf.half,ring);
   clip(stock.group); clip(tracks.group); clip(cars.group);
@@ -156,7 +156,9 @@ export async function makeTransit(ctx) {
   const palette=new Map();
   group.traverse(mesh=>{
     if (!mesh.isMesh) return;
-    if (mesh.instanceColor) palette.set(mesh.instanceColor,mesh.instanceColor.array.slice());
+    const painted=mesh.userData.moving && mesh.geometry.attributes.color;
+    if (painted) palette.set(painted,painted.array.slice());
+    else if (mesh.instanceColor) palette.set(mesh.instanceColor,mesh.instanceColor.array.slice());
     else if (mesh.material.color) palette.set(mesh.material.color,mesh.material.color.clone());
   });
   function style(theme) {
