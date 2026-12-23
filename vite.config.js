@@ -22,10 +22,10 @@ const COPY = [
   'renders/preview/r4_white_t4_evening.png',   // 桌機門口的作品圖
 ];
 
-// 開發用：/local-data/<v1|v2|v3|v4>/<檔名> 提供本機預烤檔（支援 Range），
+// 開發用：/local-data/<v1|v2|v3|v4|v7>/<檔名> 提供本機預烤檔（支援 Range），
 // 若本機已產出 out_v4/buildings_z14.pmtiles，/local-data/v2/buildings_z14.pmtiles 自動優先提供最新版（v4→v3→v2）以便免改設定即時驗收。
 function localData() {
-  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2', v3: 'work/p1/out_v3', v4: 'work/p1/out_v4', v5: 'data', v6: 'data' };
+  const dirs = { v1: 'work/p1/out', v2: 'work/p1/out_v2', v3: 'work/p1/out_v3', v4: 'work/p1/out_v4', v5: 'data', v6: 'data', v7: 'work/p1/out_v7' };
   const firstExisting = (cands) => {
     for (const p of cands) { try { statSync(p); return p; } catch { /* next */ } }
     return cands[cands.length - 1];

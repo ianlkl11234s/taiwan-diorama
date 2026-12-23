@@ -28,6 +28,7 @@
 
 | 線上檔 | 來源與處理 | 授權 |
 |---|---|---|
+| `v7/buildings_z14.pmtiles`（123.0 MB，**待上傳**，上線後取代 v4） | 來源同 v4；另把切在圖磚邊界的建物換回 Overture 原始輪廓、同一棟大樓的門牌併回整棟、建照樓層只套到塔樓（`scripts/p1/podiums.json`）、排除地下設施（`underground.json`） | 同 v4 |
 | `v4/buildings_z14.pmtiles`（125.8 MB） | 臺中 114 官方建物圖（100% 保留）＋ Overture Maps `2026-11-18`（含馬祖／金門／澎湖／小琉球／綠島真實輪廓）＋ 臺北市建照套繪圖（`151936`）＋ 15 縣市免費官方門牌坐標（樓層校準、Voronoi 切分 GBA 糊塊、未覆蓋聚落沿路補棟）＋ GlobalBuildingAtlas 高度回填／補底 | 臺中／建照／門牌：政府資料開放授權條款第 1 版；Overture：ODbL／CC BY 4.0；GBA：**CC BY-NC 4.0（非商用）** |
 | `v1/osm_z14.pmtiles`（57 MB） | OpenStreetMap 臺灣全境道路、水體、綠地、鋪面、廟宇、`building:part`（含六大離島） | ODbL（© OpenStreetMap contributors） |
 | `v1/canopy_z14.pmtiles`（133 MB） | Meta × WRI Global Canopy Height Map v2（10 m 格，目前涵蓋臺灣本島） | CC BY 4.0 |

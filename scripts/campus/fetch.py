@@ -40,7 +40,9 @@ def tiles(site, out):
         if dst.exists():
             continue
         pm = out / f'{name}.pmtiles'
-        subprocess.run(['pmtiles', 'extract', src['base'] + src['files'][key], str(pm), box], check=True, capture_output=True)
+        ver, _, file = src['files'][key].partition('/')
+        local = ROOT / f'work/p1/out_{ver}' / file   # 本機剛做好、還沒上線的版本優先
+        subprocess.run(['pmtiles', 'extract', str(local) if local.exists() else src['base'] + src['files'][key], str(pm), box], check=True, capture_output=True)
         dst.write_bytes(subprocess.run(['tippecanoe-decode', '-z14', '-Z14', str(pm)], check=True, capture_output=True).stdout)
 
 
@@ -125,36 +127,39 @@ def addresses(site, out):
     x0, y0 = back.transform(w - PAD, s - PAD)
     x1, y1 = back.transform(e + PAD, n + PAD)
     pts = {}
-    src = get(door_url(site['addresses']), out.parent / f"addresses-{site['addresses']['dataset']}-{site['addresses'].get('match', '')}.csv", 200)
-    head = src.open('rb').read(4000)
-    enc = 'utf-8-sig' if re.search('[坐座]標', head.decode('utf-8', 'ignore')) or b'x_3826' in head else 'cp950'
-    with src.open(encoding=enc, errors='replace') as f:
-        rows = csv.DictReader(f)
-        # 各縣市欄名不同；新竹市只有一欄完整地址
-        want = dict(x='橫[坐座]標|x_3826', y='縱[坐座]標|y_3826', road='街、?路段|street|^地址$', place='^地區$', lane='^巷$|^lane$', alley='^弄$|^alley$', no='^號樓?$|^number$')
-        col = {k: next((c for c in rows.fieldnames if re.search(t, c)), None) for k, t in want.items()}
-        if not (col['x'] and col['y'] and col['road']):
-            sys.exit(f'門牌欄位認不得：{rows.fieldnames}')
-        for r in rows:
-            try:
-                x, y = float(r[col['x']]), float(r[col['y']])
-            except ValueError:
-                continue
-            if not (x0 < x < x1 and y0 < y < y1):
-                continue
-            if col['no']:
-                road, lane, no = r[col['road']] or col['place'] and r[col['place']] or '', (r[col['lane']] or '') + (r[col['alley']] or ''), r[col['no']] or ''
-            else:
-                road, lane, no = re.match('(.*?(?:路|街|大道)(?:.段)?|)((?:[^號]*[巷弄])?)(.*)', r[col['road']]).groups()
-            p = pts.setdefault((round(x, 1), round(y, 1)), dict(x=x, y=y, road=road, lane=lane, no=None, floor=0, units=0))
-            m = re.search('([0-9０-９一二三四五六七八九十]+)樓', no)
-            if m and '地下' not in no:
-                p['floor'] = max(p['floor'], number(m.group(1)))
-            m = re.match('([0-9０-９]+)', no)
-            if m:
-                k = int(m.group(1).translate(FULL))
-                p['no'] = k if p['no'] is None else min(p['no'], k)
-            p['units'] += 1
+    spec, parts = site['addresses'], site['addresses'].get('match', '')
+    for part in parts if isinstance(parts, list) else [parts]:   # 新竹市按行政區分檔，要全部讀
+        spec = dict(spec, match=part)
+        src = get(door_url(spec), out.parent / f"addresses-{spec['dataset']}-{part}.csv", 200)
+        head = src.open('rb').read(4000)
+        enc = 'utf-8-sig' if re.search('[坐座]標', head.decode('utf-8', 'ignore')) or b'x_3826' in head else 'cp950'
+        with src.open(encoding=enc, errors='replace') as f:
+            rows = csv.DictReader(f)
+            # 各縣市欄名不同；新竹市只有一欄完整地址
+            want = dict(x='橫[坐座]標|x_3826', y='縱[坐座]標|y_3826', road='街[、或]?路段|street|^地址$', place='^地區$', lane='^巷$|^lane$', alley='^弄$|^alley$', no='^號樓?$|^number$')
+            col = {k: next((c for c in rows.fieldnames if re.search(t, c)), None) for k, t in want.items()}
+            if not (col['x'] and col['y'] and col['road']):
+                sys.exit(f'門牌欄位認不得：{rows.fieldnames}')
+            for r in rows:
+                try:
+                    x, y = float(r[col['x']]), float(r[col['y']])
+                except ValueError:
+                    continue
+                if not (x0 < x < x1 and y0 < y < y1):
+                    continue
+                if col['no']:
+                    road, lane, no = r[col['road']] or col['place'] and r[col['place']] or '', (r[col['lane']] or '') + (r[col['alley']] or ''), r[col['no']] or ''
+                else:
+                    road, lane, no = re.match('(.*?(?:路|街|大道)(?:.段)?|)((?:[^號]*[巷弄])?)(.*)', r[col['road']]).groups()
+                p = pts.setdefault((round(x, 1), round(y, 1)), dict(x=x, y=y, road=road, lane=lane, no=None, floor=0, units=0))
+                m = re.search('([0-9０-９一二三四五六七八九十]+)樓', no)
+                if m and '地下' not in no:
+                    p['floor'] = max(p['floor'], number(m.group(1)))
+                m = re.match('([0-9０-９]+)', no)
+                if m:
+                    k = int(m.group(1).translate(FULL))
+                    p['no'] = k if p['no'] is None else min(p['no'], k)
+                p['units'] += 1
     rows = []
     for p in pts.values():
         lon, lat = fwd.transform(p.pop('x'), p.pop('y'))

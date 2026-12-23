@@ -26,7 +26,7 @@ O = Path(os.environ.get('DIORAMA_DIR', ROOT.parent / 'taiwan-diorama'))
 A = Path(os.environ.get('ANALYTICS_DIR', ROOT.parent / 'taipei-gis-analytics')) / 'data'
 OUT = ROOT / 'work/inventory'
 CACHE = OUT / 'cache'
-PM = O / 'work/p1/out_v4/buildings_z14.pmtiles'
+PM = Path(os.environ.get('BUILDINGS_PM', ROOT / 'work/p1/out_v7/buildings_z14.pmtiles'))
 
 # ── 可調常數 ────────────────────────────────────────────────
 SIDE_M, N_FRAMES, DECAY, MERGE_M = 1400, 400, 0.55, 150

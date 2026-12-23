@@ -98,7 +98,7 @@ def load_osm_roads_in_bbox(w: float, s: float, e: float, n: float, srs_local: st
     t_3857_to_local = Transformer.from_crs("EPSG:3857", srs_local, always_xy=True).transform
     rows = con.execute(f"""
         SELECT ST_AsWKB(geom)
-        FROM ST_Read('{OSM_PM}', layer='roads')
+        FROM ST_Read('{OSM_PM}', layer='roads', open_options=['CLIP=NO'])
         WHERE ST_Intersects(
           geom,
           ST_Transform(ST_MakeEnvelope({w}, {s}, {e}, {n}), 'EPSG:4326', 'EPSG:3857', always_xy := true)

@@ -5,6 +5,7 @@ import { arcadeWall } from './arcade.js';
 import { lowRoof } from './lowroof.js';
 import { waterSupport } from './gen/worldcover.js';
 import * as THREE from 'three';
+import { tileRoof } from './landmark-roofs.js';
 import { LANDMARK_BUILDERS, BRIDGE_BUILDERS, T101, hexToRgb01 } from './landmarks-geo.js';
 import {
   ensureCCW, subdivideRing, offsetRing, distToRing, ptInRing, clipRingToRect,
@@ -1083,7 +1084,10 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
     const contour = fixed[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = fixed.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
-    for (let [a, bb, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
+    // 低矮又帶中庭、或佔地很大的廟：整片鋪瓦頂，中庭留空；其餘照原本的殿宇屋頂。
+    const tiled = b.t && b.rect && b.h <= 14 && (holes.length > 0 || Math.abs(area(fixed[0])) > 900);
+    if (tiled) tileRoof(sol, b, bid, zt, gmean);
+    else for (let [a, bb, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       const A = all[a], B = all[bb], C = all[c];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) [bb, c] = [c, bb];
       sol.tri([all[a].x, all[a].y, zt], [all[bb].x, all[bb].y, zt], [all[c].x, all[c].y, zt], bid, b.h, gmean, flatTint);

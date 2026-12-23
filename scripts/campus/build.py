@@ -171,15 +171,20 @@ def merge_blocks(guess, a):
 
 def fill_ins(guess, covered, roofish):
     """街廓中段沒有門牌的屋子：衛星輪廓與影像屋頂都有，才放。"""
+    # 圖磚把大廠房依門牌切成放射狀的長條：併回一整片，當兩層樓的屋頂
+    def slice_(b):
+        q = list(b['g'].minimum_rotated_rectangle.exterior.coords)
+        return b['src'] == 'v4_voro' and max(math.dist(q[0], q[1]), math.dist(q[1], q[2])) > 30
+    fan = [dict(src='fan', h=2 * STOREY, g=g) for g in polys(unary_union([b['g'].buffer(.6, join_style=2) for b in guess if slice_(b)]).buffer(-.6, join_style=2))]
     out = []
-    for b in sorted(guess, key=lambda b: -b['g'].area):
+    for b in sorted([b for b in guess if not slice_(b)] + fan, key=lambda b: -b['g'].area):
         if b['src'] == 'v4_addr':
             continue
         near = [covered['g'][i] for i in covered['tree'].query(b['g'], 'intersects')] + [g for g in out if g['g'].intersects(b['g'])]
         g = b['g'].difference(unary_union([x['g'] if isinstance(x, dict) else x for x in near])) if near else b['g']
         for p in polys(g.buffer(-1.4, join_style=2).buffer(1.35, join_style=2)):
             p = p.simplify(.5)
-            if p.geom_type == 'Polygon' and 30 < p.area < 900 and covered['look'](p) > .62:
+            if p.geom_type == 'Polygon' and 30 < p.area < (15000 if b['src'] == 'fan' else 900) and covered['look'](p) > .62:
                 out.append(dict(g=Polygon(p.exterior), h=b['h']))
     return out
 
@@ -243,6 +248,34 @@ def crowns(green, tall):
     return out
 
 
+def untangle(houses):
+    """轉角兩排街屋會互相壓到：小的那間被壓超過三分之一，就裁掉重疊的部分，剩不到 20 平方公尺就不蓋。"""
+    houses = sorted(houses, key=lambda h: -h['g'].area)
+    tree, out = STRtree([h['g'] for h in houses]), [h['g'] for h in houses]
+    for i, h in enumerate(houses):
+        over = [out[j] for j in tree.query(h['g'], 'intersects') if j < i and out[j] is not None and out[j].intersection(h['g']).area > h['g'].area / 3]
+        if over:
+            g = max(polys(h['g'].difference(unary_union(over)).buffer(-0.3).buffer(0.3, join_style='mitre')), key=lambda p: p.area, default=None)
+            out[i] = g if g is not None and g.area >= (150 if h['f'] > 7 else 20) else None
+    return [dict(h, g=g) for h, g in zip(houses, out) if g is not None]
+
+
+def believable(b, doors):
+    """大塊的樓層取自裡面最高的一戶。平均每戶樓板超過 400 平方公尺、又多半沒有那麼高的門牌，就不是一整棟大樓：
+    門牌密的是連棟街屋，交還給街屋去切；門牌稀的是廠房或賣場，留著大塊但降成兩層。"""
+    g, f = b['g'], round(b['h'] / STOREY)
+    if g.area < 1200 or f < 5:
+        return True
+    q = g.buffer(3)
+    mine = [d for p, d in doors if q.contains(p)]
+    if len(mine) < 5 or g.area * f / sum(d.get('units') or 1 for d in mine) < 400 or sum(d['floor'] >= .8 * f for d in mine) >= .5 * len(mine):
+        return True
+    if g.area / len(mine) < 250:
+        return False
+    b['h'], b['low'] = 2 * STOREY, True
+    return True
+
+
 def main(name):
     fr = Frame(name)
     facts = json.loads((ROOT / 'scripts/campus/facts' / f'{name}.json').read_text()) if (ROOT / 'scripts/campus/facts' / f'{name}.json').exists() else {}
@@ -250,7 +283,7 @@ def main(name):
     roads = list(fr.roads())
     # 各地影像的霧氣與對比不同：最暗處與受光柏油拉到同樣的顏色，後面的門檻才能共用
     a = fr.photo()
-    hidden = veiled(a)
+    hidden = veiled(a) | fr.mask([box(*fr.xy(w, s), *fr.xy(e, n)) for w, s, e, n in facts.get('clouds', [])])   # 雲和馬賽克一樣，不能判讀
     leaf = None
     if fr.site.get('hazy'):   # 霧太重、最暗處就是樹冠的影像，只拉柏油
         tar = fr.mask([l.buffer(3) for p, l in roads if p['highway'] in ('primary', 'secondary', 'tertiary')])
@@ -277,6 +310,8 @@ def main(name):
     gone = [at(*d['at']) for d in facts.get('remove', [])]
     if not fr.site.get('hazy'):   # 地下街畫的是地下範圍，不是地上建物
         gone += [b['g'].representative_point() for b in B if '地下街' in b['name'] or '地下停車' in b['name']]
+    razed = [box(*fr.xy(*c['box'][:2]), *fr.xy(*c['box'][2:])) for c in facts.get('cleared', [])]   # 影像上已是空地或工地
+    gone += [b['g'].representative_point() for b in B if any(z.contains(b['g'].representative_point()) for z in razed)]
     B = [b for b in B if not any(b['g'].distance(p) < .5 for p in gone)]
     # 沒有開放門牌的縣市切不出街屋：猜測的房屋留著，只上色並拿掉影像上明顯不是房子的
     doors_open = bool(fr.site.get('addresses'))
@@ -313,12 +348,17 @@ def main(name):
     tree = STRtree([b['g'] for b in kept])
     ways = unary_union(streets)   # 壓在車道上的大塊是地下車站的範圍。真的大樓最多壓到四分之一
     blocks = [b for b in merge_blocks(guess, a) if b['g'].intersection(ways).area < .4 * b['g'].area]
+    blocks = [b for b in blocks if believable(b, [(Point(*fr.xy(d['lon'], d['lat'])), d) for d in fr.load('addr.json')] if doors_open else [])]
+    for e in facts.get('podiums', []):   # 整塊基地套到塔樓樓層的：基地改回裙樓，塔身另列在 towers
+        for b in blocks:
+            if b['g'].contains(at(*e['at'])):
+                b['h'] = e['f'] * STOREY
     btree = STRtree([b['g'] for b in blocks]) if blocks else None
     doors, inside_real = [], 0
     for d in fr.load('addr.json') if doors_open else []:
         p = fr.xy(d['lon'], d['lat'])
         q = Point(*p)
-        if not fr.zone.contains(q) or campus.buffer(-3).contains(q):
+        if not fr.zone.contains(q) or campus.buffer(-3).contains(q) or any(z.contains(q) for z in razed):
             continue
         d['p'] = p
         if len(tree.query(q.buffer(1.6), 'intersects')) or btree is not None and len(btree.query(q.buffer(1.6), 'intersects')):
@@ -348,7 +388,7 @@ def main(name):
             f, known_f = usual, False
         houses.append(dict(g=l['g'], f=f, known=known_f))
     for b in blocks:
-        houses.append(dict(g=b['g'], f=max(1, round(b['h'] / STOREY)), known=True, block=True))
+        houses.append(dict(g=b['g'], f=max(1, round(b['h'] / STOREY)), known=not b.get('low'), block=True))
     cover = [b['g'] for b in kept if not b['g'].is_empty] + [h['g'] for h in houses] + streets + [campus]
     extra = fill_ins(guess, dict(g=cover, tree=STRtree(cover), look=look), None)
     for b in extra:
@@ -416,6 +456,7 @@ def main(name):
                 r['at'] = [round(v, 1) for v in fr.xy(*e['at'])]
             r.update({k: e[k] for k in ('name', 'h', 'f', 'min_h', 'wall', 'window', 'roof', 'high') if k in e})
         edits.append(r)
+    houses = untangle(houses)
     solids = [b['g'] for b in kept if not any(b is d for d in dropped)] + [h['g'] for h in houses]
     out_houses = []
     for h in houses:

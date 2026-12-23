@@ -184,6 +184,9 @@ if (!genPack && PACK_NAME === 'xiangshan-xinyi') {
       blds[bid].lm = lm.kind;
       blds[bid].lm_name = lm.name;
       if (lm.color) blds[bid].lm_color = lm.color;
+      if (lm.h) blds[bid].h = lm.h;
+      if (lm.eave) blds[bid].lm_eave = lm.eave;
+      if (lm.parts) Object.assign(blds[bid], { lm_parts: lm.parts, lm_at: [lx, ly] });
     }
   }
 }

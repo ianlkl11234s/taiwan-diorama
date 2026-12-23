@@ -68,7 +68,7 @@ export function settleCampus(list, blds, { half, inside = () => true }) {
     };
     for (const [f, sure, roof, flat] of doc.houses) put(pairs(flat, at), { h: +(f * STOREY + 0.4).toFixed(1), f, src: sure ? 'lot' : 'lot_est', tint: rgb(roof) });
     for (const t of doc.add) {
-      const under = find(...at(...t.base))[0]; if (!under) continue;
+      const foot = at(...t.base), under = find(...foot).find((b) => !drop.has(b)) || added.find((b) => pointInPoly(...foot, b.rings)); if (!under) continue;
       put(t.ring.map(([x, y]) => at(x, y)), { h: t.h || +(t.f * ACADEMIC).toFixed(1), f: t.f, src: 'campus', min_h: under.h - 0.3, pn: t.name, poi: under.poi, tint: under.tint, wall: rgb(t.wall), school: 1 });
     }
     // 被換掉的房子若帶店名或設施標記，移到同位置的新房子

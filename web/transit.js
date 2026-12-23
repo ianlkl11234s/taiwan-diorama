@@ -25,7 +25,8 @@ function stationModels(stations,{surf,picker,tops,blds}) {
     const id=picker.pick(x,y,0);
     // Preserve existing station footprints. Only cap a plausible host; never replace a tower.
     const host=id>=0 && !blds[id].lm && tops[id]-z<15 && tops[id]>z+3 ? tops[id]-z : 0;
-    const roof=Math.max(host+.4,light?3.65:express?8:5.6);
+    const hall=blds[id]?.lm==='vault';   // 站體自己的大屋頂已經蓋住月台
+    const roof=hall?3.2:Math.max(host+.4,light?3.65:express?8:5.6);
     function box(u,v,h,l,w,t,color,tilt=0) {
       const matrix=new THREE.Matrix4().makeRotationY(angle).multiply(new THREE.Matrix4().makeRotationX(tilt));
       matrix.scale(new THREE.Vector3(l,t,w));
@@ -68,6 +69,7 @@ function stationModels(stations,{surf,picker,tops,blds}) {
       }
     }
     if (light||sys==='TRA') continue;
+    if (hall) continue;
     if (s.site==='劍潭' && L>=100) {
       // The suspended roof at Jiantan has two red longitudinal girders with an upturned profile.
       const red=0x9c3930;
