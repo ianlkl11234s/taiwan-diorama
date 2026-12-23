@@ -5532,7 +5532,8 @@ if (naturePart || profile.kind === 'urban') {
   $('barMoreBtn').before(panel);
 }
 if (reviewed.length) $('themePanel').after($('reviewRow'));
-const initStyle = qParams.get('style') || (momentId ? 'city' : automatic ? profile.style : 'white');
+// 山城的屋頂色系只有都市主題看得到，範圍內有判讀過的聚落就用它開場。
+const initStyle = qParams.get('style') || (momentId || (automatic && towns.length) ? 'city' : automatic ? profile.style : 'white');
 const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 // setStyle 會套用光照。先同步時鐘，避免在主題就緒前多烘焙一次白模地面投影。
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));
