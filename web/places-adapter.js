@@ -120,22 +120,26 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing}
   return {grade,has:id=>heights.has(id),beacons:plan.filter(p=>beacons[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+beacons[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
+// 選取形狀的遮罩，涵蓋邊長兩倍 half 的正方形。grow 是往外多留的公尺數。
+export function ringMask(half,ring,grow=0) {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1536;
+  const ctx=canvas.getContext('2d');
+  ctx.translate(768,768);
+  ctx.scale(768/half,-768/half);
+  for (const [x,y] of ring) ctx.lineTo(x,y);
+  ctx.fill('evenodd');
+  if (grow) { ctx.closePath(); ctx.lineWidth=2*grow; ctx.stroke(); }
+  const mask=new THREE.CanvasTexture(canvas);
+  mask.generateMipmaps=false;
+  mask.minFilter=THREE.LinearFilter;
+  return mask;
+}
+
 // Clip the same fragments in the colour and shadow passes. The local mask
 // follows growth scaling and works with non-convex hand-drawn selections.
 function cutout(half,ring) {
-  let mask;
-  if (ring) {
-    const canvas=document.createElement('canvas');
-    canvas.width=canvas.height=1536;
-    const ctx=canvas.getContext('2d');
-    ctx.translate(768,768);
-    ctx.scale(768/half,-768/half);
-    for (const [x,y] of ring) ctx.lineTo(x,y);
-    ctx.fill('evenodd');
-    mask=new THREE.CanvasTexture(canvas);
-    mask.generateMipmaps=false;
-    mask.minFilter=THREE.LinearFilter;
-  }
+  const mask=ring && ringMask(half,ring);
   const span={value:2*half*.001};
   function bind(mat) {
     const original=mat.onBeforeCompile, key=mat.customProgramCacheKey();

@@ -1,5 +1,5 @@
 import { landscapeLabels } from './landscape-labels.js';
-import { preparePlaces, dropBuried } from './places-adapter.js';
+import { preparePlaces, dropBuried, ringMask } from './places-adapter.js';
 import lmCfg from './landmarks.json';
 import { buildLandscape, releaseLandscape, farmExclusions } from './landscape.js';
 import { localLandscapes } from './gen/landscapes.js';
@@ -772,16 +772,18 @@ const rtOpt = { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer:
 const rtA = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt), rtB = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt);
 const rtSmall = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, rtOpt);
 const rtOut = new THREE.WebGLRenderTarget(BAKE_N, BAKE_N, { ...rtOpt, format: THREE.RGFormat });
+// 機場與港區的模型比底座大，畫面上會裁到選取範圍，投影也照同一範圍裁；多留幾公尺，邊界上的側牆才會畫進去。
 const flatMat = new THREE.ShaderMaterial({
-  uniforms: { uL: { value: new THREE.Vector3(0, 1, 0) }, uFloor: { value: 0 }, uMax: { value: 3.2 } },
+  uniforms: { uL: { value: new THREE.Vector3(0, 1, 0) }, uFloor: { value: 0 }, uMax: { value: 3.2 }, uEdge: { value: half * S }, uMask: { value: clipRing ? ringMask(half, clipRing, half / 256) : null } },
+  defines: clipRing ? { RING: 1 } : {},
   vertexShader: /* glsl */`
-    uniform vec3 uL; uniform float uFloor, uMax;
+    uniform vec3 uL; uniform float uFloor, uMax; varying vec2 vAt;
     void main() {
       vec4 wp = vec4(position, 1.0);
       #ifdef USE_INSTANCING
         wp = instanceMatrix * wp;
       #endif
-      wp = modelMatrix * wp;
+      wp = modelMatrix * wp; vAt = wp.xz;
       float h = max(0.0, wp.y - uFloor);
       vec2 off = uL.xz * (h / max(uL.y, 0.02));
       float L = length(off);
@@ -789,7 +791,15 @@ const flatMat = new THREE.ShaderMaterial({
       wp.xz -= off; wp.y = uFloor;
       gl_Position = projectionMatrix * viewMatrix * wp;
     }`,
-  fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+  fragmentShader: /* glsl */`
+    uniform float uEdge; uniform sampler2D uMask; varying vec2 vAt;
+    void main() {
+      if (max(abs(vAt.x), abs(vAt.y)) > uEdge + 0.002) discard;
+      #ifdef RING
+      if (texture2D(uMask, 0.5 + vAt * vec2(0.5, -0.5) / uEdge).a < 0.5) discard;
+      #endif
+      gl_FragColor = vec4(1.0);
+    }`,
   side: THREE.DoubleSide, toneMapped: false,
 });
 const bakeCam = new THREE.OrthographicCamera(-BAKE_EXT / 2, BAKE_EXT / 2, BAKE_EXT / 2, -BAKE_EXT / 2, 0.1, 30);
@@ -839,6 +849,7 @@ function bakeFloorShadow(fast = false) {
   const L = exprUniforms.uSunDir.value.clone();
   flatMat.uniforms.uL.value.copy(L);
   flatMat.uniforms.uFloor.value = floorY;
+  flatMat.uniforms.uEdge.value = half * S * model.scale.x;
   bakeCam.position.set(0, floorY + 10, 0);
   bakeCam.lookAt(0, floorY, 0);
   const hide = [shell, shellEdges, ground, base, homeRingsGroup, poiPinsGroup, weather.group, hikingHolder, railHolder, trafficOverlay.group];

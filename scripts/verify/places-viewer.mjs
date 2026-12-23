@@ -90,6 +90,9 @@ try {
   const chips=page.locator('#presetKinds button');
   await chips.first().waitFor();
   assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口','山城','城市時刻']);
+  // 分頁要排在同一行，標籤不能斷行。
+  assert.deepEqual(await chips.evaluateAll(all=>all.filter(b=>b.getBoundingClientRect().height>32).map(b=>b.textContent)),[]);
+  assert(await page.locator('#presetKinds').evaluate(row=>row.scrollWidth<=row.clientWidth));
   for (const [kind,count] of [['地標',44],['校園',55],['機場港口',18],['山城',4]]) {
     await page.locator(`#presetKinds [data-kind="${kind}"]`).click();
     assert.equal(await page.locator('#presets .card').count(),count);
