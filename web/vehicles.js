@@ -1,10 +1,15 @@
 import * as THREE from 'three';
 import { S, sampleE, surfaceHeight } from './geometry.js';
 import { throughRoutes, routePath, exitBuffer, LOOP_SECONDS, wrap } from './city-motion.js';
+import { carStyle } from './car-models.js';
 
-const speed={motorway:27,trunk:21,primary:14,secondary:12,tertiary:10,residential:7,unclassified:8};
-const glass=0x293f49, rubber=0x282927;
-const paint=[0xf6f3e9,0xbcc5c7,0x6c8d99,0xd4d1bf,0x9b4944,0x405164];
+// 各級道路的速限（km/h）。圖磚沒有逐路段限速，一般道路依道路交通安全規則第 93 條：
+// 有車道線 50、未劃分向線 30；國道與快速公路實際以標誌為準，這裡取常見的都會段數值。
+export const SPEED_LIMIT={motorway:90,trunk:70,primary:50,secondary:50,tertiary:50,residential:30,unclassified:30};
+const speed=Object.fromEntries(Object.entries(SPEED_LIMIT).map(([c,kmh])=>[c,kmh/3.6]));
+const SPACING=130;
+// 行人過街用各車款中最長的車來避讓，換車款時不必重排。
+const CAR_LENGTH=5.5, BUS_LENGTH=11.9;
 
 export function roadProfile(r,surf) {
   const pts=r.pts.map(([x,y,h])=>[x,y,h==null?surfaceHeight(surf,x,y):sampleE(surf.E,surf.half,surf.N,x,y)+h]);
@@ -138,13 +143,13 @@ function laneStops(route,path,signals) {
   return stops.filter((s,i)=>!i || s.at-stops[i-1].at>14);
 }
 
-export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new Map()}) {
-  const group=new THREE.Group(), fleet=[], parts=[], bulbs=[];
+export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new Map(),style='street'}) {
+  const group=new THREE.Group(), fleet=[];
   group.name='道路車輛';
   group.scale.setScalar(S);
   const routes=throughRoutes(roadEdges(roads,feats,surf),inside)
     .sort((a,b)=>b.road.w-a.road.w || b.length-a.length);
-  const max=lowPower?40:110;
+  const max=lowPower?50:150;
   for(const [index,r] of routes.entries()) {
     if(fleet.length>=max) break;
     const path=lanePath(r,surf,picker);
@@ -154,58 +159,65 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
     const margin=Math.max(12,clearance+6);
     const stops=laneStops(r,path,signals);
     const departure=SIGNAL_PERIOD*wrap(index*.618+.31,1);
-    const schedule=stops.length?driveSchedule(path.length+2*margin,speed[r.road.c],departure,
-      stops.map(s=>({...s,at:s.at+margin-9}))):null;
-    // Keep three distinct departures per 48s. Longer trips reuse the same
-    // livery only for the corresponding departure from a preceding loop.
-    const slots=schedule?Math.ceil(schedule.duration/LOOP_SECONDS):1;
-    const count=schedule?slots*LOOP_SECONDS/SIGNAL_PERIOD:Math.min(max-fleet.length,Math.max(1,Math.round(path.length/130)));
+    const velocity=speed[r.road.c];
+    // 長路要跨好幾個 48 秒循環才跑完，不為了循環而加速。沒有號誌的路也用同一套時刻表。
+    const free=Math.max(1,Math.round(LOOP_SECONDS*velocity/SPACING));
+    const departures=stops.length?LOOP_SECONDS/SIGNAL_PERIOD:free, gap=LOOP_SECONDS/departures;
+    const schedule=driveSchedule(path.length+2*margin,velocity,departure,stops.map(s=>({...s,at:s.at+margin-9})));
+    // Each departure keeps its livery. Longer trips reuse it only for the
+    // corresponding departure from a preceding loop.
+    const slots=Math.ceil(schedule.duration/LOOP_SECONDS);
+    const count=slots*departures;
     if(fleet.length+count>max) continue;
     const first=fleet.length;
-    const cycles=Math.max(1,Math.round(LOOP_SECONDS*speed[r.road.c]/(path.length+2*margin)));
     for(let j=0;j<count;j++) {
-      const id=schedule?first+Math.floor(j/slots):fleet.length;
+      const id=first+Math.floor(j/slots);
       const bus=id%11===2 && r.road.w>=10 && r.road.c!=='motorway';
       const taxi=!bus && id%7===3;
-      const L=bus?10.4:4.35, W=bus?2.44:1.83;
-      const phase=(j+.13+((index*.618)%1)*.68)/count;
-      const coat=bus?0x408b83:taxi?0xf6ba25:paint[id%paint.length];
-      const vehicle={schedule,departure:departure+Math.floor(j/slots)*SIGNAL_PERIOD,slot:j%slots,path,L,phase,cycles,margin,bus,m:new THREE.Matrix4()};
-      fleet.push(vehicle);
-      function box(x,y,z,l,h,w,color,lamp=false) {
-        const local=new THREE.Matrix4().makeScale(l,h,w).setPosition(x,y,z);
-        (lamp?bulbs:parts).push({vehicle,local,color});
-      }
-      box(0,.61,0,L,.75,W,coat);
-      box(bus?0:-.16,bus?1.81:1.17,0,bus?L-.08:2.72,bus?1.76:.57,W-.16,glass);
-      box(bus?0:-.19,bus?2.72:1.5,0,bus?L:2.17,.16,W-.13,bus?0xe1e1dc:coat);
-      if(taxi) box(0,1.66,0,.34,.17,.67,0xffffde);
-      if(bus) box(-1.9,2.92,0,3,.28,1.55,0xbcc6c6);
-      for(const side of [-1,1]) {
-        for(const end of [-1,1]) box(L*.33*end,.27,side*(W/2-.1),bus?.88:.56,bus?.74:.52,.25,rubber);
-        if(bus) for(let i=-4;i<=4;i++) box(i,1.81,side*1.16,.09,1.69,.075,coat);
-        box(L/2,.69,side*W*.32,.085,.18,.33,0xffefba,true);
-        box(-L/2,.75,side*W*.32,.08,.21,.28,0xe43f26,true);
-      }
+      fleet.push({schedule,signal:stops.length>0,departure:departure+Math.floor(j/slots)*gap,slot:j%slots,path,L:bus?BUS_LENGTH:CAR_LENGTH,margin,bus,taxi,pick:id*5+index*3,fast:/^(motorway|trunk)$/.test(r.road.c),m:new THREE.Matrix4()});
     }
   }
-  function batch(rows,lit) {
-    if(!rows.length) return;
-    const material=lit?new THREE.MeshBasicMaterial():new THREE.MeshLambertMaterial();
-    const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),material,rows.length);
+  // 路線與時刻表固定，換車款只換外型。
+  const batches=[];
+  let lampMaterial, shadeMaterial;
+  function batch(geometry,material,rows,name) {
+    const mesh=new THREE.InstancedMesh(geometry,material,rows.length);
     mesh.userData.moving=true;
     mesh.frustumCulled=false;
-    mesh.name=lit?'車頭與尾燈':'汽車與公車';
-    rows.forEach(({color},i)=>mesh.setColorAt(i,new THREE.Color(color)));
+    mesh.name=name;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
+    batches.push([mesh,rows]);
     return mesh;
   }
-  const bodies=batch(parts,false),lights=batch(bulbs,true), matrix=new THREE.Matrix4();
+  function dress(id) {
+    const look=carStyle(id);
+    for(const [mesh] of batches) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+    batches.length=0;
+    for(const v of fleet) {
+      [v.type,v.coat]=v.bus?['bus',look.bus]:v.taxi?look.taxi:look.mix[v.pick%look.mix.length];
+      // 機車不上國道與快速公路。
+      if(v.type==='scooter' && v.fast) v.type='suv';
+      v.L=look.models[v.type].L;
+    }
+    const paintMaterial=new THREE.MeshStandardMaterial({roughness:look.rough,metalness:look.metal||0});
+    const trimMaterial=new THREE.MeshStandardMaterial({roughness:.55,vertexColors:true});
+    lampMaterial=new THREE.MeshBasicMaterial({vertexColors:true});
+    shadeMaterial=new THREE.MeshBasicMaterial({color:0x14181a,transparent:true,opacity:.26,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+    for(const [type,model] of Object.entries(look.models)) {
+      const rows=fleet.filter(v=>v.type===type);
+      if(!rows.length) continue;
+      const body=batch(model.paint,paintMaterial,rows,'汽車與公車');
+      rows.forEach((v,i)=>body.setColorAt(i,new THREE.Color(v.coat)));
+      batch(model.trim,trimMaterial,rows,'車窗與輪胎');
+      batch(model.lamp,lampMaterial,rows,'車頭與尾燈').userData.lamp=true;
+      // 車底的淡影，讓小車看起來放在路面上。
+      batch(new THREE.PlaneGeometry(model.L+.5,model.W+.45).rotateX(-Math.PI/2).translate(0,.03,0),shadeMaterial,rows,'車底陰影');
+    }
+  }
   function poseAt(v,seconds) {
-      const t=wrap(v.phase+wrap(seconds,LOOP_SECONDS)*v.cycles/LOOP_SECONDS,1);
       const age=wrap(seconds-v.departure,LOOP_SECONDS)+v.slot*LOOP_SECONDS;
-      const distance=v.schedule?v.schedule.position(age):t*(v.path.length+2*v.margin);
+      const distance=v.schedule.position(age);
       return v.path.pose(distance-v.margin,v.L*.34,v.m).elements;
   }
   // Sweep the entire stripe, including the waiting area, against both
@@ -213,7 +225,7 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
   function clear(mark,start) {
     const dx=Math.cos(mark.angle),dy=Math.sin(mark.angle);
     for (const v of fleet) {
-      const radius=Math.hypot(v.L/2,1.25)+.5;
+      const radius=Math.hypot((v.bus?BUS_LENGTH:CAR_LENGTH)/2,1.25)+.5;
       for (let i=-30;i<=Math.ceil((mark.duration+1.5)*24);i++) {
         const m=poseAt(v,start+i/24),x=m[12]-mark.x,y=-m[14]-mark.y;
         if (Math.abs(x*dx+y*dy)<radius+1.55 && Math.abs(y*dx-x*dy)<radius+mark.length/2) return false;
@@ -224,13 +236,15 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
   function update(seconds,night=0,power=1) {
     if(!fleet.length) return;
     for(const v of fleet) poseAt(v,seconds);
-    lights.visible=power>0;
-    lights.material.color.setScalar((.84+night*2.8)*power);
-    for(const [mesh,rows] of [[bodies,parts],[lights,bulbs]]) {
-      rows.forEach(({vehicle,local},i)=>mesh.setMatrixAt(i,matrix.multiplyMatrices(vehicle.m,local)));
+    lampMaterial.color.setScalar((.84+night*2.8)*power);
+    shadeMaterial.opacity=.26*(1-night*.7);
+    for(const [mesh,rows] of batches) {
+      if(mesh.userData.lamp) mesh.visible=power>0;
+      rows.forEach((v,i)=>mesh.setMatrixAt(i,v.m));
       mesh.instanceMatrix.needsUpdate=true;
     }
   }
+  dress(style);
   update(0);
-  return {group,update,clear,controlled:fleet.filter(v=>v.schedule).length,cars:fleet.length,buses:fleet.filter(v=>v.bus).length};
+  return {group,update,clear,dress,controlled:fleet.filter(v=>v.signal).length,cars:fleet.length,buses:fleet.filter(v=>v.bus).length};
 }

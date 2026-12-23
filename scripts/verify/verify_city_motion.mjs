@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { throughRoutes, exitBuffer, passage, routePath, LOOP_SECONDS } from '../../web/city-motion.js';
-import { vehicles, roadProfile, driveSchedule, signalColor } from '../../web/vehicles.js';
+import { vehicles, roadProfile, driveSchedule, signalColor, SPEED_LIMIT } from '../../web/vehicles.js';
+import { CAR_STYLES } from '../../web/car-models.js';
 import { rollingStock } from '../../web/trains.js';
 import { trackModels } from '../../web/track-models.js';
 import { streetWalkers } from '../../web/walkers.js';
@@ -81,3 +82,29 @@ for(const seconds of [0,5,12,15.999,16,33]) {
   controlled.update(seconds+48);
   assert.deepEqual(controlled.group.children[0].instanceMatrix.array,m);
 }
+
+// Long roads keep the posted speed instead of being squeezed into one 48 s loop.
+{
+  const wide={half:800,N:64,E:new Float32Array(65*65).fill(6)}, within=(x,y,m=0)=>Math.max(Math.abs(x),Math.abs(y))<=800-m;
+  for(const [c,kmh] of Object.entries(SPEED_LIMIT)) for(const {id} of CAR_STYLES) {
+    const f=vehicles({roads:[{c,w:14,lanes:3,oneway:'yes',pts:[[-800,20],[800,20]]}],surf:wide,inside:within,picker,style:id});
+    const x=t=>{ f.update(t); return f.group.children.filter(m=>m.name==='汽車與公車').flatMap(m=>Array.from({length:m.count},(_,i)=>m.instanceMatrix.array[i*16+12])); };
+    const a=x(10), b=x(10.5), top=Math.max(...a.map((p,i)=>(b[i]-p)*7.2));
+    assert.ok(Math.abs(top-kmh)<.5,`${c} ${id} ${top}`);
+    const start=x(3); x(20); assert.deepEqual(x(51),start);
+  }
+}
+console.log('Traffic speed OK, posted limits for every road class and car style, seamless 48 s loop');
+
+// Switching styles at runtime only swaps bodies: same fleet, same places, and no mesh left behind.
+{
+  const f=vehicles({roads:[{c:'primary',w:14,lanes:3,oneway:'yes',pts:[[-400,20],[400,20]]}],surf,inside,picker});
+  const places=()=>{ f.update(9); return f.group.children.filter(m=>m.name==='汽車與公車').flatMap(m=>Array.from({length:m.count},(_,i)=>Math.round(m.instanceMatrix.array[i*16+12]))).sort((a,b)=>a-b); };
+  const before=places();
+  for(const {id} of [...CAR_STYLES,...CAR_STYLES]) {
+    f.dress(id);
+    assert.deepEqual(places(),before,id);
+    assert.equal(f.group.children.filter(m=>m.name==='汽車與公車').reduce((n,m)=>n+m.count,0),f.cars);
+  }
+}
+console.log('Car style switch OK');

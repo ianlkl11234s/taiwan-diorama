@@ -144,7 +144,7 @@ export async function makeTransit(ctx) {
   data.points.push(...objects.filter(o=>o.kind==='underpass'));
   const args={...ctx,...data,objects};
   const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails({...args,tops:args.roofZ||args.tops});
-  const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals});
+  const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals,style:ctx.carStyle});
   const crossings=pedestrianCrossings({candidates:streets.crossings,clear:cars.clear,lowPower:ctx.lowPower});
   const clip=motionMask(surf.half,ring);
   clip(stock.group); clip(tracks.group); clip(cars.group);
@@ -154,12 +154,17 @@ export async function makeTransit(ctx) {
   const counts={movingTrains:stock.moving,movingCabins:tracks.moving,cars:cars.cars,signalVehicles:cars.controlled,roadBuses:cars.buses,pedestrianBatches:crossings.plan.length,pedestrians:crossings.plan.reduce((n,b)=>n+b.people,0),streets:streets.counts,...tracks.counts,...details.counts,trains:stock.trains,stations:data.stations.length,
     underground:data.tunnels,unknown:data.unknown,systems:[...new Set(data.lines.map(l=>l.sys))]};
   const palette=new Map();
-  group.traverse(mesh=>{
+  function remember(mesh) {
     if (!mesh.isMesh) return;
-    if (mesh.instanceColor) palette.set(mesh.instanceColor,mesh.instanceColor.array.slice());
+    const painted=mesh.userData.moving && mesh.geometry.attributes.color;
+    if (painted) palette.set(painted,painted.array.slice());
+    else if (mesh.instanceColor) palette.set(mesh.instanceColor,mesh.instanceColor.array.slice());
     else if (mesh.material.color) palette.set(mesh.material.color,mesh.material.color.clone());
-  });
-  function style(theme) {
+  }
+  group.traverse(remember);
+  let theme;
+  function style(next=theme) {
+    theme=next;
     const tint=new THREE.Color(theme.building.color), col=new THREE.Color();
     const amount=theme.id==='city'?0:['white','card','paper','ink','graphite'].includes(theme.id)?.89:.62;
     function tone(c) {
@@ -174,6 +179,13 @@ export async function makeTransit(ctx) {
         dest.needsUpdate=true;
       }
     }
+  }
+  function setCars(id) {
+    cars.group.traverse(mesh=>{ if (mesh.isMesh) for (const key of [mesh.geometry.attributes.color,mesh.instanceColor,mesh.material.color]) palette.delete(key); });
+    cars.dress(id);
+    clip(cars.group);
+    cars.group.traverse(remember);
+    if (theme) style();
   }
   function show(r,d,roads) {
     group.visible=r||d||roads;
@@ -279,5 +291,5 @@ export async function makeTransit(ctx) {
     }
     return best;
   }
-  return {group,clearings:details.clearings || [],planted:details.planted || [],style,counts,show,views,update,cameraFor,animate,moving,crossings};
+  return {setCars,group,clearings:details.clearings || [],planted:details.planted || [],style,counts,show,views,update,cameraFor,animate,moving,crossings};
 }

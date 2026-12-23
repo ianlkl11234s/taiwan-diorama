@@ -11,6 +11,8 @@ import { farmLandscape, farmPresets } from './farm-presets.js';
 import * as THREE from 'three';
 import { displayStand } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { cameraFloor } from './camera-floor.js';
+import { CAR_STYLES, DEFAULT_CARS } from './car-models.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   S, HeightGrid, buildSurface, terrainGeometry, wallGeometry, buildingGeometry,
@@ -312,6 +314,24 @@ controls.maxDistance = 12 * Math.max(1, 0.85 / camera.aspect);
 controls.maxTargetRadius = half * S * 1.35;   // 防止平移過遠把模型移出畫面
 controls.maxPolarAngle = THREE.MathUtils.degToRad(86);
 controls.autoRotateSpeed = 0.6;
+// 近看時旋轉中心貼著地表，鏡頭不低於地面。操作中才移動中心；程式擺的鏡位維持原樣。
+const camFloor = cameraFloor({ unit: () => S * model.scale.x, reach: half * S, height: (x, z) => {
+  const k = S * model.scale.x, u = x / k, v = -z / k;
+  if (clipRing ? !pointInRing(u, v, clipRing) : Math.max(Math.abs(u), Math.abs(v)) > half) return -Infinity;
+  return surfaceHeight(surf, u, v) * S * model.scale.y + model.position.y;
+} });
+let steering = false, dragging = false, steerAt = 0;
+function steer() { if (steering) return; camFloor.reset(); steering = true; steerAt = performance.now(); }
+controls.addEventListener('start', () => { dragging = true; steer(); });
+function letGo() { dragging = false; }
+controls.addEventListener('end', letGo);
+function keepAbove(now) {
+  if (opening || movie?.active || directing()) { steering = false; return false; }
+  const moving = camFloor.apply(camera.position, controls.target, { follow: steering, near: camera.near, dt: Math.min(.05, Math.max(.004, (now - steerAt) / 1000)) });
+  steerAt = now;
+  camera.lookAt(controls.target);
+  return moving;
+}
 
 const VIEWS = {
   hero: { az: 140, el: 29, dist: 6.1, target: [0, 0.06, 0] },
@@ -4546,6 +4566,28 @@ function setCityFrame(index) {
   wakeFrame();
   return cityTime;
 }
+// 車款：分享連結優先，其次是網址 ?cars=，再來是這台瀏覽器上次選的。
+let carPick=[shared && shot.get('cars'),new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('cars'),
+  (() => { try { return localStorage.getItem('diorama.cars'); } catch { return null; } })()].find(id=>CAR_STYLES.some(s=>s.id===id)) || DEFAULT_CARS;
+for (const {id,name,short} of CAR_STYLES) {
+  const b=document.createElement('button');
+  b.type='button'; b.dataset.cars=id; b.textContent=short; b.title=name;
+  markSelected(b,id===carPick);
+  b.onclick=()=>setCars(id);
+  $('carPicker').append(b);
+}
+function setCars(id) {
+  carPick=id;
+  for (const b of $('carPicker').children) markSelected(b,b.dataset.cars===id);
+  try { localStorage.setItem('diorama.cars',id); } catch { /* 本次有效 */ }
+  if (!$('roadChk').checked) $('roadChk').click();
+  if (transitLayer) {
+    transitLayer.setCars(id);
+    transitLayer.animate(cityTime,windowUniforms.uNight.value,cityPower.value);
+  }
+  dirty=true;
+  wakeFrame();
+}
 async function syncTransit() {
   const status = $('transitStatus'), select = $('facilityView');
   select.hidden = true;
@@ -4562,7 +4604,9 @@ async function syncTransit() {
     loadingTransit = true;
     try {
       const { makeTransit } = await import('./transit.js');
-      transitLayer = await makeTransit({ P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      const built = carPick;
+      transitLayer = await makeTransit({ carStyle:built, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      if (carPick!==built) transitLayer.setCars(carPick);   // 載入期間換過車款
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
       streetClearings = transitLayer.clearings;
@@ -4601,6 +4645,7 @@ async function syncTransit() {
   const rail=$('tracksChk').checked, detail=$('detailsChk').checked;
   status.textContent = '';
   $('cityCounts').textContent = transitLayer.show(rail,detail,$('roadChk').checked);
+  if (!transitLayer.counts.cars) $('carHint').textContent = '這塊範圍沒有車流，換到有大馬路的地點才看得到。';
   if (transitLayer.moving()) lastCityTick=null;
   transitLayer.animate(cityTime,windowUniforms.uNight.value,cityPower.value);
   const views=transitLayer.views.filter(v=>v.rail?rail:detail);
@@ -4899,6 +4944,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     releaseCamera();
     releaseShowCamera();
+    steer();
     const step = camera.position.distanceTo(controls.target) * 0.045;
     const fwd = new THREE.Vector3();
     camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
@@ -5215,7 +5261,11 @@ function frame(now) {
     if (advancing || dirty) renderer.shadowMap.needsUpdate=true;
   }
   if (places) places.setProgress(opening ? openingSeconds/opening.duration : 1,nightK);
-  const moved = !resting && controls.update();
+  let moved = !resting && controls.update();
+  if (moved || steering) {
+    if (keepAbove(now)) moved = true;
+    else if (!moved && !dragging) steering = false;
+  }
   if (!perfRec) updateResolution(now);
   viewChanged=false;
   if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
@@ -5298,7 +5348,7 @@ function snapshot() {
   const params = new URLSearchParams({
     v:'1', land:landscapeMode.value, labels:+$('landscapeLabels').checked, cam:cameraValues.join(','), time:tTimeTarget, exag, weather:weather.mode()==='satellite' ? manualWeather : replay.active ? beforeReplay : weather.mode(),
     dof:focusMode, glass:+$('glass').checked, studio:frameType, lens:focal, light:lightMode,
-    layers:shareLayers.filter(id => $(id).checked).join(','),
+    layers:shareLayers.filter(id => $(id).checked).join(','), cars:carPick,
   });
   for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
   if (weather.mode()==='satellite') params.set('cloud',weather.uniforms.uCloud.value.toFixed(3));
@@ -5401,6 +5451,11 @@ window.__diorama = {
   setView: (v = 'hero') => (setView(v), 'ok'),
   setStudio: configureStudio, standView, landmarkView,
   setCamera: (az, el, dist, target = [0, 0.06, 0]) => ((VIEWS._c = { az, el, dist, target }), setView('_c'), 'ok'),
+  // 鏡頭與旋轉中心離地幾公尺；在模型範圍外時鏡頭回傳 null。
+  clearance: () => {
+    const m = S * model.scale.x, at = p => { const h = camFloor.height(p.x, p.z); return Number.isFinite(h) ? +((p.y - h) / m).toFixed(1) : null; };
+    return { camera: at(camera.position), target: at(controls.target), distance: +(camera.position.distanceTo(controls.target) / m).toFixed(0) };
+  },
   clean: (on = true) => (document.body.classList.toggle('clean', on), 'ok'),
   frames: () => frames,
   poiCounts: () => ({ ...poiCounts }),
@@ -5554,7 +5609,7 @@ setGlass(qParams.has('glass') ? qParams.get('glass') !== '0' : stInit.id === 'fo
 setFocus(qParams.get('dof') ?? (initStyle === 'atelier' ? 'lens' : 'off'));
 if (initStyle === 'rainy' && !qParams.has('weather')) setWeather('rain', true);
 if (!momentId) {
-  const ui=new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('ui') ?? 'b';
+  const ui=new URLSearchParams(window.frameElement ? parent.location.search : location.search).get('ui') ?? 'work';
   const mode=/^(work|photo|min)$/.test(ui) && ui, layout=mode ? 'b' : ui;   // 三種操作原型疊在 b 版上
   if (layout==='b' || (import.meta.env.DEV && /^[ac]$/.test(layout))) {
     const showTool=(await import('./layout-study.js')).mountStudy(layout,(x,y)=>{
