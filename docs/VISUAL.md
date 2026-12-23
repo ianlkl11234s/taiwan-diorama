@@ -8,6 +8,7 @@
 | `web/light-rig.js`、`web/twilight.js`、`web/canyon.js` | 補光比例、日出日落、街谷遮蔽 | `light`、`expo`、`bounce`、`sunset`、`canyon` |
 | `web/vernacular.js`、`web/arcade.js`、`web/lowroof.js` | 透天、公寓、騎樓、鐵窗、雨棚、頂樓鐵皮、斜屋頂 | `street`、`parts`、`roof`、`lean`、`lod`、`ease` |
 | `web/settlements.js`、`web/settlements/*.json` | 山城聚落：補上圖資缺的房子、墓園、石階、燈籠 | `town` |
+| `web/campuses.js`、`web/campuses/*.json` | 大學周邊：街屋、校舍樓高與外牆、樹、鋪面（流程見 `docs/CAMPUS.md`） | `campus` |
 | `web/road-widths.js` | 沒標寬度的山路依房屋間距收窄；壓在路上的房角退到路緣外 | `widths`、`trim` |
 | `web/places/smelter.js` | 水湳洞選煉廠遺址專屬模型 | （地標本身） |
 | `web/compose.js` | 任意選區自動挑第一眼的角度、距離、時刻 | `compose` |

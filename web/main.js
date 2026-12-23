@@ -49,6 +49,7 @@ import { canyonTexture, CANYON_GLSL } from './canyon.js';
 import { survey, placeParts, vernacularLayer } from './vernacular.js';
 import { planRoofs } from './lowroof.js';
 import { loadSettlements, settleHouses, applyHouses, clearHouseTrees, townDetails, bindNight, roadClearance } from './settlements.js';
+import { loadCampuses, settleCampus, campusTrees, paintCampus } from './campuses.js';
 import { fitRoads, fitDecks, clearStreets } from './road-widths.js';
 import { createReplay, covers, describe, stamp } from './replay.js';
 import { composeShots, parseShotRequest } from './compose.js';
@@ -73,7 +74,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1 };
+const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -227,10 +228,20 @@ if (towns.length) {
   townCount = applyHouses(blds, feats, plan); trees = clearHouseTrees(trees, plan.added);
   if (meta.buildings) meta.buildings.count = blds.length;
 }
+// 大學周邊：猜測的房屋換成依門牌與影像切出的街屋，校舍補樓高與外觀。
+const campuses = LAB.campus ? await loadCampuses({ project: P_PROJ.fwd, half }).catch((error) => { console.warn('大學周邊資料載入失敗，沿用圖磚房屋', error); return []; }) : [];
+if (campuses.length) {
+  const plan = settleCampus(campuses, blds, { half, inside: inSite });
+  const count = applyHouses(blds, feats, plan); feats.tanks = (feats.tanks || []).filter((t) => !blds[t[4]].hip); trees = campusTrees(campuses, trees, { half, inside: inSite });
+  if (meta.buildings) meta.buildings.count = blds.length;
+  if (plan.miss.length) console.warn('大學周邊有', plan.miss.length, '筆核對資料找不到對應建物', plan.miss.slice(0, 8));
+  document.documentElement.dataset.campus = JSON.stringify({ ids: campuses.map((c) => c.id), ...count, miss: plan.miss.length, trees: trees.length / 3 });
+}
 const fittedRoads = LAB.widths ? fitRoads(roads, blds, groundM) : [];
 if (LAB.widths) fitDecks(feats.elevated || [], roads);
 if (LAB.trim) clearStreets(blds, roads, feats.tanks);
 const groundTex = groundMaskTexture(roads, landuse, half, 2048, trails, blds, LAB.cover ? genPack?.cover : null);
+if (campuses.length) { paintCampus(campuses, groundTex.userData.image, half); groundTex.needsUpdate = true; }
 // 街廓越密，路緣越明顯；四周沒有連續建築的山路只保留薄薄一階。
 const curbAt = (() => {
   if (!LAB.curb) return CURB_M;
@@ -1796,6 +1807,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           ${CITY_FACADE ? `
           if (vShop > -0.5) {
             if (vWall.x > 0.0) tile = vPaint;
+            if (tinted > 0.5 && isRoof < 0.5) tile = glass = vColor + 2.0;
             if (vWall.y < 1.5 || vWall.y > 2.5) {
               float ca = cos(vWall.z), sa = sin(vWall.z), sheet;
               if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
@@ -2811,6 +2823,9 @@ function heightBasis(b) {
     case 'ov_shi_gba': case 'ov_osm_gba': return 'Overture 輪廓・GBA 高度推估';
     case 'ours2': case 'gba': return 'GBA 衛星推估・低可信度';
     case 'roof_add': return '屋頂加蓋・示意';
+    case 'campus': return '校方樓層清冊或公開資料換算';
+    case 'lot': return '門牌樓層・輪廓依門牌推定';
+    case 'lot_est': return '輪廓依門牌推定・樓層推估';
     case 'sat': return '屋頂判讀自正射影像・樓層推估';
     case 'sat_fill': return '依周圍補上・推估';
     default: return '高度依據未詳';
@@ -3629,6 +3644,7 @@ function updateCredits() {
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     towns.length ? `山城：${towns.some((t) => t.doc.houses.length) ? '房屋位置與' : ''}屋頂色系判讀自內政部國土測繪中心正射影像（2024／2025 年）。樓層與屋頂形式為推估，石階、燈籠與墓座造型為示意。` : null,
+    campuses.length ? `${campuses.map((c) => c.short).join('、')}周邊：街屋依縣市門牌坐標（政府資料開放授權條款第 1 版）切分，校區範圍為內政部國土測繪中心各級學校範圍圖，屋頂顏色、樹冠與鋪面判讀自正射影像。校舍樓層依校方清冊，街屋進深與多數樓層為推估。` : null,
     placePlan?.has('smelter') ? '水湳洞選煉廠遺址：平面量自內政部國土測繪中心正射影像，高度由維基共享資源照片（CC BY-SA 4.0）反算，西北側廠房高度為推估。' : null,
     tint ? '城市風格的自然地景採用 ESA WorldCover 2021 S2 RGBNIR 區域均色（約 5 公里，CC BY 4.0），僅示意地表與水色。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.' : null,
     src.optical ? src.optical.label+' · '+src.optical.license : null,
