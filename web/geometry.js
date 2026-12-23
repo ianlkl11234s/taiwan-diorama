@@ -1055,11 +1055,20 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
         const [px, py] = r[i], [qx, qy] = r[(i + 1) % r.length];
         if (Math.hypot(qx - px, qy - py) < 1e-3) continue;
         if (b.arcade && r === fixed[0] && onArcade(b.arcade, r[i], r[(i + 1) % r.length])) { arcadeWall(sol, r[i], r[(i + 1) % r.length], zb, zt, b.arcade, bid, b.h, gmean); continue; }
-        sol.quad([px, py, zb], [qx, qy, zb], [qx, qy, zw], [px, py, zw], bid, b.on !== undefined ? 0 : b.h, gmean);
+        sol.quad([px, py, zb], [qx, qy, zb], [qx, qy, zw], [px, py, zw], bid, b.on !== undefined ? 0 : b.h, gmean, b.wall ? b.wall.map((v) => v - 2) : undefined);
       }
     }
     if (b.low) { lowRoof(sol, b.low, zt, bid, b.h, gmean); return; }
     const flatTint = b.tint ? b.tint.map((v) => v - 2) : undefined;
+    if (b.hip) {   // 四坡瓦頂：屋面由判讀流程算好
+      const { V, T } = b.hip; let top = 0;
+      for (const p of V) top = Math.max(top, p[2]);
+      for (let i = 0; i < T.length; i += 3) {
+        let [p, q, r] = [V[T[i]], V[T[i + 1]], V[T[i + 2]]]; if ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0) [q, r] = [r, q];
+        sol.tri([p[0], p[1], zt + p[2]], [q[0], q[1], zt + q[2]], [r[0], r[1], zt + r[2]], bid, b.h, gmean, flatTint);
+      }
+      tops[bid] = zt + top; return;
+    }
     const contour = fixed[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = fixed.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);

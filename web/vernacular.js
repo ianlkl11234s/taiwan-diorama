@@ -67,7 +67,7 @@ export function survey({ blds, surf, roads, picker, inside = () => true, reserve
     const ring = b.rings?.[0];
     if (b.lm || b.t) return skip('地標與廟宇保留專用模型');
     if (!ring || ring.length < 3 || b.min_h > 0) return skip('輪廓不完整或懸空量體');
-    if (PUBLIC.has(b.poi)) return skip('公共設施不套用民宅語彙');
+    if (PUBLIC.has(b.poi) || b.school) return skip('公共設施不套用民宅語彙');
     const n = storeys(b.h), A = Math.abs(signed(ring));
     if (n < 2 || b.h < 5.6) return skip('平房或高度不足');
     if (A < 22 || A > 2600) return skip('面積過小或過大');
