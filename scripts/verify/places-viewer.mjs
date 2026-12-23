@@ -30,7 +30,8 @@ try {
       await frame.locator('#'+id+' > summary').click();
       assert.deepEqual(await groups(),[id]);
     }
-    assert(await frame.evaluate(()=>/車輛 \d+/.test(document.getElementById('cityCounts').textContent) && !document.getElementById('transitStatus').textContent));
+    // 交通圖層在模型就緒後才載入，機器忙時要十秒左右。
+    await frame.waitForFunction(()=>/車輛 \d+/.test(document.getElementById('cityCounts').textContent) && !document.getElementById('transitStatus').textContent,null,{timeout:45000});
     await frame.locator('#closeTools').click();
   }
   async function check(id,extra) {
@@ -88,8 +89,11 @@ try {
   // 首頁面板：分類數量、選取後切換地圖位置，以及今日某處會回到推薦。
   const chips=page.locator('#presetKinds button');
   await chips.first().waitFor();
-  assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口','城市時刻']);
-  for (const [kind,count] of [['地標',43],['校園',55],['機場港口',18]]) {
+  assert.deepEqual(await chips.allTextContents(),['推薦','地標','校園','機場港口','山城','城市時刻']);
+  // 分頁要排在同一行，標籤不能斷行。
+  assert.deepEqual(await chips.evaluateAll(all=>all.filter(b=>b.getBoundingClientRect().height>32).map(b=>b.textContent)),[]);
+  assert(await page.locator('#presetKinds').evaluate(row=>row.scrollWidth<=row.clientWidth));
+  for (const [kind,count] of [['地標',44],['校園',55],['機場港口',18],['山城',4]]) {
     await page.locator(`#presetKinds [data-kind="${kind}"]`).click();
     assert.equal(await page.locator('#presets .card').count(),count);
     assert.equal(await page.locator('#presetKinds [aria-pressed="true"]').count(),1);
@@ -122,7 +126,7 @@ try {
   await page.click('#panelFold');
   assert(!await page.locator('#go').isVisible());
   await page.click('#panelFold');
-  // 城市時刻是第五個分頁，連結會帶 #moments。
+  // 城市時刻是最後一個分頁，連結會帶 #moments。
   await page.locator('#presetKinds [data-kind="城市時刻"]').click();
   assert(await page.locator('.moment-card').isVisible());
   assert(!await page.locator('#presets').isVisible());

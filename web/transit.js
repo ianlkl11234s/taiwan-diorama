@@ -143,7 +143,7 @@ export async function makeTransit(ctx) {
   const objects=streetObjects(street,P,surf.half,data.inside);
   data.points.push(...objects.filter(o=>o.kind==='underpass'));
   const args={...ctx,...data,objects};
-  const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails(args);
+  const group=new THREE.Group(), tracks=trackModels(args), details=cityDetails({...args,tops:args.roofZ||args.tops});
   const stock=rollingStock(args), streets=roadDetails(args), cars=vehicles({...args,signals:streets.signals});
   const crossings=pedestrianCrossings({candidates:streets.crossings,clear:cars.clear,lowPower:ctx.lowPower});
   const clip=motionMask(surf.half,ring);

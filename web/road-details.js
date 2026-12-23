@@ -39,6 +39,12 @@ function nearestRoad(index, x, y, limit = 18) {
   return found;
 }
 
+// 兩處斑馬線（沿路 3.1 公尺、橫跨路面）的矩形是否相交。
+export function overlaps(a, b, long = 1.7) {
+  const dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1], ax = (q) => [[Math.cos(q.angle), Math.sin(q.angle)], [-Math.sin(q.angle), Math.cos(q.angle)]];
+  const reach = (q, [x, y]) => { const [u, v] = ax(q); return long * Math.abs(u[0] * x + u[1] * y) + q.half * Math.abs(v[0] * x + v[1] * y); };
+  return [...ax(a), ...ax(b)].every((n) => Math.abs(dx * n[0] + dy * n[1]) < reach(a, n) + reach(b, n));
+}
 export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, picker, points = [], water = [], lines = [] } = {}) {
   const group = new THREE.Group();
   group.name = 'road-details';
@@ -94,7 +100,7 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     }
     return false;
   };
-  const signals=new Map(), crossingMarks=[], cases=[], lenses=[[],[],[]], lanes = [], centres = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
+  const signals=new Map(), crossingMarks=[], crossed=[], cases=[], lenses=[[],[],[]], lanes = [], centres = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
 
   // The base bridge generator already supplies guardrails. Draw only deck markings on those spans.
   for (const road of usable) {
@@ -138,6 +144,11 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
           }
         }
       };
+      // 轉角處的側線照斜接長度收放：外側補滿開口，內側不互相穿插。
+      const turn=(p,q,r)=>{ if(!p||!r) return 0; let t=Math.atan2(r[1]-q[1],r[0]-q[0])-Math.atan2(q[1]-p[1],q[0]-p[0]); t-=Math.PI*2*Math.round(t/(Math.PI*2)); return Math.tan(Math.max(-1.1,Math.min(1.1,t))/2); };
+      const bend0=turn(pts[i-2],a,b), bend1=turn(a,b,pts[i+1]);
+      const from=(u,offset)=>u===0||offset*bend0>u?offset*bend0:u, upto=(end,offset)=>end===L||L-offset*bend1<end?L-offset*bend1:end;
+      const side=(rows,u,end,offset,...rest)=>fitted(rows,from(u,offset),upto(end,offset),offset,...rest);
       const divider=!road.b && road.w>=18 && !one && count>=4 && count%2===0;
       if(road.w>=8 && count>1) for(let j=1;j<count;j++) {
         const lateral=width*(j-count/2);
@@ -153,12 +164,12 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
       for(let u=0;u<L;u+=6) {
         const end=Math.min(L,u+6), [x,y]=sample((u+end)/2,0);
         if(road.elevated || !clear(road,x,y,Math.max(8,road.w*.46))) continue;
-        for(const side of [-1,1]) {
-          if(road.b) strip(guards,u,end,side*(road.w/2-.12),.14,.7,.05);
+        for(const hand of [-1,1]) {
+          if(road.b) { const o=hand*(road.w/2-.12); strip(guards,from(u,o),upto(end,o),o,.14,.7,.05); }
           else {
-            fitted(curbs,u,end,side*(road.w/2+.18),.23,.75,-.605);
+            side(curbs,u,end,hand*(road.w/2+.18),.23,.75,-.605);
             if(road.w>=8 && road.c!=='motorway' && road.c!=='trunk') {
-              fitted(sidewalks,u,end,side*(road.w/2+.96),1.34,.7,-.605);
+              side(sidewalks,u,end,hand*(road.w/2+.96),1.34,.7,-.605);
             }
           }
         }
@@ -185,6 +196,9 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     const { road, p, angle } = hit, nx = -Math.sin(angle), ny = Math.cos(angle), base = ground(...p);
     if (!inside(p[0],p[1],Math.min(road.w*.5,7))) continue;
     if (point.kind === 'zebra') {
+      // 分隔車道的大路口，每條路各標一處，疊起來像一團白色網格；和已經畫好的重疊就略過。
+      if (crossed.some((o) => overlaps(o, { p, angle, half: road.w / 2 }))) continue;
+      crossed.push({ p, angle, half: road.w / 2 });
       const n=Math.max(4,Math.floor((road.w-1)/.83));
       for (let k=0;k<n;k++) {
         const off=(k-(n-1)/2)*.83;

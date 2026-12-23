@@ -72,7 +72,45 @@ export function extendBeachSea(sea,dem,n,res,offshore,reference=null) {
       }
     }
   }
+  if(reference)lowerRims(sea,dem,n);
   return queue.length-start;
+}
+
+// 假斜面留在岸上的一圈高地：緊貼被改成海的格子，往陸地方向突然掉下去，背後也沒有更高的山。
+// 真的海崖會連著內陸的坡面，範圍大或有更高的鄰格，不會被改。
+export function lowerRims(sea,dem,n){
+  const near=i=>{const c=i%n;return [i-n,i+n,c>0?i-1:-1,c<n-1?i+1:-1].filter(j=>j>=0 && j<n*n);};
+  const seen=new Uint8Array(n*n),wrong=j=>sea[j] && !(dem[j]<10);
+  let lowered=0;
+  for(let s=0;s<n*n;s++){
+    if(sea[s] || seen[s] || !(dem[s]>11) || !near(s).some(wrong))continue;
+    const part=[s],mine=new Set(part);
+    for(let h=0;h<part.length && part.length<=90;h++)for(const j of near(part[h]))if(!sea[j] && !mine.has(j) && dem[j]>11 && Math.abs(dem[j]-dem[part[h]])<8){mine.add(j);part.push(j);}
+    for(const i of part)seen[i]=1;
+    let wet=0,edge=0,drop=0,rise=0;
+    for(const i of part)for(const j of near(i)){
+      if(sea[j]){if(wrong(j))wet++;}
+      else if(!mine.has(j)){edge++;if(dem[i]-dem[j]>=6)drop++;else if(dem[j]-dem[i]>=4)rise++;}
+    }
+    if(part.length>90 || wet<2 || rise || drop<edge*.55)continue;
+    const level=new Map(),queue=part.filter(i=>near(i).some(j=>sea[j]));
+    for(const i of queue)level.set(i,1.2);
+    for(let h=0;h<queue.length;h++)for(const j of near(queue[h]))if(mine.has(j) && !level.has(j)){level.set(j,level.get(queue[h])+1.2);queue.push(j);}
+    // 斜面盡頭與地面混成的格子，改取旁邊沒有受影響的地面高度；最多往內兩格。
+    const old=new Map(part.map(i=>[i,dem[i]]));
+    for(const i of part){dem[i]=level.get(i) ?? 3;lowered++;}
+    let ring=[...new Set(part.flatMap(near))].filter(j=>!sea[j] && !mine.has(j));
+    for(let k=0;k<2;k++){
+      const next=[];
+      for(const j of ring){
+        const land=near(j).filter(q=>!sea[q] && !mine.has(q)).map(q=>dem[q]),low=Math.min(...land);
+        if(!land.length || !(dem[j]>=low+5) || land.some(q=>q>dem[j]+4) || !near(j).some(q=>mine.has(q) && (old.get(q) ?? 99)>dem[j]))continue;
+        old.set(j,dem[j]);mine.add(j);dem[j]=low;lowered++;next.push(...near(j).filter(q=>!sea[q] && !mine.has(q)));
+      }
+      ring=[...new Set(next)];
+    }
+  }
+  return lowered;
 }
 
 // In reclaimed aquaculture districts a low DEM cell can connect dry ground to
@@ -168,6 +206,41 @@ export function offshoreSeeds(sea,dem,n,res,reference){
        reference.protectedAt(x,y,true) || !reference.marine.some(r=>inPoly(x,y,r)))continue;
     sea[i]=1;
     added++;
+  }
+  return added+falseRamps(sea,dem,n,res,reference);
+}
+
+// 高程圖磚在部分海面上有假斜面：兩端遠點被直線連起來，從海面一路升到數十公尺，到岸邊才垂直掉下。
+// 衛星水面與圖資海域同時判定是海、範圍又夠寬時，不看高程數字直接改回海（水深照離岸距離推估）；
+// 和假斜面連成同一坡度的岸邊幾格同樣不可信，改成低矮岩岸（推估）。真正的海崖不在圖資海域內，不受影響。
+export function falseRamps(sea,dem,n,res,reference){
+  const {half,water}=reference.grid,mid=(n-1)/2,tall=new Uint8Array(n*n),inside=v=>Math.max(1-half,Math.min(half-1,v));
+  const near=i=>{const c=i%n;return [i-n,i+n,c>0?i-1:-1,c<n-1?i+1:-1].filter(j=>j>=0 && j<n*n);};
+  for(let i=0;i<n*n;i++){
+    if(sea[i] || !(dem[i]>=0))continue;
+    const x=inside((i%n-mid)*res),y=inside((mid-Math.floor(i/n))*res);
+    if(waterSupport(water,.5+x/(2*half),.5-y/(2*half))>=.98 && reference.marine.some(r=>inPoly(x,y,r)) && !reference.protectedAt(x,y,true))tall[i]=1;
+  }
+  const seen=new Uint8Array(n*n),value=dem.slice();
+  let added=0;
+  for(let s=0;s<n*n;s++){
+    if(!tall[s] || seen[s])continue;
+    const part=[s];seen[s]=1;
+    for(let h=0;h<part.length;h++)for(const j of near(part[h]))if(tall[j] && !seen[j]){seen[j]=1;part.push(j);}
+    // 一兩格寬的多半是影像與高程沒有對齊，留給原本的規則。
+    const open=part.some(i=>{const r=Math.floor(i/n),c=i%n;if(r<1||c<1||r>n-2||c>n-2)return false;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){const j=(r+a)*n+c+b;if(!tall[j] && !sea[j])return false;}return true;});
+    if(part.length<12 || !open)continue;
+    for(const i of part){sea[i]=1;dem[i]=NaN;added++;}
+    let edge=part.map(i=>[i,0]);
+    for(let h=0;h<edge.length;h++){
+      const [i,step]=edge[h];
+      for(const j of near(i)){
+        if(sea[j] || seen[j] || !(value[j]>12))continue;
+        const k=2*j-i;
+        if(step<4 && Math.abs(value[j]-value[i])<16){seen[j]=1;dem[j]=1+1.4*step;edge.push([j,step+1]);}
+        else if(k>=0 && k<n*n && value[k]<value[j]-12){seen[j]=1;dem[j]=Math.min(4,Math.max(1.5,value[k]));}   // 斜面盡頭與地面混成一格
+      }
+    }
   }
   return added;
 }

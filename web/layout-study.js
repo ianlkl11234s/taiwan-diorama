@@ -50,7 +50,7 @@ export function mountStudy(initial,shift) {
     style:[$('quickLook'),$('themePanel'),$('reviewRow')],
     light:[$('timeRow'),$('weatherPicker').closest('.grp')],
     world:[$('transportPanel'),$('streetPanel'),$('naturePanel'),$('displayPanel')],
-    lens:[$('composition'),$('focusPicker').closest('.grp'),$('studioPanel'),$('xinyiViews'),bar.querySelector('.cam-foot')],
+    lens:[$('composition'),$('askShot'),$('ownView'),$('shotReason'),$('focusPicker').closest('.grp'),$('studioPanel'),$('xinyiViews'),bar.querySelector('.cam-foot')],
     film:[$('direction')],
     spark:[$('fireOn').closest('label'),$('fireworksPanel')],
     save:[$('exportPanel')],

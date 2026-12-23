@@ -203,18 +203,28 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
       uMidCol: { value: new THREE.Color('#dfe6ef') },
       uBotCol: { value: new THREE.Color('#8e9fb6') },
       uSunDir: { value: new THREE.Vector3(0.45, 0.82, 0.35) },
+      uFocus: { value: new THREE.Vector4(0, 0, 0, 0) },
     },
     vertexShader: /* glsl */`
       attribute vec3 aCenter;
       attribute vec2 aSize;
       attribute vec4 aMeta;
       uniform vec3 uSunDir;
+      uniform vec4 uFocus;
       varying vec2 vUv;
       varying vec4 vMeta;
       varying vec3 vViewSun;
       void main() {
         vUv = uv;
         vMeta = aMeta;
+        // 雲像棉花擺在模型周圍：擋在鏡頭與主體之間的淡到幾乎看不見，貼近鏡頭的完全退場。
+        if (uFocus.w > 0.5) {
+          vec3 toFocus = uFocus.xyz - cameraPosition, r = aCenter - cameraPosition;
+          float reach = max(0.05, length(toFocus)); vec3 v = toFocus / reach;
+          float along = dot(r, v), aside = length(r - v * along) / max(0.05, along);
+          float front = 1.0 - smoothstep(0.86, 1.10, along / reach);
+          vMeta.z *= mix(1.0, smoothstep(0.34, 0.50, aside), front) * smoothstep(0.20, 0.36, along / reach);   // 不留一抹半透明的髒霧
+        }
         vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 camUp    = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         // 混合世界向上軸，俯視模型時保留高聳積雲的立體厚度
@@ -600,6 +610,16 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     }
   }
 
+  // 資料回放直接給雲雨強度與風的去向；look 為 null 時交還示意模式。
+  let dataWind = null;
+  function applyReplay(look, instant = true) {
+    dataWind = look?.windDir && look.windAmp !== null ? [look.windDir[0] * look.windAmp, look.windDir[1] * look.windAmp] : null;
+    if (!look) return;
+    mode = 'replay';
+    cloudTarget = Math.max(look.cloud ?? 0, look.rain ? 0.72 : 0); rainTarget = look.rain;
+    if (instant) { cloudK = cloudTarget; rainK = rainTarget; uniforms.uCloud.value = cloudK; uniforms.uRain.value = rainK; }
+  }
+
   // Use the uncalibrated Himawari image-tone signal only for scene lighting
   // and cloud shadow.  It deliberately never enables precipitation effects.
   function applySatelliteObservation(observation, instant = false) {
@@ -617,7 +637,9 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     return true;
   }
 
+  let focus = null;   // 鏡頭注視的點；雲層據此讓開視線
   function update(nowMs, exag, nightK = 0, sunDir = null) {
+    if (focus) cloudMat.uniforms.uFocus.value.set(focus.x, focus.y, focus.z, 1);
     const tSec = nowMs * 0.001;
     const dt = lastUpdateMs === null ? (1 / 60) : Math.min(0.1, Math.max(0, (nowMs - lastUpdateMs) * 0.001));
     lastUpdateMs = nowMs;
@@ -686,6 +708,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
       rainMat.uniforms.uOpacity.value = Math.min(1, rainK * 5) * (0.15 + 0.35 * Math.pow(rainK, 1.12)) * (1.0 + 0.20 * nightK);
       const windPhase = Math.sin(tSec * 0.19);
       rainMat.uniforms.uWind.value.set(0.075 + rainK * 0.065 + windPhase * 0.018, 0.025 + rainK * 0.045 - windPhase * 0.010);
+      if (dataWind) rainMat.uniforms.uWind.value.set(dataWind[0] * 0.13, dataWind[1] * 0.13).multiplyScalar(1 + windPhase * 0.12);
       rainMat.uniforms.uColor.value.set(nightK > 0.45 ? '#96b8e8' : '#c6d6e8');
       rainMat.uniforms.uHeadColor.value.set(nightK > 0.45 ? '#d9ebff' : '#ffffff');
 
@@ -718,5 +741,5 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     return animating;
   }
 
-  return { group, uniforms, setMode, applySatelliteObservation, update, mode: () => mode, active: () => cloudTarget > 0 || rainTarget > 0 };
+  return { group, uniforms, follow: (target) => { focus = target; }, setMode, applyReplay, applySatelliteObservation, update, mode: () => mode, active: () => cloudTarget > 0 || rainTarget > 0 };
 }
