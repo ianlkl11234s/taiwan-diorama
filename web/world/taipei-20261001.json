@@ -1,0 +1,101 @@
+{
+ "schema": "somewhere-world/1",
+ "source_id": "cwa-codis-466920",
+ "title": "臺北氣象站觀測",
+ "attribution": "資料來源：交通部中央氣象署 觀測資料查詢系統（CODiS）",
+ "license": "中央氣象署政府網站資料開放宣告：可重製、改作與公開傳輸，使用時註明出處",
+ "license_url": "https://www.cwa.gov.tw/V8/C/information.html",
+ "kind": "observation",
+ "observed_at": "2026-10-02T11:50:00+08:00",
+ "issued_at": null,
+ "timezone": "Asia/Taipei",
+ "place": {
+  "name": "臺北",
+  "lon": 121.514853,
+  "lat": 25.037658,
+  "radius_km": 12
+ },
+ "resolution": "單一測站；只代表周邊區域的氣氛，不是逐街風況",
+ "units": {
+  "speed": "m/s",
+  "from_deg": "度，風的來向，正北為 0",
+  "cloud_tenths": "十分量",
+  "rain": "mm"
+ },
+ "missing": "null＝缺測；雨跡以 trace 表示，不當成 0 公釐的晴天",
+ "quality": "官方觀測。有時刻的風只有四筆（兩筆逐時、兩筆當日最大），其餘時段改用當日統計",
+ "version": "2026-10-01/02",
+ "valid_for_min": 30,
+ "max_gap_min": 180,
+ "replay_only": true,
+ "samples": [
+  {
+   "valid_at": "2026-10-01T01:00:00+08:00",
+   "from_deg": 169,
+   "speed": 2.1,
+   "stat": "逐時紀錄的平均風"
+  },
+  {
+   "valid_at": "2026-10-01T02:00:00+08:00",
+   "from_deg": 156,
+   "speed": 1.4,
+   "stat": "逐時紀錄的平均風"
+  },
+  {
+   "valid_at": "2026-10-01T21:01:00+08:00",
+   "from_deg": 105,
+   "speed": 3.8,
+   "stat": "當日最大十分鐘平均風"
+  },
+  {
+   "valid_at": "2026-10-02T11:50:00+08:00",
+   "from_deg": 61,
+   "speed": 4.7,
+   "stat": "當日最大十分鐘平均風"
+  }
+ ],
+ "days": [
+  {
+   "date": "2026-10-01",
+   "wind": {
+    "from_deg": 333,
+    "speed": 1.8,
+    "stat": "當日盛行風向與平均風速"
+   },
+   "cloud_tenths": 1.4,
+   "sunshine_h": 7.2,
+   "rain": {
+    "total_mm": 0,
+    "trace": true,
+    "wettest_hour_end": null,
+    "wettest_hour_mm": null
+   },
+   "gust": {
+    "speed": 7.8,
+    "from_deg": 114,
+    "at": "2026-10-01T19:27:00+08:00"
+   }
+  },
+  {
+   "date": "2026-10-02",
+   "wind": {
+    "from_deg": 91,
+    "speed": 2.5,
+    "stat": "當日盛行風向與平均風速"
+   },
+   "cloud_tenths": 4.2,
+   "sunshine_h": 8.5,
+   "rain": {
+    "total_mm": 3,
+    "trace": false,
+    "wettest_hour_end": "2026-10-02T21:00:00+08:00",
+    "wettest_hour_mm": 2.5
+   },
+   "gust": {
+    "speed": 10.3,
+    "from_deg": 59,
+    "at": "2026-10-02T12:24:00+08:00"
+   }
+  }
+ ]
+}

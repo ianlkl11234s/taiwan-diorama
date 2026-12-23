@@ -49,34 +49,81 @@ export function contactShadowTexture(size = 256) {
 export const TRAILS = new Set(['footway', 'path', 'steps', 'cycleway', 'track', 'bridleway']);
 export const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link', 'tertiary_link']);
 
-export function groundMaskTexture(roads, land, half, W = 2048, trails = [], blds = []) {
+// 沒有圖資分類的地面改看衛星土地覆蓋：林地、灌叢、草地與溼地畫成綠地，避免整片山谷變成都市地面的米色。
+const COVER_GREEN = { 10: 1, 20: 0.95, 30: 0.9, 40: 0.55, 90: 0.9, 95: 1, 100: 0.7 };
+// 山村的「建成區」夾著菜園與草地；全區建成比例低時讓空地帶綠，貼著房子的院子另外畫。都市維持鋪面。
+export function villageGreen(samples) {
+  let built = 0; for (const v of samples) if (v === 50) built++;
+  const t = Math.min(1, Math.max(0, (built / samples.length - 0.12) / 0.26));
+  return 0.62 * (1 - t * t * (3 - 2 * t));
+}
+// 每格地面帶多少綠。散在樹林裡的建成格（廢墟、零星農舍）幾乎全綠，成片的街區才露出鋪面；都市不變。
+export function coverGreen(samples, n) {
+  const village = villageGreen(samples), out = new Float32Array(n * n);
+  for (let i = 0; i < n * n; i++) {
+    if (samples[i] !== 50) { out[i] = COVER_GREEN[samples[i]] || 0; continue; }
+    if (!village) continue;
+    const r = Math.floor(i / n), q = i % n; let same = 0, all = 0;
+    for (let a = Math.max(0, r - 2); a <= Math.min(n - 1, r + 2); a++) for (let b = Math.max(0, q - 2); b <= Math.min(n - 1, q + 2); b++) { all++; if (samples[a * n + b] === 50) same++; }
+    const t = Math.min(1, Math.max(0, (same / all - 0.25) / 0.45));
+    out[i] = village * (1 + 0.45 * (1 - t * t * (3 - 2 * t)));
+  }
+  return out;
+}
+function coverLayer(cover) {
+  // samples 在林地與房屋交界處是 0（九宮格不一致）；改看每格原始分類，交界才不會變成一圈鋪面。
+  const { n, cells } = cover, samples = cells?.length === n * n ? cells : cover.samples, green = coverGreen(samples, n), c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), image = g.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) { const k = green[i]; image.data[i * 4 + 1] = 255; image.data[i * 4 + 3] = Math.round(255 * k); }
+  g.putImageData(image, 0, 0);
+  return c;
+}
+// 每棟房子七公尺內有幾棟鄰房（以外框估計，最多數到三）。
+export function company(list, reach = 7) {
+  const cell = 40, grid = new Map(), count = new Uint8Array(list.length);
+  const box = list.map((b) => { const xs = b.rings[0].map((p) => p[0]), ys = b.rings[0].map((p) => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; });
+  const cells = ([a, b, c, d], pad, use) => { for (let u = Math.floor((a - pad) / cell); u <= Math.floor((c + pad) / cell); u++) for (let v = Math.floor((b - pad) / cell); v <= Math.floor((d + pad) / cell); v++) use(u + ',' + v); };
+  box.forEach((q, i) => cells(q, 0, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }));
+  box.forEach((q, i) => {
+    const near = new Set();
+    cells(q, reach, (k) => { for (const j of grid.get(k) || []) { const o = box[j]; if (j !== i && near.size < 3 && o[0] < q[2] + reach && o[2] > q[0] - reach && o[1] < q[3] + reach && o[3] > q[1] - reach) near.add(j); } });
+    count[i] = near.size;
+  });
+  return count;
+}
+export function groundMaskTexture(roads, land, half, W = 2048, trails = [], blds = [], cover = null) {
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
   const k = W / (2 * half);
   const px = (x) => (x + half) * k, py = (y) => (half - y) * k;
-  g.globalCompositeOperation = 'lighter';
+  if (cover?.samples) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(coverLayer(cover), 0, 0, W, W); }
   const poly = (rings) => {
     g.beginPath();
     for (const r of rings) r.forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
     g.closePath();
     g.fill('evenodd');
   };
+  if (cover?.samples) { g.fillStyle = '#000'; for (const l of land) if (l.c === 'paved') poly(l.rings); }   // 鋪面範圍以圖資為準
+  g.globalCompositeOperation = 'lighter';
   for (const l of land) { g.fillStyle = l.c === 'green' ? 'rgb(0,255,0)' : 'rgb(0,0,255)'; poly(l.rings); }
   // Maximum, not sum: two crossing footpaths must not add up to a carriageway.
   g.globalCompositeOperation = 'lighten';
   g.lineCap = g.lineJoin = 'round';
   // Yards and alleys: the few metres around a building are paved, so close
   // neighbours share one hard surface while open fields keep their soil.
-  g.strokeStyle = 'rgb(0,0,150)';
-  g.lineWidth = 7 * k;
-  g.beginPath();
-  for (const b of blds) if (b.on === undefined && !(b.min_h > 0) && b.rings[0].length > 2) {
-    b.rings[0].forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
-    g.closePath();
+  // 四周沒有鄰房的屋子只踩出窄窄一圈，否則草坡上每棟房子都套著一個淡色光環。
+  const homes = blds.filter((b) => b.on === undefined && !(b.min_h > 0) && b.rings[0].length > 2), close = company(homes);
+  for (const [lo, hi, blue, width] of [[0, 0, 82, 2.8], [1, 1, 105, 4.2], [2, 2, 128, 5.6], [3, 1e9, 150, 7]]) {
+    g.strokeStyle = `rgb(0,0,${blue})`; g.lineWidth = width * k; g.beginPath();
+    homes.forEach((b, n) => {
+      if (close[n] < lo || close[n] > hi) return;
+      b.rings[0].forEach(([x, y], i) => (i ? g.lineTo(px(x), py(y)) : g.moveTo(px(x), py(y))));
+      g.closePath();
+    });
+    g.stroke();
   }
-  g.stroke();
   const sorted = [...roads].sort((a, b) => TRAILS.has(b.c) - TRAILS.has(a.c));
   for (const r of sorted) {
     const trail = TRAILS.has(r.c);
@@ -120,7 +167,31 @@ export function groundMaskTexture(roads, land, half, W = 2048, trails = [], blds
 //   R＝夜間路燈光點（逼真針點燈芯＋平方反比柔光暈，採 max 混合防雙向道與路口過曝）
 //   G＝細緻道路刻線／車道線（給日落壓克力細白路網、紙質／暖光模型與純白建築微細街景線用）
 //   B＝極柔和街道底光暈（給暖光模型底層柔散光與雨夜微弱反光用，採 max 混合絕不堆成亮黃帶）
-export function streetLightTexture(roads, half, W = 1536) {
+// pools 為真時，街道底光改成逐盞路燈的光池：燈高約 8 公尺，照度隨距離平滑下降，兩盞之間自然變暗。
+// 燈籠街的光：每顆燈籠在地上暈開約 9 公尺，相鄰的疊成一條連續的光帶。回傳北面在上、逐列的 0–255 強度。
+export function lanternGlow(points, half, W) {
+  const k = W / (2 * half), reach = Math.max(2, 9 * k), sum = new Float32Array(W * W), out = new Uint8ClampedArray(W * W);
+  for (const [x, y] of points) {
+    const cx = (x + half) * k - 0.5, cy = (half - y) * k - 0.5;
+    for (let i = Math.max(0, Math.ceil(cy - reach)); i <= Math.min(W - 1, cy + reach); i++) for (let j = Math.max(0, Math.ceil(cx - reach)); j <= Math.min(W - 1, cx + reach); j++) {
+      const d = Math.hypot(i - cy, j - cx) / reach;
+      if (d < 1) sum[i * W + j] += 0.42 * (1 - d * d) ** 2;
+    }
+  }
+  for (let i = 0; i < out.length; i++) if (sum[i]) out[i] = 255 * (1 - Math.exp(-sum[i]));
+  return out;
+}
+// 有燈籠街時，把光帶放進路燈光圖的第四通道；沒有時沿用原本的貼圖。
+export function withLanterns(tex, points, half) {
+  if (!points?.length) return tex;
+  const W = tex.image.width, src = tex.image.getContext('2d').getImageData(0, 0, W, W).data, glow = lanternGlow(points, half, W), data = new Uint8Array(W * W * 4);
+  for (let r = 0; r < W; r++) for (let c = 0; c < W; c++) { const i = (r * W + c) * 4, o = ((W - 1 - r) * W + c) * 4; data[o] = src[i]; data[o + 1] = src[i + 1]; data[o + 2] = src[i + 2]; data[o + 3] = glow[r * W + c]; }
+  const lit = new THREE.DataTexture(data, W, W, THREE.RGBAFormat);
+  lit.magFilter = THREE.LinearFilter; lit.minFilter = THREE.LinearMipmapLinearFilter; lit.generateMipmaps = true; lit.anisotropy = 8; lit.colorSpace = THREE.NoColorSpace; lit.needsUpdate = true;
+  return lit;
+}
+
+export function streetLightTexture(roads, half, W = 1536, pools = false) {
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d');
@@ -147,7 +218,7 @@ export function streetLightTexture(roads, half, W = 1536) {
     const w0 = Math.max(1.8, r.w * k);
     const layers = isMaj ? [[w0 * 2.1, 24], [w0 * 1.3, 46], [w0 * 0.7, 78]] : [[w0 * 1.4, 16], [w0 * 0.8, 34]];
     for (const [lw, v] of layers) {
-      gB.strokeStyle = `rgb(0,0,${v})`;
+      gB.strokeStyle = `rgb(0,0,${Math.round(pools ? v * 0.42 : v)})`;
       gB.lineWidth = lw;
       gB.beginPath();
       r.pts.forEach(([x, y], i) => (i ? gB.lineTo(px(x), py(y)) : gB.moveTo(px(x), py(y))));
@@ -181,6 +252,12 @@ export function streetLightTexture(roads, half, W = 1536) {
     return gr;
   };
   const grads = [0.58, 0.72, 0.86, 0.98].map(makeLampGrad);
+  // 地面照度 ∝ (1 + (d/h)²)^-1.5，畫到 3 倍燈高為止。
+  const poolR = 24 * k, poolGrads = [150, 118].map((peak) => {
+    const gr = gB.createRadialGradient(0, 0, 0, 0, 0, poolR);
+    for (let i = 0; i <= 10; i++) { const d = i / 10 * 3, v = i === 10 ? 0 : (1 + d * d) ** -1.5 - 10 ** -1.5; gr.addColorStop(i / 10, `rgba(0,0,255,${(peak / 255 * v / (1 - 10 ** -1.5)).toFixed(4)})`); }
+    return gr;
+  });
   let rnd = 1337;
   const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
 
@@ -208,12 +285,17 @@ export function streetLightTexture(roads, half, W = 1536) {
         gR.fillStyle = grads[Math.floor(rand() * (isMaj ? 4 : 2))];
         gR.setTransform(1, 0, 0, 1, px(x + side * nx * off), py(y + side * ny * off));
         gR.fillRect(-dotR, -dotR, dotR * 2, dotR * 2);
+        if (pools) {
+          gB.fillStyle = poolGrads[isMaj ? 0 : 1];
+          gB.setTransform(1, 0, 0, 1, px(x + side * nx * off * 0.6), py(y + side * ny * off * 0.6));
+          gB.fillRect(-poolR, -poolR, poolR * 2, poolR * 2);
+        }
         idx++;
       }
       carry = carry >= L ? carry - L : carry + SP * Math.ceil((L - carry) / SP) - L;
     }
   }
-  gR.setTransform(1, 0, 0, 1, 0, 0);
+  gR.setTransform(1, 0, 0, 1, 0, 0); gB.setTransform(1, 0, 0, 1, 0, 0);
 
   // 三通道正交合成（R、G、B 互不干擾，lighter 等同精確位元合併）
   g.globalCompositeOperation = 'lighter';
@@ -229,7 +311,8 @@ export function streetLightTexture(roads, half, W = 1536) {
 
 // 海面斜率貼圖。整數頻率能無縫平鋪，波向略為交錯，縮遠時由 mipmap 濾掉細紋。
 export function swellTexture() {
-  const n = 128, data = new Uint8Array(n * n * 2);
+  // 最細的波每張圖 35 個週期；128 格時一個波不到 4 格，放大後會變成十字格紋，所以用 256 格。
+  const n = 256, data = new Uint8Array(n * n * 2);
   const waves = [[2,5],[1,8],[-3,9],[5,11],[1,14],[-6,17],[9,23],[-2,27],[4,31],[-13,35]];
   const table = Float32Array.from({ length: n }, (_, i) => Math.sin(i * Math.PI * 2 / n));
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

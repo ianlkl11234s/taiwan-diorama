@@ -71,6 +71,8 @@ export function streetscape({ objects = [], roads = [], points = [], trees = [],
     const u0 = Math.min(...uv.map((p) => p[0])), u1 = Math.max(...uv.map((p) => p[0])), v0 = Math.min(...uv.map((p) => p[1])), v1 = Math.max(...uv.map((p) => p[1]));
     if (u1 - u0 > 420 || v1 - v0 > 420 || v1 - v0 < 4) continue;
     const at = (u, v) => [u * c - v * s, u * s + v * c], poly = [ring];
+    // 大停車場平常停不滿，車會一群一群靠在一起；小停車場維持六成。
+    const area = Math.abs(ring.reduce((n, [x, y], i) => { const [p, q] = ring[(i + 1) % ring.length]; return n + x * q - p * y; }, 0)) / 2, full = 0.6 * Math.min(1, Math.sqrt(4000 / Math.max(1, area)));
     const rows = [];
     if (v1 - v0 < 10.5) rows.push([v0 + 2.6, 1]);
     else for (let v = v0 + 0.3; v + 5 <= v1 + 0.1; v += 16) { rows.push([v + 2.5, 1]); if (v + 16 <= v1 + 0.3) rows.push([v + 13.5, -1]); }
@@ -80,7 +82,7 @@ export function streetscape({ objects = [], roads = [], points = [], trees = [],
       if (!clear(x, y, 1.2)) continue;
       counts.parkingBays++;
       for (const p of [-1.25, 1.25]) { const [lx, ly] = at(u + p, v); add(small, lx, ly, ground(lx, ly) + 0.05, a + Math.PI / 2, 4.7, 0.03, 0.1, 0xf1efe6); }
-      if (seed(x, y, 1) < 0.6 && cars.length < 700 * limit) car(x, y, a + (face * Math.PI) / 2);
+      if (seed(x, y, 1) < (full > 0.59 ? full : full * (0.25 + 1.5 * seed(Math.floor(u / 20), Math.floor(v / 17), 9))) && cars.length < 700 * limit) car(x, y, a + (face * Math.PI) / 2);
     }
   }
   for (const o of of('scooters').slice(0, 30)) {

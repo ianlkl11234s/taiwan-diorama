@@ -2,6 +2,7 @@ import * as T from 'three';
 import { bake, shapes } from './shapes.js';
 import { heritage } from './heritage.js';
 import { revised } from './revised.js';
+import { ruins } from './smelter.js';
 const white = 0xf2e6c9,
   brick = 0x984939,
   slate = 0x384958,
@@ -573,4 +574,4 @@ Object.assign(sites, {
   penghu: site(38, [119.546977, 23.648894], [60, -65], 3100, 0, 0, penghu),
   guanshan: site(37, [121.1647, 23.04668], [-2, 2], 131, 18, 1.27, station('guanshan', 34)),
 });
-Object.assign(sites, heritage, revised);
+Object.assign(sites, heritage, revised, ruins);

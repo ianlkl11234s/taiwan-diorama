@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { extendBeachSea, offshoreSeeds } from '../../web/gen/landscapes.js';
+import { extendBeachSea, offshoreSeeds, falseRamps, lowerRims } from '../../web/gen/landscapes.js';
 
 // build.js 會靜態載入瀏覽器用 PMTiles，Node 無法直接 import；擷取同一段函式執行，
 // 讓測試仍覆蓋實作本身而不改變 production API。
@@ -66,3 +66,43 @@ assert.ok(extra && extra.cells>50);
 assert.equal(extra.observedMask.reduce((a,b)=>a+b),0);
 assert.equal(extra.mask.reduce((a,b)=>a+b),extra.cells);
 console.log('verify_sea: ok');
+
+// 海面上的假斜面：兩個來源都說是海就改回海；圖資海域外的真海崖、只有一兩格的錯位都不動。
+{
+  const n=41, res=20, half=400, mid=20, dem=new Float32Array(n*n), sea=new Uint8Array(n*n);
+  const coast=26;                                       // 第 26 列以南是陸地
+  for(let r=0;r<n;r++)for(let c=0;c<n;c++){const i=r*n+c; dem[i]=r<6?-9:r<=coast?26+(r-6)*4.4:r===coast+1?40:6+(r-coast)*3; if(r<6)sea[i]=1;}
+  const values=new Uint8Array(80*80).fill(1); for(let r=0;r<80;r++)for(let c=0;c<80;c++)if(r<48)values[r*80+c]=255;   // 衛星水面到第 24 列
+  const y=(r)=>(mid-r)*res, marine=[[[[-500,500],[500,500],[500,y(24.5)],[-500,y(24.5)],[-500,500]]]];
+  const reference={grid:{half,water:{n:80,values}},marine,protectedAt:()=>false,added:0}, was=dem.slice(), mask=sea.slice();
+  const added=falseRamps(mask,dem,n,res,reference);
+  assert.ok(added>500,'寬闊的假斜面改回海 '+added);
+  for(let c=1;c<n-1;c++){assert.ok(mask[15*n+c],'斜面中段是海');assert.ok(dem[25*n+c]<=8 && dem[26*n+c]<=8,'岸邊不留斷崖');assert.equal(dem[30*n+c],was[30*n+c],'內陸不動');}
+  const none={...reference,marine:[]}; assert.equal(falseRamps(sea.slice(),was.slice(),n,res,none),0,'沒有圖資海域就不改');
+  const cliff=was.slice(), dry={...reference,grid:{half,water:{n:80,values:new Uint8Array(6400).fill(1)}}}; assert.equal(falseRamps(sea.slice(),cliff,n,res,dry),0,'衛星不是水面就不改'); assert.deepEqual(cliff,was);
+  const guard={...reference,protectedAt:()=>true}; assert.equal(falseRamps(sea.slice(),was.slice(),n,res,guard),0,'道路與房屋旁不改');
+}
+// 岸邊殘留的假高地：貼著改成海的格子、背後是低矮公路才降下來；連著山坡的真海崖不動。
+{
+  const n=30, at=(r,c)=>r*n+c;
+  const scene=(gap)=>{
+    const sea=new Uint8Array(n*n), dem=new Float32Array(n*n);
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+      const i=at(r,c), rim=c<13, cliff=c>=17;
+      if(r<10){sea[i]=1;dem[i]=rim||cliff?20:-6;}
+      else if(rim)dem[i]=r<12?26:r===12 && c>3 && c<9?16:6+(r-12)*.4;
+      else if(cliff)dem[i]=24+(r-10)*5;
+      else dem[i]=gap;
+    }
+    return {sea,dem};
+  };
+  const {sea,dem}=scene(5), was=dem.slice(), low=lowerRims(sea,dem,n);
+  assert.equal(low,31,'兩格寬的假高地與五格混合的殘塊全部降下 '+low);
+  for(let c=4;c<9;c++)assert.ok(dem[at(12,c)]<8,'殘塊改取旁邊的地面');
+  for(let c=0;c<13;c++)assert.ok(dem[at(10,c)]<3 && dem[at(11,c)]<4);
+  for(let r=10;r<n;r++)for(let c=13;c<n;c++)assert.equal(dem[at(r,c)],was[at(r,c)],'真海崖與低地不動');
+  const joined=scene(25), before=joined.dem.slice();
+  assert.equal(lowerRims(joined.sea,joined.dem,n),0,'和山坡連在一起就分不出真假，保持原樣');
+  assert.deepEqual(joined.dem,before);
+}
+console.log('false ramps ok');

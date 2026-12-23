@@ -4,6 +4,7 @@ import { Grid, bbox, inPoly, distRings, polyArea } from './gen/geom.js';
 import { ptInRing, distToRing } from './shape-utils.js';
 import { createOrchards, orchardFrame } from './orchards.js';
 import { sampleE } from './geometry.js';
+import { coverAt } from './gen/worldcover.js';
 import { createLandscapeDetails, drawLandscape } from './landscape-details.js';
 import { createShoreLife } from './shore-life.js';
 
@@ -201,8 +202,26 @@ function cropGround(ctx, f, surf, scale) {
   ctx.restore();
 }
 
+// 停用多年的礦場常常已經長滿草木。範圍內六成以上被衛星判成林地、灌叢或草地時，不再畫成裸露的岩面。
+export function overgrown(feature, cover) {
+  if (feature.kind !== 'quarry' || !feature.rings || !cover?.samples) return false;
+  const [x0, y0, x1, y1] = bbox(feature.rings);
+  const step = Math.max(cover.step || 20, Math.sqrt(((x1 - x0) * (y1 - y0)) / 900));
+  let green = 0, known = 0;
+  for (let y = y0 + step / 2; y < y1; y += step)
+    for (let x = x0 + step / 2; x < x1; x += step) {
+      if (!inPoly(x, y, feature.rings)) continue;
+      const value = coverAt(cover, x, y);
+      if (!value) continue;
+      known++;
+      if (value === 10 || value === 20 || value === 30) green++;
+    }
+  return known >= 4 && green / known >= 0.6;
+}
+
 export function buildLandscape(options) {
-  const { surf, lowPower, features } = options;
+  const { surf, lowPower } = options;
+  const features = options.features.filter((f) => !overgrown(f, options.cover));
   const group = new THREE.Group();
   const empty = { group, texture: null, cleared: null, counts: {} };
   if (!features.length) return empty;
@@ -223,7 +242,7 @@ export function buildLandscape(options) {
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  const input = { ...options, blocked: obstacles(options) };
+  const input = { ...options, features, blocked: obstacles(options) };
   const orchards = createOrchards(input);
   const shore = createShoreLife(input);
   const details = createLandscapeDetails(input);

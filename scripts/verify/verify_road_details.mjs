@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { roadDetails } from '../../web/road-details.js';
+import { overlaps, roadDetails } from '../../web/road-details.js';
 const surf={half:100,N:20,E:new Float32Array(441).fill(7)};
 const roads=[{c:'primary',w:22,pts:[[-90,0],[-20,0],[20,0],[90,0]]},{c:'secondary',w:12,pts:[[0,-90],[0,-20],[0,20],[0,90]]},{c:'primary',w:16,b:1,pts:[[-85,40],[85,40]]},{c:'service',w:4,pts:[[-80,-30],[80,-30]]}];
 const made=roadDetails({roads,feats:{},surf,inside:(x,y,m=0)=>Math.abs(x)<=100-m&&Math.abs(y)<=100-m,picker:{pick:()=>-1},lines:[{elevated:false,pts:[[-40,-2,7],[-40,2,7]]}],points:[{kind:'zebra',x:45,y:0},{kind:'signal',x:0,y:8},{kind:'crossing',x:30,y:0}]});
@@ -61,3 +61,4 @@ for(const e of posts) assert.ok(Math.abs(e[12])>.0101&&Math.abs(e[14])>.0101);
   for(let i=0;i<mesh.count;i++) { mesh.getMatrixAt(i,m); for(const a of [-.45,0,.45]) for(const b of [-.45,0,.45]) { v.set(a,.5,b).applyMatrix4(m).multiplyScalar(1000); checked++; if(surfaceHeight(bumpy,v.x,-v.z)>v.y+.03) buried++; } }
   assert(checked>200 && buried<=checked*.02,`${buried} of ${checked} paving samples are under the verge`);
 }
+assert(overlaps({ p: [0, 0], angle: 0, half: 6 }, { p: [2, 3], angle: 1.2, half: 6 }) && !overlaps({ p: [0, 0], angle: 0, half: 6 }, { p: [9, 0], angle: 0, half: 6 }), '疊在一起的斑馬線要認得出來');
