@@ -151,8 +151,10 @@ export function motionMask(half,ring) {
       const m=mesh.material;
       if(materials.has(m)) return;
       materials.add(m);
-      m.customProgramCacheKey=()=>map?'city-cut':'city-square';
+      const own=m.userData.program ? m.onBeforeCompile : null;   // 車影與車燈有自己的著色器，邊界裁切疊在後面
+      m.customProgramCacheKey=()=>(map?'city-cut':'city-square')+(m.userData.program||'');
       m.onBeforeCompile=shader=>{
+        own?.(shader);
         shader.uniforms.cityHalf={value:half*S};
         if(map) shader.uniforms.cityMask={value:map};
         shader.vertexShader='varying vec2 cityXZ;\n'+shader.vertexShader.replace('#include <project_vertex>',`

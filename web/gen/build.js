@@ -825,6 +825,9 @@ function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1
       if (hit !== undefined) {
         const b = blds[hit];
         b.lm = L.kind; b.lm_name = L.name; if (L.color) b.lm_color = L.color;
+        if (L.h) b.h = L.h;
+        if (L.eave) b.lm_eave = L.eave;
+        if (L.parts) { b.lm_parts = L.parts; b.lm_at = [lx, ly]; }
         b.rect = minRect(b._g); nLm++;
       }
     }
@@ -962,7 +965,7 @@ function applyPOIs(P, half, blds, poiRaw, clipRing = null, clipPoly = null) {
   // 先依已知建築地標性質預設語意分類
   const LM_CAT = {
     cks: 'civic', swept_roof: 'civic', presidential: 'civic', classical_dome: 'civic',
-    opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic',
+    opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic', banyan: 'civic', tent: 'park', stand: 'park', bowl: 'park', parts: 'civic', compound: 'civic', rampart: 'civic', pagoda: 'civic', buddha: 'civic',
     station_gable: 'transit', dome: 'park', palace: 'comm',
   };
   for (let i = 0; i < blds.length; i++) {

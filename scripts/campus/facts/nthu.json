@@ -1,0 +1,10 @@
+{
+ "note": "樓層各附來源網址；沒列的校舍沿用圖磚值。",
+ "buildings": [
+  {"name": "總圖書館", "at": [120.994631, 24.795596], "f": 7, "src": "https://www.lib.nthu.edu.tw/library/learning_center/doc/idea02.pdf", "note": "總圖位於旺宏館；取後棟7層，前棟4層。清單座標對應旺宏館是依現行館址判定"},
+  {"name": "第二綜合大樓", "at": [120.993182, 24.794337], "f": 8, "src": "https://attractions.site.nthu.edu.tw/p/406-1515-186990,r8697.php?Lang=zh-tw"},
+  {"name": "工程一館", "at": [120.996207, 24.795022], "f": 9, "src": "https://attractions.site.nthu.edu.tw/p/406-1515-187020,r8697.php?Lang=en"},
+  {"name": "清華實驗室", "at": [120.989676, 24.785782], "f": 9, "src": "https://www.nthu.edu.tw/hotNews/content/241"},
+  {"name": "竹師教育學院大樓", "at": [120.990902, 24.785433], "f": 8, "src": "https://www.nthu.edu.tw/future/content_m6", "note": "原文稱教育學院大樓，竹師教育學院於114年10月遷入"}
+ ]
+}

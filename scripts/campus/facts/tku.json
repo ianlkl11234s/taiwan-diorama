@@ -1,0 +1,7 @@
+{
+ "note": "樓層各附來源網址；沒列的校舍沿用圖磚值。",
+ "buildings": [
+  {"name": "紹謨紀念游泳館", "at": [121.447199, 25.174554], "f": 6, "src": "https://www.sports.tku.edu.tw/shao-mo-swimming-pool/"},
+  {"name": "海事博物館", "at": [121.450415, 25.176184], "f": 5, "src": "https://newtaipei.travel/zh-tw/attractions/detail/110430"}
+ ]
+}

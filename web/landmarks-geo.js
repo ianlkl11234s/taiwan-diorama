@@ -3,6 +3,7 @@
 // accent 參數為 [r, g, b]（0..1），開啟「地標色」時呈現，關閉或切單色／POI 時自動融入模型色。
 
 import { joinSections, curvedCurtainWall, rooftopEquipment, steppedSetbacks } from './landmark-parts.js';
+import { buildBowl, buildVault, buildStand, buildTent, buildBanyan, buildFoldedTower, buildParts, buildCompound, buildRampart, buildPagoda, buildBuddha } from './landmark-roofs.js';
 
 const WHITE = [1, 1, 1];
 
@@ -572,6 +573,17 @@ export const LANDMARK_BUILDERS = {
   tpac: buildTPAC,
   opera: buildOpera,
   hex_cluster: buildHexCluster,
+  vault: buildVault,
+  stand: buildStand,
+  bowl: buildBowl,
+  tent: buildTent,
+  banyan: buildBanyan,
+  folded: buildFoldedTower,
+  parts: buildParts,
+  compound: buildCompound,
+  rampart: buildRampart,
+  pagoda: buildPagoda,
+  buddha: buildBuddha,
 };
 
 // =========================================================================

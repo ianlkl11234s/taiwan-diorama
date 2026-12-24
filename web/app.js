@@ -1515,6 +1515,8 @@ function watchJob(id, title) {
 }
 
 // ---------- 瀏覽器生成（Web Worker） ----------
+// 比較候選版本用的開關（?lab=film:0）原樣交給模型頁。
+const LAB_ARG = ((v) => (v ? '&lab=' + encodeURIComponent(v) : ''))(new URLSearchParams(location.search).get('lab'));
 // 生成好的資料包放在 window.__dioramaPacks[name]，viewer.html?gen=name 從 parent 取（只留最近 2 個，省記憶體）
 window.__dioramaPacks = {};
 let worker = null, genSeq = 0;
@@ -1530,7 +1532,7 @@ const toolLayout=new URLSearchParams(location.search).get('ui') ?? 'work';
 const study=/^(b|work|photo|min)$/.test(toolLayout) || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
 if (study) document.body.classList.add('layout-study');
 function viewerURL(p) {
-  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${p.shot ? '#' + p.shot : ''}`;
+  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${LAB_ARG}${p.shot ? '#' + p.shot : ''}`;
 }
 // 直接沿用建包資料，在 WebGL 初始化前顯示可轉動的地形草圖。
 const relief = $('relief'), proof = $('proof');

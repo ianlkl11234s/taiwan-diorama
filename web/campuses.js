@@ -3,7 +3,7 @@
 import catalog from './campuses/index.json' with { type: 'json' };
 import { pointInPoly } from './geometry.js';
 
-const files = { ncku: () => import('./campuses/ncku.json', { with: { type: 'json' } }) };
+import { files } from './campuses/files.js';
 export const known = Object.keys(files);
 const ACADEMIC = 3.7, STOREY = 3.2;   // 校舍與街屋的每層高度，公尺
 
@@ -68,8 +68,8 @@ export function settleCampus(list, blds, { half, inside = () => true }) {
     };
     for (const [f, sure, roof, flat] of doc.houses) put(pairs(flat, at), { h: +(f * STOREY + 0.4).toFixed(1), f, src: sure ? 'lot' : 'lot_est', tint: rgb(roof) });
     for (const t of doc.add) {
-      const under = find(...at(...t.base))[0]; if (!under) continue;
-      put(t.ring.map(([x, y]) => at(x, y)), { h: +(t.f * ACADEMIC).toFixed(1), f: t.f, src: 'campus', min_h: under.h - 0.3, pn: t.name, poi: under.poi, tint: under.tint, wall: rgb(t.wall), school: 1 });
+      const foot = at(...t.base), under = find(...foot).find((b) => !drop.has(b)) || added.find((b) => pointInPoly(...foot, b.rings)); if (!under) continue;
+      put(t.ring.map(([x, y]) => at(x, y)), { h: t.h || +(t.f * ACADEMIC).toFixed(1), f: t.f, src: 'campus', min_h: under.h - 0.3, pn: t.name, poi: under.poi, tint: under.tint, wall: rgb(t.wall), school: 1 });
     }
     // 被換掉的房子若帶店名或設施標記，移到同位置的新房子
     for (const b of lost) {
@@ -88,14 +88,17 @@ function edit(b, e, at) {
   if (e.name && !b.t) b.pn = e.name;
   if (e.window) b.window = e.window;
   if (e.f || e.h) { b.h = e.h || +(e.f * ACADEMIC + 0.8).toFixed(1); if (e.f) b.f = e.f; b.src = 'campus'; }
+  if (e.min_h) b.min_h = e.min_h;   // 懸空的天棚
   if (e.hip) { const [v, t] = e.hip, V = []; for (let i = 0; i < v.length; i += 3) V.push([...at(v[i] / 10, v[i + 1] / 10), v[i + 2] / 10]); b.hip = { V, T: t }; }
 }
 
+// 地面圖標為「不改」的地方沒有判讀結果，原本的樹要留著。
+const unread = ({ ground: g, from, to }, x, y) => !!g && !g.kind[Math.min(g.h - 1, Math.floor((to[1] - y) / (to[1] - from[1]) * g.h)) * g.w + Math.min(g.w - 1, Math.floor((x - from[0]) / (to[0] - from[0]) * g.w))];
 // 範圍內的樹改用影像上看到的樹冠；範圍外照舊。
 export function campusTrees(list, trees, { half, inside = () => true }) {
   if (!list.length) return trees;
   const out = [];
-  for (let i = 0; i < trees.length; i += 3) if (!list.some((c) => c.covers(trees[i], trees[i + 1]))) out.push(trees[i], trees[i + 1], trees[i + 2]);
+  for (let i = 0; i < trees.length; i += 3) if (!list.some((c) => c.covers(trees[i], trees[i + 1]) && !unread(c, trees[i], trees[i + 1]))) out.push(trees[i], trees[i + 1], trees[i + 2]);
   for (const { doc, at } of list) for (let i = 0; i < doc.trees.length; i += 3) {
     const [x, y] = at(doc.trees[i] / 10, doc.trees[i + 1] / 10);
     if (Math.max(Math.abs(x), Math.abs(y)) < half - 1 && inside(x, y)) out.push(x, y, doc.trees[i + 2] / 10);

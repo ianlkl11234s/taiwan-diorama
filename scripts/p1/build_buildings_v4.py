@@ -4,7 +4,7 @@
 
 四重升級：
   1. 臺中官方 114 年版（tc114*）：完全保留不動。
-  2. 真實樓層高度校準：臺北市建照套繪（v4_permit）與全臺門牌最高樓層 max(樓)×3.2 m（v4_addr_h），
+  2. 真實樓層高度校準：臺北市已完工的建照套繪（v4_permit）與全臺門牌最高樓層 max(樓)×3.2 m（v4_addr_h），
      實測可將高度平均誤差自 17.0 m 降至 7.7 m（-55%）。
   3. 殘留 GBA 大糊塊切分（v4_voro）：面積 ≥ 320 m² 且含 ≥ 3 個獨立門牌點的 GBA 糊塊以 Voronoi 切分連棟透天。
   4. 空白聚落與離島補齊（v4_addr）：未覆蓋門牌點（距既有建物 ≥ 4 m）依最近 OSM 道路方向對齊生成不壓路示意屋，
@@ -20,7 +20,6 @@ import hashlib
 import json
 import math
 import os
-import re
 import shutil
 import subprocess
 import time
@@ -33,6 +32,7 @@ V3_PM = WORK / "out_v3/buildings_z14.pmtiles"
 OSM_PM = WORK / "out/osm_z14.pmtiles"
 ADDR_PQ = WORK / "addr/tw_addr_pts.parquet"
 PERMIT_SHP = WORK / "exp_addr/taipei_permit/taipei_1151005.shp"
+PODIUMS = Path(__file__).with_name("podiums.json")
 BLOCKS_JSON = WORK / "blocks.json"
 
 IDX_DIR = WORK / "v4_idx"
@@ -92,21 +92,67 @@ def atomic_write(p: Path, text: str) -> None:
     os.replace(tmp, p)
 
 
-def parse_permit_floor(bud_floor, budatt_no) -> int | None:
+def parse_permit_floor(bud_floor) -> int | None:
+    """bud_floor 是完工後測得的樓層。為 0 或空白的是還沒完工的案子（構造欄也是空白，民國 110 年後的建照占多數），
+    現地仍是舊建物，不能拿執照號碼裡的設計樓層來套。"""
     try:
-        if bud_floor is not None and math.isfinite(float(bud_floor)) and float(bud_floor) > 0:
-            v = int(round(float(bud_floor)))
-            if 1 <= v <= 120:
-                return v
-    except Exception:
-        pass
-    if budatt_no:
-        m = re.search(r"(\d+)\s*[Ff]", str(budatt_no))
-        if m:
-            v = int(m.group(1))
-            if 1 <= v <= 120:
-                return v
-    return None
+        v = int(round(float(bud_floor)))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return v if 1 <= v <= 120 else None
+
+
+# ── 高樓的底面積 ───────────────────────────────────────────
+TALL = 6             # 幾層以上當成大樓
+UNIT_M2 = 95.0       # 一戶連同公共空間的樓地板面積（推估）
+
+
+def tall_area(fl: int, units: int) -> float:
+    """同一門牌點的戶數 ÷ 樓層＝每層幾戶，推估大樓的底面積。"""
+    return min(520.0, max(110.0, units / fl * UNIT_M2))
+
+
+def has_units(fl: int, units: int) -> bool:
+    """戶數撐得起這個樓層數，才相信真有這棟大樓。"""
+    return units >= 0.6 * fl
+
+
+def join_tall(blds: list[dict], gap: float) -> list[dict]:
+    """同一棟大樓有好幾個門牌點，會被切成好幾塊。相鄰、樓層差一層以內的併回一塊。"""
+    from shapely import STRtree
+    from shapely.ops import unary_union
+    tall = [b for b in blds if (b.get("f") or 0) >= TALL]
+    if len(tall) < 2:
+        return blds
+    geoms = [b["g"].buffer(gap, join_style="mitre") for b in tall]
+    tree = STRtree(geoms)
+    boss = list(range(len(tall)))
+
+    def top(i):
+        while boss[i] != i:
+            boss[i] = boss[boss[i]]
+            i = boss[i]
+        return i
+
+    for i, g in enumerate(geoms):
+        for j in tree.query(g):
+            if j > i and abs(tall[i]["f"] - tall[j]["f"]) <= 1 and g.intersection(geoms[j]).area > 0.8 * gap:
+                boss[top(j)] = top(i)
+    groups = defaultdict(list)
+    for i in range(len(tall)):
+        groups[top(i)].append(i)
+    out = [b for b in blds if (b.get("f") or 0) < TALL]
+    for ids in groups.values():
+        lead = max((tall[i] for i in ids), key=lambda b: (b.get("units") or 0, b["area"]))
+        if len(ids) == 1:
+            out.append(lead)
+            continue
+        u = unary_union([geoms[i] for i in ids]).buffer(-gap, join_style="mitre")
+        for p in (u.geoms if hasattr(u, "geoms") else [u]):
+            if p.geom_type == "Polygon" and p.area >= 12.0:
+                p = p.simplify(0.15)
+                out.append(dict(lead, g=p, area=p.area, units=sum(tall[i].get("units") or 0 for i in ids)))
+    return out
 
 
 def _get_taipei_permits():
@@ -122,7 +168,7 @@ def _get_taipei_permits():
     gdf = gpd.read_file(PERMIT_SHP).to_crs("EPSG:4326")
     out = []
     for _, row in gdf.iterrows():
-        fl = parse_permit_floor(row.get("bud_floor"), row.get("budatt_no"))
+        fl = parse_permit_floor(row.get("bud_floor"))
         g = row.geometry
         if fl and fl >= 2 and g is not None and not g.is_empty:
             if not g.is_valid:
@@ -150,7 +196,7 @@ def ensure_indices() -> None:
                 SELECT
                   mvt_id, h, f, src, t, bp,
                   ST_Transform(geom, 'EPSG:3857', 'EPSG:4326', always_xy := true) AS g4326
-                FROM ST_Read('{V3_PM}', layer='buildings')
+                FROM ST_Read('{V3_PM}', layer='buildings', open_options=['CLIP=NO'])  -- 預設會把建物裁到圖磚邊
                 QUALIFY ROW_NUMBER() OVER (PARTITION BY mvt_id) = 1
               )
               SELECT
@@ -177,7 +223,7 @@ def ensure_indices() -> None:
                 SELECT
                   mvt_id,
                   ST_Transform(geom, 'EPSG:3857', 'EPSG:4326', always_xy := true) AS g4326
-                FROM ST_Read('{OSM_PM}', layer='roads')
+                FROM ST_Read('{OSM_PM}', layer='roads', open_options=['CLIP=NO'])
                 QUALIFY ROW_NUMBER() OVER (PARTITION BY mvt_id) = 1
               )
               SELECT
@@ -239,6 +285,24 @@ def _cluster_distinct_fast(pts: list[dict], min_dist: float = 4.0) -> list[dict]
     return kept
 
 
+def widen_tall(pieces: list[dict]) -> list[dict]:
+    """切塊後仍比戶數該有的底面積小很多的大樓，把相鄰、沒有樓層資料的碎塊併進來。"""
+    for b in sorted((p for p in pieces if p.get("sure") and (p["f"] or 0) >= TALL), key=lambda p: -p["f"]):
+        want = 0.8 * tall_area(b["f"], b["units"])
+        while b["area"] < want:
+            near = b["g"].buffer(0.42, join_style="mitre")
+            side = [(near.intersection(q["g"]).area, i) for i, q in enumerate(pieces) if q is not b and not q.get("gone") and not q["sure"] and near.intersects(q["g"])]
+            if not side or max(side)[0] < 0.2:
+                break
+            q = pieces[max(side)[1]]
+            g = near.union(q["g"].buffer(0.42, join_style="mitre")).buffer(-0.42, join_style="mitre")
+            if g.geom_type != "Polygon":
+                break
+            q["gone"] = True
+            b["g"], b["area"] = g, g.area
+    return [p for p in pieces if not p.get("gone")]
+
+
 def _nearest_road_angle(pt, road_tree, roads) -> float | None:
     if road_tree is None:
         return None
@@ -277,7 +341,7 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
     from shapely import STRtree, wkb as swkb
     from shapely import transform as stransform
     from shapely.affinity import rotate
-    from shapely.geometry import MultiPoint, Point, box, mapping
+    from shapely.geometry import MultiPoint, Point, Polygon, box, mapping
     from shapely.ops import voronoi_diagram
     from shapely.validation import make_valid
 
@@ -384,6 +448,8 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
     # 3) 實驗 1：高度校準（建照套繪 ＋ 門牌最高樓層）
     cnt_permit_fix = 0
     cnt_addr_h_fix = 0
+    towers = []
+    pods = [(Point(*to_xy.transform(*q["c"])), q) for q in json.loads(PODIUMS.read_text())["buildings"]] if in_taipei else []
     for b in blds_mine:
         src = b["src"]
         if src.startswith("tc114"):
@@ -401,18 +467,66 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                 ap = addr_pts[ai]
                 if gb.contains(ap["pt"]):
                     matched.append(ap)
-                    if ap["max_floor"] and ap["max_floor"] > fl_addr:
+                    if ap["max_floor"] and ap["max_floor"] > fl_addr and (ap["max_floor"] < TALL or has_units(ap["max_floor"], ap["units"])):
                         fl_addr = ap["max_floor"]
         b["_addr_pts"] = matched
+        def spots(q):   # 塔樓位置，投影到這一區的公尺座標
+            ax, ay = to_xy.transform(*q["c"])
+            return [Polygon([(ax + u, ay + v) for u, v in tw["p"]]) for tw in q["towers"]]
+
+        pod = next((q for pt, q in pods if g.area > 2500 and g.convex_hull.contains(pt)
+                    and (not is_supertall or any(g.buffer(3.0).intersection(t).area > 0.3 * t.area for t in spots(q)))), None)
+        if pod:   # 逐棟量過的「裙樓＋塔樓」
+            rest = g
+            for tw, spot in zip(pod["towers"], spots(pod)):
+                p = g.buffer(3.0).intersection(spot)
+                if p.area <= 0.3 * spot.area:   # 這座塔樓已有自己的輪廓
+                    continue
+                p = max((k for k in (p.geoms if hasattr(p, "geoms") else [p]) if k.geom_type == "Polygon"), key=lambda k: k.area)
+                towers.append({"h": tw.get("h") or round(tw["f"] * 3.2, 1), "f": tw["f"], "src": "v4_permit", "t": None, "bp": None, "g": p, "area": p.area})
+                rest = rest.difference(p.buffer(0.02, join_style="mitre"))
+                cnt_permit_fix += 1
+            for p in (rest.geoms if hasattr(rest, "geoms") else [rest]):
+                if p.geom_type == "Polygon" and p.area >= 12.0:
+                    towers.append({"h": round(pod["rest_f"] * 3.2, 1), "f": pod["rest_f"], "src": "ov_est", "t": None, "bp": None, "g": p, "area": p.area})
+            b["g"] = None
+            continue
         if is_supertall:
             continue
 
         fl_permit = 0
+        part = []   # 建照只蓋住這棟的一部分
         if permit_tree is not None:
             for pi in permit_tree.query(g):
                 pg = permit_geoms[pi]
-                if g.intersects(pg) and g.intersection(pg).area >= 0.35 * min(g.area, pg.area):
+                ia = g.intersection(pg).area if g.intersects(pg) else 0.0
+                if ia >= 0.6 * g.area:
                     fl_permit = max(fl_permit, permits[pi][0])
+                elif ia >= 0.35 * pg.area and ia >= 60.0:
+                    part.append((permits[pi][0], pg))
+        # 塔樓只長在建照的範圍上，其餘是裙樓或隔壁，保留原本的高度
+        if not fl_permit and part:
+            rest = g
+            for fl, pg in sorted(part, key=lambda q: -q[0]):
+                if abs(fl * 3.2 - old_h) < 2.5:
+                    continue
+                cut = rest.intersection(pg).buffer(-0.6, join_style="mitre").buffer(0.6, join_style="mitre")
+                for p in (cut.geoms if hasattr(cut, "geoms") else [cut]):
+                    if p.geom_type == "Polygon" and p.area >= 60.0:
+                        towers.append({"h": round(fl * 3.2, 1), "f": fl, "src": "v4_permit", "t": b.get("t"), "bp": None, "g": p, "area": p.area})
+                        rest = rest.difference(p.buffer(0.02, join_style="mitre"))
+                        cnt_permit_fix += 1
+            if rest is not g:
+                left = rest.buffer(-0.6, join_style="mitre").buffer(0.6, join_style="mitre")
+                left = [p for p in (left.geoms if hasattr(left, "geoms") else [left]) if p.geom_type == "Polygon" and p.area >= 12.0]
+                b["g"] = max(left, key=lambda p: p.area) if left else None
+                for p in left:
+                    if p is not b["g"]:
+                        towers.append({"h": old_h, "f": b["f"], "src": src, "t": None, "bp": None, "g": p, "area": p.area})
+                if b["g"] is not None:
+                    b["area"] = b["g"].area
+                b["_addr_pts"] = []   # 門牌樓層可能屬於塔樓，不拿來改裙樓
+                continue
 
         if fl_permit >= 2:
             new_h = round(fl_permit * 3.2, 1)
@@ -431,7 +545,8 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                     cnt_addr_h_fix += 1
 
     # 4) 實驗 2A：Voronoi 切分殘留 GBA 大糊塊
-    final_blds = []
+    blds_mine = [b for b in blds_mine if b["g"] is not None]
+    final_blds = list(towers)
     cnt_voro_blobs = 0
     cnt_voro_pieces = 0
     for b in blds_mine:
@@ -450,16 +565,17 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                         sub = sub.buffer(-0.18, join_style="mitre")
                         polys = [p for p in (sub.geoms if hasattr(sub, "geoms") else [sub]) if p.geom_type == "Polygon" and p.area >= 12.0]
                         for sp in polys:
-                            sfl = 0
+                            sfl = su = 0
                             for dp in distinct:
-                                if cell.contains(dp["pt"]) and dp["max_floor"]:
-                                    sfl = max(sfl, dp["max_floor"])
+                                if cell.contains(dp["pt"]) and dp["max_floor"] and (dp["max_floor"] < TALL or has_units(dp["max_floor"], dp["units"])):
+                                    sfl, su = max(sfl, dp["max_floor"]), su + dp["units"]
                             sh = round(sfl * 3.2, 1) if sfl >= 2 else b["h"]
                             pieces.append({
                                 "h": sh, "f": sfl if sfl >= 2 else b["f"], "src": "v4_voro",
-                                "t": b.get("t"), "bp": None, "g": sp, "area": sp.area,
+                                "t": b.get("t"), "bp": None, "g": sp, "area": sp.area, "units": su, "sure": sfl >= 2,
                             })
-                    if len(pieces) >= 2:
+                    pieces = widen_tall(join_tall(pieces, 0.24))
+                    if len(pieces) >= 1:
                         cnt_voro_blobs += 1
                         cnt_voro_pieces += len(pieces)
                         final_blds.extend(pieces)
@@ -475,6 +591,14 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
         exist_geoms = blds_ctx_geoms
         exist_tree = STRtree(exist_geoms) if exist_geoms else None
         distinct_all = _cluster_distinct_fast(addr_pts, 4.2)
+        # 社區的門牌點常打在大門或中庭。旁邊已經有高度相近的大樓，就是同一棟，不再補一棟
+        tall_blds = [b for b in final_blds if b["area"] >= 150.0 and b["h"] >= 0.75 * TALL * 3.2]
+        tall_tree = STRtree([b["g"] for b in tall_blds]) if tall_blds else None
+
+        def has_tower(p) -> bool:
+            fl = p["max_floor"] or 0
+            return fl >= TALL and tall_tree is not None and any(
+                tall_blds[k]["h"] >= 0.75 * fl * 3.2 for k in tall_tree.query(p["pt"], predicate="dwithin", distance=12.0))
 
         uncovered = []
         for p in distinct_all:
@@ -488,6 +612,8 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                         break
                 if hit:
                     continue
+            if has_tower(p):
+                continue
             uncovered.append(p)
 
         if uncovered:
@@ -519,7 +645,12 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
             synth_grid: dict[tuple[int, int], list] = defaultdict(list)
 
             uncovered.sort(key=lambda p: (p["max_floor"] or 0, p["units"]), reverse=True)
+            tall_grid: dict[tuple[int, int], list] = defaultdict(list)
+            synth = []
             for p in uncovered:
+                cell = (int(math.floor(p["x"] / 25.0)), int(math.floor(p["y"] / 25.0)))
+                if any(t.contains(p["pt"]) for t in tall_grid.get(cell, ())):
+                    continue   # 這個門牌就在剛畫好的大樓裡
                 nn_d = 14.0
                 nn_ang = None
                 for j in unc_tree.query(p["pt"].buffer(28.0)):
@@ -534,9 +665,15 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                     ang = nn_ang if nn_ang is not None else 0.0
 
                 fl = p["max_floor"]
-                if fl and fl >= 6:
-                    w_m = min(18.0, max(10.0, nn_d * 0.85))
-                    d_m = min(16.0, max(10.0, w_m * 0.92))
+                if fl and fl >= TALL and not has_units(fl, p["units"]):
+                    fl = None   # 只有一兩戶卻登記高樓層，多半是坐標放錯
+                if fl and fl >= TALL:
+                    w_m = math.sqrt(tall_area(fl, p["units"]) / 0.92)
+                    for j in unc_tree.query(p["pt"].buffer(20.0)):   # 不蓋到旁邊有自己樓層的房子
+                        q = uncovered[j]
+                        if q["max_floor"] and q["max_floor"] != fl:
+                            w_m = min(w_m, max(10.0, 2 * (math.hypot(q["x"] - p["x"], q["y"] - p["y"]) - 2.5)))
+                    d_m = max(10.0, w_m * 0.92)
                 elif fl and fl >= 3:
                     w_m = min(13.0, max(6.5, nn_d * 0.84))
                     d_m = min(13.0, max(8.5, w_m * 1.15))
@@ -602,11 +739,22 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                     h_val = round(6.8 + h_seed * 3.4, 1)
                     f_val = 2 if h_val < 8.2 else 3
 
-                final_blds.append({
+                if f_val >= TALL:
+                    for gx in range(bx0, bx1 + 1):
+                        for gy in range(by0, by1 + 1):
+                            tall_grid[(gx, gy)].append(best_p)
+                synth.append({
                     "h": h_val, "f": f_val, "src": "v4_addr",
-                    "t": None, "bp": None, "g": best_p, "area": best_p.area,
+                    "t": None, "bp": None, "g": best_p, "area": best_p.area, "units": p["units"],
                 })
                 cnt_synth += 1
+
+            towers = join_tall(synth, 0.4)
+            for b in towers:
+                # 併完仍不到 80 m² 卻有 9 層以上：門牌點落在社區大門或通道，本體在旁邊，這裡只留門房
+                if b["f"] >= 9 and b["area"] < 80.0:
+                    b["h"], b["f"] = 3.5, 1
+            final_blds.extend(towers)
 
     # 6) 寫出 GeoJSONSeq
     base_id = (x * 4096 + y) * 1_000_000

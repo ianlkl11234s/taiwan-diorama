@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { S, pointInPoly } from './geometry.js';
 import { Grid } from './gen/geom.js';
+import { shadowPlane, shadowMaterial, rowRoom } from './car-light.js';
 
 const PAINT = [0xf4f3ee, 0xf4f3ee, 0xc9ced0, 0xaeb4b7, 0x53585c, 0x2f3336, 0x8c3a34, 0x3e5874];
 const SCOOTER = [0xe9e6de, 0x34383a, 0xa8433b, 0x4d6f86, 0xc6c8c5, 0x6b7f5a];
@@ -285,8 +286,17 @@ export function streetscape({ objects = [], roads = [], points = [], trees = [],
   batch(boxes, new THREE.BoxGeometry(), 'street-structures');
   batch(roofs, new THREE.ConeGeometry(1, 1, 4), 'street-roofs');
   batch(rounds, new THREE.CylinderGeometry(0.5, 0.5, 1, 14), 'street-rounds');
-  batch(cars, carShape(), 'parked-cars', true);
-  const fine = [batch(scooters, scooterShape(), 'parked-scooters', true), batch(small, new THREE.BoxGeometry(), 'street-small')].filter(Boolean);
+  // 停著的車貼著地面的影子。
+  const shade = shadowMaterial(true), parked = (rows, shape, name, pitch) => {
+    const body = batch(rows, shape, name, true);
+    if (!body) return [];
+    const mesh = new THREE.InstancedMesh(shadowPlane(shape).setAttribute('aRoom', new THREE.InstancedBufferAttribute(rowRoom(rows, pitch), 2)), shade, rows.length);
+    mesh.instanceMatrix = body.instanceMatrix; mesh.name = name + '-shadow'; mesh.frustumCulled = false; mesh.receiveShadow = true;
+    group.add(mesh);
+    return [body, mesh];
+  };
+  parked(cars, carShape(), 'parked-cars', 2.5);
+  const fine = [...parked(scooters, scooterShape(), 'parked-scooters', 0.78), batch(small, new THREE.BoxGeometry(), 'street-small')].filter(Boolean);
   for (const m of fine) m.castShadow = false;
   // Scooters and bay lines are below a pixel from further away.
   const update = (distance) => { for (const m of fine) m.visible = distance < 1.1; };

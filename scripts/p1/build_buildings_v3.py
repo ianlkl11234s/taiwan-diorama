@@ -148,6 +148,8 @@ def ensure_partitioned() -> None:
             shutil.rmtree(OV_BY_X)
         OV_BY_X.mkdir(parents=True, exist_ok=True)
         log("依 z12 經度帶切分 Overture 建物索引...")
+        # 地下車站、地下街：輪廓很大又壓在馬路上，不能蓋成地面建物
+        under = [b["id"] for b in json.loads(Path(__file__).with_name("underground.json").read_text())["buildings"]]
         t0 = time.time()
         con = duckdb.connect()
         con.execute("SET threads=4;")
@@ -155,7 +157,7 @@ def ensure_partitioned() -> None:
             COPY (
               SELECT
                 CAST(FLOOR(((xmin + xmax) * 0.5 + 180.0) / 360.0 * {2 ** ZB}) AS INTEGER) AS tx,
-                height, num_floors, class, subtype, dataset,
+                height, num_floors, class, subtype, dataset, list_contains({under}, id) AS under,
                 xmin, ymin, xmax, ymax, wkb
               FROM read_parquet('{OV_PARQUET}')
             ) TO '{OV_BY_X}' (FORMAT PARQUET, PARTITION_BY (tx), COMPRESSION ZSTD);
@@ -180,7 +182,7 @@ def ensure_partitioned() -> None:
                 SELECT
                   mvt_id, h, f, src, t, bp,
                   ST_Transform(geom, 'EPSG:3857', 'EPSG:4326', always_xy := true) AS g4326
-                FROM ST_Read('{V2_PMTILES}', layer='buildings')
+                FROM ST_Read('{V2_PMTILES}', layer='buildings', open_options=['CLIP=NO'])  -- 預設會把建物裁到圖磚邊
                 QUALIFY ROW_NUMBER() OVER (PARTITION BY mvt_id) = 1
               )
               SELECT
@@ -288,10 +290,18 @@ def _load_overture_rows(x: int, W: float, S: float, E: float, N: float):
         return []
     con = duckdb.connect()
     return con.execute("""
-        SELECT height, num_floors, class, subtype, dataset, wkb
+        SELECT height, num_floors, class, subtype, dataset, wkb, under
         FROM read_parquet(?)
         WHERE xmax >= ? AND xmin <= ? AND ymax >= ? AND ymin <= ?
     """, [files, W, E, S, N]).fetchall()
+
+
+def _own_height(r) -> float:
+    """輪廓自己標的高度；沒有標就是 0。"""
+    h, fl = r["h_raw"], r["fl_raw"]
+    if h is not None and math.isfinite(h):
+        return float(h)
+    return fl * 3.2 if fl is not None and math.isfinite(fl) else 0.0
 
 
 def _union_cover_ratio(geom, tree, geoms) -> float:
@@ -378,12 +388,16 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
     # 讀 Overture 建物並篩除被臺中官方建物覆蓋 ≥ 10% 者
     ov_rows = _load_overture_rows(x, W, S, E, N)
     ov_candidates = []
-    for h_raw, fl_raw, cls, subtype, dataset, wkb_bytes in ov_rows:
+    under = []
+    for h_raw, fl_raw, cls, subtype, dataset, wkb_bytes, is_under in ov_rows:
         try:
             g_ll = swkb.loads(bytes(wkb_bytes))
         except Exception:
             continue
         g_xy_raw = xy(g_ll)
+        if is_under:
+            under.extend(_clean_polygon(g_xy_raw, 4.0))
+            continue
         for g in _clean_polygon(g_xy_raw, 4.0):
             if off_tree is not None and _union_cover_ratio(g, off_tree, off_geoms) >= REPLACE_COVER:
                 continue
@@ -395,6 +409,15 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                 "g": g, "area": g.area, "is_osm": is_osm, "in_core": in_core,
                 "h_raw": h_raw, "fl_raw": fl_raw, "cls": cls, "subtype": subtype,
             })
+
+    # v2 裡同一座地下車站的舊輪廓也要拿掉
+    if under and gba_all:
+        ut = STRtree(under)
+        gone = {id(r) for r in gba_all if any(
+            r["g"].intersection(under[k]).area >= 0.6 * max(r["g"].area, under[k].area) for k in ut.query(r["g"], predicate="intersects"))}
+        gba_mine = [r for r in gba_mine if id(r) not in gone]
+        gba_all = [r for r in gba_all if id(r) not in gone]
+        gba_tree = STRtree([r["g"] for r in gba_all]) if gba_all else None
 
     # 去除 Overture 自身重疊碎片（優先保留 OSM、其次較大面積）
     ov_candidates.sort(key=lambda r: (1 if r["is_osm"] else 0, r["area"]), reverse=True)
@@ -409,7 +432,6 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
             if idx in dropped_ov:
                 continue
             ov_kept_all.append(r)
-            ov_kept_geoms.append(r["g"])
             # 若後面的小碎片被這棟蓋住 ≥ 60%，略過該碎片
             for j in cand_tree.query(r["g"]):
                 if j <= idx or j in dropped_ov:
@@ -418,7 +440,18 @@ def process_block(x: int, y: int, force: bool = False) -> dict:
                 if r["g"].intersects(gj):
                     inter = r["g"].intersection(gj).area
                     if inter >= 0.60 * gj.area:
+                        # 裙樓上的塔樓不是重複碎片：自己有高度、又明顯高出底下那塊，就留著並從裙樓挖掉
+                        if _own_height(ov_candidates[j]) >= max(20.0, 1.5 * _own_height(r)) and (r.get("carved") or gj.area < 0.9 * r["g"].area):
+                            rest = max(_clean_polygon(r["g"].difference(gj.buffer(0.02, join_style="mitre")), 12.0), key=lambda q: q.area, default=None)
+                            if rest is not None:
+                                r["g"], r["area"], r["carved"] = rest, rest.area, True
+                                continue
+                            # 裙樓已被前面幾棟塔樓挖到只剩這棟的位置：由塔樓取代殘塊
+                            ov_kept_all.remove(r)
+                            break
                         dropped_ov.add(j)
+
+    ov_kept_geoms = [r["g"] for r in ov_kept_all]
 
     # Priority 2：計算本區塊 Overture 建物的高度、src、t、bp
     ov_out = []
