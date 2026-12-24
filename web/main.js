@@ -939,6 +939,9 @@ function bakeFloorShadow(fast = false) {
 // 白天晴朗且未開景深時完全略過，零額外 GPU 成本；夜景與暖光模型自動啟用四分之一解析度柔光 Bloom。
 let focusMode = 'off';
 let bloomStrength = 0;
+// 黃昏玻璃的光暈要多一張離屏畫面，高解析度螢幕轉動時會跟不上。跟不上就先不做多重取樣，光暈與顏色都不變，鏡頭停下再補回平滑的邊緣。
+// 不能改走直接繪製：那條路徑先調色才加霧，暗部會整片跳一下。
+let duskGlow = false, plainEdges = false, motionPace = 16, paceTick = -Infinity, paceMotion = -Infinity;
 let rtScene = null, rtBloomA = null, rtBloomB = null, rtDofA = null, rtDofB = null;
 
 const bloomExtractMat = new THREE.ShaderMaterial({
@@ -1187,13 +1190,13 @@ function disposePostTargets() {
   rtScene?.dispose(); rtBloomA?.dispose(); rtBloomB?.dispose(); rtDofA?.dispose(); rtDofB?.dispose();
   rtScene = rtBloomA = rtBloomB = rtDofA = rtDofB = null;
 }
-function ensurePostTargets() {
+function ensurePostTargets(poster) {
   const w = canvas.width, h = canvas.height;
   const photo = focusMode === 'lens';
-  const keepDepth = photo || !!crowdCache;
-  if (rtScene && rtScene.width === w && rtScene.height === h && !!rtScene.depthTexture === keepDepth) return;
+  const keepDepth = photo || !!crowdCache, samples = lowPower || (plainEdges && !poster) ? 0 : 4;
+  if (rtScene && rtScene.width === w && rtScene.height === h && rtScene.samples === samples && !!rtScene.depthTexture === keepDepth) return;
   disposePostTargets();
-  rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: lowPower ? 0 : 4 });
+  rtScene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples });
   if (keepDepth) rtScene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   const bw = Math.max(2, w >> 2), bh = Math.max(2, h >> 2);
   const bOpt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
@@ -1228,7 +1231,7 @@ function renderMain(poster = false, ambient = false) {
     backSky.visible = false;
     return;
   }
-  ensurePostTargets();
+  ensurePostTargets(poster);
   // 以透明底渲染至線性 HDR rtScene，保留精確 alpha 以便最終與未經 ACES 壓縮的背景 100% 零色差合成
   const savedBg = scene.background;
   const savedClear = renderer.getClearColor(new THREE.Color());
@@ -3534,6 +3537,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   const styleBloom = st.id === 'paper' ? 0.22 : (st.id === 'warm' ? 0.18 : 0);
   bloomExtractMat.uniforms.uThresh.value = lerpN(0.78, 0.24, nightK);
   bloomStrength = Math.max(styleBloom, nightK * (0.63 + 0.16 * rainK));
+  duskGlow = false;
   // 天空底：白天只是上緣稍涼，日落時地平線透出光，入夜後收成深藍。
   {
     const at = sunAt(tTime), gold = goldAmount(at.el, nightK), blue = blueAmount(nightK), wet = 1 - Math.min(1, Math.max(cloudK * 0.7, rainK));
@@ -3545,7 +3549,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
       backGlow.copy(SKY_TOP.sun).multiplyScalar((0.05 * (1 - nightK) + 0.62 * gold) * wet).add(SKY_TOP.after.clone().multiplyScalar(0.15 * blue * wet));
       sunRad = [THREE.MathUtils.degToRad(at.az), THREE.MathUtils.degToRad(blue > 0 ? at.el * (1 - blue) : at.el)];
       // 斜陽打在玻璃上的反光要有一點暈開。只取遠比牆面亮的部分。
-      if (!lowPower && gold > 0.05 && nightK < 0.2) { bloomStrength = Math.max(bloomStrength, 0.34 * gold * wet * LAB.glass); bloomExtractMat.uniforms.uThresh.value = lerpN(1.7, bloomExtractMat.uniforms.uThresh.value, sstep(0.02, 0.2, nightK)); }
+      if (!lowPower && gold > 0.05 && nightK < 0.2) { duskGlow = true; bloomStrength = Math.max(bloomStrength, 0.34 * gold * wet * LAB.glass); bloomExtractMat.uniforms.uThresh.value = lerpN(1.7, bloomExtractMat.uniforms.uThresh.value, sstep(0.02, 0.2, nightK)); }
     }
   }
 
@@ -5217,6 +5221,19 @@ function updateResolution(now) {
   dirty=true;
 }
 
+// 看平均速度而不是連續幾幀：每秒 40 幀時快慢幀交錯，連續計數會互相抵銷。
+// 鏡頭停下才恢復，否則變快又打開、變慢又關掉，邊緣會一直閃。
+function updateEdges(now) {
+  const frameTime = Math.min(34, now - paceTick);
+  paceTick = now;
+  if (viewChanged) {
+    if (now - paceMotion > 350) motionPace = 16;   // 第一幀的間隔含靜止時間
+    else motionPace += (frameTime - motionPace) * 0.12;
+    if (motionPace > 21 && duskGlow && focusMode === 'off' && !crowdMode) plainEdges = true;
+    paceMotion = now;
+  } else if (plainEdges && now - paceMotion > 220) { plainEdges = false; dirty = true; }
+}
+
 // ---------- 主迴圈：靜止時零重繪；動態 DPR 保護流暢度 ----------
 let dirty = true;
 let frames = 0;
@@ -5392,7 +5409,7 @@ function frame(now) {
     if (keepAbove(now)) moved = true;
     else if (!moved && !dragging) steering = false;
   }
-  if (!perfRec) updateResolution(now);
+  if (!perfRec) { updateResolution(now); updateEdges(now); }
   viewChanged=false;
   if (!dirty && !crowdChanged && !moved && !controls.autoRotate && !bob && !weatherAnim && !overlayAnim) return;
   const closePonds = farmEnabled.value && detailPools.length > 0 && camera.position.distanceTo(controls.target) < 2.4;
@@ -5585,6 +5602,7 @@ window.__diorama = {
   clean: (on = true) => (document.body.classList.toggle('clean', on), 'ok'),
   frames: () => frames,
   poiCounts: () => ({ ...poiCounts }),
+  edges: () => ({ plain: plainEdges, samples: rtScene?.samples ?? null, pace: motionPace, dpr: currentDpr }),
   _dbg: () => ({ THREE, renderer, scene, camera, terrain, buildings, treeInst, walls, waterMesh, key, model, solid, ground, blds }),
   perf: (opt) => perfRun(opt).then((r) => JSON.stringify(r)),
   // 供外層 app.js 擷取縮圖前同步繪製一格（搭配 preserveDrawingBuffer: false）

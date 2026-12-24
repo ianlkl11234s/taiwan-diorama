@@ -85,18 +85,18 @@ Cloudflare 正式版 eda956dd-6990-44db-b215-00283021befb，內容為 dev 的 e8
 2. 用 Node 22.12+ 執行 `npm ci`、`npm run build`。執行 `node scripts/verify/places-map.mjs`、`places-turn.mjs`、`places-contact.mjs`，後兩支同目錄。確認 110 景、連續起降與滑行，以及機輪和陰影。
 3. 啟動 `npm run preview -- --host localhost --port 4628 --strictPort`。另備 Playwright 與 Chrome，執行 `node scripts/verify/places-orbit.mjs http://localhost:4628`，可在網址後加 ICAO 篩選，松山鍵為 airport。輸出在 work/city-places/orbit。另有 places-depth.mjs 與 places-viewer.mjs 檢查松山與返回地圖流程。
 4. 之後選定測試通過的提交，透過 dev → main PR 發版。合併 main 觸發 GitHub Pages，Cloudflare 需另部署同一版本，再核對資產及正式網址。這次先從 dev 發布到 Cloudflare，未改 main。
-5. 本次保留原站 scenes-v7 的 110 個舊版 .bin 下載網址。檔案僅留在原發布樹 public/scenes-v7，發版時複製到 dist/scenes-v7，主地圖不讀它們。機場、校舍輪廓採 © OpenStreetMap contributors，ODbL，下載版在 public/scenes-v7 內。其他資料限制見 README 和 data/SOURCE.md。
+5. 本次保留原站 scenes-v7 的 110 個舊版 .bin 下載網址。原發布樹在 2026-12-24 被清空，檔案已從正式站取回，放在 work/scenes-v7（不進 git），發版時複製到 dist/scenes-v7，主地圖不讀它們。機場、校舍輪廓採 © OpenStreetMap contributors，ODbL，下載版在 public/scenes-v7 內。其他資料限制見 README 和 data/SOURCE.md。
 
 ## Backlog
 
-### 全臺細部補完與戶外光影（2026-12-24，未上線）
+### 全臺細部補完與戶外光影（2026-12-24）
 
-- 補完計畫在 [PLAN-coverage.md](PLAN-coverage.md)：400 框、52 批，重點 85 框（B01–B11）已在本機完成，剩 315 框；`python3 scripts/campus/backlog.py` 看進度與下一批。站主要求多完成一些再一起上線。
-- 建物圖磚 v7 要先上傳，這批程式才能上線。`web/building-quality.json` 的熱圖還是照 v4 算的。
+- 補完計畫在 [PLAN-coverage.md](PLAN-coverage.md)：400 框、52 批，重點 85 框（B01–B11）已在本機完成，剩 315 框；`python3 scripts/campus/backlog.py` 看進度與下一批。前 85 框與光影一起上線，其餘照批次續做。
+- `web/building-quality.json` 的熱圖還是照 v4 算的。
 - 待改：機器描繪的大輪廓約兩成其實是球場、農地或停車場，完成的框以外都還在。
 - 待改：佛光山八塔、佛陀紀念館、紅毛城、科工館、瑞三整煤廠的高度是照影像比例估的，要找公開數字換掉。
 - 戶外光影見 [VISUAL.md](VISUAL.md)，`?lab=film:0` 可整組關掉比較。
-- 每幀時間已用兩版交替繪製量過（2026-12-24）：黃昏多 15% 至 24%，白天多 8% 至 13%。一般解析度仍約 60 FPS；高解析度螢幕的臺北車站由約 51 降到約 42 FPS。數字在 [EXPERIMENTS.md](EXPERIMENTS.md) P97。
+- 每幀時間已用兩版交替繪製量過（2026-12-24）：黃昏多 15% 至 24%，白天多 8% 至 13%。一般解析度仍約 60 FPS；高解析度螢幕的臺北車站由約 51 降到約 42 FPS。之後已改成跟不上時暫停離屏畫面的多重取樣，轉動速度回到線上版水準；開頭約半秒仍較慢。數字在 [EXPERIMENTS.md](EXPERIMENTS.md) P97。
 - 待改：玻璃只映出天空，不映出對面的大樓；車子在路口仍可能互相穿過；停在路邊的車與行駛的車是兩套外形。
 
 ### 看得到的缺點（2026-12-23 視覺品質批次）

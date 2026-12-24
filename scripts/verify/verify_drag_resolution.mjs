@@ -30,4 +30,21 @@ assert.equal(glide.eased(), true, '兩次拖曳之間鏡頭仍在滑行也要各
 const fine = device({ auto: false }); for (let i = 0; i < 4; i++) { fine.drag(50); fine.rest(); }
 assert.equal(fine.eased(), false, '使用者選精緻時不自動改細節');
 assert.deepEqual([...new Set(device({ lod: 0 }).drag(50))], [1, 0.84], '關掉 lod 時與原版相同');
-console.log('verify_drag_resolution: 快慢裝置、慣性滑行、精緻固定、關閉開關皆符合');
+// 黃昏光暈的離屏畫面：跟不上才停用多重取樣，停下恢復；快的裝置、其他時段與鏡頭效果都不受影響。
+const edges = main.match(/function updateEdges\(now\) \{[\s\S]*?\n\}/)?.[0];
+assert.ok(edges, '找不到 updateEdges');
+function dusk({ duskGlow = true, focusMode = 'off', crowdMode = false } = {}) {
+  return new Function('duskGlow', 'focusMode', 'crowdMode', `
+    let viewChanged=false, dirty=false, plainEdges=false, motionPace=16, paceTick=-Infinity, paceMotion=-Infinity, now=0;
+    ${edges}
+    return {run:(moving,...times)=>{const seen=[];for(const ms of times){now+=ms;viewChanged=moving;dirty=false;updateEdges(now);seen.push(plainEdges)}return seen},dirty:()=>dirty};
+  `)(duskGlow, focusMode, crowdMode);
+}
+const mix = Array.from({ length: 60 }, (_, i) => i % 2 ? 16.7 : 33.3), smooth = Array(60).fill(16.7), still = Array(14).fill(16.7);
+assert.ok(!dusk().run(true, ...smooth, 90, ...smooth).includes(true), '流暢時單獨頓一下不可停用');
+const forty = dusk(), run = forty.run(true, ...mix);
+assert.ok(run.at(-1) && run.indexOf(true) >= 5, '每秒 40 幀應停用，且不能只看一兩幀');
+assert.ok(!forty.run(true, ...smooth).includes(false), '變快後在鏡頭停下前不可恢復，避免閃爍');
+assert.equal(forty.run(false, ...still).at(-1), false, '停下後恢復'); assert.ok(!forty.run(true, 5000, 16.7).includes(true), '靜止時間不算掉幀');
+for (const other of [{ duskGlow: false }, { focusMode: 'lens' }, { crowdMode: true }]) assert.ok(!dusk(other).run(true, ...mix).includes(true), '只用在黃昏光暈的一般視角');
+console.log('verify_drag_resolution: 快慢裝置、慣性滑行、精緻固定、關閉開關與黃昏邊緣皆符合');
