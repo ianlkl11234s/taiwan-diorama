@@ -95,7 +95,13 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- 載入 ----------
 const GEN = qParams.get('gen');
-if (GEN && window.parent.__viewerPending?.name === GEN) await window.parent.__viewerPending.ready;
+const pending = GEN && window.parent.__viewerPending?.name === GEN ? window.parent.__viewerPending : null;
+if (pending) {
+  // 街道資料趁等待圖磚時先下載，模型建好就能直接放上去。讀不到不影響，之後會照常再讀一次。
+  const { lon, lat } = pending.center, y = pending.size_m * 0.52 / 111320, x = y / Math.cos(lat * Math.PI / 180), box = [lon - x, lat - y, lon + x, lat + y];
+  import('./transit.js').then(m => m.preloadTransit(box)).catch(() => {});
+  await pending.ready;
+}
 const genPack = GEN ? structuredClone(window.parent?.__dioramaPacks?.[GEN]) : null;
 if (GEN && !genPack) throw new Error('找不到生成的資料包：' + GEN);
 const meta = genPack ? genPack.meta : await (await fetch(PACK + 'meta.json')).json();
@@ -5562,6 +5568,7 @@ window.__diorama = {
     return Array.from(mask);
   },
   ready: false,
+  settled: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,
   setMode: (m) => (setMode(m), 'ok'),
@@ -5833,4 +5840,11 @@ else {
   if (automatic && ['coast', 'island'].includes(profile.kind)) coastChk.click();
 }
 if (!momentId) syncTransit();
-requestAnimationFrame((t) => { settlePlaque(); frame(t); T_READY = performance.now(); window.__diorama.ready = true; warmLighting(); });
+requestAnimationFrame((t) => { settlePlaque(); frame(t); T_READY = performance.now(); window.__diorama.ready = true; warmLighting(); settle(); });
+// 街道細節放好、再畫過兩次（新材質第一次畫會編譯著色器）才算準備好，外頁等到這時才收起載入畫面。
+function settle(drawn = 0) {
+  if (loadingTransit) drawn = 0;
+  if (drawn > 2) { window.__diorama.settled = true; return; }
+  dirty = true; wakeFrame();
+  requestAnimationFrame(() => settle(drawn + 1));
+}

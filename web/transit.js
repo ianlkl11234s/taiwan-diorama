@@ -137,10 +137,12 @@ function streetObjects(features,P,half,inside) {
   return out;
 }
 
+const readStreets=bounds=>Promise.all([readVector('transit',['transit'],bounds,13),readVectorOptional('streetscape',['streetscape'],bounds,13)]);
+export const preloadTransit=readStreets;
 export async function makeTransit(ctx) {
   const {P,surf,ring,readyPois}=ctx, h=surf.half*1.04;
   const bounds=[...P.inv(-h,-h),...P.inv(h,h)];
-  const [{transit},{streetscape:street}]=await Promise.all([readVector('transit',['transit'],bounds,13),readVectorOptional('streetscape',['streetscape'],bounds,13),readyPois]);
+  const [[{transit},{streetscape:street}]]=await Promise.all([readStreets(bounds),readyPois]);
   const data=transitData(transit,P,surf,ring);
   const objects=streetObjects(street,P,surf.half,data.inside);
   data.points.push(...objects.filter(o=>o.kind==='underpass'));
