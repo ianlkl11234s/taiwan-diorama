@@ -76,6 +76,7 @@ class Frame:
             x0, y0, x1, y1 = b['g'].bounds
             if not b['src'].startswith('ov_') or not (any(min(abs(x0 - x), abs(x1 - x)) < .4 for x in X) or any(min(abs(y0 - y), abs(y1 - y)) < .4 for y in Y)):
                 continue
+            b['cut'] = 1
             hit = [full[i] for i in tree.query(b['g'], 'intersects') if full[i].intersection(b['g']).area > .9 * b['g'].area]
             if hit and max(hit, key=lambda g: g.area).area > b['g'].area * 1.04:
                 b.update(piece=b['g'].representative_point(), g=max(polys(max(hit, key=lambda g: g.area)), key=lambda g: g.area))
@@ -152,9 +153,23 @@ def find_sun(fr, L, known):
     for step, span in ((20, 180), (5, 15), (2, 4)):
         c0, k0 = (0, .8) if best is None else best[2:]
         for a in range(-span, span + 1, step):
+            if abs(c0 + a) > 110:   # 臺灣上午到下午的影子只會落在西、北、東
+                continue
             for k in (.4, .6, .8, 1.0, 1.3) if best is None else (k0 - .15, k0, k0 + .15) if step == 5 else (k0 - .05, k0, k0 + .05):
                 if k > .2:
                     s, v = score(math.radians(c0 + a), k)
                     if best is None or s < best[0]:
                         best = (s, v, c0 + a, k)
     return best
+
+
+def veiled(a):
+    """官方影像把部分設施打上馬賽克。那裡的顏色是色塊平均，不能拿來判讀屋頂、樹或鋪面。"""
+    g = a.mean(2)
+    flat = nd.maximum_filter(g, 3) - nd.minimum_filter(g, 3) < 4
+    solid = nd.uniform_filter(flat.astype(np.float32), 21) > .97
+    m = nd.binary_closing(np.pad(solid, 40), iterations=30)[40:-40, 40:-40]
+    lab, n = nd.label(m)
+    size = nd.sum(m, lab, range(1, n + 1)) * RES * RES
+    keep = [i + 1 for i in range(n) if size[i] > 1200 and g[(lab == i + 1) & solid].std() > 7]   # 只有一種顏色的多半是水面或大屋頂
+    return np.isin(lab, keep)

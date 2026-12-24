@@ -1,0 +1,13 @@
+{
+ "note": "樓層各附來源網址；沒列的校舍沿用圖磚值。",
+ "buildings": [
+  {"name": "體育館", "at": [120.473201, 23.565635], "f": 5, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf"},
+  {"name": "文學院", "at": [120.473561, 23.561564], "f": 5, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf"},
+  {"name": "禮堂", "at": [120.476958, 23.561421], "f": 5, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf"},
+  {"name": "行政大樓", "at": [120.475418, 23.561761], "f": 7, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf"},
+  {"name": "創新大樓", "at": [120.479159, 23.561694], "f": 6, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf", "note": "清冊另有同名1層附屬項，取主體"},
+  {"name": "工學院(一)", "at": [120.477397, 23.562145], "f": 5, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf", "note": "清冊名稱為工學院A館／工程B館，兩棟皆5樓"},
+  {"name": "工學院(二)", "at": [120.478625, 23.562024], "f": 5, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf", "note": "清冊名稱為工學院A館／工程B館，兩棟皆5樓"},
+  {"name": "動物實驗室", "at": [120.470534, 23.568024], "f": 2, "src": "https://security.ccu.edu.tw/var/file/37/1037/img/826386841.pdf", "note": "清冊名稱為動物行為實驗室"}
+ ]
+}

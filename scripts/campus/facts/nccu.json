@@ -1,0 +1,17 @@
+{
+ "note": "樓層各附來源網址；沒列的校舍沿用圖磚值。",
+ "buildings": [
+  {"name": "商學院", "at": [121.576424, 24.986762], "f": 12, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E5%95%86%E5%AD%B8%E9%99%A2%E9%A4%A8", "note": "同頁沿革：規劃地面十二層、地下一層"},
+  {"name": "行政大樓", "at": [121.575116, 24.986217], "f": 8, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E8%A1%8C%E6%94%BF%E5%A4%A7%E6%A8%93"},
+  {"name": "中正圖書館", "at": [121.576367, 24.98583], "f": 5, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E4%B8%AD%E6%AD%A3%E5%9C%96%E6%9B%B8%E9%A4%A8"},
+  {"name": "藝文中心", "at": [121.571761, 24.981566], "f": 8, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E8%97%9D%E6%96%87%E4%B8%AD%E5%BF%83", "note": "第一期主樓；大禮堂為第二期"},
+  {"name": "綜合院館北棟", "at": [121.573599, 24.986431], "f": 16, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E7%B6%9C%E5%90%88%E9%99%A2%E9%A4%A8", "note": "來源未逐棟分列"},
+  {"name": "綜合院館南棟", "at": [121.573565, 24.985855], "f": 16, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E7%B6%9C%E5%90%88%E9%99%A2%E9%A4%A8", "note": "來源未逐棟分列"},
+  {"name": "百年樓", "at": [121.573678, 24.981692], "f": 4, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E7%99%BE%E5%B9%B4%E6%A8%93"},
+  {"name": "大勇樓", "at": [121.573821, 24.986736], "f": 4, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E5%A4%A7%E5%8B%87%E6%A8%93"},
+  {"name": "井塘樓", "at": [121.578556, 24.985642], "f": 4, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E4%BA%95%E5%A1%98%E6%A8%93"},
+  {"name": "風雩樓", "at": [121.575632, 24.985729], "f": 2, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E9%A2%A8%E9%9B%A9%E6%A8%93", "note": "原三層樓，現地上兩層"},
+  {"name": "四維堂", "at": [121.575733, 24.986125], "f": 2, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E5%9B%9B%E7%B6%AD%E5%A0%82"},
+  {"name": "游泳館", "at": [121.577573, 24.985332], "f": 2, "src": "https://nccuwiki.lib.nccu.edu.tw/index.php/%E6%B8%B8%E6%B3%B3%E9%A4%A8"}
+ ]
+}

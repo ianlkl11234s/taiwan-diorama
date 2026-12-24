@@ -5,6 +5,7 @@ import { arcadeWall } from './arcade.js';
 import { lowRoof } from './lowroof.js';
 import { waterSupport } from './gen/worldcover.js';
 import * as THREE from 'three';
+import { tileRoof } from './landmark-roofs.js';
 import { LANDMARK_BUILDERS, BRIDGE_BUILDERS, T101, hexToRgb01 } from './landmarks-geo.js';
 import {
   ensureCCW, subdivideRing, offsetRing, distToRing, ptInRing, clipRingToRect,
@@ -359,6 +360,17 @@ export function surfaceHeight(surf, x, y) {
   }
 }
 
+// 地形網格為了效能會併成大三角形，低角度的陽光下折面很明顯。法線改用原始高程逐像素取樣。
+export function groundNormalTexture({ E, M, N, step }) {
+  const data = new Uint16Array(M * M * 2), half = THREE.DataUtils.toHalfFloat, at = (i, j) => E[Math.min(N, Math.max(0, i)) * M + Math.min(N, Math.max(0, j))];
+  for (let i = 0; i < M; i++) for (let j = 0; j < M; j++) {
+    const o = ((M - 1 - i) * M + j) * 2, x = (at(i, j - 1) - at(i, j + 1)) / (2 * step), z = (at(i - 1, j) - at(i + 1, j)) / (2 * step);
+    data[o] = half(x); data[o + 1] = half(z);
+  }
+  const t = new THREE.DataTexture(data, M, M, THREE.RGFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  return t;
+}
 export function terrainGeometry(surf, maxErr = 0, clipRing = null) {
   const { E, N, M, step, half } = surf;
   const pos = new Float32Array(M * M * 3), elev = new Float32Array(M * M), slope = new Float32Array(M * M);
@@ -1072,7 +1084,10 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
     const contour = fixed[0].map(([x, y]) => new THREE.Vector2(x, y));
     const holes = fixed.slice(1).map((r) => r.map(([x, y]) => new THREE.Vector2(x, y)));
     const all = contour.concat(...holes);
-    for (let [a, bb, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
+    // 低矮又帶中庭、或佔地很大的廟：整片鋪瓦頂，中庭留空；其餘照原本的殿宇屋頂。
+    const tiled = b.t && b.rect && b.h <= 14 && (holes.length > 0 || Math.abs(area(fixed[0])) > 900);
+    if (tiled) tileRoof(sol, b, bid, zt, gmean);
+    else for (let [a, bb, c] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       const A = all[a], B = all[bb], C = all[c];
       if ((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x) < 0) [bb, c] = [c, bb];
       sol.tri([all[a].x, all[a].y, zt], [all[bb].x, all[bb].y, zt], [all[c].x, all[c].y, zt], bid, b.h, gmean, flatTint);

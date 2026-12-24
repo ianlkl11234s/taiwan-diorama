@@ -3,6 +3,7 @@
 import sys
 import numpy as np
 from PIL import Image, ImageDraw
+from shapely.geometry import Point
 from frame import Frame
 import json
 from frame import ROOT
@@ -11,15 +12,16 @@ name, dst = sys.argv[1:3]
 fr = Frame(name)
 doc = json.loads((ROOT / 'web/campuses' / f'{name}.json').read_text())
 im = Image.fromarray(fr.photo().astype(np.uint8))
-w, s, e, n = map(float, sys.argv[3].split(',')) if len(sys.argv) > 3 else fr.site['bbox']
+w, s, e, n = map(float, sys.argv[3].split(',')) if len(sys.argv) > 3 and ',' in sys.argv[3] else fr.site['bbox']
 a, b = fr.px(*fr.xy(w, n)), fr.px(*fr.xy(e, s))
 im = im.crop((*map(int, a), *map(int, b)))
 k = min(6, 1600 / max(im.size))
 im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
 d = ImageDraw.Draw(im)
 at = lambda x, y: tuple((v - o) * k for v, o in zip(fr.px(x, y), (int(a[0]), int(a[1]))))
+gone = [Point(*p) for p in doc['remove']]
 for g in fr.buildings():
-    if g['src'] not in doc['guess'] and g['g'].geom_type == 'Polygon':
+    if g['src'] not in doc['guess'] and g['g'].geom_type == 'Polygon' and not any(g['g'].distance(p) < .5 for p in gone):
         d.line([at(*c) for c in g['g'].exterior.coords], fill='cyan', width=2)
 for f, known, roof, r in doc['houses']:
     q = [at(r[i] / 10, r[i + 1] / 10) for i in range(0, len(r), 2)]

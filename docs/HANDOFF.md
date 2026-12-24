@@ -230,6 +230,7 @@ P8、P9 於 4f85deb 合回 main，原始試作基準為 `dc0dfbe`。可用 `npm 
 | 網頁原始碼 | `web/`（`index.html`/`app.js` 選點頁、`viewer.html`/`main.js` 模型引擎、`styles.js`、`weather.js`、`landmarks-geo.js`、`rail.js`、`traffic.js`、`exporter.js`、`gen/` Worker 建包）；`npm run dev`／`npm run build` |
 | 建包規則（Python 與瀏覽器共用） | `web/build-rules.json`、`web/landmarks.json`、`web/data-sources.json` |
 | 預烤資料（線上 R2） | `https://data.itsmigu.com/diorama/`：v1＝`buildings_z14`、`osm_z14`、`canopy_z14`.pmtiles＋`placenames.json`；v2＝`buildings_z14`（臺中官方）＋`poi_z14`（4.66 MB）＋`rail_z14`（0.21 MB）；**v4＝`buildings_z14.pmtiles`（125.8 MB，全臺＋澎湖／金門／馬祖／小琉球／綠島／蘭嶼）** |
+| 建物圖磚（v4 保留可退回） | `v7/buildings_z14.pmtiles`（123.0 MB，2026-12-24 上傳，公開網址整檔 sha256 相符）。`web/data-sources.json` 指向 v7；結果與抽查見 [PLAN-coverage.md](PLAN-coverage.md) |
 | 預烤資料（本機成品） | `work/p1/out/`（v1）、`work/p1/out_v2/`（v2）、`work/p1/out_v3/`（v3 88.7 MB）、`work/p1/out_v4/`（v4 125.8 MB），gitignored |
 | 預烤與實驗／驗收腳本 | 預烤管線：`scripts/p1/`（`run.py`、`fetch_addresses.py`、`build_buildings_v3.py`、`build_buildings_v4.py`、`patch_v4_islands.py`、`build_quality_map.py`、`build_poi.py`、`build_rail.py`）；實驗先導：`scripts/experiments/exp_addr_enrich.py`；GPU 自動驗收：`scripts/verify/` |
 | 上傳 R2 | 站主本機上傳工具 `pulse-secret-run diorama-put`（預設 dry-run；支援 `--version vN`；同名不覆寫，傳完公開網址逐檔核對 SHA-256）。**寫 R2 前要站主同意** |

@@ -1,0 +1,6 @@
+{
+ "note": "樓層各附來源網址；沒列的校舍沿用圖磚值。",
+ "buildings": [
+  {"name": "師大圖書館", "at": [121.528436, 25.027024], "f": 8, "src": "https://zh.wikipedia.org/wiki/%E5%9C%8B%E7%AB%8B%E8%87%BA%E7%81%A3%E5%B8%AB%E7%AF%84%E5%A4%A7%E5%AD%B8%E5%9C%96%E6%9B%B8%E9%A4%A8"}
+ ]
+}
