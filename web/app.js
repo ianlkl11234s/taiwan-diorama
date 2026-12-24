@@ -1619,7 +1619,7 @@ async function generate(p) {
   const id = ++genSeq;
   // 圖磚下載時先載入檢視器模組。地圖釋放 WebGL 後才允許模型初始化。
   let release;
-  window.__viewerPending = { name: p.name, ready: new Promise(resolve => { release = resolve; }) };
+  window.__viewerPending = { name: p.name, center: p.center, size_m: p.size_m, ready: new Promise(resolve => { release = resolve; }) };
   $('viewer').src = viewerURL(p);
   const tick = setTimeout(() => {
     $('elapsed').textContent = '仍在準備這片地景，請稍候';
@@ -1755,13 +1755,20 @@ function showPack(p, release, started) {
     state.style = null;
   }, map ? 120 : release ? 32 : 0);
   clearInterval(openPack.wait);
+  let readyAt = 0;
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;
     if (w?.__diorama?.failed) { if (release) measure('generate_error'); clearInterval(openPack.wait); backToMap(); hint(w.__diorama.failed, 6000); return; }
     // 確認已經是新的模型頁（換地點時舊頁的 ready 還在）
     if (!w?.__diorama?.ready || !w.location.search.includes(`${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}`)) return;
+    if (!readyAt) {
+      readyAt = performance.now();
+      if (release) { measure('generate_success'); measure('generation_time', readyAt - started); }
+      $('bar').firstElementChild.style.width = '95%';
+    }
+    // 路燈、車站、斑馬線要一口氣放上去，會卡住畫面半秒多，所以留在載入畫面裡做完。網路慢時不無限等。
+    if (!w.__diorama.settled && performance.now() - readyAt < 6000) return;
     clearInterval(wait);
-    if (release) { measure('generate_success'); measure('generation_time', performance.now() - started); }
     $('bar').firstElementChild.style.width = '100%';
     // 預覽往檢視器留給作品的位置移動，側欄在同一段淡出中浮現。
     const dock = w.document.getElementById('dock');
