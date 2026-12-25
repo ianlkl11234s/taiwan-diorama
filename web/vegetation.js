@@ -236,7 +236,7 @@ export function vegetation(options, leaf, bark, lowPower) {
       }
     }
   }
-  group.userData={update,dispose,shade,count:sites.length};
+  group.userData={update,dispose,shade,sites,count:sites.length};
   return group;
 }
 

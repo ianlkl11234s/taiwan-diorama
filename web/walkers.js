@@ -1,5 +1,6 @@
 // 行人只沿圖資中的平緩人行路徑行走。距離以公尺累計，折返時不跳接另一條路。
 import * as THREE from 'three';
+import { snowRule } from './snow.js';
 import { S, surfaceHeight, pointInPoly } from './geometry.js';
 import { Grid, bbox, distSeg, mulberry32 } from './gen/geom.js';
 import { ptInRing } from './shape-utils.js';
@@ -73,6 +74,7 @@ export function streetWalkers(roads, surf, picker, water, clipRing, lowPower) {
     new THREE.MeshLambertMaterial(),people.length);
   const head = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.245),
     new THREE.MeshLambertMaterial({color:0x493c36}),people.length);
+  for (const part of [body,head]) snowRule(part.material,'NO_SNOW');
   const palette = [0x455469,0xf1e5ce,0xb36a43,0x526a60,0xc99644,0x374052];
   people.forEach((p,i) => body.setColorAt(i,new THREE.Color(palette[Math.floor(rand()*palette.length)])));
   body.frustumCulled=head.frustumCulled=false;

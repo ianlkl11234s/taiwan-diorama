@@ -30,6 +30,7 @@ import { vegetation, ridgeMist } from './vegetation.js';
 import { farmDetails } from './farm-details.js';
 import { riceClumps } from './rice.js';
 import { createWeather } from './weather.js';
+import { installSnow, snowRule, snowState, laneMap } from './snow.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './gen/hiking.js';
 import { createHikingOverlay } from './hiking.js';
 import { stationFootprints } from './gen/transit.js';
@@ -66,10 +67,10 @@ const qParams = new URLSearchParams(location.search);
 const shot = new URLSearchParams(location.hash.slice(1));
 const shared = shot.get('v') === '1';
 const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk','tracksChk','detailsChk','roadChk','cityMotion',
-  'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk'];
+  'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk','festiveChk'];
 if (shared) {
   for (const [key, choices] of Object.entries({
-    weather:['clear','cloudy','drizzle','rain'], dof:['off','lens','tilt'], glass:['0','1'],
+    weather:['clear','cloudy','drizzle','rain','snow','snowsun'], dof:['off','lens','tilt'], glass:['0','1'],
     studio:['oak','walnut','black'], lens:['0','35','50','85'], light:['soft','side','sun'],
   })) if (choices.includes(shot.get(key))) qParams.set(key,shot.get(key));
   for (const [key,min,max] of [['time',0,1],['exag',1,3]]) {
@@ -78,7 +79,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1 };
+const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -313,6 +314,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 const filmReady = LAB.film && installFilm();
+if (LAB.snow) installSnow();
 let fogBase = 0, hazeAmount = 0;
 const fogFar = new THREE.Color();
 renderer.shadowMap.enabled = true;
@@ -531,7 +533,10 @@ model.add(waterMesh);
 
 const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.94, vertexColors: true });
 const barkMat = new THREE.MeshStandardMaterial({ color: 0x76553a, roughness: 1 });
+if (LAB.snow) snowRule(treeMat, 'SNOW_NORMAL', 'vNormal');
 const treeWind = { value: 0 };
+// 車道位置圖與月光下的雪：第一次下雪才產生，晴天不花成本。
+const laneTex = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }; laneTex.value.needsUpdate = true;
 // 風的去向（x 向東、z 向南）與強度。預設值就是原本的示意風，資料回放才會改寫。
 const ART_WIND = [0.83, 0.557], windDir = { value: new THREE.Vector2(...ART_WIND) }, windAmp = { value: 1 }, seaWind = { value: new THREE.Vector3(0, 0, 0) };
 const treeClock = { value: 0 }, treeLeaf = { value: 0 };
@@ -637,6 +642,7 @@ landscapeMode.onchange = () => {
   dirty=true;
   wakeFrame();
 };
+let festive = null, loadingFestive = false, festiveTime = 0;
 let treeInst, forestClasses, mountainFeatures, streetClearings = [];
 let unshadedAO;
 function treeShade(rebaked) {
@@ -656,6 +662,7 @@ function refreshTrees() {
     clearings:[...($('mountainChk').checked && mountainFeatures?.clearings || []), ...streetClearings], farm:farmEnabled.value ? farmMap.value.image : null },
     treeMat,barkMat,lowPower);
   model.add(treeInst);
+  if (festive) { festive.dispose(); festive = null; syncFestive(); }   // 樹換了位置，燈要重掛
   treeShade(false);
   renderer.shadowMap.needsUpdate = true;
 }
@@ -1424,7 +1431,7 @@ const farmReveal = { value: 1 };
 let farmStart = 0;
 const groundUniforms = {
   ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
-  uDistrictAO:{value:1}, uPaving:{value:1}, uGround: { value: groundTex }, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
+  uDistrictAO:{value:1}, uPaving:{value:1}, uGround: { value: groundTex }, uLanes: laneTex, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
   uLights: { value: withLanterns(streetLightTexture(roads, half, 1536, LAB.night > 0), townLayer?.lanterns, half) },
   uLantern: { value: townLayer?.lanterns?.length ? 1 : 0 },
   uHalf: { value: half },
@@ -1465,6 +1472,7 @@ function terrainMaterial(st) {
   const t = st.terrain;
   const g = st.ground;
   const m = new THREE.MeshStandardMaterial({ roughness: t.rough, metalness: 0, shadowSide: THREE.DoubleSide });
+  snowRule(m, 'SNOW_MASK', 'snowKeep'); snowRule(m, 'SNOW_SHADE', 'snowShade');
   const u = {
     uRegionTint: st.id === 'city' ? regionTint : neutralTint,
     uSeaOpacity: seaOpacity, uContour: contourStep, uSea: { value: SEA ?? -1e6 }, uRange: { value: seaRange },
@@ -1485,7 +1493,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uGroundN; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uGroundN, uLanes; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1640,7 +1648,30 @@ function terrainMaterial(st) {
             tc = mix(tc, vec3(0.83, 0.99, 0.96), ink * 0.66 * (1.0 - smoothstep(0.25, 0.7, px)));
           }
         }`}
-        tc *= mix(1.0, texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r, uDistrictAO);
+        float groundAO = mix(1.0, texture2D(uAO, (guv * uAON + 0.5) / (uAON + 1.0)).r, uDistrictAO);
+        tc *= groundAO;
+        // 積雪：車道被輪胎壓成深色濕路，路邊堆著剷開的雪；樹下、屋簷下與水裡較少。
+        float snowKeep = 1.0, snowShade = mix(0.62, 1.0, groundAO);
+        ${LAB.snow ? `if (uSnow.k > 0.003) {
+          float slush = snowNoise(turf * 0.16 + 3.1) * 0.40 + snowNoise(turf * 0.75) * 0.34 + snowNoise(turf * 2.3) * 0.26;
+          float worn = roadS * smoothstep(0.62, 1.0, rs);
+          // 每條車道兩道輪胎痕壓到見柏油，車道中間留一層薄雪，路緣是剷開的雪堆。路口被各方向的車壓過，沒有明顯痕跡。
+          vec4 ln = texture2D(uLanes, vec2(guv.x, 1.0 - guv.y));
+          float roadW = max(ln.g * 31.875, 3.0), across = ln.r * 31.875 - 16.0, lanePx = fwidth(turf.x) + fwidth(turf.y);
+          float laneW = roadW / max(1.0, floor(roadW / 3.2 + 0.35)), inLane = (fract((across + roadW * 0.5) / laneW) - 0.5) * laneW;
+          float wander = 0.16 * (snowNoise(turf * 0.06 + 5.0) - 0.5) * 2.0;
+          float tyre = 1.0 - smoothstep(0.24, 0.62, abs(abs(inLane + wander) - 0.80));
+          float between = (0.30 + 0.34 * smoothstep(0.25, 0.75, slush)) * (1.0 - 0.94 * tyre);
+          float known = ln.a * (1.0 - ln.b) * (1.0 - smoothstep(0.8, 2.4, lanePx));
+          float flatKeep = 0.05 + 0.20 * smoothstep(0.35, 0.80, slush);
+          float bank = smoothstep(roadW * 0.5 - 1.5, roadW * 0.5 - 0.5, abs(across) + 0.5 * slush) * ln.a * (1.0 - ln.b);
+          snowKeep = mix(1.0, max(mix(flatKeep, between, known), 0.85 * bank) + 0.12 * uSnow.falling, worn);
+          snowKeep *= mix(1.0, 0.62 + 0.38 * slush, gm.a);
+          snowKeep *= smoothstep(0.02, 0.42, groundAO + 0.20 * slush) * (1.0 - pond);
+          ${SEA === null ? '' : 'snowKeep *= 1.0 - smoothstep(-0.8, 0.1, uSea - vElev);'}
+          snowShade *= mix(1.0, mix(0.76, 0.95, bank), worn);
+          tc = mix(tc, tc * 0.62, worn * uSnow.k * (1.0 - 0.8 * uNight));   // 融雪打濕的柏油
+        }` : ''}
         // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
         if (uCloud > 0.01) {
           float cm = cloudMask(vXZ, uWeatherTime);
@@ -1721,10 +1752,11 @@ function terrainMaterial(st) {
             float glow = texture2D(uLights, guv).a;
             totalEmissiveRadiance += mix(vec3(1.0, 0.21, 0.05), vec3(1.0, 0.45, 0.16), glow) * glow * 0.76 * uNight;
           }
+          ${LAB.snow ? 'totalEmissiveRadiance *= 1.0 + 0.7 * uSnow.k * snowKeep * uNight;   // 燈光落在雪地上比柏油亮' : ''}
           totalEmissiveRadiance *= uCityPower;
         }`);
   };
-  m.customProgramCacheKey = () => 'terrain-v12-' + st.id;
+  m.customProgramCacheKey = () => 'terrain-v14-' + st.id;
   return m;
 }
 
@@ -1746,14 +1778,15 @@ const slabBounce = { value: 0 };
 function wallMaterial(st) {
   const w = st.wall;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, shadowSide: THREE.DoubleSide });
-  const u = { uStrata: { value: strataTexture(w.strata, 0.04, 3) }, uScale: { value: w.scale } };
+  snowRule(m, 'SNOW_ADD', 'snowCap');   // 切面最上緣露出一層雪的厚度
+  const u = { uSnowSea: { value: (SEA ?? -1e6) * S }, uStrata: { value: strataTexture(w.strata, 0.04, 3) }, uScale: { value: w.scale } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, wallUniforms, { uBounce: slabBounce, uFillFrom: exprUniforms.uSunDir });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aSurf; attribute float aU; varying float vSurf; varying float vU; varying float vY;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = aSurf; vU = aU; vY = position.y;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uStrata; uniform float uScale, uExag, uBounce; uniform vec3 uFillFrom; varying float vSurf; varying float vU; varying float vY;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uStrata; uniform float uSnowSea, uScale, uExag, uBounce; uniform vec3 uFillFrom; varying float vSurf; varying float vU; varying float vY;`)
       .replace('#include <color_fragment>', /* glsl */`
         float d = vSurf - vY;
         float wob = 0.012 * sin(vU * 0.0042) + 0.006 * sin(vU * 0.017 + 1.7) + 0.003 * sin(vU * 0.061);
@@ -1763,13 +1796,14 @@ function wallMaterial(st) {
         sc = mix(sc * 0.74, sc, smoothstep(0.0, 0.0035 * uExag, d));
         float gr = hsh(vec3(floor(vU * 0.6), floor(vY * 900.0), 2.0));
         sc *= 0.95 + 0.09 * gr;
-        diffuseColor.rgb = sc;`)
+        diffuseColor.rgb = sc;
+        float snowEdge = 0.0030 + 0.0014 * sin(vU * 0.031) + 0.0008 * sin(vU * 0.13 + 1.0), snowCap = (1.0 - smoothstep(snowEdge * 0.8, snowEdge, d)) * step(uSnowSea * uExag + 0.0004, vSurf);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         // 只補背光面：受光面已經夠亮，再加反光會把岩層線洗掉。
         vec3 sunV = normalize((viewMatrix * vec4(uFillFrom, 0.0)).xyz);
         totalEmissiveRadiance += diffuseColor.rgb * uBounce * mix(0.62, 1.0, smoothstep(0.0, 0.25, vSurf - vY)) * (1.0 - smoothstep(-0.05, 0.40, dot(normalize(vNormal), sunV)));`);
   };
-  m.customProgramCacheKey = () => 'wall-v5-' + st.id;
+  m.customProgramCacheKey = () => 'wall-v6-' + st.id;
   return m;
 }
 
@@ -1779,6 +1813,7 @@ function buildingMaterial(st) {
   // 各主題已有獨立的材質快取，讓編譯器移除其他主題才用到的著色分支。
   m.defines.CITY_STYLE = st.id === 'city' ? 1 : 0;
   m.defines.CARD_STYLE = st.id === 'card' ? 1 : 0;
+  snowRule(m, 'SNOW_ADD', 'snowLedge');
   const u = {
     uLights: groundUniforms.uLights, uLantern: groundUniforms.uLantern,
     uHalf: groundUniforms.uHalf,
@@ -1812,7 +1847,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
         float above = vLP.y - vBase;
-        float glassy = 0.0, curtain = 0.0; vec2 paneTilt = vec2(0.0);
+        float glassy = 0.0, curtain = 0.0, snowLedge = 0.0; vec2 paneTilt = vec2(0.0);
         float isRoof = step(0.5, vON.y);
         float isBld = step(vBid, 64999.5);
         float tinted = step(vColor.x, -0.5), hasLmCol = step(0.02, length(vec3(1.0) - vColor)) * (1.0 - tinted);
@@ -1972,6 +2007,8 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 vec3 o = opening(b);
                 curtain = step(3.5, b.kind); cell = b.cell;
                 glassy = mix(windowMask(b, max(vec2(fwU, fwY) * 0.75, vec2(0.02))), 2.0 * o.x * (o.z - o.y) / (b.size.x * b.size.y), blur) * step(vH < 5.5 ? 0.0 : 1.0, max(b.cell.y, 0.0)) * step(above, vH - 0.5);
+                // 窗台上的一線雪。
+                if (curtain < 0.5) snowLedge = (1.0 - smoothstep(o.x, o.x + 0.10, abs(b.p.x))) * (1.0 - smoothstep(0.10, 0.10 + max(0.06, fwY), abs(b.p.y - o.y + 0.02))) * (1.0 - smoothstep(0.10, 0.45, fwY)) * step(1.0, b.cell.y);
                 if (curtain < 0.5) glassy *= 1.0 - 0.75 * step(0.80, hsh(vec3(b.cell + 7.3, vBid))) * (1.0 - blur);   // 拉上窗簾的
               } else if (!framed) {
                 curtain = isSky; cell = floor(vec2(uCoord / 2.2, above / 3.8));
@@ -2020,6 +2057,11 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
             diffuseColor.rgb *= 1.0 + uParapet * 0.06 * parapet;
           }
         }
+        // 牆頂垂著一道雪：下緣不齊，遠看時加寬到一個像素左右，屋頂的雪才有厚度。
+        if (isBld > 0.5 && vH > 2.5 && isRoof < 0.5) {
+          float hang = 0.42 + 0.34 * vnoise2(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)) * 0.55, vBid)), soft = max(0.08, fwidth(above));
+          snowLedge = max(snowLedge, smoothstep(vH - hang - soft, vH - hang + soft * 0.4, above) * step(abs(vON.y), 0.5) * min(1.0, 2.2 * hang / soft));
+        }
         if (CARD_STYLE == 1) {
           // 纖維固定在模型表面，遠處淡出，切面露出較深的紙芯。
           vec2 sheet = mix(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)), above), vLP.xz, isRoof);
@@ -2042,6 +2084,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           diffuseColor.rgb *= 1.0 - 0.20 * uCloud * cm * (1.0 - 0.8 * uNight);
         }
         diffuseColor.rgb *= 1.0 - 0.14 * uRain;
+        ${LAB.snow ? 'diffuseColor.rgb *= 1.0 - 0.13 * uSnow.k * (1.0 - isRoof) * (1.0 - uNight);   // 牆面比雪暗一階，屋頂的雪才跳得出來' : ''}
         diffuseColor.rgb *= mix(1.0, 0.72, uNight);
         if (uMode < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.51, 0.72), uNight * 0.28);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
@@ -2245,7 +2288,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           reflectedLight.indirectSpecular *= sky;
         }`);
   };
-  m.customProgramCacheKey = () => 'bld-v13-' + st.id;
+  m.customProgramCacheKey = () => 'bld-v14-' + st.id;
   return m;
 }
 
@@ -2264,6 +2307,7 @@ function waterMaterial(st) {
     depthWrite: SEA === null && (!isTrans || w.opacity >= 0.9),
   });
   if (SEA !== null) m.envMapIntensity = 0.45;
+  snowRule(m, 'NO_SNOW');
   const u = {
     uRegionTint: st.id === 'city' ? regionTint : neutralTint, uMode: exprUniforms.uMode,
     uCoastDetails: st.id==='city' ? landscapeEnabled : {value:false},
@@ -2291,7 +2335,7 @@ function waterMaterial(st) {
       .replace('#include <common>', '#include <common>\nuniform float uLevel; varying float vMarine; attribute float aDepth; attribute float aShore; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMarine = abs(position.y - uLevel) < 0.00001 ? 1.0 : 0.0; vMeshDepth = aDepth; vMeshShore = aShore; vWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uSkyKeep; uniform vec3 uNightSky; uniform float uWaterDark, uOutdoor; uniform sampler2D uLights; uniform vec3 uSeaWind; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nvarying float vMarine; uniform float uWinter, uSkyKeep; uniform vec3 uNightSky; uniform float uWaterDark, uOutdoor; uniform sampler2D uLights; uniform vec3 uSeaWind; uniform bool uCoastDetails; uniform float uMode, uPondTime; uniform vec3 uFarmSun, uRegionTint; uniform float uCloud; uniform float uFarmReveal; uniform bool uFarmEnabled, uPondDistrict; uniform sampler2D uFarm, uSwell, uCoast; uniform float uSeaSpan; uniform float uSeaTime, uSeaOpacity, uSeaRange; uniform vec3 uShallow, uDeep, uShoreC, uSheenC; uniform float uShoreI, uSheenI, uNight, uRain, uWeatherTime; varying float vMeshDepth; varying float vMeshShore; varying vec3 vWPos;`)
       .replace('#include <color_fragment>', /* glsl */`
         float vDepth=vMeshDepth, vShore=vMeshShore;
         ${lakeMap ? `
@@ -2394,6 +2438,8 @@ function waterMaterial(st) {
           }
           wc += vec3(0.24, 0.30, 0.38) * min(1.0, ripSum) * uRain * (1.0 - 0.38 * uNight);
         }
+        // 冬天的水偏灰藍，不是熱帶的青綠。
+        wc = mix(wc, dot(wc, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.74, 0.90, 1.06), 0.62 * uWinter);
         diffuseColor.rgb = wc;
         #include <color_fragment>`)
       .replace('#include <opaque_fragment>', `
@@ -2453,7 +2499,7 @@ function waterMaterial(st) {
       sh.fragmentShader='uniform sampler2D uLakeDistance; varying float vInland;\n'+sh.fragmentShader;
     }
   };
-  m.customProgramCacheKey = () => 'water-v15-' + (lakeMap ? 'inland-' : '') + st.id;
+  m.customProgramCacheKey = () => 'water-v16-' + (lakeMap ? 'inland-' : '') + st.id;
   return m;
 }
 
@@ -2495,6 +2541,7 @@ function materialsFor(st) {
           }`);
     };
   }
+  for (const still of [M.waterWall, M.floor, M.base]) if (still) snowRule(still, 'NO_SNOW');
   const sh = st.shell;
   if (sh && sh.kind === 'transmission') {
     M.shell = new THREE.MeshPhysicalMaterial({
@@ -3113,7 +3160,7 @@ function refreshHeightTexture() {
 }
 
 const MODE_NAMES = { style: '原色', mono: '單色', home: '我家', poi: 'POI', height: '高度' };
-const WEATHER_NAMES = { satellite:'衛星雲影', replay: '資料回放', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨' };
+const WEATHER_NAMES = { satellite:'衛星雲影', replay: '資料回放', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨', snow: '飄雪', snowsun: '雪晴' };
 function updateDockSummary() {
   const el = $('dockSummaryText');
   if (!el) return;
@@ -3383,8 +3430,9 @@ function nightAmount(t) {
 }
 function sunAt(T) {
   if (worldLook) return { az: worldLook.sunAz, el: Math.max(1.5, worldLook.sunEl) };
-  const s = Math.min(1, T / 0.8);
-  return { az: 75 + 210 * s, el: Math.max(1.5, Math.min(62 * Math.sin(Math.PI * s), 36 + 14 * Math.sin(Math.PI * s))) };
+  const s = Math.min(1, T / 0.8), w = snowState.k;
+  // 冬天的太陽從東南升起、西南落下，正午也不高：雪景的長影與暖光來自這裡（示意，不是當地實際仰角）。
+  return { az: lerpN(75 + 210 * s, 118 + 124 * s, w), el: Math.max(1.5, Math.min(62 * Math.sin(Math.PI * s), 36 + 14 * Math.sin(Math.PI * s)) * lerpN(1, 0.56, w)) };
 }
 function timeLook(st, T) {
   const d = st.day, n = st.night;
@@ -3426,7 +3474,10 @@ let lastShadowBakeMs = 0, settleShadowTimer = null;
 const SHADE_COOL = new THREE.Color('#c9dcff'), BOUNCE_WARM = new THREE.Color('#d9b98c');
 const SKY_TOP = Object.fromEntries(Object.entries({ day: '#a9bfd2', gold: '#a3a0b4', blue: '#22346c', night: '#060b1c', sun: '#ffb469', after: '#ff8a5c' }).map(([k, v]) => [k, new THREE.Color(v)]));
 const luma = (c) => { const k = new THREE.Color(c); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b; };
+const snowDark = Math.min(1, Math.max(0, 1 - blds.length / (4 * half * half / 1e6) / 2200));   // 房子越稀，夜裡越暗
+let lanesReady = false;
 function applyLook(fastDrag = false, weatherOnly = false) {
+  if (LAB.snow && snowState.k > 0 && !lanesReady) { lanesReady = true; laneTex.value.dispose(); laneTex.value = laneMap(roads, half, lowPower ? 768 : 1024); }
   syncReplay();
   const st = current;
   const p = timeLook(st, tTime);
@@ -3475,18 +3526,20 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   }
   const nightK = nightAmount(tTime);
   const cloudK = weather.uniforms.uCloud.value;
-  const rainK = weather.uniforms.uRain.value;
+  const rainK = weather.uniforms.uRain.value, snowK = snowState.k, fallK = snowState.falling;
 
   // 天氣氛圍微調（多雲柔化直射光、下雨加冷灰霧氣與陰雨氛圍）
   const bgCol = new THREE.Color(p.bg);
   bgCol.lerp(lerpC('#cfd5dc', '#0c1320', nightK), cloudK * 0.28);
   bgCol.lerp(lerpC('#9aa6b5', '#080e19', nightK), rainK * 0.52);
+  bgCol.lerp(lerpC('#c3ccd8', '#12161f', nightK), fallK * 0.62);
+  if (snowK > fallK) bgCol.lerp(lerpC('#c6d8ec', '#0c1018', nightK), (snowK - fallK) * 0.85 * (1 - 0.6 * goldAmount(sunAt(tTime).el, nightK)));
   scene.background.copy(bgCol);
 
   const fogCol = new THREE.Color(p.fogD > 0 ? p.fog : bgCol);
-  fogCol.lerp(bgCol, rainK * 0.65);
+  fogCol.lerp(bgCol, Math.max(rainK * 0.65, fallK * 0.8));
   scene.fog.color.copy(fogCol);
-  scene.fog.density = fogBase = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008;
+  scene.fog.density = fogBase = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008 + fallK * 0.075;
 
   const az = THREE.MathUtils.degToRad(p.sunAz), el = THREE.MathUtils.degToRad(p.sunEl);
   const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
@@ -3499,8 +3552,11 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   key.color.copy(new THREE.Color(p.sun));
   if (st.id === 'city') key.color.lerp(new THREE.Color('#96c6ff'), nightK);
   // 雲層會擋掉大部分直射光，改由整片天空照亮；戶外光影下影子要跟著變淡，牆面不留金色日照。
-  const veil = skyOn ? (1 - nightK) * Math.min(1, Math.max(cloudK * 0.75, rainK)) : 0;
+  const veil = skyOn ? (1 - nightK) * Math.min(1, Math.max(cloudK * 0.75, rainK, fallK * 0.88)) : 0;
   if (veil) key.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(luma(key.color)), 0.8 * veil);
+  // 雪後的太陽白而淡，暖意留給傍晚；米色牆面才不會整片發黃，影子由天空補成冷藍。
+  const winter = snowK * (1 - nightK) * (1 - 0.65 * goldAmount(sunAt(tTime).el, nightK));
+  if (winter) key.color.lerp(new THREE.Color('#fbf6f4').multiplyScalar(luma(key.color) / luma(new THREE.Color('#fbf6f4'))), 0.88 * winter);
   key.intensity = p.sunI * (1 - 0.24 * cloudK - 0.34 * rainK) * (1 - 0.72 * veil);
   rim.position.set(-dir.x * 5, 2.5, -dir.z * 5);
   rim.color.copy(new THREE.Color(p.rim));
@@ -3524,6 +3580,13 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     hemi.color.lerp(new THREE.Color(1, 1, 1).multiplyScalar(luma(hemi.color)), 0.5);
     hemi.intensity -= moved; scene.environmentIntensity += moved * luma(hemi.color) / (Math.PI * ROOM_UP);
   } else { scene.environment = studioLight; scene.environmentRotation.y = 0; }
+  // 滿地白雪會把畫面推到過曝，曝光收一點，雪面才留得住明暗。
+  p.exposure *= 1 - 0.05 * snowK * (1 - nightK);
+  if (winter) { const cool = new THREE.Color('#b9d0f2'); hemi.color.lerp(cool.multiplyScalar(luma(hemi.color) / luma(cool)), 0.55 * winter); }
+  // 雪地會把月光反射回來。房子少、沒什麼路燈的地方補得多，市區只補一點，燈光才突出。
+  const moonSnow = LAB.snow ? snowK * nightK * (0.08 + 1.35 * snowDark) : 0;
+  if (moonSnow) { key.intensity *= 1 + 1.5 * moonSnow; hemi.intensity *= 1 + 0.8 * moonSnow; scene.environmentIntensity *= 1 + 0.8 * moonSnow; }
+  if (snowK) hemi.groundColor.lerp(new THREE.Color('#c8d6ea').multiplyScalar(1 - 0.8 * nightK), 0.6 * snowK);
   renderer.toneMappingExposure = p.exposure;
   { const up = Math.max(0, dir.y); setCarSun(dir, key.intensity * luma(key.color) * up * key.shadow.intensity, hemi.intensity * luma(hemi.color) + Math.PI * 1.58 * scene.environmentIntensity, hemi.color); }
   slabBounce.value = LAB.light && LAB.bounce ? LAB.bounce * tableBounce({ sunI: key.intensity, sunEl: p.sunEl, floorL: luma(bgCol) }) * (1 - nightK) : 0;
@@ -3855,7 +3918,7 @@ function closeReplay() {
 }
 async function openReplay(id = null, date = null) {
   closeSatellite();
-  if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain'].includes(weather.mode()) ? weather.mode() : 'clear';
+  if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain', 'snow', 'snowsun'].includes(weather.mode()) ? weather.mode() : 'clear';
   markReplay(true);
   $('replayText').textContent = '讀取資料…';
   try {
@@ -4819,6 +4882,24 @@ for (const id of ['tracksChk','detailsChk','roadChk']) $(id).onchange = e => {
   if (readyPois) syncTransit();
 };
 $('walkChk').parentElement.hidden = crowdMode;
+// 節慶燈飾：第一次勾選才建立。行道樹可能隨街道資料補種，等它載完再掛燈。
+const onRoad = (x, y) => { const g = groundTex.userData.image, W = g.width, i = Math.floor((0.5 - y / (2 * half)) * W), j = Math.floor((0.5 + x / (2 * half)) * W); return i >= 0 && j >= 0 && i < W && j < W && g.data[4 * (i * W + j)] > 90; };
+async function syncFestive() {
+  if (!festive && $('festiveChk').checked && !loadingFestive) {
+    loadingFestive = true;
+    try {
+      const { createFestive } = await import('./festive.js');
+      while (loadingTransit) await new Promise((r) => setTimeout(r, 60));
+      festive = createFestive({ roads, trees: treeInst.userData.sites, blds, tops, picker: picker2D, ground: (x, y) => surfaceHeight(surf, x, y), inside: (x, y) => insideBlock(x, y) && Math.max(Math.abs(x), Math.abs(y)) < half - 2,
+        reserved: (x, y) => !!placePlan?.covers(x, y), dry: dryAt, half, onRoad, anchor: tower101 ? [tower101.rect.cx, tower101.rect.cy] : [0, 0], night: windowUniforms.uNight, lowPower });
+      model.add(festive.group);
+    } catch (e) { console.warn('節慶燈飾', e); $('festiveChk').checked = false; }
+    finally { loadingFestive = false; }
+  }
+  if (festive) festive.group.visible = $('festiveChk').checked;
+  renderer.shadowMap.needsUpdate = true; dirty = true; wakeFrame();
+}
+$('festiveChk').onchange = () => { syncFestive(); measure('toggle_details', $('festiveChk').checked); };
 $('walkChk').onchange = async e => {
   const input = e.target, status = $('walkStatus');
   status.hidden = !input.checked;
@@ -5315,9 +5396,10 @@ function frame(now) {
     if (dirty && !opening) for (const layer of cityLayers) layer.seek(cityTime,nightAmount(tTime));
   }
   const nightK = nightAmount(tTime);
-  const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value;
+  const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value, wPrevS = snowState.k;
   const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
-  if (weather.uniforms.uCloud.value !== wPrevC || weather.uniforms.uRain.value !== wPrevR) {
+  if (snowState.k !== wPrevS) applyLook(true);   // 積雪時太陽跟著壓低，影子要重算
+  else if (weather.uniforms.uCloud.value !== wPrevC || weather.uniforms.uRain.value !== wPrevR) {
     applyLook(false, true);
   }
   const tSec = now * 0.001;
@@ -5366,6 +5448,10 @@ function frame(now) {
     const k = THREE.MathUtils.clamp((now - farmStart) / 1050, 0, 1);
     farmReveal.value = k*k*(3 - 2*k);
     overlayAnim = true;
+  }
+  if (festive?.group.visible) {
+    if (!reduceMotion && tSec - festiveTime >= 1 / (lowPower ? 10 : 20)) { festiveTime = tSec; overlayAnim = true; }
+    if (dirty || overlayAnim) festive.update(festiveTime, camera.position.distanceTo(controls.target), nightK, cityPower.value);
   }
   const riceWindOn = farmEnabled.value && rice.uRiceWind.value;
   const breeze = ($('treeBreeze').checked && treeInst.userData.count > 0) || riceWindOn;
@@ -5587,6 +5673,8 @@ window.__diorama = {
   setLandmarkColor: (on) => { landmarkChoice = !!on; syncLandmarkColor(); return 'ok'; },
   setDof: (on) => { setFocus(on ? 'lens' : 'off'); return 'ok'; },
   setWeather: (w, instant = true) => { closeSatellite(); setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
+  setFestive: async (on) => { $('festiveChk').checked = !!on; await syncFestive(); return 'ok'; },
+  festive: () => festive && { tree: festive.tree, counts: festive.counts },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
   setTime: (T, instant = true) => (setTime(T, instant), 'ok'),
   setGlass: (on, instant = true) => (setGlass(on, instant), 'ok'),
@@ -5792,6 +5880,7 @@ if (qParams.get('view') === 'landmark') landmarkView();
 if (tower101 && qParams.get('view') === 'tower') $('towerView').click();
 if (qParams.get('mode')) setMode(qParams.get('mode'));
 if (qParams.get('weather')) setWeather(qParams.get('weather'), true);
+if (qParams.get('festive') === '1' && !momentId) { $('festiveChk').checked = true; syncFestive(); }
 for (const b of $('weatherPicker').children) markSelected(b, b.dataset.w === weather.mode());
 if (qParams.get('home')) {
   const nums = qParams.get('home').split(',').map(Number);
@@ -5843,7 +5932,7 @@ if (!momentId) syncTransit();
 requestAnimationFrame((t) => { settlePlaque(); frame(t); T_READY = performance.now(); window.__diorama.ready = true; warmLighting(); settle(); });
 // 街道細節放好、再畫過兩次（新材質第一次畫會編譯著色器）才算準備好，外頁等到這時才收起載入畫面。
 function settle(drawn = 0) {
-  if (loadingTransit) drawn = 0;
+  if (loadingTransit || loadingFestive) drawn = 0;
   if (drawn > 2) { window.__diorama.settled = true; return; }
   dirty = true; wakeFrame();
   requestAnimationFrame(() => settle(drawn + 1));
