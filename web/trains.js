@@ -1,6 +1,7 @@
 import { throughRoutes, routePath, passage, exitBuffer } from './city-motion.js';
 // Display consists. Each carriage follows its own two bogie positions on the way.
 import * as THREE from 'three';
+import { snowRule } from './snow.js';
 import { S } from './geometry.js';
 
 const cars = {
@@ -122,6 +123,7 @@ export function rollingStock({lines,stations,inside,picker}) {
             array.length=0;
             geo.computeVertexNormals();
             const skin=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,side:THREE.DoubleSide,roughness:.4}));
+            snowRule(skin.material,'SNOW_MOVING');
             skin.matrixAutoUpdate=false;
             skin.userData.moving=!!advance;
             car.skins.push(skin);
@@ -138,6 +140,7 @@ export function rollingStock({lines,stations,inside,picker}) {
   }
   const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial({roughness:.48}),pieces.length);
   pieces.forEach(([,color],i)=>mesh.setColorAt(i,new THREE.Color(color)));
+  snowRule(mesh.material,'SNOW_MOVING');
   mesh.name='示意列車';
   mesh.userData.moving=true;
   mesh.receiveShadow=true;

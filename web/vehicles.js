@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { snowRule } from './snow.js';
 import { S, sampleE, surfaceHeight } from './geometry.js';
 import { throughRoutes, routePath, exitBuffer, LOOP_SECONDS, wrap } from './city-motion.js';
 import { carStyle } from './car-models.js';
@@ -204,6 +205,7 @@ export function vehicles({roads,feats={},surf,inside,picker,lowPower,signals=new
     }
     const paintMaterial=new THREE.MeshStandardMaterial({roughness:look.rough,metalness:look.metal||0});
     const trimMaterial=new THREE.MeshStandardMaterial({roughness:.55,vertexColors:true});
+    snowRule(paintMaterial,'SNOW_MOVING'); snowRule(trimMaterial,'SNOW_MOVING');
     lamps=lampMaterial();
     const shade=shadowMaterial(), beam=beamMaterial();
     for(const [type,model] of Object.entries(look.models)) {
