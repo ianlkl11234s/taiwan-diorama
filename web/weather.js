@@ -1,4 +1,4 @@
-// 互動天氣系統：晴朗（clear）／多雲（cloudy）／細雨（drizzle）／驟雨（rain）。
+// 互動天氣系統：晴朗（clear）／多雲（cloudy）／細雨（drizzle）／驟雨（rain）／飄雪（snow）／雪晴（snowsun）。雪的部分在 snow.js。
 // 內容：
 //   1. 3D 體積立體積雲／雨雲（14 組三層雲團 × 14 層立體棉絮 = 196 實例，單一 draw call）
 //      — 依底盤陰影層→中層雲腹→高聳迎光雲頂的真實 3D 結構堆疊，結合太陽方向與 fBm 法線擾動，
@@ -10,6 +10,7 @@
 //   5. 共用天氣 uniforms（uCloud／uRain／uWeatherTime），驅動地表雲影、濕潤積水反光、細緻水面漣漪。
 import * as THREE from 'three';
 import { ptInRing } from './shape-utils.js';
+import { snowState, createSnowfall } from './snow.js';
 
 const S = 0.001;
 
@@ -114,6 +115,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     uCloud: { value: 0 },
     uRain: { value: 0 },
     uWeatherTime: { value: 0 },
+    uWinter: { value: 0 },   // 積雪程度，給不積雪的水面調冷色
   };
   const scaleK = halfM / 1200;
 
@@ -577,10 +579,15 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   rainVeil.renderOrder = 3;
   group.add(rainVeil);
 
+  // ---------- 5. 飄雪（單一 draw call） ----------
+  const snowfall = createSnowfall(halfM, clipRing);
+  group.add(snowfall.mesh);
+
   // ---------- 狀態與更新 ----------
   let mode = 'clear'; // 'clear' | 'cloudy' | 'drizzle' | 'rain'
   let cloudK = 0, cloudTarget = 0;
   let rainK = 0, rainTarget = 0;
+  let coverK = 0, coverTarget = 0, fallK = 0, fallTarget = 0;   // 積雪與正在下的雪
   let lastUpdateMs = null;
 
   // 日間立體積雲（亮白雲頂 → 珍珠灰中調 → 鮮明冷藍灰雲底陰影）
@@ -598,13 +605,17 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   const tmpTop = new THREE.Color(), tmpMid = new THREE.Color(), tmpBot = new THREE.Color();
 
   function setMode(m, instant = false) {
-    mode = (m === 'cloudy' || m === 'drizzle' || m === 'rain') ? m : 'clear';
+    mode = ['cloudy', 'drizzle', 'rain', 'snow', 'snowsun'].includes(m) ? m : 'clear';
+    const snowy = mode === 'snow' || mode === 'snowsun';
+    // 雪晴仍飄著零星細雪；離開雪景時積雪逐漸融掉。
+    coverTarget = snowy ? 1 : 0; fallTarget = mode === 'snow' ? 1 : mode === 'snowsun' ? 0.10 : 0;
     // 多雲與細雨維持可辨識的天空空隙，驟雨才形成較完整的積雨雲。
-    cloudTarget = mode === 'clear' ? 0 : (mode === 'cloudy' ? 0.78 : (mode === 'drizzle' ? 0.72 : 0.92));
+    cloudTarget = mode === 'clear' ? 0 : (mode === 'cloudy' ? 0.78 : (mode === 'drizzle' ? 0.72 : mode === 'snow' ? 0.60 : mode === 'snowsun' ? 0.10 : 0.92));
     rainTarget = mode === 'rain' ? 1.0 : (mode === 'drizzle' ? 0.45 : 0);
     if (instant) {
       cloudK = cloudTarget;
       rainK = rainTarget;
+      coverK = coverTarget; fallK = fallTarget;
       uniforms.uCloud.value = cloudK;
       uniforms.uRain.value = rainK;
     }
@@ -615,7 +626,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   function applyReplay(look, instant = true) {
     dataWind = look?.windDir && look.windAmp !== null ? [look.windDir[0] * look.windAmp, look.windDir[1] * look.windAmp] : null;
     if (!look) return;
-    mode = 'replay';
+    mode = 'replay'; coverTarget = coverK = fallTarget = fallK = 0;
     cloudTarget = Math.max(look.cloud ?? 0, look.rain ? 0.72 : 0); rainTarget = look.rain;
     if (instant) { cloudK = cloudTarget; rainK = rainTarget; uniforms.uCloud.value = cloudK; uniforms.uRain.value = rainK; }
   }
@@ -625,7 +636,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   function applySatelliteObservation(observation, instant = false) {
     const strength = observation?.sceneCloudStrength;
     if (!Number.isFinite(strength)) return false;
-    mode = 'satellite';
+    mode = 'satellite'; coverTarget = fallTarget = 0;
     cloudTarget = Math.max(0.08, Math.min(0.80, strength));
     rainTarget = 0;
     if (instant) {
@@ -657,6 +668,16 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     }
     uniforms.uCloud.value = cloudK;
     uniforms.uRain.value = rainK;
+    // 積雪慢慢堆高、融得快一些；雪片的數量變化較快。
+    if (coverK !== coverTarget) {
+      const step = dt / (coverTarget > coverK ? 5.5 : 2.6);
+      coverK = coverTarget > coverK ? Math.min(coverTarget, coverK + step) : Math.max(coverTarget, coverK - step);
+      animating = true;
+    }
+    if (Math.abs(fallK - fallTarget) > 0.004) fallK += (fallTarget - fallK) * (1 - Math.exp(-1.8 * dt)); else fallK = fallTarget;
+    snowState.k = uniforms.uWinter.value = coverK; snowState.falling = fallK; snowState.night = nightK;
+    if (sunDir) snowState.sun.copy(sunDir);
+    if (snowfall.update(dt, fallK, nightK, Math.max(0.52, maxTopM * S * exag + 0.30) + 0.10)) animating = true;
 
     // 保持在最高建築上方的安全間距，降低雲層掠過台北 101 的視覺遮擋。
     const topY = Math.max(0.52, maxTopM * S * exag + 0.30);
@@ -741,5 +762,5 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     return animating;
   }
 
-  return { group, uniforms, follow: (target) => { focus = target; }, setMode, applyReplay, applySatelliteObservation, update, mode: () => mode, active: () => cloudTarget > 0 || rainTarget > 0 };
+  return { group, uniforms, follow: (target) => { focus = target; snowfall.follow(target); }, setMode, applyReplay, applySatelliteObservation, update, mode: () => mode, active: () => cloudTarget > 0 || rainTarget > 0 || coverTarget > 0 };
 }

@@ -1,5 +1,6 @@
 // Source-led road fittings; input coordinates are local east/north metres.
 import * as THREE from 'three';
+import { snowRule } from './snow.js';
 import { laneLayout, roadProfile, signalOffset, signalColor } from './vehicles.js';
 import { S, surfaceHeight, pointInPoly } from './geometry.js';
 import { Grid } from './gen/geom.js';
@@ -271,6 +272,8 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
   const side = new THREE.MeshStandardMaterial({ color: 0x99978e, roughness: .95, transparent: true });
   const metal = new THREE.MeshStandardMaterial({ color: 0x72777a, roughness: .55, metalness: .5, transparent: true });
   const light = new THREE.MeshStandardMaterial({ color: 0x30383b, roughness: .6, transparent: true, emissive: 0xffc980, emissiveIntensity: 0 });
+  // 標線被車輪磨出來，人行道有人踩過，都不會整片蓋滿。
+  for (const [paint, level] of [[white, 0.2], [yellow, 0.2], [side, 0.8]]) snowRule(paint, 'SNOW_LEVEL', level.toFixed(2));
   const meshes = [addMesh(group,'signal-housing',new THREE.MeshStandardMaterial({color:0x262b2c}),cases), addMesh(group, 'road-lanes', white, lanes), addMesh(group, 'road-centre-lines', yellow, centres), addMesh(group, 'road-curbs', grey, curbs), addMesh(group, 'road-sidewalks', side, sidewalks), addMesh(group, 'road-medians', grey, medians), addMesh(group, 'road-guardrails', metal, guards), addMesh(group, 'road-crossings', white, zebra), addMesh(group, 'rail-crossings', metal, railCrossings), addMesh(group, 'road-stop-lines', white, stops), addMesh(group, 'road-poles', metal, poles), addMesh(group, 'road-light-arms', metal, arms), addMesh(group, 'road-light-heads', light, heads)].filter(Boolean);
   const bulbs=[];
   for(const offset of [0,8]) [0x42c277,0xf4ae25,0xeb3928].forEach((color,i)=>{

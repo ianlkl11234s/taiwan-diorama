@@ -35,7 +35,7 @@
 | 材質 | 紙質透光、暖色樹脂、翡翠切塊、樹脂沙層、藍灰壓克力、霧玻璃箱 |
 
 - **建物顯色**　用主題原色或單色看量體，也可以標記「我家」、依地點類別分色、顯示插針或用色階看樓高。
-- **環境**　拖動時間軸，搭配晴朗、多雲、細雨或驟雨。入夜會自動開啟車流，手動切換後沿用你的選擇。軌道光帶可另外開啟。
+- **環境**　拖動時間軸，搭配晴朗、多雲、細雨、驟雨、飄雪或雪晴。「飄雪」是下雪中的陰天，「雪晴」是雪停後的低斜冬陽，兩者都會讓屋頂、樹冠、窗台與空地積雪，車道則是融雪的濕路面。勾選「節慶燈飾」會加上跨街燈串、樹燈、屋簷燈與一棵聖誕樹。雪與燈飾都是想像的示意，不代表當地真的下雪或有掛燈。入夜會自動開啟車流，手動切換後沿用你的選擇。軌道光帶可另外開啟。
 - **焦段**　不加木框也能使用 35、50、85 mm。切換時相機會補償距離，方便比較透視。按「原始」可還原預設視角。
 - **景深**　「全清晰」適合讀街廓。「鏡頭對焦」以旋轉中心為焦平面，前後景柔化。「移軸柔焦」保留畫面中段清晰。
 - **玻璃與攝影棚**　只有「霧玻璃箱」預設開啟玻璃罩。選擇木框後，可切換柔光、側光或日照。棚拍會暫停玻璃和浮動，開關攝影棚會保留焦段。
@@ -185,7 +185,7 @@ python3 scripts/serve.py --port 4384
 
 | 路徑 | 說明 |
 |---|---|
-| `index.html`、`web/` | 網站前端（`index.html`／`app.js` 選點與切形、`viewer.html`／`main.js` 3D 引擎、`styles.js` 16 個主題、`weather.js` 3D 雲與雨景、`landmarks-geo.js` 地標庫、`rail.js`、`traffic.js`、`exporter.js`、`gen/` 瀏覽器 Worker 建包） |
+| `index.html`、`web/` | 網站前端（`index.html`／`app.js` 選點與切形、`viewer.html`／`main.js` 3D 引擎、`styles.js` 16 個主題、`weather.js` 3D 雲與雨景、`snow.js` 積雪與飄雪、`festive.js` 節慶燈飾、`landmarks-geo.js` 地標庫、`rail.js`、`traffic.js`、`exporter.js`、`gen/` 瀏覽器 Worker 建包） |
 | `wrangler.jsonc`、`_headers` | Cloudflare Workers 靜態部署（`somewhere.itsmigu.com`）與快取／安全標頭 |
 | `data/packs/` | 內附 4 處示範資料包（象山・信義、淡水河口、九份、日月潭），來源見 [data/SOURCE.md](data/SOURCE.md) |
 | `scripts/p1/` | 全臺預烤圖磚管線（`run.py`、`fetch_addresses.py`、`build_buildings_v3.py`、`build_buildings_v4.py`、`patch_v4_islands.py`、`build_quality_map.py`、`build_poi.py`、`build_rail.py`） |
