@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>某處 SOMEWHERE ｜ 島嶼的摺痕</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#233c37;--rim:#c4c8ba;--rust:#9d4826;--paper:#f8f6ef}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Noto Serif TC","Songti TC",serif}
+main{max-width:1536px;padding:24px 4vw 36px;margin:auto}
+header,footer,nav,#options,.tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--rim);padding-bottom:18px}
+b{font-size:18px;font-weight:500;letter-spacing:.2em}
+small,nav,button,footer,a,output{font:12px/1.7 system-ui,sans-serif;letter-spacing:.07em}
+small,output{color:#526a60}
+header small,nav small{margin-left:auto}
+button,a{cursor:pointer;transition:color .15s,background .15s;background:transparent;border:1px solid var(--rim);color:inherit;padding:7px 13px;border-radius:3px;text-decoration:none}
+button[aria-pressed=true],button:hover,a:hover{background:var(--ink);color:white;border-color:var(--ink)}
+nav{padding:21px 0;gap:6px}
+nav button{border:0;font-size:14px}
+section{display:grid;grid-template-columns:minmax(0,2.3fr) minmax(270px,1fr);gap:4vw}
+figure{margin:0;min-width:0;align-self:center}
+.print{background:#eceae3;aspect-ratio:1.4;position:relative;isolation:isolate}
+img{display:block;width:100%;height:100%;object-fit:contain}
+#old{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+#cut{position:absolute;inset:0 auto 0 var(--x);border-left:1px solid white}
+#cut:after{content:'↔';font:20px system-ui;position:absolute;top:50%;transform:translate(-50%,-50%);background:var(--paper);padding:6px 11px;border-radius:20px}
+input{width:100%;accent-color:var(--rust);cursor:ew-resize}
+#slider{padding-top:10px}
+#slider div{display:flex;justify-content:space-between}
+[hidden]{display:none!important}
+aside{align-self:center}
+#num{color:var(--rust);font:12px/1.7 monospace;letter-spacing:.17em}
+h1{font-size:clamp(26px,3vw,46px);font-weight:500;margin:12px 0;letter-spacing:.1em}
+p{font-size:clamp(16px,1.25vw,21px);letter-spacing:.04em;line-height:2;margin:24px 0;max-width:26em}
+#options{gap:7px;margin:13px 0}
+.tools{margin:18px 0 0;gap:8px}
+details{margin:24px 0;border-top:1px solid var(--rim);padding-top:16px}
+summary{cursor:pointer;letter-spacing:.16em}
+#bases{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:12px}
+#bases button{padding:8px 2px}
+footer{border-top:1px solid var(--rim);margin-top:22px;padding-top:15px;justify-content:space-between;color:#607169}
+output{display:block;min-height:3.4em}
+@media(max-width:830px){main{padding:18px 4vw}section{display:block}aside{padding:20px 0}nav{gap:5px;padding:12px 0}nav button{padding:6px 9px;font-size:12px}nav small{display:none}header small{font-size:10px}p{margin:15px 0}#options{margin:10px 0}h1{margin:5px 0}details{margin:13px 0}}
+</style>
+<main>
+<header><b>某處 <small>SOMEWHERE</small></b><small>島嶼的摺痕　／　臺灣地景選集</small></header>
+<nav aria-label="地點"></nav>
+<section>
+<figure>
+<div class="print" style="--x:50%"><img id="image" alt=""><img id="old" hidden alt="原始取景"><div id="cut" hidden></div></div>
+<div id="slider" hidden><div><small>原景　12:00</small><small id="result"></small></div><input aria-label="比較分界" type="range" min="0" max="100" value="50"></div>
+</figure>
+<aside>
+<div id="num"></div>
+<h1></h1>
+<small id="coords"></small>
+<p></p>
+<small>構圖研究　／　07</small>
+<div id="options"></div>
+<details open><summary>地形標本　／　08</summary><div id="bases"></div></details>
+<output aria-live="polite"></output>
+<div class="tools"><button id="compare" aria-pressed="false">對照原景</button><a download>儲存作品</a></div>
+</aside>
+</section>
+<footer><span>2026.10.17　臺灣時間　·　模擬日照　·　原景使用預設鏡頭與正午光線</span><span>地形垂直比例經藝術調整，分層色帶為示意。　← → 切換地點</span><small>地形採用內政部 20 m DTM，建物資料來自臺中官方、Overture、門牌與 GBA，樹冠來自 Meta × WRI。© OpenStreetMap contributors (ODbL)　建築附飾與人流為示意。</small></footer>
+</main>
+<script>
+const archive=/*ARCHIVE*/[];
+const $=q=>document.querySelector(q);
+let page=0,mode='whole',duo=false;
+const names={before:'原景',whole:'自動全景',detail:'走近取景'};
+function button(where,label,fn){
+  const b=document.createElement('button'); b.textContent=label; b.onclick=fn; $(where).append(b); return b;
+}
+function show(key){
+  mode=key;
+  const {id,frames}=archive[page], frame=frames[key];
+  const {label,coords,title,essay,time,edition,az,el,step,count,image}=frame;
+  $('h1').textContent=title;
+  $('#num').textContent='NO. 0'+(page+1)+'　／　'+label;
+  $('#coords').textContent=coords;
+  $('p').textContent=essay;
+  $('#image').src=image; $('#image').alt=title+' '+(edition||names[key]);
+  $('#old').src=frames.before.image;
+  $('a').href=image; $('a').download='SOMEWHERE-'+id+'-'+key+'.jpg';
+  $('output').textContent=time.slice(-5)+'　'+(edition||names[key])+(edition?'　'+count+' 層　層距 '+step.toFixed(1)+' m':az!=null?'　方位 '+az+'°　俯角 '+el+'°':'');
+  $('#compare').hidden=key==='before';
+  $('#result').textContent=(edition||names[key])+'　'+time.slice(-5);
+  $('#old').hidden=$('#cut').hidden=$('#slider').hidden=!duo||key==='before';
+  $('#compare').setAttribute('aria-pressed',duo);
+  document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.key===key));
+}
+function place(i){
+  page=(i+archive.length)%archive.length;
+  const {frames}=archive[page];
+  document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===page));
+  $('#options').replaceChildren(); $('#bases').replaceChildren();
+  for(const [key,frame] of Object.entries(frames)){
+    button(names[key]?'#options':'#bases',names[key]||frame.edition,()=>show(key)).dataset.key=key;
+  }
+  $('details').hidden=!frames.wood;
+  show(frames[mode]?mode:'whole');
+}
+archive.forEach((v,i)=>button('nav',v.frames.whole.title.split('・').pop(),()=>place(i)));
+$('nav').append(Object.assign(document.createElement('small'),{textContent:'07 PLACES　／　39 PRINTS'}));
+$('input').oninput=e=>$('.print').style.setProperty('--x',e.target.value+'%');
+$('#compare').onclick=()=>{duo=!duo;show(mode)};
+document.onkeydown=e=>{if(e.target.tagName==='INPUT')return;if(e.key==='ArrowLeft')place(page-1);if(e.key==='ArrowRight')place(page+1)};
+place(0);
+</script>
+</html>
