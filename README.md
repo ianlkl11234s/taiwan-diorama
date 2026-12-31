@@ -55,6 +55,13 @@ Don't use it for navigation, hiking, engineering or measurement.
 
 For the full list and each license, see [data sources](data/SOURCE.md) (in Chinese).
 
+## How it works
+
+- **There is no server that builds models.** A background thread in your browser does the work. It reads only the parts of the map files that fall inside your area, so nothing has to be prepared for each place. See [`worker.js`](web/gen/worker.js) and [`sources.js`](web/gen/sources.js).
+- **Suspicious heights are checked against the neighbors.** Some sources place a tall tower in the middle of a fish farm. If a low-confidence building is far taller than those within 200 meters, and fields or ponds surround it, the site offers a lower, simulated height. The original value is kept. See [`height-review.js`](web/gen/height-review.js).
+- **Soft shadows are worked out ahead of time.** Another background thread looks in eight directions from each point to see how much sky is blocked, so the page doesn't freeze while you drag a slider. See [`ao-worker.js`](web/ao-worker.js).
+- **3D prints are closed solids.** The export adds side walls and a base, turns the model upright and scales it to 150 mm wide. See [`exporter.js`](web/exporter.js).
+
 ## Run it on your computer
 
 You need [Node.js](https://nodejs.org) 22.12 or later. The map data loads from our public storage.
