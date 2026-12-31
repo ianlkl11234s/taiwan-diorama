@@ -26,15 +26,18 @@ def inspect(browser,url,width):
     out=Path('work/evidence/exhibit')
     out.mkdir(exist_ok=True,parents=True)
     page.screenshot(path=out/f'page-{width}.png',full_page=True)
-    for i in range(4):
-        page.locator('#places button').nth(i).click()
-        page.locator('#places button').nth(i).and_(page.locator('[aria-current=true]')).wait_for()
-        for j in range(3):
-            button=page.locator('#views button').nth(j)
-            button.click()
-            page.wait_for_function('j=>location.hash.endsWith("/"+j)',arg=j)
-            ready()
-            assert page.evaluate('[...document.querySelectorAll("#pair img")].every(i=>i.src.includes(location.hash.slice(1).replace("/","-")))')
+    def browse(n):
+        assert page.locator('#places button').count()==n
+        for i in range(n):
+            page.locator('#places button').nth(i).click()
+            page.locator('#places button').nth(i).and_(page.locator('[aria-current=true]')).wait_for()
+            for j in range(3):
+                button=page.locator('#views button').nth(j)
+                button.click()
+                page.wait_for_function('j=>location.hash.endsWith("/"+j)',arg=j)
+                ready()
+                assert page.evaluate('[...document.querySelectorAll("#pair img")].every(i=>i.src.includes(location.hash.slice(1).replace("/","-")))')
+    browse(4)
     for i,v in enumerate([100,50,0]):
         page.locator('#modes button').nth(i).click()
         assert page.locator('#ratio').input_value()==str(v)
@@ -47,6 +50,24 @@ def inspect(browser,url,width):
     page.locator('#prev').click()
     page.wait_for_function('location.hash==="#f105/0"')
     ready()
+    page.locator('#chapters a').last.click()
+    page.wait_for_function('location.hash==="#f126/2"')
+    ready()
+    has_live=Path('dist/building-review/live/index.html').is_file()
+    assert page.locator('#live').is_visible()==has_live
+    assert page.locator('#live').get_attribute('href')=='live/#f126'
+    page.screenshot(path=out/f'roofs-{width}.png',full_page=True)
+    browse(6)
+    page.reload()
+    ready()
+    page.locator('#next').click()
+    page.wait_for_function('location.hash==="#f248/0"')
+    ready()
+    page.locator('#chapters a').first.click()
+    page.wait_for_function('location.hash==="#f335/1"')
+    ready()
+    assert not page.locator('#live').is_visible()
+    assert page.locator('aside.roofs a').count()==2
     assert not errors,errors
     page.close()
     print(width,'ok')
@@ -62,6 +83,13 @@ if __name__=='__main__':
                 browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
                 for width in [1366,390,320]:
                     inspect(browser,f'http://127.0.0.1:{server.server_port}/building-review/',width)
+                phone=browser.new_page(viewport=dict(width=390,height=800),is_mobile=True,has_touch=True)
+                phone.goto(f'http://127.0.0.1:{server.server_port}/building-review/#f126/2')
+                phone.wait_for_selector('#pair img')
+                assert not phone.locator('#live').is_visible()
+                assert phone.locator('#desktop').is_visible()==Path('dist/building-review/live/index.html').is_file()
+                phone.screenshot(path='work/evidence/exhibit/touch.png',full_page=True)
+                phone.close()
                 browser.close()
         finally:
             server.shutdown()
