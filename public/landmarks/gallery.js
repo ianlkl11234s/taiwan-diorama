@@ -58,7 +58,19 @@ try {
     if (!selected.length) cards.textContent = '找不到符合的地標，請試試其他名稱或地區。';
   };
   input.oninput();
-  document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  function showLinkedCard() {
+    const id = location.hash.slice(1);
+    if (!rows.some(row => row.id === id)) return;
+    if (modal.open) modal.close();
+    if (!document.getElementById(id)) {
+      input.value = '';
+      type.value = '';
+      input.oninput();
+    }
+    document.getElementById(id)?.scrollIntoView();
+  }
+  window.addEventListener('hashchange', showLinkedCard);
+  showLinkedCard();
 } catch {
   cards.textContent = '地標清單載入失敗，請重新整理。';
 }

@@ -50,3 +50,14 @@ SKY_URL=https://ianlkl11234s.github.io/taiwan-diorama/art/sky/ node scripts/veri
 台灣時間 2027-01-01 02:28–02:29 回讀放映室和[《光的記憶》](https://ianlkl11234s.github.io/taiwan-diorama/art/echo/)的 HTML、日照圖集與光跡檔，和發行檔相同。1440 像素桌面與 390 像素觸控模擬均可切換三種餘光、拖動分界和時間軸、播放暫停、重設及存下 1280 × 800 JPG。兩種切片模式畫面有差異。停用 WebGL 的 320 像素視窗保留對照圖和影片入口。放映室的純光跡於 20:40 切入互動版，時間與圖層皆正確。
 
 放映室三片實播互切後同為 33.1259 秒。三片的區間請求皆回傳 HTTP 206 及 1000 bytes，31 個站內連結與圖像及五個互動展間通過。重跑方式見 [afterglow](../../scripts/art/afterglow/README.md)。
+
+## #47 讓同一分鐘去另一座城市
+
+[製作 #46](https://github.com/ianlkl11234s/taiwan-diorama/pull/46) · dab6016 · [發行 #47](https://github.com/ianlkl11234s/taiwan-diorama/pull/47) · main d188806 · [Pages 53018136029](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53018136029) 成功。
+
+台灣時間 2027-01-01 02:36–02:38 比對公開站與發行檔。兩個展間的 HTML、三份互動程式、基隆的日照圖集、封面、時間表與光跡資料一致。
+
+- 在 390 像素觸控模式從台南到基隆，再從[保存下來的 16:01](https://ianlkl11234s.github.io/taiwan-diorama/art/echo/?place=keelung&at=961&cut=flow&gate=751&hold=long)回到台南，兩次台南取樣結果一致。測試用替代剪貼簿讀回連結，另停用剪貼簿檢查可手動選取的網址。
+- 兩地在無 WebGL 2 時都能回到對照圖。台南三片實播互切至 33.1296 秒不跳時，三個 MP4 範圍讀取為 HTTP 206。放映室 32 個連結與圖像及五個舊展間通過。
+
+這次只追加基隆的互動展示。三支完整影片、預設城市與入口維持台南。
