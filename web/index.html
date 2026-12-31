@@ -26,8 +26,8 @@
   #panel[data-stage="1"] { width: auto; min-width: 248px; padding: 10px 12px 10px 15px; gap: 0; overflow: hidden; }
   #panelHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
   #panel[data-stage="1"] #panelHead { align-items: center; }
-  #artEntrance { margin-left:auto; color:var(--ink); padding:7px 0; font-size:13px; text-underline-offset:4px; white-space:nowrap; }
-  #panel[data-stage="1"] #artEntrance { display:none }
+  #editions { display:flex; gap:4px 10px; flex-wrap:wrap; margin:-5px 0; }
+  #editions a { color:var(--ink); padding:6px 0; font-size:13px; text-underline-offset:4px; white-space:nowrap; }
   #panelHead .ph-main { min-width: 0; }
   #panel[data-stage="1"] .eyebrow, #panel[data-stage="1"] .lead { display: none; }
   #panel[data-stage="1"] h1 { margin: 0; font-size: 15px; line-height: 1.25; letter-spacing: .12em; display: inline; }
@@ -372,10 +372,13 @@
       <div class="eyebrow">SOMEWHERE</div>
       <h1>某處</h1><span id="panelMiniMeta"></span>
     </div>
-    <a id="artEntrance" href="../art/">藝術放映室 ↗</a>
     <button type="button" id="panelFold" aria-expanded="true">收合</button>
   </div>
   <p class="lead">在地圖上選一塊臺灣，做成玻璃箱裡的小模型。</p>
+  <nav id="editions" aria-label="作品選集">
+    <a id="artEntrance" href="../art/">藝術放映室 ↗</a>
+    <a href="../landmarks/">地標圖鑑 ↗</a>
+  </nav>
   <div id="mapPicker">
   <div id="search">
     <div class="sec-t">找地方或輸入經緯度</div>
