@@ -1,3 +1,4 @@
+import { galleryAt } from './places/landmark-studio/edition.js';
 import { editionArgs, compareLandmark } from './places/landmark-studio/compare.js';
 import { initAnalytics, measure } from './analytics.js';
 import landmarks from './landmarks.json';
@@ -646,7 +647,13 @@ $('qbToggle').onclick = () => setQualityOverlay(!qualityOn, !qualityOn);
 $('qlFitTW').onclick = () => setQualityOverlay(true, true);
 function packFor(s) {
   if (s.shapeKind && s.shapeKind !== 'square') return null;
-  return allPacks().find((p) => (!p.shape || p.shape.kind === 'square') && p.center && Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1);
+  return allPacks().find((p) => {
+    if (!p.center || (p.shape && p.shape.kind !== 'square')) return false;
+    // A recent gallery visit must not shadow the user's own nearby square.
+    if (p.gallery) return (!s.title || p.title === s.title) && p.center.lon === s.lon &&
+      p.center.lat === s.lat && p.size_m === s.size * 1000;
+    return Math.abs(p.center.lon - s.lon) < 1e-4 && Math.abs(p.center.lat - s.lat) < 1e-4 && Math.abs(p.size_m - s.size * 1000) < 1;
+  });
 }
 function fitBox(animate = true) {
   const c = boxCoords(state.lon, state.lat, state.size);
@@ -1321,7 +1328,7 @@ const placeKey = (lon, lat, km, shKind = 'square', ringLL = null) => {
 };
 function rememberPlace(p) {
   const list = localPlaces().filter((q) => q.name !== p.name);
-  list.unshift({ name: p.name, title: p.title, center: p.center, size_m: p.size_m, shape: p.shape || null, thumb: p.thumb, t: Date.now() });
+  list.unshift({ name: p.name, title: p.title, gallery: p.gallery, center: p.center, size_m: p.size_m, shape: p.shape || null, thumb: p.thumb, t: Date.now() });
   savePlaces(list.slice(0, 40));
 }
 const allPacks = () => (STATIC ? [...localPlaces(), ...state.packs] : state.packs);
@@ -1725,12 +1732,15 @@ async function generate(p) {
 function shareURL(p, style, shot = p.shot) {
   const u = new URL(location.href.split('?')[0].split('#')[0]);
   u.search = new URLSearchParams({ lon: p.center.lon.toFixed(5), lat: p.center.lat.toFixed(5), size: (p.size_m / 1000).toFixed(1), ...(style ? { style } : {}) });
-  if (editionArgs(p)) {
+  const edition = editionArgs(p);
+  if (edition || galleryAt(p)) {
     u.searchParams.set('lon',p.center.lon);
     u.searchParams.set('lat',p.center.lat);
+    u.searchParams.set('title',p.title || '');
+  }
+  if (edition) {
     u.searchParams.set('landmark',p.landmark);
     if (p.original) u.searchParams.set('original','1');
-    u.searchParams.set('title',p.title || '');
   }
   if (shot) u.hash = shot;
   if (p.shape) {
@@ -1779,11 +1789,17 @@ function fromShareLink() {
   hash.delete('shape'); hash.delete('ring');
   const shot = hash.get('v') === '1' && hash.toString().length < 2048 ? hash.toString() : '';
   const landmark = q.getAll('landmark').length === 1 ? q.get('landmark') : null;
-  const edition = editionArgs({landmark,shape,local:true,center:{lon,lat},size_m:Math.round(clamped*1000)})
-    ? {landmark,original:q.get('original')==='1'} : {};
-  const hit = !edition.landmark && !shape && packFor(state);
+  const place = { shape, shot, title, center:{lon,lat}, size_m:Math.round(clamped*1000), local:true };
+  const edition = editionArgs({...place,landmark}) ? {landmark,original:q.get('original')==='1'} : {};
+  const gallery = edition.landmark || galleryAt(place) || undefined;
+  const hit = !gallery && !shape && packFor(state);
   if (hit) openPack({ ...hit, shot });
-  else generate({ name: placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll), shape, shot, ...edition, title: state.title || '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
+  else {
+    // The normal key rounds to four decimals. Even a floating-point
+    // equality check on hits cannot prevent overwriting a nearby entry.
+    const name = placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll) + (gallery ? '_gallery_'+gallery : '');
+    generate({ ...place, ...edition, name, gallery });
+  }
   return true;
 }
 
