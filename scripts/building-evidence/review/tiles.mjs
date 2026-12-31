@@ -4,7 +4,7 @@ import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import {readFileSync} from 'node:fs';
 import {centroid,tmerc} from '../../../web/gen/geom.js';
-function source(path){
+export function source(path){
   const bytes=readFileSync(path);
   return new PMTiles({getKey:()=>path,getBytes:async(i,n)=>({data:Uint8Array.from(bytes.subarray(i,i+n)).buffer})});
 }

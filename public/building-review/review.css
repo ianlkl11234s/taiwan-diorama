@@ -59,6 +59,18 @@ header{padding:12px 0}.heading{margin:21px 0 16px}h1{font-size:clamp(22px,6.7vw,
 article{margin-top:15px}.tag{font-size:10px}#places button{flex-direction:column;gap:4px}#places img{width:100%}
 }
 
-.roofs{border-top:1px solid var(--line);padding:22px 0;font-size:15px;line-height:1.75}
-.roofs p{max-width:52em;margin:.4rem 0}
-.roofs a{display:inline-block;padding:.4rem 0}
+aside.roofs{border-top:1px solid var(--line);padding:22px 0;font-size:15px;line-height:1.75}
+aside.roofs p{max-width:52em;margin:.4rem 0}
+aside.roofs a{display:inline-block;padding:.4rem 0}
+#chapters{display:flex;gap:20px;white-space:nowrap}
+#chapters a{padding:6px 1px;text-decoration:none;border-bottom:2px solid transparent}
+#chapters a[aria-current=true]{color:var(--red);border-color:currentColor;font-weight:700}
+#chapters small{display:inline;font:12px system-ui;color:inherit}
+#live:not([hidden]){display:inline-block;margin:0 0 1em;color:var(--red);font-weight:600}
+#places.roofs{grid-template-columns:repeat(3,1fr)}
+#stage{scroll-margin-top:12px}
+@media(max-width:900px){
+.heading{flex-direction:column;align-items:start;gap:10px}
+#places.roofs{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:540px){#places button{font-size:14px}}
