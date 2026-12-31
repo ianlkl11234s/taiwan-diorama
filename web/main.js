@@ -1,3 +1,4 @@
+import { previewAt } from './places/landmark-studio/edition.js';
 import { createAir, airProfile, airState } from './air.js';
 import { solarClock, artHour } from './solar-clock.js';
 import { solarDirection } from './solar.js';
@@ -77,6 +78,9 @@ import { FORMATS, writeText, inspect, widen, drawMark, included } from './print.
 const qParams = new URLSearchParams(location.search);
 // 分享僅還原展示設定，資料來源、效能偏好、下載與權限均不由網址控制。
 const shot = new URLSearchParams(location.hash.slice(1));
+if (qParams.has('landmark') && qParams.get('original') !== '1') {
+  for (const key of [...shot.keys()]) if (!['v','cam','time','solar'].includes(key)) shot.delete(key);
+}
 const shared = shot.get('v') === '1';
 const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','walkChk','hikingChk','railChk','tracksChk','detailsChk','roadChk','cityMotion',
   'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk','festiveChk'];
@@ -131,6 +135,13 @@ const [hBuf, blds, tBuf, water, roads, landuse, feats, pois] = genPack
     getJSON(meta.features?.file, { elevated: [], tanks: [], bridges: [] }),
     getJSON(meta.poi?.file, []),
   ]);
+// Validate before changing any part of the Worker's cloned data.
+const galleryId = qParams.getAll('landmark').length === 1 ? qParams.get('landmark') : null;
+const preview = genPack && previewAt(galleryId, meta);
+const galleryReview = preview && qParams.get('original') !== '1'
+  ? await import('./places/landmark-studio/admission.js').then(m => m.admit(galleryId, genPack))
+      .catch(() => null)
+  : null;
 // Only the reviewed 1.4 km square frames can match. Never edit the source pack.
 const reviewedRoofs = genPack && !meta.clip && meta.size_m===1400 && qParams.get('approvedRoofs') !== '0'
   ? await import('../scripts/building-evidence/release/approved.js')
@@ -293,9 +304,13 @@ const curbAt = (() => {
 })();
 cutRoads(surf, groundTex.userData.image, curbAt);
 await dropBuried(blds,feats,{project:P_PROJ.fwd,half}).catch(()=>0);
-const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta})
+const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta,galleryReview})
   .catch(error=>{console.warn('精選地點載入失敗，保留一般街區',error);return null;});
 if (placePlan) trees=placePlan.grade(trees);
+// Gallery replacements omit the source building from the picker and POI
+// counts. Return to the original scene to use the full editing tools.
+const galleryOnly = !!placePlan?.roofSeeds;
+if (galleryOnly) document.body.classList.add('clean');
 
 for (const ck of meta.checks || []) {
   const z = grid.bicubic(ck.x, ck.y) + BASE;
@@ -367,7 +382,7 @@ controls.enablePan = true;
 controls.panSpeed = 1.05;
 controls.screenSpacePanning = false;          // 沿水平地平面平移（像在桌上滑動實體模型）
 controls.zoomToCursor = true;                 // 滾輪／捏合朝游標所在位置精準縮放
-controls.minDistance = 0.28 * KS;
+controls.minDistance = preview ? 0.015 : 0.28 * KS;
 controls.maxDistance = 12 * Math.max(1, 0.85 / camera.aspect);
 controls.maxTargetRadius = half * S * 1.35;   // 防止平移過遠把模型移出畫面
 controls.maxPolarAngle = THREE.MathUtils.degToRad(86);
@@ -3450,11 +3465,11 @@ function pickPinAtClient(clientX, clientY) {
 
 // 區分拖曳旋轉與點擊選棟（位移 < 5 px 才視為點擊）；未拖曳時移動游標即時顯示 POI／地標資訊
 let downXY = null;
-canvas.addEventListener('pointerdown', (e) => { downXY = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey ? [e.clientX, e.clientY] : null; hideTooltip(); });
+canvas.addEventListener('pointerdown', (e) => { downXY = !galleryOnly && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey ? [e.clientX, e.clientY] : null; hideTooltip(); });
 canvas.addEventListener('pointerleave', hideTooltip);
 canvas.addEventListener('pointercancel', () => { downXY = null; hideTooltip(); });
 canvas.addEventListener('pointermove', (e) => {
-  if (!$('hoverInfo').checked || e.buttons || e.pointerType === 'touch' || downXY) { hideTooltip(); return; }
+  if (galleryOnly || !$('hoverInfo').checked || e.buttons || e.pointerType === 'touch' || downXY) { hideTooltip(); return; }
   const now = performance.now();
   if (now - lastHoverMs < 28) return;
   lastHoverMs = now;
@@ -5108,7 +5123,7 @@ async function syncTransit() {
     try {
       const { makeTransit } = await import('./transit.js');
       const built = carPick;
-      transitLayer = await makeTransit({ carStyle:built, lightPlan, signClock, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      transitLayer = await makeTransit({ roofSeeds:placePlan?.roofSeeds, carStyle:built, lightPlan, signClock, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
       if (carPick!==built) transitLayer.setCars(carPick);   // 載入期間換過車款
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
@@ -6342,7 +6357,7 @@ if (naturePart || profile.kind === 'urban') {
 }
 if (reviewed.length) $('themePanel').after($('reviewRow'));
 // 山城的屋頂色系只有都市主題看得到，範圍內有判讀過的聚落就用它開場。
-const initStyle = qParams.get('style') || (momentId || (automatic && towns.length) ? 'city' : automatic ? profile.style : 'white');
+const initStyle = galleryOnly ? 'city' : qParams.get('style') || (momentId || (automatic && towns.length) ? 'city' : automatic ? profile.style : 'white');
 const stInit = STYLES.find((s) => s.id === themeId(initStyle)) || STYLES[0];
 // setStyle 會套用光照。先同步時鐘，避免在主題就緒前多烘焙一次白模地面投影。
 setTime(qParams.get('time') !== null ? +qParams.get('time') : (stInit.defaultTime ?? 0.40));

@@ -250,6 +250,13 @@
   #curtain #relief { pointer-events: auto; }
   #curtain b { font: 500 24px var(--display); letter-spacing: .18em; }
   #curtain small { font-size: 12px; letter-spacing: .3em; color: var(--ink-soft); }
+  #landmarkCompare { display:none; right:24px; top:74px; z-index:5; gap:6px; align-items:center }
+  body.viewing.loaded #landmarkCompare:not([hidden]) { display:flex }
+  #landmarkCompare .pill { display:flex; align-items:center; text-decoration:none; min-height:38px; border-radius:6px }
+  @media(max-width:700px) {
+    #landmarkCompare { left:12px; right:auto; top:94px }
+    #landmarkCompare .pill { min-height:44px }
+  }
   #nav { top: 24px; right: 24px; display: none; gap: 8px; z-index: 6; }
   body.viewing #nav { display: flex; }
   .layout-study #nav { gap:6px; }
@@ -494,6 +501,17 @@
 </div>
 
 <div id="curtain" class="ui"><b id="cTitle"></b><small>模型載入中</small></div>
+<nav id="landmarkCompare" class="ui" aria-label="地標預覽" hidden>
+  <a class="pill" href="../landmarks/">← 圖鑑</a>
+  <select class="pill" aria-label="地標日照時間" title="切換臺灣當地日照時間">
+    <option value="" disabled>日照</option>
+    <option value="360">06:00</option>
+    <option value="720">12:00</option>
+    <option value="1050">17:30</option>
+    <option value="1230">20:30</option>
+  </select>
+  <button class="pill" type="button">看原版街區</button>
+</nav>
 <nav id="nav" class="ui">
   <button class="pill fold" id="toSwitch">換地點</button>
   <button class="pill fold static-only" id="saveView" title="在這台裝置收藏目前畫面">收藏畫面</button>

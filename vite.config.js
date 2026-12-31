@@ -13,6 +13,7 @@ const COPY = [
   'art',                              // 非商業放映室，使用相對路徑
   '_headers',                         // Cloudflare Workers 靜態資產快取與安全標頭
   'index.html',                       // 根目錄轉址到 web/
+  'web/places/landmark-studio/reviewed.js', // 與地標圖鑑共用的預覽清單
   'web/gate.js',                      // 桌機門口（一般 script，最先執行）
   'web/backend.json',
   'web/landmarks.json',
