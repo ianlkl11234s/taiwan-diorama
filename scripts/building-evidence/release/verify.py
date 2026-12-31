@@ -62,6 +62,7 @@ def verify(captures=False):
     reviewed=set()
     targets=set()
     tags={}
+    cameras={}
     ids=set()
     count=0
     for source in sorted(DOC.glob('hills-*.jsonl')):
@@ -79,6 +80,7 @@ def verify(captures=False):
             require(key not in reviewed and proof['note'].strip() and not row['landmark'],key)
             reviewed.add(key)
             tags[key]=row['tag']
+            cameras[key]={n:s['camera'] for n,s in row['captures'].items()}
             if key in additions:
                 case=additions[key]
                 wall,=[w for w in row['walls'] if w['id']==case['id'] and w['bid']==case['bid']]
@@ -169,12 +171,16 @@ def verify(captures=False):
         for frame,sha in packs.items():
             require(digest(WORK/'road-pack'/f'{frame}.json')==sha,frame)
     require(not {k for k,i,b in blocked}&{n[:4] for n in record['exhibit']},'Check published wall holds')
-    for key,check in json.loads((DOC/'guard-review.json').read_text()).items():
+    guards=json.loads((DOC/'guard-review.json').read_text())
+    require({key for key,_,_ in blocked} <= guards.keys(),'Missing replay, run guard_review.py')
+    for key,check in guards.items():
         require(tags[key]==check['tag'] and check['note'].strip(),key)
         require(sorted(check['guard'])==sorted([i,b] for k,i,b in blocked if k==key),key)
         names={'top','angle','detail'}|{'wall-'+str(b) for i,b in check['guard']}
         require(set(check['shots'])==names and set(check['images'])=={
             name+'-'+side+'.png' for name in names for side in ('before','after')},key)
+        if check['guard']:
+            require(all(check['shots'][n]['camera']==cameras[key][n] for n in names),key)
         if captures:
             require(digest(WORK/'relief'/key/'checkpoint.json')==check['parent'],key)
             images(WORK/'guarded'/key,check['images'])

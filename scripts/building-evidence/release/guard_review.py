@@ -31,7 +31,8 @@ def replay_proof(key, expected):
     if (sorted(cp['guard']) != sorted(expected) or cp['parent'] != digest(parent)
             or src['tag'] != cp['tag'] or src['landmark'] or src['site']['name'] != key
             or set(cp['shots']) != labels or set(cp['images']) != files
-            or any(cp['shots'][k]['pose'] != src['shots'][k]['pose'] for k in labels)):
+            or any(cp['shots'][k][field] != src['shots'][k][field]
+                   for k in labels for field in ('pose','camera'))):
         raise ValueError('Check guarded replay '+key)
     images(folder, cp['images'])
     return cp

@@ -60,3 +60,17 @@ class RoadReview(unittest.TestCase):
             result = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('Use only unrecorded blocked frames', result.stderr)
+
+    def test_uniform_wall_retry_keeps_the_target_and_records_both_poses(self):
+        frames = {r['site']['name']: r for r in map(
+            json.loads, (DOC / 'hills-7.jsonl').read_text().splitlines())}
+        retry = frames['f228']['review']['retry']['wall-3096']
+        self.assertEqual(retry['rejected'][0][3:5], retry['selected'][3:5])
+        self.assertEqual(retry['selected'][1:3], [7, 2.2])
+
+    def test_foot_diagnostic_is_not_a_visual_approval(self):
+        record = json.loads((DOC / 'contact-review.json').read_text())['f327']
+        self.assertAlmostEqual(record['probe']['clearance'], .156, places=3)
+        self.assertEqual(record['probe']['samples'], 1101)
+        for i in range(4):
+            self.assertEqual(record['shots'][f'foot-{i}']['changed'], 0)
