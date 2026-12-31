@@ -27,7 +27,7 @@ h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 
 @media(max-width:580px){.switch{gap:.64rem}header a{letter-spacing:.08em}h1{font-size:1.5rem}.links a{padding-block:.55rem}}
 </style>
 <main>
-<header><a href="../web/">某處　SOMEWHERE</a><div><a href="#archive">作品選集 ↓</a></div></header>
+<header><a href="../web/">某處　SOMEWHERE</a><div><a href="sky/">雲過某處 ↗</a>　<a href="#archive">作品選集 ↓</a></div></header>
 <div class="line intro" id="film"><div><p>臺南中西區　／　04:00 — 翌日 04:00</p><h1>人走了以後，光還在</h1></div>
 <div class="switch"><button data-film="pair" aria-pressed="true">同步對照</button><button data-film="city">保留建築</button><button data-film="light">只看光跡</button></div></div>
 <video src="pair.mp4" poster="pair.jpg" controls playsinline preload="metadata" muted aria-label="台南中西區人流與餘光，無聲影片"></video>
@@ -71,6 +71,7 @@ function change(id){
 btns.forEach(b=>b.onclick=()=>change(b.dataset.film))
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{playhead=Number(b.dataset.t);playing=true;v.currentTime=playhead;v.play().catch(()=>{})})
 const works=[
+['sky/fire','雲過某處','從日月潭晨光、九份雨歇到淡水河口與晚燈。',['互動光景','sky/'],['薄暮','sky/#blue']],
 ['Estuary','河的另一個時辰','淡水、信義與高雄港的時間切片。',['互動展間','Somewhere-Time.html'],['影片','River-Time.mp4'],['下載','River-Time.mp4']],
 ['Vigil-still','留一個位置','在淡水的街巷之間，看人群聚集與散去。',['互動展間','Somewhere-Time.html#vigil'],['影片','Vigil.mp4'],['下載','Vigil.mp4']],
 ['The-River-Remembers','岸先天亮','渡船劃開水面，河裡的夜色逐漸消失。',['雙片展間','Somewhere-Tide.html'],['天亮以前','Before-the-First-Light.mp4'],['河還記得','The-River-Remembers.mp4']],
