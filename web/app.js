@@ -1189,23 +1189,78 @@ function savedViews() {
 }
 function updateViews(list) {
   try { localStorage.setItem(savedKey, JSON.stringify(list)); }
-  catch { hint('瀏覽器無法儲存收藏，仍可複製分享連結。'); return false; }
+  catch {
+    // 空間不足時只略過新縮圖，保留既有收藏。
+    if (list[0]?.thumb) {
+      const [first,...older]=list;
+      try {
+        localStorage.setItem(savedKey,JSON.stringify([{...first,thumb:undefined},...older]));
+        renderViews(); return true;
+      } catch { /* 私密瀏覽或配額不足 */ }
+    }
+    hint('瀏覽器無法儲存收藏，仍可複製分享連結。'); return false;
+  }
   renderViews();
   return true;
 }
+function savedLink(a,link) {
+  a.href=link;
+  // 同地點改鏡頭只改了 hash，瀏覽器預設不會重新初始化檢視器。
+  a.onclick=e=>{
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.search!==location.search) return;
+    e.preventDefault();
+    history.pushState(null,'',link);
+    location.reload();
+  };
+}
+function openGallery() {
+  const dialog=$('artGallery'), grid=$('galleryGrid');
+  grid.replaceChildren();
+  const views=savedViews();
+  $('galleryCount').textContent=views.length+' 件作品　／　本機收藏';
+  for (const [i,v] of views.entries()) {
+    const a=document.createElement('a');
+    savedLink(a,v.link);
+    const info=v.art;
+    if (v.thumb?.startsWith?.('data:image/jpeg;base64,')) {
+      const img=document.createElement('img');
+      img.alt=info?.title || v.label;
+      img.src=v.thumb;
+      a.append(img);
+    }
+    const add=(tag,text)=>{
+      const item=document.createElement(tag);
+      item.textContent=text;
+      a.append(item);
+    };
+    add('small',[String(views.length-i).padStart(2,'0'),info?.label,info?.edition,info?.time].filter(Boolean).join('　'));
+    add('h3',info?.title || v.label);
+    if (info) {
+      add('small',info.coords);
+      add('p',info.essay);
+    }
+    grid.append(a);
+  }
+  dialog.showModal();
+}
+$('openGallery').onclick=openGallery;
 function renderViews() {
   const list = savedViews();
+  $('openGallery').hidden=!list.length;
   for (const target of [$('savedMap'), $('savedViewer')]) {
     target.replaceChildren();
     if (!list.length) continue;
     const heading = document.createElement('div');
     heading.className = 'sec-t';
     heading.textContent = '我的畫面 · 本機';
+    const gallery=document.createElement('button');
+    gallery.type='button'; gallery.textContent='展覽模式'; gallery.onclick=openGallery;
+    heading.append('　',gallery);
     target.append(heading);
     for (const view of list) {
       const row = document.createElement('div'), a = document.createElement('a'), del = document.createElement('button');
       row.className = 'saved-row';
-      a.href = view.link;
+      savedLink(a,view.link);
       a.textContent = view.label;
       del.textContent = '×';
       del.setAttribute('aria-label', '移除收藏 ' + view.label);
@@ -1219,10 +1274,13 @@ $('saveView').onclick = () => {
   const p = state.current, viewer = $('viewer').contentWindow.__diorama;
   if (!p || !viewer?.ready) return hint('模型就緒後即可收藏畫面。');
   const url = new URL(shareURL(p,viewer.style(),viewer.snapshot()));
+  if (p.title) url.searchParams.set('title',p.title);
   const link = url.search + url.hash;
   const label = (p.title || p.name) + ' · ' + new Date().toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const list = savedViews().filter(v => v.link !== link);
-  if (updateViews([{link,label}, ...list])) { measure('save_scene'); hint('已存到這台裝置，可在「換地點」找到我的畫面。'); }
+  const view={link,label,art:viewer.artInfo?.()};
+  try { view.thumb=viewer.artThumb?.(); } catch { /* 畫布不可讀時仍收藏鏡頭。 */ }
+  if (updateViews([view,...list])) { measure('save_scene'); hint('已存到這台裝置，可在「換地點」找到我的畫面。'); }
 };
 renderViews();
 function shelfItem(p) {
@@ -1863,7 +1921,7 @@ $('toSwitch').onclick = () => {
 const viewerUI = () => { try { return $('viewer').contentWindow.__ui; } catch { return null; } };
 // 右上角收合：只留一顆方形小鈕（記在 localStorage）
 function setNavFolded(f) {
-  for (const id of ['toSwitch', 'saveView', 'share', 'switcher']) $(id).classList.toggle('folded', f);
+  for (const id of ['toSwitch', 'saveView', 'openGallery', 'share', 'switcher']) $(id).classList.toggle('folded', f);
   $('navFold').textContent = f ? '＋' : '－';
   $('navFold').title = f ? '展開：換地點、收藏、分享' : '收合右上角';
   localStorage.setItem('diorama.navFolded', f ? '1' : '');

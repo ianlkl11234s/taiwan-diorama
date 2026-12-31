@@ -137,5 +137,5 @@ export function sceneProfile({ meta = {}, blds = [], landuse = [], water = [], t
   const [label, defaultStyle] = kindInfo[kind];
   const style = kind==='mixed' && meta.satellite?.valid &&
     (density>=30 || farmArea>extent*.03 || meta.pondPlain?.area>extent*.1) ? 'city' : defaultStyle;
-  return { kind, label, style, view: { az, el, dist: distance * scale, target: [x / 1000, targetHeight, -y / 1000] } };
+  return { kind, label, style, seaCover:terrain.seaCover, seaAz:terrain.seaAz, view: { az, el, dist: distance * scale, target: [x / 1000, targetHeight, -y / 1000] } };
 }

@@ -158,6 +158,14 @@
   }
   .exp-item:hover:not(:disabled) .exp-tag { color: var(--ink); border-color: var(--ink-soft); }
   #hikingPanel { font-size:12px; line-height:1.6 }
+  #artPanel .seg { display:flex; margin-bottom:7px }
+  #artPanel .seg button { flex:1; text-align:center }
+  #artPanel .seg button + button { border-left:1px solid var(--line) }
+  #artPanel .seg button:hover, #artPanel .seg button:focus-visible { background:var(--chip) }
+  #artPanel #artBack { min-height:32px; border:1px solid var(--line); border-radius:var(--r); margin-top:5px; font-size:12px }
+  #artPanel #artCaption:not(:empty) { display:block; margin:6px 0; font-size:12px; line-height:1.6 }
+  #artSpacing label { display:flex; gap:8px; align-items:center; font-size:12px; margin:6px 0 }
+  #artSpacing input { flex:1; min-width:0 }
   #askShot { display:flex; gap:4px; margin-top:4px; }
   #askShot input { flex:1; min-width:0; min-height:30px; padding:4px 8px; border:1px solid var(--line); border-radius:var(--r); background:var(--chip); color:var(--ink); font:inherit; font-size:12px; }
   #askShot button, #ownView { min-height:30px; padding:4px 10px; border:1px solid var(--line); border-radius:var(--r); background:var(--chip); color:var(--ink); font:inherit; font-size:12px; cursor:pointer; }
@@ -284,6 +292,20 @@
       <button id="ownView" type="button" hidden>回到我的視角</button>
       <small id="shotReason" role="status" hidden></small>
     </div>
+    <details class="drawer" id="artPanel">
+      <summary>藝術構圖與地形標本</summary>
+      <div class="grp">
+        <div class="seg"><button id="artAuto">自動全景</button><button id="artDetail">走近取景</button></div>
+        <select id="artBase" aria-label="地形標本材質">
+          <option value="off">原始地景</option><option value="contour">等高紙雕</option>
+          <option value="wood">木雕</option><option value="acrylic">半透壓克力</option>
+          <option value="strata">地質分層</option><option value="float">懸浮地景</option><option value="puzzle">拼圖標本</option>
+        </select>
+        <div id="artSpacing" hidden><label>層間距 <input type="range" id="artGap" value="2" min="0" max="100"></label></div>
+        <small id="artCaption" role="status"></small>
+        <button id="artBack" hidden>回到構圖前</button>
+      </div>
+    </details>
     <details class="drawer" id="themePanel">
       <summary>主題與建物顯色 <strong id="themeName" aria-live="polite"></strong></summary>
       <div class="grp">

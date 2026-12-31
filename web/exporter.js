@@ -252,3 +252,12 @@ export function exportGLB({ terrain, walls, buildings, waterMesh, waterWall, sea
     );
   });
 }
+
+// 每層、每片保留獨立 Mesh。GLB 帶出材質底色，程序木紋只在網頁著色。
+export async function exportSpecimen(group,meta) {
+  const copy=group.clone();
+  copy.children.forEach((m,i)=>{ m.name='slice_'+String(i).padStart(3,'0'); });
+  const binary=await new GLTFExporter().parseAsync(copy,{binary:true});
+  triggerDownload(new Blob([binary],{type:'model/gltf-binary'}),safeName(meta.title)+'_'+group.name+'.glb');
+  return {bytes:binary.byteLength};
+}

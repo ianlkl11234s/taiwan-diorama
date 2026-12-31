@@ -67,9 +67,11 @@ import { installFilm, FILM_GLSL, filmOn, sunTint, haze, untone } from './film.js
 import { loadCampuses, settleCampus, campusTrees, paintCampus } from './campuses.js';
 import { fitRoads, fitDecks, clearStreets } from './road-widths.js';
 import { createReplay, covers, describe, stamp } from './replay.js';
-import { composeShots, parseShotRequest } from './compose.js';
+import { describeLand, curate } from './collection.js';
+import { sliceLand, specimen, editions } from './terrain-art.js';
+import { composeShots, parseShotRequest, fitWhole } from './compose.js';
 import { createTrafficOverlay, outsideFestival } from './traffic.js';
-import { exportPosterPNG, exportSTL, exportGLB, credits, triggerDownload, safeName } from './exporter.js';
+import { exportPosterPNG, exportSTL, exportGLB, exportSpecimen, credits, triggerDownload, safeName } from './exporter.js';
 import { FORMATS, writeText, inspect, widen, drawMark, included } from './print.js';
 
 const qParams = new URLSearchParams(location.search);
@@ -397,11 +399,13 @@ const VIEWS = {
   const tall = 1 + Math.max(0, ((meta.height.max_m - (meta.base_m || 0)) * DEFAULT_EXAG - 300) / 1000) * 0.6;
   for (const k of ['hero', 'close', 'float', 'low']) { VIEWS[k].dist *= KS * tall; VIEWS[k].target = VIEWS[k].target.map((v) => v * KS); }
 }
+let artFramed=false;
 const frameColors = { oak: '#d5ac77', walnut: '#88512e', black: '#322d2b' };
 let frameType = 'off', lightMode = 'soft', focal = 0, stand;
 const lensScale = () => Math.tan(THREE.MathUtils.degToRad(16)) / Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
 function setView(name) {
   if (name!=='film' && $('cameraFilm').checked) releaseCamera();
+  if (name!=='composed') artFramed=false;
   const v = VIEWS[name];
   const az = THREE.MathUtils.degToRad(v.az), el = THREE.MathUtils.degToRad(v.el);
   const dist = v.dist * lensScale() * Math.max(1, 0.85 / camera.aspect);
@@ -5253,6 +5257,7 @@ function frameShot(index, setClock = true) {
 }
 function applyShot(shot, index, setClock) {
   ownView ||= currentView();
+  artFramed=false;
   const a = THREE.MathUtils.degToRad(shot.az), shift = shot.distance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dockSpace() / innerHeight;
   VIEWS.composed = { az: shot.az, el: shot.el, dist: shot.distance / (lensScale() * Math.max(1, 0.85 / camera.aspect)),
     target: [shot.target[0] + Math.cos(a) * shift, shot.target[1] * exag, shot.target[2] + Math.sin(a) * shift] };
@@ -5265,6 +5270,156 @@ function applyShot(shot, index, setClock) {
   $('ownView').hidden = !ownView;   // 第一眼的自動鏡位沒有「我的視角」可回
   return shot;
 }
+// 作品模式保留一般模型；切片是一組獨立、可卸載的展示幾何。
+let sculpture=null, slices=null, preArt=null, beforeBase=null, artMode='';
+// 候選的陰影採用同一日期的日照，重選時不受上一張作品的時鐘影響。
+let artSet, artKey;
+function artCandidates() {
+  const aspect=Math.max(.3,(innerWidth-dockSpace())/innerHeight);
+  const key=[aspect,exag,camera.fov,solarDial.date].join();
+  if (artKey!==key) {
+    const input=shotInput(aspect,false);
+    input.time=.4;
+    input.sunAt=t=>solarDial.at((6+15*t)/24);
+    artSet=composeShots(input);
+    artKey=key;
+  }
+  return artSet;
+}
+const landInfo=()=>describeLand(profile,meta,blds);
+function artInfo() {
+  const {label,essay,coords,kind}=landInfo();
+  const id=$('artBase').value;
+  const minute=Math.round(tTimeTarget*1440)%1440;
+  const time=solarDial.active ? solarDial.date+' '+[Math.floor(minute/60),minute%60].map(x=>String(x).padStart(2,'0')).join(':') : '';
+  return {title:meta.title || label,kind,label,essay,coords,time,edition:editions[id]||'',mode:artMode,
+    count:sculpture?slices.layers.length:0,step:sculpture?slices.step:0};
+}
+function artThumb() {
+  renderMain();
+  const c=document.createElement('canvas'), src=renderer.domElement;
+  c.width=360; c.height=Math.min(480,Math.round(360*src.height/src.width));
+  c.getContext('2d').drawImage(src,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.8);
+}
+function setArtPalette(value) {
+  if (districtPaint.palette===value) return;
+  districtPaint.palette=value;
+  paintDistrict(bldGeo,blds,districtPaint);
+  dirty=true;
+}
+function rememberArt() {
+  preArt ||= { ...currentView(), style:current.id, palette:districtPaint.palette, mode:exprMode,
+    solar:solarDial.active && solarDial.date, weather:weather.mode(), glass:shellTarget>0,
+    cloud:weather.uniforms.uCloud.value, replay:replay.active && [replayId,replay.date],
+    frame:frameType, light:lightMode, focal, float:floatOn };
+  $('artBack').hidden=false;
+}
+function returnArt() {
+  const state=preArt;
+  if (!state) return;
+  setArtBase('off');
+  artMode=''; artFramed=false; preArt=null; framed=null; ownView=null;
+  if (solarDial.active && !state.solar) solarDial.switchMode(false);
+  setStyle(state.style); setMode(state.mode); setArtPalette(state.palette);
+  configureStudio(state.frame,state.light,state.focal);
+  if (state.solar) solarDial.set(state.solar,Math.min(1439.999,state.time*1440));
+  else setTime(state.time,true);
+  if (state.replay) openReplay(...state.replay);
+  else if (state.weather==='satellite') {
+    weather.applySatelliteObservation({sceneCloudStrength:state.cloud},true);
+    satStatus.hidden=false; satStatus.textContent='保留構圖前的雲影強度。'; syncCloudLight();
+  } else setWeather(state.weather,true);
+  setGlass(state.glass,true); setFocus(state.focus);
+  if (state.float!==floatOn) $('floatChk').click();
+  camera.position.fromArray(state.cam); controls.target.fromArray(state.cam,3); controls.update();
+  $('artBack').hidden=$('ownView').hidden=$('shotReason').hidden=true;
+  $('artCaption').textContent=''; dirty=true; wakeFrame();
+}
+function artwork(close=false) {
+  rememberArt(); exitMovie(); closeSatellite(); if (replay.active) closeReplay();
+  if (sculpture) setArtBase('off');
+  configureStudio('off','sun',0);
+  setStyle('city'); setMode('style'); setGlass(false,true); setWeather('clear',true);
+  const land=landInfo(), date=solarDial.date;
+  setArtPalette(land.palette);
+  const choice=curate(artCandidates(),land,meta.center,date,close);
+  if (!choice) { returnArt(); return null; }
+  solarDial.set(date,choice.minute);
+  applyShot(choice.shot,0,false);
+  artMode=choice.shot.intent==='whole'?'whole':'detail'; artFramed=true;
+  framed=null; $('shotReason').hidden=$('ownView').hidden=true;
+  const info=artInfo();
+  $('artCaption').textContent=[info.label,shotName(choice.shot),info.time.slice(-5),land.palette==='memory'?'暖褐':land.palette==='original'?'原色':'柔彩'].join(' · ');
+  wakeFrame();
+  return {...info,az:choice.shot.az,el:choice.shot.el};
+}
+function frameSpecimen() {
+  const box=new THREE.Box3().setFromObject(sculpture), hull=[];
+  for (const x of [box.min.x,box.max.x]) for (const y of [box.min.y,box.max.y])
+    for (const z of [box.min.z,box.max.z]) hull.push(x,y,z);
+  const centre=box.getCenter(new THREE.Vector3()).toArray();
+  const az=profile.view.az, el=36;
+  const view=fitWhole({hull,centre,half},az,el,camera.fov,Math.max(.3,(innerWidth-dockSpace())/innerHeight),.015);
+  applyShot({az,el,target:[view.T[0],view.T[1]/exag,view.T[2]],distance:view.D,focus:'off',intent:'whole',reason:''},0,false);
+  $('shotReason').hidden=$('ownView').hidden=true; framed=null; artFramed=true;
+}
+function setArtBase(id,spread,restore=false) {
+  if (id!=='off' && !Object.hasOwn(editions,id)) return;
+  spread=Number.isFinite(spread) ? Math.min(1,Math.max(0,spread)) : id==='float' ? .65 : id==='puzzle' ? .24 : .02;
+  let next=null;
+  if (id!=='off') {
+    try {
+      slices ||= sliceLand(half,(x,y)=>Math.max(SEA??-Infinity,sampleE(surf.E,half,surf.N,x,y)),clipRing);
+      next=specimen(slices,id,spread);
+    } catch (e) {
+      $('artCaption').textContent='這個範圍無法切片，請試較大的範圍。';
+      $('artBase').value=sculpture?.name||'off'; console.warn(e); return;
+    }
+    if (!sculpture) {
+      if (!restore) rememberArt();
+      beforeBase={...currentView(), solar:solarDial.active && solarDial.date, frame:frameType, light:lightMode, focal, float:floatOn};
+      if (!restore) {
+        exitMovie(); if (replay.active) closeReplay();
+        configureStudio('off','sun',0);
+        if (floatOn) $('floatChk').click();
+        solarDial.set(solarDial.date, 9*60+15);
+      }
+    }
+  }
+  if (sculpture) {
+    scene.remove(sculpture);
+    const materials=new Set();
+    for (const part of sculpture.children) { part.geometry.dispose(); materials.add(part.material); }
+    for (const mat of materials) mat.dispose();
+  }
+  sculpture=next; model.visible=solid.visible=!next;
+  $('artBase').value=id; $('artSpacing').hidden=!next;
+  $('artGap').value=Math.round(spread*100);
+  $('expStl').disabled=!!next;
+  if (next) {
+    next.name=id; scene.add(next); ground.position.y=-floorY;
+    frameSpecimen();
+    const note=slices.layers.length===1?'地勢平坦，保留單片':slices.layers.length+' 層 · 每層 '+slices.step.toFixed(1)+' m';
+    $('artCaption').textContent=note+' · 垂直比例已調整'+(id==='strata'?' · 色帶僅為示意':'');
+  } else if (beforeBase) {
+    const s=beforeBase; beforeBase=null; ground.position.y=0;
+    configureStudio(s.frame,s.light,s.focal);
+    if (s.solar) solarDial.set(s.solar,Math.min(1439.999,s.time*1440));
+    else { solarDial.switchMode(false); setTime(s.time,true); }
+    if (s.float!==floatOn) $('floatChk').click();
+    camera.position.fromArray(s.cam); controls.target.fromArray(s.cam,3); controls.update();
+    setFocus(s.focus); $('artCaption').textContent=''; artFramed=false;
+  }
+  dirty=true; wakeFrame(); return artInfo();
+}
+$('artAuto').onclick=()=>artwork();
+$('artDetail').onclick=()=>artwork(true);
+$('artBack').onclick=returnArt;
+$('artBase').onchange=e=>setArtBase(e.target.value);
+$('artGap').onchange=e=>setArtBase($('artBase').value,+e.target.value/100);
+controls.addEventListener('start',()=>{artFramed=false;});
+
 // 一句話取景：離線查表，只從已檢查過遮擋的候選裡挑；讀不懂的部分寫出來，不硬湊。
 function askShot(text) {
   let set = autoShots(), r = parseShotRequest(text, { ...set, sunAt: styleSun, sea: SEA });
@@ -5296,7 +5451,16 @@ function listShots() {
 $('composition').addEventListener('pointerdown', listShots); $('composition').addEventListener('focus', listShots);
 // 拖拉視窗時不逐格重算（一次要 0.15–0.45 秒），停手後才依新畫幅重新取景。
 let reframeTimer = null;
-addEventListener('resize', () => { clearTimeout(reframeTimer); if (framed) reframeTimer = setTimeout(() => { if (framed) { const own = ownView; frameShot(framed.index, false); ownView = own; $('ownView').hidden = !own; wakeFrame(); } }, 180); });
+addEventListener('resize', () => { clearTimeout(reframeTimer);
+  if (artFramed) reframeTimer=setTimeout(()=>{
+    if (!artFramed) return;
+    if (sculpture) frameSpecimen();
+    else if (artMode) {
+      const pick=curate(artCandidates(),landInfo(),meta.center,solarDial.date,artMode==='detail');
+      if (pick) { applyShot(pick.shot,0,false); artFramed=true; framed=null; $('shotReason').hidden=$('ownView').hidden=true; }
+    }
+  },180);
+  else if (framed) reframeTimer = setTimeout(() => { if (framed) { const own = ownView; frameShot(framed.index, false); ownView = own; $('ownView').hidden = !own; wakeFrame(); } }, 180); });
 
 $('composition').onchange = e => {
   if (e.target.value.startsWith('shot-')) { frameShot(Number(e.target.value.slice(5))); e.target.value = ''; wakeFrame(); return; }
@@ -5433,7 +5597,7 @@ $('workMark').onchange = $('workCoords').onchange = syncWorkNote; syncWorkNote()
 $('expStl').onclick = withExportBusy($('expStl'), () => exportSTL({
   terrain, walls, buildings, waterMesh, exag, bottomY: wallBottom, half, clipRing, meta, targetSizeMm: 150,
 }));
-$('expGlb').onclick = withExportBusy($('expGlb'), () => exportGLB({
+$('expGlb').onclick = withExportBusy($('expGlb'), () => sculpture ? exportSpecimen(sculpture,meta) : exportGLB({
   terrain, walls, buildings, waterMesh, waterWall, seaAlpha: seaOpacity.value, base: current.base ? base : null, exag, meta,
 }));
 
@@ -5757,7 +5921,8 @@ function frame(now) {
     overlayAnim = true;
   }
   // 統一全風格浮動效果：任何風格開啟「浮動」皆會柔和懸浮上下律動
-  const bob = floatOn && frameType === 'off';
+  if (sculpture) ground.position.y=-floorY;
+  const bob = !sculpture && floatOn && frameType === 'off';
   if (bob) {
     const wave = 0.022 * Math.sin((now / 8500) * Math.PI * 2);
     if (current.floor.shadowOnly) {
@@ -5869,6 +6034,9 @@ function snapshot() {
   });
   for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
   if (weather.mode()==='satellite') params.set('cloud',weather.uniforms.uCloud.value.toFixed(3));
+  if (artMode) params.set('edition',artMode);
+  if (sculpture) { params.set('artbase',sculpture.name); params.set('spread',$('artGap').value); }
+  if (districtPaint.palette) params.set('palette',districtPaint.palette);
   if (solarDial.active) params.set('solar',solarDial.date);
   if (replay.active) params.set('replay',`${replayId}@${replay.date}`);
   return params.toString();
@@ -5901,6 +6069,9 @@ function restoreShot() {
     if (id === 'riceWind') input.checked = enabled.has(id);
     else if (input.checked !== enabled.has(id) && !input.disabled) input.click();
   }
+  if (['original','memory','natural'].includes(shot.get('palette'))) setArtPalette(shot.get('palette'));
+  if (['whole','detail'].includes(shot.get('edition'))) artMode=shot.get('edition');
+  if (Object.hasOwn(editions,shot.get('artbase'))) setArtBase(shot.get('artbase'),+shot.get('spread')/100,true);
   const cam = shot.get('cam')?.split(',').map(Number);
   if (cam?.length === 6 && cam.every(n => Number.isFinite(n) && Math.abs(n) <= 80) &&
       Math.hypot(...cam.slice(3)) <= controls.maxTargetRadius + .001) {
@@ -6008,6 +6179,7 @@ window.__diorama = {
   renderSync: () => { renderMain(); },
   ease, eased: () => eased,
   renderNow: () => { shadowRig?.focus(controls.target, eased ? Infinity : camera.position.distanceTo(controls.target)); renderer.shadowMap.needsUpdate = true; renderMain(); return frames++; },
+  artwork, artInfo, artThumb, setArtBase, returnArt,
   compose: () => ({ shots: autoShots().shots, fallback: autoShots().fallback, framed, own: !!ownView, ms: autoShots().ms }), frameShot, restoreOwnView, askShot,
   openReplay, closeReplay, replay: () => replay.active ? { id: replayId, date: replay.date, ...replay.at(tTime), wind_uniform: [...windDir.value.toArray(), windAmp.value], sea_uniform: seaWind.value.toArray(), cloud_uniform: weather.uniforms.uCloud.value, rain_uniform: weather.uniforms.uRain.value } : { wind_uniform: [...windDir.value.toArray(), windAmp.value], sea_uniform: seaWind.value.toArray(), cloud_uniform: weather.uniforms.uCloud.value, rain_uniform: weather.uniforms.uRain.value },
   lab: (values) => { if (values) { Object.assign(LAB, values); applyLook(); } return { ...LAB, shadowRig: shadowRig?.state, roofs: lowRoofs, street: streetPlan && { ...streetPlan.counts, skipped: streetPlan.skipped }, parts: streetParts?.stats }; },
