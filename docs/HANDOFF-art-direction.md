@@ -25,3 +25,7 @@ web/finishes.js、facades.js、main.js。node scripts/art/palette-test.mjs 及 v
 ## P4 工藝
 
 web/craft.js、geometry.js、studio.js、styles.js、textures.js 與 main.js。node scripts/art/craft-test.mjs 通過。確認台南改色版 3 張與信義白模、卡紙、樹脂、木框、移軸、青苔 6 張有模型。白模沿用浮空構圖，卡紙暖色桌面最能看出接觸影，棚拍偏亮。432 px 高全景中紙纖維和景深差異小，材質近看更明顯，未增加遠景噪點。詳 ART-CRAFT.md。
+
+## P5 生活
+
+web/alive.js、main.js、rice.js。詳 ART-LIFE.md。四組內附地景各逐格驗兩輪，node scripts/verify/verify_alive.mjs 通過。精緻模式九份近景比對鳥群及蒸氣前後，白牆背景下加深翼尖，蒸氣仍刻意淡。動態生成的九份和高雄港各看四個時段，山城路燈清楚，港區西側淺灘破碎，維持原水體判讀。日照滑桿變更時即時定位，避免跨午夜拖曳時跑過完整白天。下一步為 P6 成對拍攝與影片。既有形狀測試指定 Mac Chrome Metal，雲端待改用 EGL 重驗。

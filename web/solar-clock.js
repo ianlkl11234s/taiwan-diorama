@@ -73,7 +73,7 @@ export function solarClock({lon,lat}, {read, write, stopMovie, leaveReplay}) {
     }
   }
   function show(t) {
-    const m = Math.min(1439,Math.floor(t*1440+1e-7));
+    const m = Math.min(1439,Math.round(t*1440));
     slider.value = mode.checked ? m : t;
     if (!mode.checked) return;
     const {az,el}=at(t);

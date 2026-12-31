@@ -53,6 +53,7 @@ import { applyTwilight, goldAmount, blueAmount } from './twilight.js';
 import { createPlaque, plaqueSide } from './plaque.js';
 import { canyonTexture, CANYON_GLSL } from './canyon.js';
 import { survey, placeParts, vernacularLayer } from './vernacular.js';
+import { BREEZE_GLSL, createAlive, LIFE_GLSL, windowRhythm } from './alive.js';
 import { planRoofs } from './lowroof.js';
 import { loadSettlements, settleHouses, applyHouses, clearHouseTrees, townDetails, bindNight, roadClearance } from './settlements.js';
 import { setCarSun } from './car-light.js';
@@ -84,7 +85,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { air:1, shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
+const LAB = { life:1, air:1, shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -561,9 +562,9 @@ treeMat.onBeforeCompile = shader => {
       vec2 wind = uWindDir;
       float along = dot(metres,wind);
       float across = dot(metres,vec2(-wind.y,wind.x));
-      float gust = vnoise2(vec2((along-14.0*uTreeTime)*0.016,across*0.008));
-      float wave = sin(along*0.084 - uTreeTime*1.32 + 4.8*gust);
-      float strength = (0.048*wave + 0.018*sin(along*0.32-uTreeTime*2.9))*position.y*uTreeWind*uWindAmp;
+      float gust = gustAt(along,across,14.,uTreeTime);
+      float wave = sin(along*0.084 - uTreeTime*1.30899694 + 4.8*gust);
+      float strength = (0.048*wave + 0.018*sin(along*0.32-uTreeTime*2.87979327))*position.y*uTreeWind*uWindAmp;
       transformed.xz += strength*vec2(dot(wind,normalize(instanceMatrix[0].xz)),dot(wind,normalize(instanceMatrix[2].xz)));
     }`);
   // 近看時的葉團：像模型用的海綿樹粉，有凹凸、深淺與不整齊的邊緣。葉團小於像素時淡出，遠景照舊。
@@ -1235,6 +1236,7 @@ function ensurePostTargets(poster) {
 }
 
 function renderMain(poster = false, ambient = false) {
+  syncLife();
   // At kilometre distances a fixed 20 m near plane cannot distinguish
   // turf, pavement and paint. Keep the near plane inside clear air, with
   // headroom for aircraft, and retain the original range at street level.
@@ -1397,6 +1399,7 @@ const COMMON_GLSL = /* glsl */`
     float c = hsh(vec3(i + vec2(0.0, 1.0), 0.0)), d = hsh(vec3(i + vec2(1.0, 1.0), 0.0));
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
+  ${BREEZE_GLSL}
   vec3 pondColor(vec2 p, float depth, vec3 eye, vec3 sun, float cloud, float time, bool district) {
     float ripple = vnoise2(p * vec2(105., 460.) + vec2(0.0,time*0.85));
     float haze = vnoise2(p * 13.);
@@ -1481,6 +1484,7 @@ const bevelAmount = { value: 1 };   // 牆角與女兒牆的細倒角，只彎�
 const nightRig = { value: 1 };   // 夜間光池：1 為新版，0 為原本的整片暖光
 const canyonAmount = { value: 1 }, canyonMap = { value: canyonTexture(blds, half) };
 const windowUniforms = {
+  uAwake: { value: new THREE.Vector3(1,1,1) },
   uCityPower:cityPower,
   uNight: { value: 0 },
   uWarm: { value: new THREE.Color(WINDOW.warm) },
@@ -1586,8 +1590,8 @@ function terrainMaterial(st) {
             vec2 grainDir = vec2(cos(angle), -sin(angle));
             float along = dot(metres, wind);
             float across = dot(metres, vec2(-wind.y,wind.x));
-            float gust = vnoise2(vec2((along - 10.0*uRiceTime)*0.016, across*0.008));
-            float wave = sin(along * 0.070 - uRiceTime * 0.70 + 3.2 * gust);
+            float gust = gustAt(along,across,10.,uRiceTime);
+            float wave = sin(along * 0.070 - uRiceTime * 0.65449847 + 3.2 * gust);
             float bend = uRiceWind * min(1.5, uWindAmp) * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65*gust);
             float tipPhase = dot(metres,grainDir) * 2.1 + phase * 0.3;
             float tips = sin(tipPhase + 3.5*bend);
@@ -1854,7 +1858,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', '#include <common>\n' + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${LIFE_GLSL} uniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
 ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
         ${BEVEL_NORMAL}
@@ -2150,6 +2154,8 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 // 樓層背光柔和連續，亮窗保留局部差異，主塔用獨立的八層節距。
                 float strip = mix(slat, 0.42, smoothstep(1.6, 4.8, footprint.y));
                 vec3 roomLight = mix(offCol, tint, 0.63 + 0.37 * distant) * glow * tower;
+                float shift = CITY_STYLE == 1 && uMode < 0.5 ? lifeLights(vFinish, tempR, distant, uNight) : 1.0;
+                roomLight *= shift;
                 if (vH >= 450.0) {
                   float fl = fract((yy - ${T101.base.toFixed(1)}) / ${(T101.module / 8).toFixed(2)});
                   float pane101 = 1.0 - smoothstep(0.21, 0.46, abs(fl - 0.48));
@@ -2157,7 +2163,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                   vec3 gold = mix(vec3(1.0, 0.47, 0.16), vec3(1.0, 0.86, 0.64), smoothstep(65.0, 390.0, yy));
                   nightEmit += gold * (0.055 + band101 * (0.36 + 0.31 * floorOn) * mix(0.55, 1.0, smoothstep(30.0, 110.0, yy))) + roomLight * 0.64;
                 } else {
-                  nightEmit += (roomLight * 1.28 + tint * strip * (0.024 + 0.14 * occupancy)) * duskGain;
+                  nightEmit += (roomLight * 1.28 + tint * strip * (0.024 + 0.14 * occupancy) * shift) * duskGain;
                 }
 
                 // 高樓建築冠頂光帶（≥ 85 m）：柔和金白建築洗牆冠光
@@ -2200,6 +2206,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 float br = 0.60 + 0.70 * hsh(vec3(cell + 9.7, vBid));
                 float rooms = mix(lit * depthGrad * br, (0.024 + 0.13 * litProb * tempR) * mix(1.0, smoothstep(0.10, 0.88, uNight), uDuskRig), smoothstep(0.52, 3.4, max(footprint.x, footprint.y)));
                 float soft = mix(rooms, 0.036, distant) * (0.12 + occupancy * occupancy);
+                if (CITY_STYLE == 1 && uMode < 0.5) soft *= lifeLights(vFinish, br - 0.53, distant, uNight);
                 nightEmit += mix(resCol, vec3(1.0, 0.47, 0.16), mix(0.62 + 0.38 * distant, 0.10 + 0.42 * distant, uNightRig)) * soft * 1.52 * duskGain;
               }
 
@@ -3633,6 +3640,10 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   { const up = Math.max(0, dir.y); setCarSun(dir, key.intensity * luma(key.color) * up * key.shadow.intensity, hemi.intensity * luma(hemi.color) + Math.PI * 1.58 * scene.environmentIntensity, hemi.color); }
   slabBounce.value = LAB.light && LAB.bounce ? LAB.bounce * tableBounce({ sunI: key.intensity, sunEl: p.sunEl, floorL: luma(bgCol) }) * (1 - nightK) : 0;
   windowUniforms.uNight.value = p.win;
+  if (st.id === 'city') {
+    if (LAB.life) windowRhythm(localHour(tTime), windowUniforms.uAwake.value);
+    else windowUniforms.uAwake.value.setScalar(-1);
+  }
   litNight.value=p.win*cityPower.value;
   lightPlaque();
   // 日落後天色先暗，水面要跟著天色走，不等路燈全亮。
@@ -4060,6 +4071,7 @@ if (reviewed.length) {
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
     contacts = null;
+    alive?.dispose(); alive = undefined;
     tops.set(next.userData.tops); roofZ.set(next.userData.roofZ);
     maxTopM = Math.max(...tops, meta.height.max_m - BASE);
     maxBldHAll = tallestBuilding();
@@ -4336,7 +4348,7 @@ if (SEA !== null) {
     layout();
   };
 }
-$('time').oninput = (e) => setTime(solarDial.active ? e.target.value/1440 : +e.target.value);
+$('time').oninput = (e) => setTime(solarDial.active ? e.target.value/1440 : +e.target.value, solarDial.active);
 $('glass').onchange = (e) => setGlass(e.target.checked);
 $('floatChk').onchange = (e) => {
   floatOn = e.target.checked;
@@ -4350,6 +4362,29 @@ let transitLayer, loadingTransit, readyPois;
 // a frame, independent of requestAnimationFrame cadence, loading time or tab focus.
 const cityMotion=$('cityMotion');
 let cityTime=0, lastCityTick=null, filmFrame=null;
+// 沿用城市的絕對時鐘。暫停保留當下的姿勢，逐格輸出也會在 renderMain 前取樣。
+let alive;
+const lifeEnabled = () => LAB.life && !lowPower && !reduceMotion && !momentId && !places?.airfield &&
+  current.id === 'city' && exprMode === 'style' && !opening && !$('fireOn').checked;
+const breezeEnabled = () => ($('treeBreeze').checked && treeInst.userData.count > 0) ||
+  (farmEnabled.value && rice.uRiceWind.value);
+function syncLife() {
+  treeWind.value = breezeEnabled() ? 1 : 0;
+  if (treeWind.value) treeClock.value = rice.uRiceTime.value = cityTime;
+  const enabled = lifeEnabled();
+  if (alive === undefined && enabled && (cityMotion.checked || cityTime > 0)) {
+    alive = createAlive({ blds, tops, picker:picker2D, inside:insideBlock, half, ground:groundM, windDir, windAmp,
+      tanks:feats?.tanks, reserved:(x,y)=>!!placePlan?.covers(x,y) });
+    if (alive) model.add(alive.group);
+  }
+  if (!alive) return;
+  alive.group.visible = enabled;
+  if (enabled) alive.seek(cityTime,nightAmount(tTime),Math.max(weather.uniforms.uRain.value,snowState.k),
+    camera.position.distanceTo(controls.target));
+}
+for (const id of ['treeBreeze','riceWind']) $(id).addEventListener('change',e=>{
+  if (e.isTrusted && e.target.checked && !cityMotion.checked && !reduceMotion) playFilm();
+});
 // Airport turnarounds span several 48 s city cycles. Movie scrubbing and
 // fixed-frame exports use their own absolute sample instead of wall time.
 let cityEpoch=0;
@@ -5307,6 +5342,7 @@ addEventListener('pagehide', event => {
   disposePostTargets();
   wonders?.dispose();
   fireworks?.dispose();
+  alive?.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
 });
@@ -5441,7 +5477,9 @@ function frame(now) {
     $('filmPlay').textContent=playLabel;
     if (movie?.active) movie.refreshTime();
   }
-  const advancing=cityRunning && (opening || movie?.active || directing() || cityLayers.size || transitLayer?.moving() || walkers?.visible);
+  const continuous = opening || movie?.active || directing() || cityLayers.size || transitLayer?.moving() ||
+    walkers?.visible || breezeEnabled() || (airLook && !lowPower && !reduceMotion && !momentId);
+  const advancing=cityRunning && (continuous || (lifeEnabled() && alive !== null));
   if (advancing) tickCity(now,nightAmount(tTime));
   else {
     lastCityTick=null;
@@ -5458,7 +5496,7 @@ function frame(now) {
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
   if (fireworks?.update(now)) overlayAnim=true;
   if (wonders?.update(now)) overlayAnim=true;
-  if (advancing) overlayAnim=true;
+  if (advancing && (continuous || alive?.active(cityTime,nightK,Math.max(weather.uniforms.uRain.value,snowState.k)))) overlayAnim=true;
   else if (dirty) transitLayer?.animate(cityTime,nightK,cityPower.value);
   const crossing=transitLayer?.crossings;
   if (crossing) {
@@ -5504,13 +5542,6 @@ function frame(now) {
   if (festive?.group.visible) {
     if (!reduceMotion && tSec - festiveTime >= 1 / (lowPower ? 10 : 20)) { festiveTime = tSec; overlayAnim = true; }
     if (dirty || overlayAnim) festive.update(festiveTime, camera.position.distanceTo(controls.target), nightK, cityPower.value);
-  }
-  const riceWindOn = farmEnabled.value && rice.uRiceWind.value;
-  const breeze = ($('treeBreeze').checked && treeInst.userData.count > 0) || riceWindOn;
-  treeWind.value = breeze ? 1 : 0;
-  if (breeze && tSec - treeClock.value >= 1 / (lowPower ? 12 : 24)) {
-    treeClock.value = rice.uRiceTime.value = tSec;
-    overlayAnim = true;
   }
   if (swell && $('seaMotion').checked && seaOpacity.value > 0 && tSec - seaClock.value >= 1 / 24) {
     seaClock.value = tSec;
@@ -5694,6 +5725,7 @@ window.__diorama = {
   camera: () => [...camera.position.toArray(),...controls.target.toArray()],
   setCityFrame, attachCityLayer,
   cityTime: () => cityTime,
+  life: () => alive && { route:alive.route, site:alive.site, visible:alive.group.children.filter(m=>m.visible && alive.group.visible).map(m=>m.name) },
   landscape: () => landscapeLayer?.counts || {},
   // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
   surfaceMask: (n=160, baseOnly=false) => {
