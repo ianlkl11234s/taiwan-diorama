@@ -67,6 +67,9 @@ def record(batch,notes):
             raise ValueError('Missing visual review '+key)
         supplement=extra(key)
         review=dict(note=note,proof=proof,images=cp['images'],supplement=supplement)
+        retries={k:v["retry"] for k,v in cp["shots"].items() if "retry" in v}
+        if retries:
+            review["retry"]=retries
         rows.append(row(cp,review))
         cps.append(cp)
     stats=results(cps)

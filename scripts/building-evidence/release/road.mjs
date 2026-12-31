@@ -1,11 +1,12 @@
 // Secondary review only. Compare each tested foundation to the original v7
 // polygon and nearby OSM centreline, not to its own generated road mesh.
 import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {VectorTile} from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import {tmerc,bbox} from '../../../web/gen/geom.js';
 import {tiles,v7,source} from '../review/tiles.mjs';
-import {groundRoad,interiorMetres} from './road.js';
+import {groundRoad,interiorMetres,profile} from './road.js';
 
 const roads=source('work/evidence/osm_z14.pmtiles');
 async function* features(layer,pm,P,half){
@@ -20,11 +21,11 @@ async function* features(layer,pm,P,half){
     }
   }
 }
-async function inspect({site,walls}){
+export async function inspect({site,walls},detail=false,sketches=null){
   const P=tmerc(site.lon,site.lat),half=site.size_m/2+100;
   const candidates=new Map(walls.map(w=>[w.id,{id:w.id,bid:w.bid,polys:[],crossings:new Map()}]));
   const project=line=>line.map(p=>P.fwd(...p));
-  if(!walls.length)return;
+  if(!walls.length)return [];
   for await(const {f,geometry} of features('buildings',v7,P,half)){
     const candidate=candidates.get(f.id);
     if(!candidate)continue;
@@ -32,6 +33,7 @@ async function inspect({site,walls}){
     for(const polygon of g.type==='Polygon'?[g.coordinates]:g.coordinates){
       const rings=polygon.map(project);
       candidate.polys.push({rings,box:bbox(rings)});
+      if(sketches && !sketches.has(f.id))sketches.set(f.id,{rings,lines:new Map()});
     }
   }
   for await(const {f,geometry} of features('roads',roads,P,half)){
@@ -50,18 +52,31 @@ async function inspect({site,walls}){
           length+=interiorMetres(a,b,rings);
         }
         const length_m=Math.round(length*100)/100;
-        if(length_m>(candidate.crossings.get(f.id)?.length_m??.01))
-          candidate.crossings.set(f.id,{feature:f.id,kind:f.properties.highway,length_m});
+        if(length_m>(candidate.crossings.get(f.id)?.length_m??.01)){
+          candidate.crossings.set(f.id,{feature:f.id,kind:f.properties.highway,length_m,
+            ...(detail?profile(line,rings):{})});
+          if(sketches){
+            const sketch=sketches.get(candidate.id);
+            sketch.rings=rings;
+            sketch.lines.set(f.id,line);
+          }
+        }
       }
     }
   }
+  const rows=[];
   for(const {id,bid,polys,crossings} of candidates.values()){
     if(!polys.length || crossings.size)
-      console.log(JSON.stringify({frame:site.name,id,bid,reason:polys.length?'centreline':'unmatched',
-        confidence:polys.length?'probable':'unknown',action:'hold',crossings:[...crossings.values()]}));
+      rows.push({frame:site.name,id,bid,reason:polys.length?'centreline':'unmatched',
+        confidence:polys.length?'probable':'unknown',action:'hold',crossings:[...crossings.values()]});
   }
+  return rows;
 }
-for(const key of process.argv[2].split(',')){
-  if(!/^f\d{3}$/.test(key))throw Error('Invalid frame');
-  await inspect(JSON.parse(readFileSync('work/evidence/relief/'+key+'/checkpoint.json','utf8')));
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  for(const key of process.argv[2].split(',')){
+    if(!/^f\d{3}$/.test(key))throw Error('Invalid frame');
+    const cp=JSON.parse(readFileSync('work/evidence/relief/'+key+'/checkpoint.json','utf8'));
+    for(const row of await inspect(cp))console.log(JSON.stringify(row));
+  }
 }

@@ -37,7 +37,7 @@ def inspect(browser,url,width):
                 page.wait_for_function('j=>location.hash.endsWith("/"+j)',arg=j)
                 ready()
                 assert page.evaluate('[...document.querySelectorAll("#pair img")].every(i=>i.src.includes(location.hash.slice(1).replace("/","-")))')
-    browse(4)
+    browse(6)
     for i,v in enumerate([100,50,0]):
         page.locator('#modes button').nth(i).click()
         assert page.locator('#ratio').input_value()==str(v)
@@ -48,7 +48,7 @@ def inspect(browser,url,width):
     page.reload()
     ready()
     page.locator('#prev').click()
-    page.wait_for_function('location.hash==="#f105/0"')
+    page.wait_for_function('location.hash==="#f158/0"')
     ready()
     page.locator('#chapters a').last.click()
     page.wait_for_function('location.hash==="#f126/2"')
@@ -67,6 +67,11 @@ def inspect(browser,url,width):
     page.wait_for_function('location.hash==="#f335/1"')
     ready()
     assert not page.locator('#live').is_visible()
+    for key in ('f124','f158'):
+        page.evaluate('k=>location.hash=k+"/2"',key)
+        page.wait_for_function('k=>document.querySelector("#pair img")?.src.includes(k+"-2")',arg=key)
+        ready()
+        page.screenshot(path=out/f'{key}-{width}.png',full_page=True)
     assert page.locator('aside.roofs a').count()==2
     assert not errors,errors
     page.close()

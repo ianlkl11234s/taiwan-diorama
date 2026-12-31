@@ -45,6 +45,12 @@ def verify(captures=False):
             if label=='viewer':
                 require(row['applied']==n,row)
     exhibit=ROOT/'public/building-review'
+    additions=json.loads((DOC/'hills-exhibit.json').read_text())
+    for k,case in additions.items():
+        for i,view in enumerate(case['shots'].values()):
+            require(view['bounds'] and len(view['images'])==2,k)
+            for side,img in zip(('before','after'),view['images']):
+                record['exhibit'][f'{k}-{i}-{side}.webp']=img['sha256']
     require({p.name for p in exhibit.glob('*.webp')}==set(record['exhibit']),exhibit)
     images(exhibit,record['exhibit'])
     replay=record['viewerRegression']
@@ -73,6 +79,20 @@ def verify(captures=False):
             require(key not in reviewed and proof['note'].strip() and not row['landmark'],key)
             reviewed.add(key)
             tags[key]=row['tag']
+            if key in additions:
+                case=additions[key]
+                wall,=[w for w in row['walls'] if w['id']==case['id'] and w['bid']==case['bid']]
+                require(row['tag']==case['tag'] and len(case['shots'])==3 and
+                        round(100*(wall['base']-wall['before'][2]),1)==case['gapCm'],key)
+                for label,shot in case['shots'].items():
+                    require(shot['camera']==row['captures'][label]['camera'],key)
+                require((exhibit/'thumbs'/f'{key}.webp').is_file(),key)
+            for label,retry in proof.get('retry',{}).items():
+                require(label.startswith('wall-') and retry['rejected'] and
+                        retry['selected'] not in retry['rejected'],label)
+                if captures:
+                    cp=json.loads((WORK/'relief'/key/'checkpoint.json').read_text())
+                    require(cp['shots'][label]['pose']==retry['selected'],label)
             targets.update((key,w['id'],w['bid']) for w in row['walls'])
             require(row['terrain']['independent']['worse']==0,key)
             ids.update(w['id'] for w in row['walls'])
@@ -94,13 +114,45 @@ def verify(captures=False):
                 images(WORK/'terrain',row['elevation'])
         require(main==stats['images'] and extra==stats['additionalImages'],source)
         count+=main+extra
+    require(set(additions)<=reviewed,'Unknown scene')
     blocked=set()
+    source_hits={}
     for row in map(json.loads,(DOC/'wall-road-hold.jsonl').read_text().splitlines()):
         key=(row['frame'],row['id'],row['bid'])
         require(key in targets and key not in blocked and row['action']=='hold',key)
         require(row['reason']=='unmatched' or (row['reason']=='centreline' and row['crossings']
             and all(v['length_m']>0 for v in row['crossings'])),key)
         blocked.add(key)
+        source_hits[key]=row
+    checked=set()
+    packs={}
+    for row in map(json.loads,(DOC/'road-review.jsonl').read_text().splitlines()):
+        frame=row['frame']
+        key=(frame,row['id'],row['bid'])
+        require(key in targets and key not in checked and row['frameTag']==tags[frame],key)
+        checked.add(key)
+        require(row['scope']=='2d-only' and len(row['packHash'])==64,key)
+        require(packs.setdefault(frame,row['packHash'])==row['packHash'],key)
+        require((key in source_hits)==(row['raw']!='none'),key)
+        if key in source_hits:
+            expected_hits=source_hits[key]['crossings']
+            require([{k:hit[k] for k in ('feature','kind','length_m')} for hit in row['source']]==expected_hits,key)
+        raw,model=row['raw'],row['model']
+        for field,hits in [(raw,row['source']),(model,row['generated'])]:
+            require((field in ('none','unknown'))==(not hits),key)
+            for hit in hits:
+                require(0<=hit['depth_m']<=hit['upper_m']<=hit['depth_m']+.052,key)
+        expected_match=('unknown' if 'unknown' in (raw,model) else
+                        'clear' if raw==model=='none' else 'pack-only' if raw=='none' else
+                        'source-only' if model=='none' else 'same-class' if raw==model else 'different-class')
+        require(row['match']==expected_match and row['action']==(
+            'review-only' if expected_match=='clear' else 'hold'),key)
+        if row['action']=='hold':
+            blocked.add(key)
+    require(checked==targets,'Missing generated-road review')
+    if captures:
+        for frame,sha in packs.items():
+            require(digest(WORK/'road-pack'/f'{frame}.json')==sha,frame)
     require(not {k for k,i,b in blocked}&{n[:4] for n in record['exhibit']},'Check published wall holds')
     for key,check in json.loads((DOC/'guard-review.json').read_text()).items():
         require(tags[key]==check['tag'] and check['note'].strip(),key)
