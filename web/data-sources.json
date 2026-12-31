@@ -5,6 +5,7 @@
   "buildings": "v7/buildings_z14.pmtiles",
   "osm": "v1/osm_z14.pmtiles",
   "canopy": "v1/canopy_z14.pmtiles",
+  "streetlights": "https://data.itsmigu.com/site/civic_facilities/county_streetlights_v1.pmtiles",
   "poi": "v2/poi_z14.pmtiles",
   "rail": "v2/rail_z14.pmtiles",
   "landscape": "v5/landscape.pmtiles",

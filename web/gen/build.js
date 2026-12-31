@@ -7,6 +7,7 @@ import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from 
 import { airportLimit } from '../places/limits.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
+import { localLamps, lampSource } from '../plaza-lights.js';
 import pc from 'polygon-clipping';
 import { stationFootprint, isStationPOI } from './underground.js';
 import { isHeightReviewCandidate, reviewHeights } from './height-review.js';
@@ -122,7 +123,7 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can, poiRaw, rawTrails, cover, extra] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw, rawTrails, cover, extra, lights] = await Promise.all([
     readDEM(bb).then(data => {
       // 在其他圖層仍下載時，僅取 64² 點，避免複製整份高程。
       if (env.preview) {
@@ -142,7 +143,9 @@ export async function build(params, progress = () => {}, env = {}) {
     readHiking({ lon, lat }, half, P, clipRing),
     readCover(bb,P,half,clipRing).catch(() => null),
     readVector('landscape', ['landscape'], bb, 13).catch(() => null),
+    readVectorOptional('streetlights', ['county_streetlights'], bb),
   ]);
+  const lamps = localLamps(lights.county_streetlights, P, half, clipRing);
   const dlMs = performance.now() - tDl;
   progress('高程', 0.35);
 
@@ -317,7 +320,7 @@ export async function build(params, progress = () => {}, env = {}) {
     buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, part_splits: partSplits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
     features: {
-      file: 'features.json', elevated_pieces: elevated.length, landmark_bridges: landmarkBridges.map((b) => b.name), water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
+      file: 'features.json', streetlights: lamps.length, elevated_pieces: elevated.length, landmark_bridges: landmarkBridges.map((b) => b.name), water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
       temple_names: [...new Set(bld.filter((b) => b.t).map((b) => b.t))].sort(),
     },
     poi: { count: pois.length, matched_buildings: poiStats.matched, by_cat: poiStats.by_cat },
@@ -346,6 +349,7 @@ export async function build(params, progress = () => {}, env = {}) {
       ...(cover?.water?.recent ? { optical: {label:'Sentinel-2 L2A · 西部部分地區水岸推估',license:'Contains modified Copernicus Sentinel data (2025)'} } : {}),
       ...(cover ? { worldcover: {label:'ESA WorldCover 2021 v200 · 約 23 m 分類輔助，非即時影像',license:'CC BY 4.0 · Contains modified Copernicus Sentinel data (2021)'} } : {}),
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
+      ...(lamps.length ? { streetlights: lampSource } : {}),
       poi: poiStats.matched ? { label: '迷你台灣開放資料（校地、醫療、軌道站點、運動場館）＋OpenStreetMap POI', license: '政府資料開放授權條款第 1 版／ODbL' } : null,
     },
     built: new Date().toISOString().slice(0, 10),
@@ -359,7 +363,7 @@ export async function build(params, progress = () => {}, env = {}) {
   return {
     meta, trails, landscape, marine:reference?.marine, cover, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
-    features: { elevated, tanks, bridges: landmarkBridges },
+    features: { elevated, tanks, lamps, bridges: landmarkBridges },
     pois,
   };
 }

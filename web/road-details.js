@@ -46,7 +46,7 @@ export function overlaps(a, b, long = 1.7) {
   const reach = (q, [x, y]) => { const [u, v] = ax(q); return long * Math.abs(u[0] * x + u[1] * y) + q.half * Math.abs(v[0] * x + v[1] * y); };
   return [...ax(a), ...ax(b)].every((n) => Math.abs(dx * n[0] + dy * n[1]) < reach(a, n) + reach(b, n));
 }
-export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, picker, points = [], water = [], lines = [] } = {}) {
+export function roadDetails({ roads = [], feats = {}, lightPlan, lowPower, surf, inside=()=>true, picker, points = [], water = [], lines = [] } = {}) {
   const group = new THREE.Group();
   group.name = 'road-details';
   const counts = { lanes: 0, curbs: 0, sidewalks: 0, medians: 0, guardrails: 0, crossings: 0, signals: 0, lamps: 0, railCrossings: 0 };
@@ -102,6 +102,31 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     return false;
   };
   const signals=new Map(), crossingMarks=[], crossed=[], cases=[], lenses=[[],[],[]], lanes = [], centres = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
+
+  // Near-view pedestrian fixtures share the existing instanced poles and heads.
+  // Never stand a pole inside a carriageway. Preserve the road fittings budget.
+  if (lightPlan && !lowPower) {
+    const seen = new Grid(10);
+    function post(x,y,h) {
+      if (!valid(x,y,.5) || onOther({layer:0},x,y,-.4)) return;
+      for (const [a,b] of seen.query([x-7,y-7,x+7,y+7])) if (Math.hypot(x-a,y-b)<7) return;
+      const z=ground(x,y);
+      seen.insert([x,y,x,y],[x,y]);
+      poles.push({x,y,z:z-.14,w:.13,d:.13,h:h+.14});
+      poles.push({x,y,z:z-.14,w:.28,d:.28,h:.56});
+      heads.push({x,y,z:z+h,w:.48,d:.48,h:.38});
+      poles.push({x,y,z:z+h+.38,w:.59,d:.59,h:.12});
+      counts.lamps++;
+    }
+    for (const [x,y] of lightPlan.fills) {
+      if (counts.lamps>=180) break;
+      post(x,y,3.2);
+    }
+    for (const [x,y,level] of lightPlan.fixtures) {
+      if (counts.lamps>=300) break;
+      if (level===0) post(x,y,3);
+    }
+  }
 
   // The base bridge generator already supplies guardrails. Draw only deck markings on those spans.
   for (const road of usable) {

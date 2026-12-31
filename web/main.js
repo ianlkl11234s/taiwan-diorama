@@ -26,6 +26,7 @@ import {
 import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
 import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
+import { plazaLights, localLamps, lampSource } from './plaza-lights.js';
 import { coastTexture, swellTexture, strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture, withLanterns } from './textures.js';
 import { tmerc, inRing, fitsLandmark } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
@@ -135,6 +136,9 @@ for (const b of blds) {
 const P_PROJ = tmerc(meta.center.lon, meta.center.lat);
 const half = meta.size_m / 2;
 const clipRing = meta.clip?.ring && meta.clip.ring.length >= 3 ? meta.clip.ring : null;
+const lampData = !genPack && !feats.lamps && LAB.night && LAB.plaza !== 0
+  ? readVectorOptional('streetlights',['county_streetlights'],[...P_PROJ.inv(-half,-half),...P_PROJ.inv(half,half)])
+  : null;
 const landscapeData = genPack?.landscape ?? (qParams.get('scene') ? [] :
   readVector('landscape',['landscape'],[...P_PROJ.inv(-half,-half),...P_PROJ.inv(half,half)],13)
     .then(raw => localLandscapes(raw.landscape,P_PROJ,half,clipRing)).catch(() => null));
@@ -1483,10 +1487,21 @@ const farmMap = { value: null };
 const farmEnabled = { value: false };
 const farmReveal = { value: 1 };
 let farmStart = 0;
+const planLighting = () => plazaLights({
+  lamps:feats.lamps, blds, pois, roads, landuse, inside:inSite, dry:dryAt,
+  blocked:(x,y)=>picker2D.pick(x,y,0)>=0,
+  green:(x,y)=>{
+    const {width:w,data}=groundTex.userData.image;
+    const i=Math.floor((.5-y/(2*half))*w)*w+Math.floor((.5+x/(2*half))*w);
+    return data[i*4+1]>128;
+  },
+});
+const lightPlan = LAB.night && LAB.plaza !== 0 ? planLighting() : null;
+const makeLightMap = () => withLanterns(streetLightTexture(roads, half, 1536, LAB.night > 0, lightPlan), townLayer?.lanterns, half);
 const groundUniforms = {
   ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
   uDistrictAO:{value:1}, uPaving:{value:1}, uGround: { value: groundTex }, uLanes: laneTex, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
-  uLights: { value: withLanterns(streetLightTexture(roads, half, 1536, LAB.night > 0), townLayer?.lanterns, half) },
+  uLights: { value: makeLightMap() },
   uLantern: { value: townLayer?.lanterns?.length ? 1 : 0 },
   uHalf: { value: half },
 };
@@ -3962,6 +3977,7 @@ function updateCredits() {
     meta.trees?.estimated ? '林地：ESA WorldCover 2021（CC BY 4.0）推估樹群，無實測樹高。' : '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
+    src.streetlights ? `${src.streetlights.label}（${src.streetlights.license}）。未涵蓋處按道路推估，亮度與商圈補光為示意。` : null,
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     towns.length ? `山城：${towns.some((t) => t.doc.houses.length) ? '房屋位置與' : ''}屋頂色系判讀自內政部國土測繪中心正射影像（2024／2025 年）。樓層與屋頂形式為推估，石階、燈籠與墓座造型為示意。` : null,
     campuses.length ? `${campuses.map((c) => c.short).join('、')}周邊：屋頂顏色、樹冠與鋪面判讀自內政部國土測繪中心正射影像。${campuses.some((c) => c.doc.houses.length) ? '街屋依縣市門牌坐標（政府資料開放授權條款第 1 版）切分，進深與多數樓層為推估。' : ''}${campuses.some((c) => c.doc.note.mapped.includes('校區範圍')) ? '校區範圍為國土測繪中心各級學校範圍圖。' : ''}有公開資料可查的校舍與站體已核對樓層，其餘沿用圖資。` : null,
@@ -4975,7 +4991,7 @@ async function syncTransit() {
     try {
       const { makeTransit } = await import('./transit.js');
       const built = carPick;
-      transitLayer = await makeTransit({ carStyle:built, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      transitLayer = await makeTransit({ carStyle:built, lightPlan, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
       if (carPick!==built) transitLayer.setCars(carPick);   // 載入期間換過車款
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
@@ -5809,6 +5825,8 @@ window.__diorama = {
   camera: () => [...camera.position.toArray(),...controls.target.toArray()],
   setCityFrame, attachCityLayer,
   cityTime: () => cityTime,
+  lighting: () => lightPlan && ({source:feats.lamps?.length || 0, fixtures:lightPlan.fixtures.length,
+    fills:lightPlan.fills.length, walks:lightPlan.fills.filter(p=>p[2]==='walk').length}),
   life: () => alive && { route:alive.route, site:alive.site, visible:alive.group.children.filter(m=>m.visible && alive.group.visible).map(m=>m.name) },
   landscape: () => landscapeLayer?.counts || {},
   // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
@@ -6067,7 +6085,26 @@ if (qParams.get('home')) {
 }
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 updateDockSummary();
-readyPois = enrichCuratedPois();
+// The original bundled scenes have no fixture layer. Show their local lighting
+// immediately, then rebuild the shared map once both optional layers settle.
+async function enrichLighting() {
+  if (!lampData) return enrichCuratedPois();
+  const [raw] = await Promise.all([lampData,enrichCuratedPois()]);
+  feats.lamps=localLamps(raw.county_streetlights,P_PROJ,half,clipRing);
+  if (feats.lamps.length) {
+    meta.sources ??= {};
+    meta.sources.streetlights=lampSource;
+    updateCredits();
+  }
+  if (!feats.lamps.length && !pois.length) return;
+  Object.assign(lightPlan,planLighting());
+  const previous=groundUniforms.uLights.value;
+  groundUniforms.uLights.value=makeLightMap();
+  previous.dispose();
+  dirty=true;
+  wakeFrame();
+}
+readyPois = enrichLighting();
 if (momentId) {
   const { createMoment } = await import('./moments.js');
   setTime(momentId === 'nye' ? 0.98 : 0.36, true);
