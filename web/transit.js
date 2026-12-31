@@ -232,7 +232,7 @@ export async function makeTransit(ctx) {
   }
   function update(distance,night,signGain=1) {
     if(!group.visible) return;
-    streets.update(distance,night);
+    streets.update(distance,night,ctx.signClock?.uUseShops.value ? ctx.signClock.uShops.value.x : 1);
     details.group.userData.updateNight(night,signGain);
     details.update?.(distance);
     details.group.visible=detailsOn && distance<2.1;

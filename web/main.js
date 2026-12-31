@@ -26,6 +26,8 @@ import {
 import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
 import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
+import { shopMask, SPILL_GLSL } from './light-masks.js';
+import { CLOCK_GLSL } from './shop-lighting.js';
 import { arcadeFrames, poolMap, ARCADE_GLSL, POOL_GLSL } from './lighting-study.js';
 import { plazaLights, localLamps, lampSource } from './plaza-lights.js';
 import { coastTexture, swellTexture, strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture, withLanterns } from './textures.js';
@@ -87,7 +89,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { life:1, air:1, shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
+const LAB = { lighting:1, life:1, air:1, shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -493,7 +495,7 @@ model.add(buildings);
 const finishes = ruralFinishes(blds,genPack?.cover,water);
 markFrontages(bldGeo,pois,picker2D,blds,finishes);
 wallFrames(bldGeo,blds,picker2D);
-if (study) arcadeFrames(bldGeo,streetPlan,P_PROJ);
+if (study) arcadeFrames(bldGeo,streetPlan,P_PROJ,blds);
 const districtPaint = { project: P_PROJ, surf, finishes, palette: qParams.get('palette') };
 paintDistrict(bldGeo, blds, districtPaint);
 let facades, sites, walkers, walkTime = 0;
@@ -531,7 +533,7 @@ function prepareShops() {
   if (!tower101 || !facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
   sites ??= streetLayout(facades.userData.fronts, blds, surf, roads, picker2D, clipRing, feats);
   detailLayers.set(id, null);
-  cityParts(sites, litNight, id === 'white', shopNight).then(group => {
+  cityParts(sites, litNight, id === 'white', shopNight, signClock).then(group => {
     group.visible = false;
     detailLayers.set(id, group);
     model.add(group);
@@ -1506,18 +1508,23 @@ const planLighting = () => plazaLights({
   },
 });
 const lightPlan = LAB.night && LAB.plaza !== 0 ? planLighting() : null;
-const studyPools = {value:null};
+const studyPools = {value:null}, shopMap={value:null}, localTime={value:0};
+function refreshShopMap(){
+  shopMap.value?.dispose();
+  shopMap.value=shopMask(streetPlan?.info,blds,half,lowPower ? 512 : 1024);
+}
 function makeLightMap() {
   if (study) lightPlan.fallback=[];
   const lights=withLanterns(streetLightTexture(roads, half, 1536, LAB.night > 0, lightPlan), townLayer?.lanterns, half);
   if (study) {
     studyPools.value?.dispose();
+    refreshShopMap();
     studyPools.value=poolMap(lightPlan,roads,half,lowPower ? 768 : 1536,blds);
   }
   return lights;
 }
 const groundUniforms = {
-  uStudy:studyOn, uStudyPools:studyPools,
+  uStudy:studyOn, uStudyPools:studyPools, uShopMap:shopMap, uLocalHour:localTime,
   ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
   uDistrictAO:{value:1}, uPaving:{value:1}, uGround: { value: groundTex }, uLanes: laneTex, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
   uLights: { value: makeLightMap() },
@@ -1553,9 +1560,10 @@ function signGain() {
   const shops=windowUniforms.uStreetLife.value.x;
   return studyOn.value && current.id==='city' && exprMode==='style' && shops>=0 ? .02+.84*shops : 1;
 }
-const boardNight = {get value() {return windowUniforms.uNight.value*signGain()*cityPower.value;}};
+const signClock=study ? {uLocalHour:localTime,uShopDark:{value:0},uShopPower:cityPower,uUseShops:{value:true}} : null;
+const boardNight = {get value() {return windowUniforms.uNight.value*cityPower.value;}};
 const windowUniforms = {
-  uStudy:studyOn,
+  uStudy:studyOn, uShopMap:shopMap, uLocalHour:localTime,
   uStreetLife: { value: new THREE.Vector3(-1,-1,-1) },
   uAwake: { value: new THREE.Vector3(1,1,1) },
   uCityPower:cityPower,
@@ -1565,6 +1573,7 @@ const windowUniforms = {
   uFrac: { value: WINDOW.frac },
 };
 
+if(signClock) signClock.uShops=windowUniforms.uStreetLife;
 function terrainMaterial(st) {
   const t = st.terrain;
   const g = st.ground;
@@ -1590,7 +1599,7 @@ function terrainMaterial(st) {
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${study && st.id==='city' ? 'uniform bool uStudy; uniform sampler2D uStudyPools;' : ''} uniform sampler2D uGroundN, uLanes; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint, uStreetLife; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${study && st.id==='city' ? 'uniform bool uStudy; uniform sampler2D uStudyPools;'+CLOCK_GLSL+SPILL_GLSL : ''} uniform sampler2D uGroundN, uLanes; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint, uStreetLife; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1821,15 +1830,32 @@ function terrainMaterial(st) {
               vec2 delta = dir * (2.0 + broken) / (2.0 * uHalf);
               float glint = 0.0;
               for (int i = 1; i <= 4; i++) {
-                glint += texture2D(uLights, guv - delta * float(i)).r * (1.0 - 0.18 * float(i));
+                vec2 sampleAt=guv-delta*float(i);
+                ${study && st.id==='city' ? 'if(uStudy && uMode<.5 && texture2D(uShopMap,sampleAt).a>.5) break;' : ''}
+                glint += texture2D(uLights,sampleAt).r * (1.0 - 0.18 * float(i));
               }
               totalEmissiveRadiance += amberC * glint * (0.3 + broken) * uNight * uRain * roadM * mix(1.0, 0.35, uNightRig);
               if (uNightRig > 0.01) {
                 // 雨夜的主角是倒影：路燈與店招在濕柏油上沿視線拉長，被積水與車痕打斷；店招顏色為示意。
                 float ripple = vnoise2(vec2(dot(vXZ, vec2(-dir.y, -dir.x)) * 1350.0, dot(vXZ, vec2(dir.x, -dir.y)) * 240.0) + uWeatherTime * 0.31);
                 float streak = 0.0;
-                for (int i = 1; i <= 7; i++) streak += texture2D(uLights, guv - dir * (float(i) * 3.6 + ripple * 2.2) / (2.0 * uHalf)).r * (1.0 - float(i) * 0.11);
+                for (int i = 1; i <= 7; i++){
+                  vec2 sampleAt=guv-dir*(float(i)*3.6+ripple*2.2)/(2.*uHalf);
+                  ${study && st.id==='city' ? 'if(uStudy && uMode<.5 && texture2D(uShopMap,sampleAt).a>.5) break;' : ''}
+                  streak+=texture2D(uLights,sampleAt).r*(1.-float(i)*.11);
+                }
                 vec3 signs = vec3(0.0);
+                ${study && st.id==='city' ? `if(uStudy && uMode<.5){
+                  // Walk away from the eye. A building blocks the remaining reflection.
+                  vec3 reflected=vec3(0.);
+                  for(int j=0;j<9;j++){
+                    vec2 at=guv-dir*(float(j)*1.55+ripple*.85)/(2.*uHalf);
+                    vec4 hit=texture2D(uShopMap,at);
+                    if(hit.a>.5) break;
+                    reflected+=shopSpill(hit,uNight)*(1.-float(j)*.105);
+                  }
+                  totalEmissiveRadiance+=reflected*.19*uNight*uRain*roadM*(.35+.65*ripple);
+                }else` : ''}
                 for (int i = 0; i < 5; i++) {
                   vec2 q = (vXZ + vec2(-dir.x, dir.y) * float(i) * 0.0040) * 62.0, c = floor(q);
                   vec2 f = fract(q) - 0.5 - (vec2(hsh(vec3(c, 2.0)), hsh(vec3(c, 4.0))) - 0.5) * 0.5;
@@ -1941,7 +1967,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', '#include <common>\n' + (bays ? 'attribute vec4 aArcade; varying vec4 vArcade;' : '') + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + (bays ? 'vArcade = aArcade / vec4(256.,1024.,1024.,1.);' : '') + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${LIFE_GLSL} ${bays ? ARCADE_GLSL : ""} uniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${LIFE_GLSL} ${bays ? ARCADE_GLSL+SPILL_GLSL : ""} uniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
 ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
         ${BEVEL_NORMAL}
@@ -2196,6 +2222,10 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
             vec3 nightEmit = vec3(0.0);
             bool timed = CITY_STYLE == 1 && uMode < 0.5 && uStreetLife.x >= 0.0;
             float accent = timed ? uStreetLife.y : 1.0;
+            ${bays ? `float circuit = abs(vArcade.w)>.5 ? abs(vArcade.w) : floor(vArcade.x*256.+.5);
+            bool scheduled=timed && uStudy && circuit>.5;
+            bool hotel=scheduled && businessType(circuit)==4.;
+            if(scheduled) accent*=smoothstep(.15,.65,uNight);` : ''}
             // 燈籠街兩側的牆面被暖紅光由下往上染亮。
             if (lantern > 0.004 && wall > 0.5) nightEmit += mix(vec3(1.0, 0.20, 0.045), vec3(1.0, 0.40, 0.13), lantern) * lantern * 0.80 * exp(-max(yy, 0.0) / 4.6);
 
@@ -2212,6 +2242,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
               // (A) 摩天與商辦大樓（≥ 52 m）：整層辦公室連片燈帶＋冷暖白自然混搭＋機械暗層＋窗內垂直景深漸層
               if (isSky > 0.5${CITY_FACADE ? ' && !(vWall.x > 0.0 && vShop > -0.5 && uMode < 0.5 && vKind < 3.5)' : ''}) {
                 float flrIdx = floor(yy / 3.8);
+                ${bays ? `if(scheduled && vH>=450.) flrIdx=floor((yy-${T101.base.toFixed(1)})/${(T101.module / 8).toFixed(2)});` : ''}
                 float bayIdx = floor(uCoord / 14.0);
                 float winU = fract(uCoord / 2.2);
                 float winV = fract(yy / 3.8);
@@ -2247,6 +2278,12 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                   // 少量值班室獨立留燈，不能因整層下班變成全黑。
                   if (tempR > .96) suite = .01;
                   shift = lifeLights(vFinish, suite, distant, uNight);
+                  ${bays ? `if(scheduled && (hotel || vFinish.x==1.)){
+                    shift=floorLight(circuit,flrIdx,tempR,uNight,distant,uAwake.y);
+                    if(hotel)roomLight=mix(roomLight,vec3(1.,.63,.32)*glow*tower,.78);
+                    else roomLight*=.91;
+                    shift*=1.-isMech*(1.-distant);
+                  }` : ''}
                   roomLight *= 1.0 + .49 * uStreetLife.z;
                 }
                 roomLight *= shift;
@@ -2301,6 +2338,11 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 float rooms = mix(lit * depthGrad * br, (0.024 + 0.13 * litProb * tempR) * mix(1.0, smoothstep(0.10, 0.88, uNight), uDuskRig), smoothstep(0.52, 3.4, max(footprint.x, footprint.y)));
                 float soft = mix(rooms, 0.036, distant) * (0.12 + occupancy * occupancy);
                 if (CITY_STYLE == 1 && uMode < 0.5) soft *= lifeLights(vFinish, br - 0.53, distant, uNight);
+                ${bays ? `if(scheduled && (hotel || vFinish.x==1.)){
+                  float rhythm=floorLight(circuit,cell.y,tempR,uNight,distant,uAwake.y);
+                  soft=mix(rooms,.036,distant)*(.12+occupancy*occupancy)*rhythm;
+                  if(hotel) resCol=vec3(1.,.62,.32);
+                }` : ''}
                 if (timed) soft *= 1.0 + .39 * uStreetLife.z;
                 nightEmit += mix(resCol, vec3(1.0, 0.47, 0.16), mix(0.62 + 0.38 * distant, 0.10 + 0.42 * distant, uNightRig)) * soft * 1.52 * duskGain;
               }
@@ -2318,6 +2360,11 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 float bay = floor(uCoord / 5.5);
                 float till = openShop(hsh(vec3(bay,3.1,vBid)),distant);
                 if (vShop == 1.0) till = .72 + .28 * till;
+                ${bays ? `if(scheduled){
+                  till=shopLevel(circuit,uNight);
+                  shopCol=shopHue(circuit);
+                  if(vWall.y>.5) shopOn=0.;
+                }` : ''}
                 shopCol *= till;
                 // 商場挑高櫥窗與門廳。保留招牌間的暗縫，遠景漸變至平均亮度。
                 if (vWall.y < .5 && vFinish.x < 1.5 && yy < 12.0) {
@@ -2329,6 +2376,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                   float lobby = smoothstep(.0,.9,yy)*(1.0-smoothstep(high-.9,high,yy));
                   float band = mix(lobby * pane, .65 * (1.0-smoothstep(high-2.5,high+2.5,yy)),lod);
                   vec3 display = mix(vec3(1.,.43,.15),vec3(.63,.86,1.),smoothstep(.63,.92,occupancy));
+                  ${bays ? 'if(scheduled) display=mix(display,shopCol/max(till,.01),.48);' : ''}
                   float edge = mix(.22*business,1.0,street);
                   nightEmit += display * edge * band * till * streetScale * (.11 + .57 * frontage) * (.62 + .38*shopOn);
                 }
@@ -2343,13 +2391,25 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
             }
 
             // (E) 地標橋梁夜間建築投光（關渡大橋紅拱、淡江大橋主塔拉索、大直橋等，aH = -2）
+            ${bays ? `if(uStudy && timed && vH==-.5 && vON.y>.5){
+              vec2 deck=vArcade.yz*32.;
+              float along=mod(deck.x,36.)-18.;
+              float pool=1./(1.+along*along*.009+deck.y*deck.y*.023);
+              nightEmit+=vec3(1.,.80,.57)*(.018+.125*pool)*smoothstep(.19,.44,uNight);
+            }` : ''}
             if (vH == -1.0) nightEmit += vec3(0.42, 0.33, 0.24) * accent;
             if (vH < -1.5) {
               vec3 brGlow = hasLmCol > 0.5 ? mix(vec3(1.0, 0.76, 0.44), vColor * 1.6 + vec3(0.35, 0.18, 0.08), uLandmarkColor) : vec3(1.0, 0.80, 0.50);
               nightEmit += brGlow * 0.62 * accent;
             }
 
-            ${bays ? 'if (uStudy && timed && abs(vArcade.w)>.5) nightEmit=arcadeLight(vArcade,uNight,smoothstep(.4,2.,max(footprint.x,footprint.y)),vON.y,vH);' : ''}
+            ${bays ? `if(scheduled && abs(vArcade.w)>.5){
+              nightEmit=arcadeLight(vArcade,uNight,smoothstep(.4,2.,max(footprint.x,footprint.y)),vON.y,vH);
+            }else if(uStudy && timed && wall>.5 && yy<6. && yy>=0. && vWall.y<.5){
+              vec2 outside=.5+(vLP.xz+vON.xz*1.15)*vec2(1.,-1.)/(2.*uHalf);
+              vec4 hit=texture2D(uShopMap,outside);
+              nightEmit+=shopSpill(hit,uNight)*.11*(1.-smoothstep(.25,5.8,yy));
+            }` : ''}
             totalEmissiveRadiance += nightEmit * uNight;
           }
 
@@ -3678,6 +3738,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     }
   }
   const nightK = nightAmount(tTime);
+  localTime.value=localHour(tTime);
   const streets = windowUniforms.uStreetLife.value;
   if (st.id === 'city' && LAB.life) {
     streetRhythm(localHour(tTime), streets);
@@ -3766,6 +3827,10 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   { const up = Math.max(0, dir.y); setCarSun(dir, key.intensity * luma(key.color) * up * key.shadow.intensity, hemi.intensity * luma(hemi.color) + Math.PI * 1.58 * scene.environmentIntensity, hemi.color); }
   slabBounce.value = LAB.light && LAB.bounce ? LAB.bounce * tableBounce({ sunI: key.intensity, sunEl: p.sunEl, floorL: luma(bgCol) }) * (1 - nightK) : 0;
   windowUniforms.uNight.value = p.win;
+  if(signClock){
+    signClock.uShopDark.value=p.win;
+    signClock.uUseShops.value=studyOn.value && st.id==='city' && exprMode==='style';
+  }
   if (st.id === 'city') {
     if (LAB.life) windowRhythm(localHour(tTime), windowUniforms.uAwake.value);
     else windowUniforms.uAwake.value.setScalar(-1);
@@ -4195,7 +4260,10 @@ if (reviewed.length) {
     const next = buildingGeometry(blds, surf, feats);
     markFrontages(next, pois, picker2D, blds, finishes);
     wallFrames(next, blds, picker2D);
-    if (study) arcadeFrames(next,streetPlan,P_PROJ);
+    if (study) {
+      arcadeFrames(next,streetPlan,P_PROJ,blds);
+      refreshShopMap();
+    }
     paintDistrict(next, blds, districtPaint);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
@@ -5022,7 +5090,7 @@ async function syncTransit() {
     try {
       const { makeTransit } = await import('./transit.js');
       const built = carPick;
-      transitLayer = await makeTransit({ carStyle:built, lightPlan, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      transitLayer = await makeTransit({ carStyle:built, lightPlan, signClock, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
       if (carPick!==built) transitLayer.setCars(carPick);   // 載入期間換過車款
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
@@ -5746,7 +5814,7 @@ function frame(now) {
     model.add(facades);
   }
   if (LAB.parts && streetPlan && !streetParts && streetDist < 1.5 && exprMode === 'style') {
-    streetParts = vernacularLayer(placeParts({ blds, tops: roofZ, info: streetPlan.info, tanks: feats?.tanks, inside: insideBlock, picker: picker2D }), { night: windowUniforms.uNight, boardNight:study ? boardNight : undefined, lowPower, simplify: () => LAB.lod });
+    streetParts = vernacularLayer(placeParts({ blds, tops: roofZ, info: streetPlan.info, tanks: feats?.tanks, inside: insideBlock, picker: picker2D }), { night: windowUniforms.uNight, boardNight:study ? boardNight : undefined, signClock, lowPower, simplify: () => LAB.lod });
     streetParts.restyle(current);
     model.add(streetParts.group);
     // 屋頂的鐵皮屋夠大，兩張陰影圖都畫；其餘小構件只進細緻陰影。
@@ -5858,9 +5926,11 @@ window.__diorama = {
   cityTime: () => cityTime,
   lightingStudy: study ? (enabled=studyOn.value) => {
     studyOn.value=!!enabled;
+    signClock.uUseShops.value=!!enabled && current.id==='city' && exprMode==='style';
     transitLayer?.update(camera.position.distanceTo(controls.target)/exag,nightAmount(tTime)*cityPower.value,signGain());
     dirty=true;
-    return {...bldGeo.userData.litArcades, pools:studyPools.value.userData.counts,
+    return {...bldGeo.userData.litArcades, intercepted:studyPools.value.userData.intercepted,
+      outlets:shopMap.value.userData.sources, pools:studyPools.value.userData.counts,
       width:studyPools.value.image.width, reduced:studyPools.value.userData.reduced, fallback:lightPlan.fallback.length};
   } : undefined,
   lighting: () => lightPlan && ({source:feats.lamps?.length || 0, fixtures:lightPlan.fixtures.length,
@@ -6129,6 +6199,11 @@ async function enrichLighting() {
   if (!lampData) return enrichCuratedPois();
   const [raw] = await Promise.all([lampData,enrichCuratedPois()]);
   feats.lamps=localLamps(raw.county_streetlights,P_PROJ,half,clipRing);
+  if(study && pois.length){
+    markFrontages(bldGeo,pois,picker2D,blds,finishes);
+    arcadeFrames(bldGeo,streetPlan,P_PROJ,blds);
+    paintDistrict(bldGeo,blds,districtPaint);
+  }
   if (feats.lamps.length) {
     meta.sources ??= {};
     meta.sources.streetlights=lampSource;

@@ -1,3 +1,4 @@
+import { attachCircuits, shopAt, switchSigns } from './shop-lighting.js';
 // Projecting vertical shop signs, the most recognisable part of a Taiwanese street.
 // Illustrative: placed by road class and building number, with unreadable strokes
 // instead of lettering, so no real shop is named.
@@ -11,7 +12,7 @@ const area = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length;
 const shops = (b) => (!b.poi || b.poi === 'comm' || b.poi === 'life') && area(b.rings[0]) < 3000;
 const SHOPS = { primary: 0.58, secondary: 0.62, tertiary: 0.56, unclassified: 0.2, residential: 0.14 };
 
-export function projectingSigns({ blds = [], tops = [], picker, nearRoad, streetClear, inside = () => true, reserved = () => false, claimed = new Set(), lowPower = false }) {
+export function projectingSigns({ signClock, blds = [], tops = [], picker, nearRoad, streetClear, inside = () => true, reserved = () => false, claimed = new Set(), lowPower = false }) {
   const group = new THREE.Group(), rows = [], counts = { signs: 0 };
   group.name = 'shop-signs';
   const none = { group, counts, update() {}, updateNight() {} };
@@ -41,9 +42,10 @@ export function projectingSigns({ blds = [], tops = [], picker, nearRoad, street
         // Must face open air, stay off the carriageway and hang on this very wall.
         if (!inside(tx, ty, 0.6) || reserved(x, y) || !streetClear(tx, ty, -0.6) || picker.pick(tx, ty, 0) >= 0 || picker.pick(x, y, 0) >= 0 || picker.pick(ax + dx * along - nx * 0.3, ay + dy * along - ny * 0.3, 0) !== i) continue;
         const [board, ink] = PAINT[Math.floor(seed(key, key2, 6) * PAINT.length)], yaw = Math.atan2(ny, nx), z = base + low + tall / 2;
-        rows.push({ x, y, z, yaw, w: wide, h: tall, d: 0.2, color: board, glow: 1 });
+        const circuit=shopAt(b,x,y);
+        rows.push({ circuit, x, y, z, yaw, w: wide, h: tall, d: 0.2, color: board, glow: 1 });
         const marks = Math.min(5, Math.max(2, Math.round(tall / 0.85))), step = tall / (marks + 0.4);
-        for (let m = 0; m < marks; m++) rows.push({ x, y, z: base + low + tall - step * (m + 0.7), yaw, w: Math.min(wide * 0.56, step * 0.72), h: step * (0.42 + 0.24 * seed(key, m, 7)), d: 0.23, color: ink, glow: 0.6 });
+        for (let m = 0; m < marks; m++) rows.push({ circuit, x, y, z: base + low + tall - step * (m + 0.7), yaw, w: Math.min(wide * 0.56, step * 0.72), h: step * (0.42 + 0.24 * seed(key, m, 7)), d: 0.23, color: ink, glow: 0.6 });
         counts.signs++;
       }
     });
@@ -54,6 +56,7 @@ export function projectingSigns({ blds = [], tops = [], picker, nearRoad, street
     shader.uniforms.uSignNight = night;
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSignNight;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * uSignNight;');
+    switchSigns(shader,signClock);
   };
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, rows.length);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), k = new THREE.Vector3(), color = new THREE.Color();
@@ -61,6 +64,7 @@ export function projectingSigns({ blds = [], tops = [], picker, nearRoad, street
     mesh.setMatrixAt(i, m.compose(p.set(r.x * S, r.z * S, -r.y * S), q.setFromAxisAngle(up, r.yaw), k.set(r.w * S, r.h * S, r.d * S)));
     mesh.setColorAt(i, color.set(r.color));
   });
+  if(signClock)attachCircuits(mesh.geometry,Uint16Array.from(rows,r=>r.circuit));
   mesh.name = 'shop-sign-boards'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = true;
   group.add(mesh);
   return { group, counts, update: (distance) => { group.visible = distance < 1.1; }, updateNight: (value) => { night.value = Number(value) * 0.95; } };

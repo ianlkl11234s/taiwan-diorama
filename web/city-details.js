@@ -1,3 +1,4 @@
+import { attachCircuits, shopAt, switchSigns } from './shop-lighting.js';
 // 都市近景設施：只依 OSM 點位／POI 類別提示，不從鄰近建物猜測用途。
 // 輸入為 local 東北公尺；Three 世界為 km（x, height, -y）。
 import { urbanDetails } from './places/urban.js';
@@ -117,7 +118,7 @@ function named(p, pattern) { return typeof p?.name === 'string' && pattern.test(
  * 以小型程序化模型增加可辨識的都市服務。沒有通過地面／建物／裁切檢查時直接略過，
  * 所以 counts 是實際繪出的數量，並非輸入資料量。
  */
-export function cityDetails({ points = [], pois = [], blds = [], roads = [], water = [], below = [], objects = [], trees = [], reserved, picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
+export function cityDetails({ signClock, points = [], pois = [], blds = [], roads = [], water = [], below = [], objects = [], trees = [], reserved, picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
   const group = new THREE.Group();
   group.name = 'city-details';
   const views=[];
@@ -379,14 +380,15 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
     const front = facadeFor(p, isMarket ? 9 : isSchool || isHospital || isSafety ? 6 : 4.4);
     if (!front) { counts.skipped++; continue; }
     const { x, y, z, yaw, length } = front;
+    const circuit=shopAt(blds[front.bid],x,y);
     const span = Math.min(length - 0.8, isMarket ? 9 : isSchool || isHospital || isSafety ? 6.5 : 4.8);
     if (isMarket || isConvenience) {
       // 一段連續簷棚、玻璃拉門與燈箱，緊貼可信店面外牆而非在空地另造店舖。
       shopAwnings.push({ x, y, z: z + 2.35, yaw, sx: span, sy: 0.18, sz: 0.88 });
-      shopWindows.push({ x, y, z: z + 1.01, yaw, sx: span * 0.96, sy: 1.97, sz: 0.06 });
+      shopWindows.push({ circuit, x, y, z: z + 1.01, yaw, sx: span * 0.96, sy: 1.97, sz: 0.06 });
       for(const u of [-.47,-.17,.17,.47]) marketPosts.push({x:x+Math.cos(yaw)*u*span,y:y+Math.sin(yaw)*u*span,z:z+1.1,yaw,sx:.085,sy:2.2,sz:.12});
       shopAwnings.push({x,y,z:z+.81,yaw,sx:span*.96,sy:.09,sz:.105});
-      shopSigns.push({ x, y, z: z + 2.04, yaw, sx: span * 0.68, sy: 0.35, sz: 0.10 });
+      shopSigns.push({ circuit, x, y, z: z + 2.04, yaw, sx: span * 0.68, sy: 0.35, sz: 0.10 });
       // Mullions make the transparent shop front legible without treating the
       // complete host building as a storefront.
       for (let u = -0.375; u <= 0.375; u += 0.25) marketPosts.push({ x:x + Math.cos(yaw)*u*span, y:y + Math.sin(yaw)*u*span, z:z+1.03, yaw, sx:.055, sy:1.94, sz:.075 });
@@ -464,18 +466,31 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
     group.add(batch('urban-fittings', new THREE.BoxGeometry(), material, district.rows));
   }
   counts.district = district.stats;
-  const signs = projectingSigns({ blds, tops, picker, inside, reserved, claimed, lowPower, streetClear, nearRoad });
+  if(signClock){
+    for(const [name,rows] of [['shop-windows',shopWindows],['shop-signs',shopSigns]]){
+      const mesh=group.children.find(m=>m.name===name);
+      if(!mesh || !rows.length) continue;
+      attachCircuits(mesh.geometry,Uint16Array.from(rows,r=>r.circuit||0));
+      // Medical doors use the same material as glass shops, without a timer.
+      if(name==='shop-windows'){
+        mesh.material=windowLight.clone();
+        nightMaterials.push({material:mesh.material,emissive:0x7faeba});
+      }
+      mesh.material.onBeforeCompile=shader=>switchSigns(shader,signClock);
+    }
+  }
+  const signs = projectingSigns({ signClock, blds, tops, picker, inside, reserved, claimed, lowPower, streetClear, nearRoad });
   if (signs.group.children.length) group.add(signs.group);
   counts.signs = signs.counts.signs;
   group.userData.counts = counts;
   group.userData.sourceBuildings = Array.isArray(blds) ? blds.length : 0;
   group.userData.updateNight = (night,signGain=1) => {
     access.updateNight(night);
-    signs.updateNight(night*signGain);
+    signs.updateNight(night*(signClock ? 1 : signGain));
     const intensity = Number(night)*1.25;
     for (const { material, emissive } of nightMaterials) {
       material.emissive.setHex(night ? emissive : 0x000000);
-      material.emissiveIntensity = intensity * (material===signLight ? signGain : 1);
+      material.emissiveIntensity = intensity * (material===signLight && !signClock ? signGain : 1);
     }
   };
   return { group, counts, views, clearings: access.clearings, planted: street.planted, update: (distance) => { street.update(distance); roofs.update(distance); signs.update(distance); } };

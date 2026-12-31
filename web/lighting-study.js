@@ -1,7 +1,9 @@
-// Optional city lighting study. All distances are in local metres. The inventory
+// City lighting. All distances are in local metres. The inventory
 // has no colour temperature or photometry. These are bounded visual estimates.
 import { BufferAttribute, DataTexture, LinearFilter, LinearMipmapLinearFilter } from 'three';
-import { Grid, bbox, distRings } from './gen/geom.js';
+import { lightWalls, shadowed } from './light-masks.js';
+import { businessKind, CLOCK_GLSL, FLOOR_GLSL } from './shop-lighting.js';
+import { Grid, bbox, distRings, centroid } from './gen/geom.js';
 import { seed } from './vernacular.js';
 import { MAJOR } from './textures.js';
 import { S } from './geometry.js';
@@ -62,8 +64,10 @@ function ruralGain(buildings,half) {
 // R high public, G local street, B pedestrian, A shop apron. Store coverage
 // separately from the old RGBA map (including lanterns and lane markings).
 export function poolMap(plan,roads,half,width,buildings) {
+  const walls=lightWalls(buildings,half,width);
   const proximity=plan.fixtures.length ? null : ruralGain(buildings,half);
-  let reduced=0;
+  let reduced=0, intercepted=0;
+  plan.posts=[];
   const pixels=new Uint8Array(width*width*4), scale=width/(half*2);
   const axisAt=nearbyRoad(roads), counts=[0,0,0,0];
   for(const list of [plan.fixtures,plan.fills,plan.fallback]) for(const point of list) {
@@ -71,6 +75,7 @@ export function poolMap(plan,roads,half,width,buildings) {
     const weight=proximity && list===plan.fallback ? proximity(x,y) : 1;
     if(weight<1) reduced++;
     counts[channel]++;
+    plan.posts.push({x,y,h:channel===3 ? 3.2 : h,channel,weight});
     const axis=channel<2 && axisAt(x,y);
     const tx=axis ? axis.tx : 1, ty=axis ? axis.ty : 0;
     const a=Math.max(.8,h*scale*(axis?1.43:1)), b=Math.max(.8,h*scale*(axis ? .81 : 1));
@@ -81,6 +86,7 @@ export function poolMap(plan,roads,half,width,buildings) {
       const d=s*s+t*t;
       if(d>=7.29) continue;
       const k=(j*width+i)*4+channel;
+      if(shadowed(walls,width,u,v,i,j)){intercepted++; continue;}
       const falloff=(1/(1+d)/Math.sqrt(1+d)-.042)*1.044;
       pixels[k]=Math.max(pixels[k],Math.round(255*gain*weight*falloff));
     }
@@ -92,30 +98,59 @@ export function poolMap(plan,roads,half,width,buildings) {
   tex.needsUpdate=true;
   tex.userData.counts=counts;
   tex.userData.reduced=reduced;
+  tex.userData.intercepted=intercepted;
   return tex;
 }
 
 // Only the recessed shop, soffit, floor and posts written by arcadeWall.
 // Local coordinates keep colour, switching and falloff in phase in all views.
-export function arcadeFrames(geometry,plan,project) {
+export function arcadeFrames(geometry,plan,project,buildings=[]) {
   const {position,aBase,aShop}=geometry.attributes;
   const data = new Int16Array(position.count*4);
   let bays=0, fronts=0;
+  for(const b of buildings){
+    const [lon,lat]=project.inv(...centroid(b.rings));
+    b.lightCode=businessKind(b)*256+1+Math.floor(254*seed(Math.round(lon*1e5),Math.round(lat*1e5),88));
+  }
+  // Solids.sweep writes one four-vertex top per deck segment. Store
+  // longitudinal distance modulo 36 m and signed lateral distance in the
+  // unused Y/Z channels. The last vertex can run beyond a period for interpolation.
+  let deck=-1, run=0;
+  for(let i=0;i<position.count;i++){
+    const id=geometry.attributes.aBid.getX(i);
+    if(geometry.attributes.aH.getX(i)===-.5 && i+3<position.count){
+      const x=j=>position.getX(i+j)/S, y=j=>position.getZ(i+j)/S;
+      if(deck!==id){deck=id; run=0;}
+      const length=.5*Math.hypot(x(1)+x(2)-x(0)-x(3),y(1)+y(2)-y(0)-y(3));
+      const width=Math.hypot(x(0)-x(3),y(0)-y(3));
+      for(let j=0;j<4;j++){
+        data[(i+j)*4+1]=Math.min(32767,Math.round(32*(run+((j===1||j===2)?length:0))));
+        data[(i+j)*4+2]=Math.round((j<2?-1:1)*16*width);
+      }
+      run=(run+length)%36;
+      i+=3;
+      continue;
+    }
+    data[i*4]=buildings[id]?.lightCode||0;
+  }
   for(const rec of plan?.info || []) {
     if(!rec?.arcade?.span) continue;
     const {arcade,face}=rec;
     const [first,end]=arcade.span;
     const [lon,lat]=project.inv(face.mx,face.my);
-    const key=1+Math.floor(30000*seed(Math.round(lon*1e5),Math.round(lat*1e5),88));
+    const b=buildings[rec.id];
+    const key=b?.lightCode||1+Math.floor(254*seed(Math.round(lon*1e5),Math.round(lat*1e5),88));
     const bottom=arcade.floor, height=aBase.getX(first)+arcade.head-bottom;
     if(height<2) continue;
     const tag=aShop.getX(first)===1 ? 2 : 1;
+    const code=tag===2 ? 768+key%256 : key;
+    if(b)b.lightCode=code;
     for(let i=first;i<end;i++) {
       const dx=position.getX(i)/S-face.p[0],dy=-position.getZ(i)/S-face.p[1];
       data[4*i]=Math.round(256*(dx*face.tx+dy*face.ty)/rec.unit);
       data[4*i+1]=Math.round(-1024*(dx*face.nx+dy*face.ny)/arcade.depth);
       data[4*i+2]=Math.round(1024*(position.getY(i)/S-bottom)/height);
-      data[4*i+3]=tag===2 ? -key : key;
+      data[4*i+3]=tag===2 ? -code : code;
     }
     fronts++;
     bays+=rec.units;
@@ -125,19 +160,19 @@ export function arcadeFrames(geometry,plan,project) {
 }
 
 export const ARCADE_GLSL = /* glsl */`
+  ${CLOCK_GLSL}
+  ${FLOOR_GLSL}
   varying vec4 vArcade;
   uniform bool uStudy;
   vec3 arcadeLight(vec4 p, float night, float blur, float faceY, float height) {
-    float unit=floor(p.x);
-    float k=fract(abs(p.w)*.01371+unit*.61803399);
+    float code=abs(p.w);
+    float k=mod(code+floor(p.x)*97.,256.);
+    code=code-mod(code,256.)+k;
+    k/=255.;
     float u=abs(fract(p.x)-.5), depth=clamp(p.y,0.,1.), y=clamp(p.z,0.,1.);
-    float convenience=1.-step(0.,p.w);
-    float activeShop=max(convenience,step(.21,fract(k*7.81)));
-    float phase=fract(k*3.72+.42);
-    float on=smoothstep(.04+.22*phase,.18+.22*phase,night);
-    float openNow=mix(openShop(phase,blur),.91,convenience)*activeShop;
-    vec3 colour=mix(vec3(1.,.49,.19),vec3(1.,.78,.54),smoothstep(.37,.75,k));
-    colour=mix(colour,vec3(.85,.94,1.),convenience);
+    float on=smoothstep(.035,.18,night);
+    float openNow=shopLevel(code,night);
+    vec3 colour=shopHue(code);
     // Separate safety light and private display. A few public fittings stay lit.
     float safe=(.12+.24*step(.62,k))*(.65+.35*uStreetLife.x);
     float power=safe+.79*openNow;
@@ -185,4 +220,6 @@ export const POOL_GLSL = /* glsl */`
   energy*=1.0-.31*high+.32*privateShare;
   totalEmissiveRadiance+=hue*energy*(.23+.07*roadM+.05*uRain)*land*mix(.6,1.,uNight);
   ltex.r*=smoothstep(.01,.15,sum)*(.81-.22*privateShare);
+  vec4 shopHit=texture2D(uShopMap,guv);
+  totalEmissiveRadiance+=shopSpill(shopHit,uNight)*paved*land*uNight*(.097+.048*uRain);
 `;

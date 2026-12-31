@@ -285,6 +285,9 @@ export function streetLightTexture(roads, half, W = 1536, pools = false, plan = 
         if (rand() < 0.12) { idx++; continue; }
         const side = bothSides ? (idx % 2 === 0 ? 1 : -1) : (rand() < 0.5 ? 1 : -1);
         const core = grads[Math.floor(rand() * (isMaj ? 4 : 2))];
+        // A deck is lit in its own local coordinates. Never stamp it onto
+        // the surface street directly below. Keep the RNG sequence stable.
+        if (plan?.fallback && (r.b || r.tunnel || r.elevated)) { idx++; continue; }
         if (plan?.covered(x + side * nx * off, y + side * ny * off, 23)) { idx++; continue; }
         plan?.fallback?.push([x + side * nx * off, y + side * ny * off, isMaj ? 2 : 1]);
         gR.fillStyle = core;
