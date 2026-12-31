@@ -35,3 +35,18 @@ python scripts/building-evidence/review/integration.py
 ## 第二輪有設備的屋頂
 
 [支撐校正與驗收說明](SUPPORT.md) 的 link 函式可在主程式的資料複製點建立，再到 buildingGeometry 之前解析。隔離範例見 [viewer.mjs](../../scripts/building-evidence/support/viewer.mjs)。先讀本版計畫與套用前排除清單，拒絕失配的整組，不准拿原包索引套進經過聚落或校園替換的陣列。不要先改原包再讓 viewer 重複套用。可選坡頂的交集閉合錯誤僅在第二輪 viewer 退回原頂，移植時需保留此保護，舊版 integration.patch 本身沒有包含該邏輯。
+
+## 逐框驗收版
+
+依 [COHORT.md](COHORT.md) 產生本機 overlay。新入口為 `scripts/building-evidence/cohort/overlay.js`。只試接使用者明確選定的框。current 要從當次建包的獨立版本清單提供 data、generator、quality、support，不能直接照抄候選的版本。先從乾淨的複製包綁定，再套用原有人工處理及第一輪，最後將結果交給幾何生成和後續選取。示意如下。
+
+```js
+const resolve = bindReviewed({ meta, buildings: blds, features: feats },
+  row.bundle, current, row.targets)
+// 同一批物件依序完成原有前處理及第一輪校正
+const checked = resolve({ meta, buildings: blds, features: feats },
+  (x, y) => placePlan?.covers(x, y))
+const meshData = buildingGeometry(checked.buildings, surf, checked.features)
+```
+
+介面回傳新陣列，不原地修改母棟、原生成包或圖磚。不要只替換 meshData 而沿用過期 picker、街屋或裝飾快取。正式試接時應共用 checked.buildings，切換時重建相關快取。任何錯誤回到未套用版本並記錄。動態切換、不同材質分支、低階 GPU 及匯出仍需後續測試。此接線未放入共用入口。
