@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-31",
+  "probes": {
+    "PHOTO2": [
+      "https://wmts.nlsc.gov.tw/wmts/1.0.0/WMTSCapabilities.xml",
+      "200 text/xml;charset=UTF-8 185411",
+      0
+    ],
+    "NLSC": [
+      "https://www.nlsc.gov.tw/cp.aspx?n=1549",
+      "200 text/html; charset=utf-8 175064",
+      0
+    ],
+    "3D": [
+      "https://www.nlsc.gov.tw/cp.aspx?n=16733",
+      "200 text/html; charset=utf-8 103322",
+      0
+    ],
+    "Taipei3D": [
+      "https://www.historygis.udd.gov.taipei/arcgis/rest/services/Hosted/LOD1_2025/SceneServer/layers/0?f=pjson",
+      "200 text/plain; charset=UTF-8 9585",
+      0
+    ],
+    "addresses": [
+      "https://data.gov.tw/api/v2/rest/dataset/155472",
+      "200 application/json 2618",
+      0
+    ],
+    "permits": [
+      "https://data.gov.tw/api/v2/rest/dataset/151936",
+      "200 application/json 2206",
+      0
+    ],
+    "DTM": [
+      "https://data.gov.tw/api/v2/rest/dataset/35430",
+      "200 application/json 4159",
+      0
+    ],
+    "DSM": [
+      "https://udd.gov.taipei/primary-services/urban-measurement",
+      "200 text/html; charset=utf-8 116630",
+      0
+    ],
+    "Overture": [
+      "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/?list-type=2&prefix=release/2026-11-18.0/theme=buildings/&max-keys=1",
+      "000  0",
+      56
+    ],
+    "OSM": [
+      "https://www.openstreetmap.org/copyright",
+      "200 text/html; charset=utf-8 21375",
+      0
+    ],
+    "Mapillary": [
+      "https://www.mapillary.com/developer/api-documentation",
+      "000  0",
+      56
+    ],
+    "Sentinel2": [
+      "https://catalogue.dataspace.copernicus.eu/odata/v1/Products?$top=1",
+      "000  0",
+      56
+    ],
+    "Esri": [
+      "https://server.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer?f=pjson",
+      "200 application/json 11142",
+      0
+    ],
+    "KartaView": [
+      "https://kartaview.org/",
+      "000  0",
+      56
+    ],
+    "campus": [
+      "https://prop-oga.ncku.edu.tw/var/file/59/1059/img/444915325.pdf",
+      "000  0",
+      56
+    ]
+  }
+}
