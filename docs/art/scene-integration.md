@@ -28,3 +28,10 @@ node scripts/verify/verify_screening.mjs
 ## 光景發行版
 
 五支影片以和互動版相同的程式離線輸出，各 384 格、1280 × 720、24 fps、16 秒、H.264，無音軌。五片合計 25,250,092 bytes。影片逐格解碼通過，另在停用 WebGL 的 390 像素觸控模擬環境逐片播放、跳到 11.5 秒並測試 1000 bytes 的範圍請求，再返回劇照。影片與互動版各自保有時間軸。
+
+## #43 發布回讀
+
+[PR #43](https://github.com/ianlkl11234s/taiwan-diorama/pull/43) · main baf44e4 · [Pages 53015885913](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53015885913) 成功。2027-01-01 02:21–02:24 臺灣時間，公開站的光景首頁、手機入口腳本和建築對照頁逐位元比對通過。
+
+- [五景](https://ianlkl11234s.github.io/taiwan-diorama/art/sky/)的影片各完整下載，均與發行檔一致。Chromium 模擬停用 WebGL 的手機，五片依序正常解碼、定位和切回劇照，所有影片區間讀取皆成功。互動版五景的時間軸、畫面差與存圖通過。三入口、台南三片、五個舊展間及圖鑑、建築對照通過。
+- 公開站載入[松山站](https://ianlkl11234s.github.io/taiwan-diorama/web/?lon=121.578968&lat=25.046665&size=1.4&style=city)的 viewer 讀回 f001、1 筆修整。[草悟道](https://ianlkl11234s.github.io/taiwan-diorama/web/?lon=120.66385&lat=24.151229999999998&size=1.4&style=city)讀回 f064、7 筆修整。每一處再將相同資料包交給關閉修整的 viewer，核對實際變動的母棟與清單相符，原始包、地形及水面資料都一致。這次公開驗證使用雲端圖磚快取，沒有測試每個外部圖資供應站的即時可用性。

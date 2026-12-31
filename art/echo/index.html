@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光的記憶　｜　人走了以後，光還在</title>
+<meta name="description" content="在臺南中西區拖開屋頂，看一條街留下多久的光。調整餘光，或將一日切成二十四片。">
+<link rel="stylesheet" href="room.css">
+<header><a href="../">某處　SOMEWHERE</a><a href="../#film">看台南原片 ↗</a></header>
+<main>
+ <section class="intro">
+  <p>臺南中西區　／　人走了以後，光還在</p>
+  <h1>光的記憶</h1>
+ </section>
+ <section class="picture">
+  <div id="frame">
+   <img src="evening.jpg" alt="入夜後的湯德章紀念公園與附近街巷，一半保留屋頂，一半只剩人群的光跡" id="poster">
+   <canvas hidden width="1280" height="800" aria-label="台南街道的生成式光影"></canvas>
+   <div id="line" hidden aria-hidden="true"><span>‹　›</span></div>
+   <input id="gate" type="range" aria-label="建築分界，向右增加街景" min="0" max="1000" value="500" hidden>
+  </div>
+  <div id="hours" hidden></div>
+  <div id="transport" hidden>
+   <button id="play" type="button">播放</button>
+   <input type="range" id="clock" aria-label="臺灣時間" min="240" max="1680" step="1" value="1200">
+   <output for="clock">20:00</output>
+  </div>
+ </section>
+ <aside>
+  <p id="hint" role="status">正在點亮街道…</p>
+  <div id="controls" hidden>
+   <fieldset id="layers">
+    <legend>建築與光跡</legend>
+    <button value="1000">街景</button><button value="500" aria-pressed="true">對照</button><button value="0">光跡</button>
+   </fieldset>
+   <fieldset id="memory">
+    <legend>人走以後，光留多久</legend>
+    <button value="0.08">片刻</button><button value="1" aria-pressed="true">餘溫</button><button value="2.8">長留</button>
+   </fieldset>
+   <fieldset id="slices">
+    <legend>把時間放進畫面</legend>
+    <button value="one" aria-pressed="true">同一刻</button><button value="hour">24 切片</button><button value="flow">連續</button>
+   </fieldset>
+   <div class="actions"><button id="home">重設</button><a id="save" download="Tainan.jpg" href="evening.jpg">收藏此刻 ↓</a></div>
+  </div>
+  <div id="fallback"><a href="../">到放映室看三版影片 ↗</a></div>
+ </aside>
+</main>
+<details><summary>街道如何記得一個人</summary>
+<p>試著停在晚間八點，把分界拖向左邊，讓屋頂退去。在「片刻」和「長留」之間切換。人經過的地方會留下線，停下來的地方會聚成光點，停得越久，離開後就亮得越久。</p>
+<p>「24 切片」把鏡頭固定在一處，把一天從左至右切成二十四個小時。每條取該時段的中點。「連續」讓每個橫向位置各有自己的時間。下方時鐘代表畫面正中央，拖曳時間軸可以改變整天從哪裡開始。這裡把一天當成可循環的作息，凌晨四點接回第一天。</p>
+<p>沿用原片 2026 年 10 月 1 日凌晨四點起的 6,976 趟模擬行程，並非個人定位或即時人數。色彩提示作息交錯。街屋與樹影節選 24 個日照時刻，光跡隨播放時計算，與影片取樣方式略有不同。光影繪在屋頂上方，畫框外的行程可能看不見。</p>
+<p>限非商業觀賞。<a href="../#credits">圖資來源與授權</a>　<a href="https://github.com/ianlkl11234s/taiwan-diorama/tree/main/scripts/art/afterglow">生成程式 ↗</a></p>
+</details>
+<script type="module" src="room.js"></script>
+</html>
