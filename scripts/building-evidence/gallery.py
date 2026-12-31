@@ -1,6 +1,5 @@
 """Contact sheets, pixel differences, and 1:1 links to actual WebGL canvas captures."""
 import html, json, sys
-from pathlib import Path
 from PIL import Image, ImageChops, ImageStat
 from sources import WORK
 
@@ -11,7 +10,7 @@ def gallery(kind='all'):
            '<h1>臺灣街廓與屋面</h1><p>左為原版，右為候選。選圖可查看原尺寸。畫面只供非商業驗收。</p>']
     for cp in sorted(root.glob('*/checkpoint.json')):
         c=json.loads(cp.read_text())
-        if not c['visual']: continue
+        if not c['visual'] or c.get('incomplete'): continue
         p=cp.parent
         site=c['site']
         cached=(p/'sheet.jpg').exists() and (p/'pixels.json').exists() and (p/'sheet.jpg').stat().st_mtime>cp.stat().st_mtime

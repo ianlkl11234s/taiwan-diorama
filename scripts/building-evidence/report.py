@@ -1,7 +1,7 @@
 """Generate a review index. Never set the original backlog's completion flag."""
 import csv, json, statistics
 from collections import Counter
-from sources import WORK, ROOT
+from sources import WORK, ROOT, digest
 
 DOC=ROOT/'docs/building-evidence'
 read=lambda path:json.loads(path.read_text())
@@ -29,10 +29,27 @@ def inventory():
     return queue,dict(frames=len(queue),batches=len({s['batch'] for s in queue.values()}),
                       status=Counter(r['status'] for r in queue.values()),existing=aggregates)
 
+def capture_id(folder):
+    import hashlib
+    names=[folder/(v+'-'+m+'.png') for v in ('top','angle','far') for m in ('before','after')]
+    return hashlib.sha256(''.join(digest(p) for p in names).encode()).hexdigest()
+
+def benchmark(perf,ids):
+    result={}
+    for mode in ('before','after'):
+        rows=[r for r in perf if r['id'] in ids and r['mode']==mode]
+        if not rows: continue
+        fields=[k for k,v in rows[0].items() if isinstance(v,(int,float)) and k!='changedPct']
+        result[mode]={k:round(statistics.median(r[k] for r in rows),2) for k in fields}
+        result[mode]['samples']=len(rows)
+    return result
+
 def report():
     queue,base=inventory()
     reviews=read(DOC/'visual-review.json') if (DOC/'visual-review.json').exists() else {}
     rows=[]
+    review_index={}
+    targets=read(ROOT/'scripts/building-evidence/frames.json')
     total=Counter()
     checks=Counter()
     confidence=Counter()
@@ -93,13 +110,14 @@ def report():
             if d['visual']:
                 status='captured'
                 review=reviews.get(key,{})
-                if all(review.get(k)==d[k] for k in ('generator','data')) and review.get('site')==s:
+                review_index[key]=dict(site=s,generator=d['generator'],data=d['data'],capture=capture_id(folder))
+                if all(review.get(k)==v for k,v in review_index[key].items()):
                     status=review['status']
                 altered=read(folder/'after-changes.json')
                 actions=Counter(a['type'] for a in altered)
                 m=read(folder/'perf.json')
                 delta=read(folder/'pixels.json') if (folder/'pixels.json').exists() else {}
-                if not key.startswith('hold-') and not s['batch'] and not key.startswith('point-'):
+                if key in {t[0] for t in targets[:12]}:
                     changes.update(actions)
                     for item in altered:
                         hosts=proceduralHosts if item['basis']=='procedural' else confirmedHosts
@@ -124,6 +142,9 @@ def report():
                  preview12ProceduralHosts=len(proceduralHosts),preview12CorrectedHosts=len(confirmedHosts),issueTypes=checks,confidence=confidence,patches=patches,uniquePatchHosts=len(ids),preview12=changes)
     print(json.dumps(summary,ensure_ascii=False,indent=2))
     dump(root/'summary.json',summary)
+    dump(root/'benchmark.json',{label:benchmark(perf,{t[0] for t in group})
+           for label,group in [('main',targets[:12]),('holdout',targets[12:])]})
+    dump(root/'review-index.json',review_index)
     dump(root/'tc114.json',dict(credit='臺中市政府 臺中市建物GIS圖資 114 年版，政府資料開放授權條款第 1 版。由專案 v7 轉為局部公尺並恢復內環。',source='https://data.gov.tw/dataset/158889',frames=official))
     with (root/'progress.jsonl').open('w') as f:
         for r in rows: f.write(json.dumps(r,ensure_ascii=False,separators=(',',':'))+'\n')

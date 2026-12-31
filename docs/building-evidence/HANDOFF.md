@@ -1,0 +1,33 @@
+# 整合交接
+
+本分支只含建築實驗、測試、文件和 Skill。正式 viewer、圖磚、手工地標、光影、材質與水體均未套 patch。從 main 的 b34c8ec 開分支。先審查光影工作合入後的變更，再由共用入口負責人決定是否採用，未部署。
+
+## 三種接法
+
+1. 零修改檢視。從 repo 根目錄執行 `python scripts/building-evidence/run.py --serve`，開啟輸出的本機 URL。按 Before 或 After。程式以 Vite transform 注入真實 Worker 和 viewer，入口字串不是唯一時會停止。使用原有建物 batch、低屋頂、街屋 survey、騎樓和特殊地標，沒有另一套 Three.js 場景。
+2. 只回放資料。用 `python scripts/building-evidence/review/verify.py` 驗證 [tc114.json](tc114.json)。取同版剛產好的 Worker 包，在進入校園覆寫前用 `review/replay.js` 的 `replay(pack, bundle, current)`。current 由目前執行環境算出 data、generator、quality，bundle 用對應 frames 元素。函式重跑 audit，比對名稱、版次、原 ID、索引、來源、座標、原環、重新推導的目標環。任一筆不符整批拒絕，成功則回傳含新建物陣列的包。局部 x 東、y 北，單位公尺，原點是該框中心，不可跨框搬移。需保留原始小洞資訊，無 voids 的舊包不能回放內環。完整屋頂候選由 report.py 匯出，按框把 edits 與同版 checkpoint 封裝，不能直接拿索引改正式資料。
+3. 試接即時計算。[integration.patch](integration.patch) 為待審 patch，僅 3 檔。Worker 保留臺中原本被過濾的內環。viewer 在 surveyRoofs 之後、buildingGeometry 之前讀 `?buildings=candidate`，只改 viewer 複本。rooftops 在遇到 refinement 時略過只適合平頂的設備。省略此參數即停用。參數加在 viewer URL，外頁不會自動轉傳。這是獨立功能預覽，沒有更動 UI。
+
+### 重現 patch 測試
+
+在本分支根目錄執行。以空的忽略目錄做一次性建置，不對共用工作樹套用。
+
+```bash
+set -e
+D=work/evidence/patched-main
+mkdir -p "$D/scripts/building-evidence"
+git archive b34c8ec | tar -xf - -C "$D"
+cp scripts/building-evidence/refine.js "$D/scripts/building-evidence/"
+git apply --check docs/building-evidence/integration.patch
+( cd "$D" && patch -p1 -i ../../../docs/building-evidence/integration.patch && npm run build )
+python scripts/building-evidence/review/integration.py
+```
+
+腳本從隔離 Worker 載入潭雅神綠園道中心附近的 800 m 包，再由 Playwright 同源提供上一步實際打包的 viewer。檢查開關前後 14014179050936 的環數、原包未變、棟數相同、生成命中和 WebGL error。單獨驗證 Worker 內環輸出另見 verify.py。本次直接用完整基底建置成功，最初只複製 web 與部分資料時 Vite 因缺少頁面產物失敗。正式接入若移動 refine.js，記得同步更新 import。正式 Worker 輸出需評估額外陣列大小及快取 schema。
+
+### 接入前仍要做的事
+
+- 不同階段的資料不可相加。QA 位於判讀覆寫之前，最終 preview 位於手工處理之後。校園、地標、保留範圍、低屋頂、既有塔身、上方其他增建及水塔都可能讓某筆修正不適用。某些手工外觀只有色碼，若新分支換欄位，應先補保護測試。
+- `b.hip` 借用既有屋頂三角面格式。退縮塔以基座高更新 viewer 的 b.h，塔頂另由 hip 補到原高。挑選器、樓層文字、匯出、AO、動態切換街道和高度實驗須再核對。只驗固定 camera、city、eco、無景深。不能直接宣告完整產品相容。
+- 以同版原包重新計算，避免在已改過的 blds 上反覆套。若正式支援切換，要保留原始資料、重建 picker、屋頂及街道裝飾並釋放舊 GPU buffer。既有 LOD 會裁掉遠距設備，程序輪廓仍列入建物合批。資源受限可傳 `detail:false` 只關閉街屋小量體。
+- 先做單類型或純幾何校正，重新驗收 12+3 框。與其他 Session 檢查共用入口、合併後圖層與色彩。回退時去掉 URL 參數，或撤銷以上三處接線。禁直接上傳候選圖磚。
