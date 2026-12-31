@@ -1,3 +1,5 @@
+import { solarClock, artHour } from './solar-clock.js';
+import { solarDirection } from './solar.js';
 import { landscapeLabels } from './landscape-labels.js';
 import { preparePlaces, dropBuried, ringMask } from './places-adapter.js';
 import lmCfg from './landmarks.json';
@@ -795,7 +797,7 @@ const trafficOverlay = createTrafficOverlay(trafficRoads, surf, crowdMode);
 model.add(trafficOverlay.group);
 let trafficOn = false, trafficPreference = null;
 function syncTraffic() {
-  trafficOn = trafficOverlay.count > 0 && (trafficPreference ?? (tTimeTarget >= 0.85));
+  trafficOn = trafficOverlay.count > 0 && (trafficPreference ?? (solarDial.active ? nightAmount(tTimeTarget) > .6 : tTimeTarget >= 0.85));
   $('trafficChk').checked = trafficOn;
   $('trafficChk').disabled = !trafficOverlay.count;
   trafficOverlay.group.visible = trafficOn && cityPower.value>0;
@@ -3424,11 +3426,23 @@ const SLICES = ['taipei-20261001', 'gfs-20260628'];
 const loadSlice = async (id) => { const r = await fetch(new URL(`./world/${id}.json`, import.meta.url)); if (!r.ok) throw new Error('資料檔沒有回應'); return r.json(); };
 const replay = createReplay(loadSlice);
 let replayId = null, beforeReplay = 'clear';
+const solarDial = solarClock(meta.center, {
+  read: () => tTimeTarget, write: setTime, stopMovie: exitMovie, leaveReplay: closeReplay,
+});
+function localHour(t) {
+  if (solarDial.active) return t*24;
+  return $('dayFilm').checked && !worldLook ? cityTime/2 : artHour(t)%24;
+}
 function nightAmount(t) {
+  if (solarDial.active) return 1-sstep(-9,1.8,solarDial.at(t).el);
   if (worldLook) return worldLook.night;
   return $('dayFilm').checked && cityTime<12 ? 1-sstep(6,12,cityTime) : sstep(.76,.93,t);
 }
 function sunAt(T) {
+  if (solarDial.active) {
+    const {az,el} = solarDial.at(T);
+    return {az,el:Math.max(0,el)};
+  }
   if (worldLook) return { az: worldLook.sunAz, el: Math.max(1.5, worldLook.sunEl) };
   const s = Math.min(1, T / 0.8), w = snowState.k;
   // 冬天的太陽從東南升起、西南落下，正午也不高：雪景的長影與暖光來自這裡（示意，不是當地實際仰角）。
@@ -3505,6 +3519,18 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   // 棚燈只調整既有光源，不增加投影燈或改動城市的時間與窗燈。
   const mounted = frameType !== 'off';
   if (LAB.sunset && !(mounted && lightMode !== 'sun')) applyTwilight(p, { style: st.id, ...sunAt(tTime), night: nightAmount(tTime), moon: { az: st.night.sunAz, el: st.night.sunEl }, amount: LAB.sunset });
+  if (solarDial.active) {
+    // Fade direct light near the horizon. At night the original blue key
+    // represents moonlight. Exchange directions only while the key is off.
+    const {az,el} = solarDial.at(tTime);
+    const lunar = el < -3;
+    p.sunEl = lunar ? st.night.sunEl : Math.max(.1,el);
+    p.sunAz = lunar ? st.night.sunAz : az;
+    p.sunI *= lunar ? sstep(-3,-9,el) : sstep(0,4,el);
+    p.shadowK *= lunar ? sstep(-3,-9,el) : sstep(0,5,el);
+    p.rimI *= lunar ? sstep(-3,-9,el) : sstep(0,5,el);
+    if (lunar) p.sun.set(st.night.sun);
+  }
   if (mounted && lightMode !== 'sun') {
     const soft = lightMode === 'soft';
     Object.assign(p, {
@@ -3541,8 +3567,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   scene.fog.color.copy(fogCol);
   scene.fog.density = fogBase = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008 + fallK * 0.075;
 
-  const az = THREE.MathUtils.degToRad(p.sunAz), el = THREE.MathUtils.degToRad(p.sunEl);
-  const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
+  const dir = new THREE.Vector3(...solarDirection({azimuth:p.sunAz,altitude:p.sunEl}));
   exprUniforms.uSunDir.value.copy(dir);
   key.position.copy(dir.clone().multiplyScalar(8));
   key.target.position.set(0, 0, 0);
@@ -3594,7 +3619,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   litNight.value=p.win*cityPower.value;
   lightPlaque();
   // 日落後天色先暗，水面要跟著天色走，不等路燈全亮。
-  waterDark.value = LAB.mirror && !(frameType !== 'off' && lightMode !== 'sun') ? Math.max(litNight.value, 0.92 * Math.min(1, Math.max(0, (tTime - 0.785) / 0.055))) : litNight.value;
+  waterDark.value = !solarDial.active && LAB.mirror && !(frameType !== 'off' && lightMode !== 'sun') ? Math.max(litNight.value, 0.92 * Math.min(1, Math.max(0, (tTime - 0.785) / 0.055))) : litNight.value;
   windowUniforms.uFrac.value = p.winFrac;
 
   // 樹冠隨夜色沉靜壓暗，保留月光下可辨識的山形層次
@@ -3786,6 +3811,7 @@ function setNight(on, instant = false) {
   setTime(on ? 0.96 : 0.40, instant);
 }
 function clockLabel(T) {
+  if (solarDial.active) return new Date(Math.min(1439,Math.floor(T*1440+1e-7))*60000).toISOString().slice(11,16);
   const h = T <= 0.8 ? 6 + (T / 0.8) * 12 : 18 + ((T - 0.8) / 0.2) * 6;
   const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
@@ -3795,11 +3821,12 @@ function syncTimeQuick(T) {
   document.querySelectorAll('#timeQuick button').forEach(b => markSelected(b, b.dataset.t === k));
 }
 function setTime(T, instant = false) {
+  solarDial.stop();
   $('dayFilm').checked=false;
   tTimeTarget = T;
   syncTraffic();
-  $('time').value = T;
-  if (!replay.active) $('timeLabel').textContent = clockLabel(T);
+  solarDial.show(T);
+  if (!replay.active && !solarDial.active) $('timeLabel').textContent = clockLabel(T);
   syncTimeQuick(T);
   updateDockSummary();
   if (instant) { tTime = T; applyLook(false); }
@@ -3917,6 +3944,7 @@ function closeReplay() {
   applyLook(false);
 }
 async function openReplay(id = null, date = null) {
+  if (solarDial.active) solarDial.switchMode(false);
   closeSatellite();
   if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain', 'snow', 'snowsun'].includes(weather.mode()) ? weather.mode() : 'clear';
   markReplay(true);
@@ -4289,7 +4317,7 @@ if (SEA !== null) {
     layout();
   };
 }
-$('time').oninput = (e) => setTime(+e.target.value);
+$('time').oninput = (e) => setTime(solarDial.active ? e.target.value/1440 : +e.target.value);
 $('glass').onchange = (e) => setGlass(e.target.checked);
 $('floatChk').onchange = (e) => {
   floatOn = e.target.checked;
@@ -4469,6 +4497,7 @@ function installMovie(showTool,createMovie) {
       if (floatOn) $('floatChk').click();
       if (controls.autoRotate) $('autoRot').click();
       dayFilm.checked=false;
+      solarDial.stop();
     },
     clock(play,seconds,intro) {
       cityMotion.checked=play;
@@ -4683,16 +4712,17 @@ $('filmPlay').onclick=()=>filmFrame===null ? cityMotion.click() : playFilm();
 $('filmStart').onclick=()=>{ exitMovie(); setCityFrame(0); playFilm(); };
 dayFilm.onchange=()=>{
   if (dayFilm.checked) {
+    solarDial.stop();
     if ($('fireOn').checked) $('fireOn').click();
     // Start from the selected sun position instead of cutting to midnight.
     if (filmFrame===null && !opening) {
-      cityTime=(tTime<=.8 ? 12+30*tTime : 36+60*(tTime-.8))%48;
+      cityTime=solarDial.active ? tTime*48 : (tTime<=.8 ? 12+30*tTime : 36+60*(tTime-.8))%48;
     }
     playFilm();
   }
   else {
     // The manual dial has no pre-dawn hours. Match its evening brightness.
-    const manual=cityTime<12 ? .76+.17*(1-THREE.MathUtils.clamp((cityTime-6)/6,0,1)) : tTime;
+    const manual=!solarDial.active && cityTime<12 ? .76+.17*(1-THREE.MathUtils.clamp((cityTime-6)/6,0,1)) : tTime;
     setTime(manual,true);
   }
 };
@@ -4700,10 +4730,10 @@ function directFrame() {
   if (shotView) cameraPass(cityTime);
   if (dayFilm.checked) {
     const hour=cityTime/2;
-    tTime=tTimeTarget=hour<6?0:hour<18?(hour-6)/15:.8+(hour-18)/30;
-    $('time').value=tTime;
+    tTime=tTimeTarget=solarDial.active ? hour/24 : hour<6?0:hour<18?(hour-6)/15:.8+(hour-18)/30;
+    solarDial.show(tTime);
     const label=new Date(Math.floor(hour*60)*60000).toISOString().slice(11,16);
-    if ($('timeLabel').textContent!==label) {
+    if (solarDial.active || $('timeLabel').textContent!==label) {
       $('timeLabel').textContent=label;
       syncTimeQuick(hour<5?1:tTime);
       updateDockSummary();
@@ -4755,7 +4785,7 @@ cityMotion.onchange=()=>{
 function setCityFrame(index) {
   if(index!==null && (!Number.isSafeInteger(index) || index<0)) throw new RangeError('city frame');
   filmFrame=index;
-  if (index!==null) cityEpoch=0;
+  if (index!==null) { cityEpoch=0; solarDial.stop(); }
   lastCityTick=null;
   if (opening && index!==null) openingSeconds=index/24;
   else if(index!==null) cityTime=(index%1152)/24;
@@ -4952,7 +4982,7 @@ const shotName = (s) => s.intent === 'guide' ? (GUIDE_NAME[s.subject] || SHOT_NA
 const styleSun = (T) => { const l = timeLook(current, T); return { az: l.sunAz, el: l.sunEl }; };
 const shotInput = (aspect, lock) => ({ meta, blds, tops, water, roads, landuse, heightAt: (x, y) => sampleE(surf.E, half, surf.N, x, y), clipRing, sea: SEA, exag, aspect, fov: camera.fov, sunAt: styleSun, time: tTimeTarget, lockTime: lock });
 function autoShots() {
-  const aspect = camera.view?.enabled ? camera.aspect : Math.max(0.3, (innerWidth - dockSpace()) / innerHeight), lock = replay.active, key = [aspect.toFixed(2), exag, camera.fov.toFixed(1), current.id, lock ? `${replay.date}${tTimeTarget}` : ''].join();
+  const aspect = camera.view?.enabled ? camera.aspect : Math.max(0.3, (innerWidth - dockSpace()) / innerHeight), lock = replay.active || solarDial.active, key = [aspect.toFixed(2), exag, camera.fov.toFixed(1), current.id, lock ? `${replay.date}${tTimeTarget}` : ''].join();
   if (shotSet && shotKey === key) return shotSet;
   shotKey = key;
   try {
@@ -4972,7 +5002,7 @@ function applyShot(shot, index, setClock) {
     target: [shot.target[0] + Math.cos(a) * shift, shot.target[1] * exag, shot.target[2] + Math.sin(a) * shift] };
   if (floatOn) $('floatChk').click();
   setView('composed');
-  if (setClock && !replay.active) setTime(shot.time, true);
+  if (setClock && !replay.active && !solarDial.active) setTime(shot.time, true);
   if (frameType === 'off') setFocus(shot.focus);
   framed = { index, key: shotKey };
   $('shotReason').textContent = `${shotName(shot)}：${shot.reason}`; $('shotReason').hidden = false;
@@ -5029,7 +5059,7 @@ $('quickLook').onchange = e => {
   setMode('style');
   setStyle(id === 'white' ? 'white' : id === 'sunset' ? 'warm' : 'city');
   setFocus(id === 'tilt' ? 'tilt' : 'off');
-  setTime(id === 'night' ? 0.96 : id === 'sunset' ? 0.74 : 0.40);
+  setTime(solarDial.active ? (id==='night'?21:id==='sunset'?17:12)/24 : id === 'night' ? 0.96 : id === 'sunset' ? 0.74 : 0.40);
   bestView();
   e.target.value = '';
 };
@@ -5587,10 +5617,12 @@ function snapshot() {
   });
   for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
   if (weather.mode()==='satellite') params.set('cloud',weather.uniforms.uCloud.value.toFixed(3));
+  if (solarDial.active) params.set('solar',solarDial.date);
   if (replay.active) params.set('replay',`${replayId}@${replay.date}`);
   return params.toString();
 }
 function restoreShot() {
+  if (solarDial.valid(shot.get('solar'))) solarDial.set(shot.get('solar'),Math.min(1439.999,tTimeTarget*1440));
   const strength = Number(shot.get('cloud'));
   if (strength >= .08 && strength <= .8) {
     manualWeather = weather.mode();
@@ -5627,6 +5659,8 @@ function restoreShot() {
   }
 }
 window.__diorama = {
+  setSolar: (date,minute) => { exitMovie(); solarDial.set(date,minute); },
+  solar: () => solarDial.active && {date:solarDial.date,minute:tTime*1440,...solarDial.at(tTime)},
   snapshot,
   transit: () => transitLayer?.counts,
   bursts: () => fireworks?.queue.length,

@@ -9,3 +9,7 @@ Node 24.22.3、npm 11.19.1、Playwright 1.66.1、Chromium 156、FFmpeg。4 CPU�
 高雄港海域 https://tiles.itsmigu.com/bathy/13/6832/3568.png 回 404。保留 HTTP 狀態後，原生 readDEM 正常取用 https://tiles.itsmigu.com/bathy/12/3416/1784.png (200)。未更改水體或地形判斷。
 
 已用 Mesa 完成並檢視 6×18 原版基準，768×432。九份坡地朝北看入聚落，池上 343 筆農地與山腳並存，港區可見船與岸橋，蘭嶼 318 筆房屋含海岸、聚落與山稜。原版清晨與日出近似，港區西岸有淺色碎面，夜裡山坡非常暗。參數與 JPEG 由 scripts/art/render.mjs baseline 記錄。原版須用 b34c8ec 的建置，腳本使用本分支版本。
+
+## P1 天文與操作
+
+web/solar.js、solar-clock.js、main.js、viewer.html、layout-study.js。node scripts/art/solar-test.mjs 與 PYTHONPATH=work/art-solar/py python scripts/art/solar-test.py 通過，含 UTC、臺北、洛杉磯程序時區，誤差見 ART-SOLAR.md。信義中景 6 時間已實拍，日出 −0.833° 主光 0，黃金時刻 4° 主光 3.9。初版清晨／藍調與夜色太接近，P2 再平衡。舊暮色、光比、陰影測試通過。保留藝術模式與棚燈優先，未計算框外地平遮蔽。
