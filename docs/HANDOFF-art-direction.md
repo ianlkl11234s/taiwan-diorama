@@ -136,3 +136,31 @@ PANEL=work/evening/clock.png node scripts/art/clock-test.mjs
 ```
 
 work/evening/SOMEWHERE-night.html 可獨立檢視。work/evening/SOMEWHERE-night.zip 另含報告、相機記錄、圖資歸屬、從 d3f18db 開始的增量 patch 和從 b34c8ec 開始的整個美術分支 bundle。二選一使用，圖磚不隨附。此為雲端工作區成果，需留存時請下載。未推送、合併或部署。
+
+## 信義從日落到日出，路燈清冊與商圈步行照明
+
+在 5192f41 上新增 c877bf7。這一輪只重拍信義。動態生成與既有包的照明改動可用在其他地區，尚未逐區重拍。P7–P13 狀態不變。
+
+- web/data-sources.json、gen/sources.js、gen/build.js、main.js 從 [Mini Taiwan Pulse](https://github.com/ianlkl11234s/mini-taiwan-pulse) 讀取 county_streetlights 點圖層。臺北市使用[公園路燈工程管理處清冊](https://data.gov.tw/dataset/128270)，授權見 data/SOURCE.md。圖磚可缺，用既有道路規則補足。舊包提早讀取圖磚，等 POI 就緒再換光照貼圖，避免著色器初始化期間才開始讀取。內附象山信義包測得 7,751 個可用位置，封鎖外部連線仍能以路網出圖。
+- web/plaza-lights.js、textures.js、road-details.js 合併同址、排除水面及建物，清冊點 23 公尺內不重放道路光點。基於商業 POI、商用建物輪廓與步行路網，優先補廣場、步行道，再補大型商場外緣。距清冊點至少 10 公尺，推估點互距至少 14 公尺。共用原有光照貼圖與近景燈具實例。低功耗模式略過新增燈柱。lab=plaza:0 可切回既有路網示意。
+- 信義中心 121.5645,25.0335，邊長 1.4 公里。2,199 棟建物。圖磚原始座標去重後 3,553 處，局部公尺座標取整至 0.1 公尺及裁邊後 3,550 處，採用 3,262 處。額外 128 處推估補光中有 77 處沿步道。單點可能有多盞燈。未取得私人廣場實測照度、燈位或營業時段。[臺北市商圈介紹](https://data.gov.tw/dataset/134942)與[全國商圈盤點清冊](https://data.gov.tw/dataset/103804)的下載端回傳 403。[土地使用分區](https://data.gov.tw/dataset/121998)為法定規劃。以上三者皆未用於推估，後續可比對可定位的商圈範圍與店家密度。
+- 固定鏡位、關閉車流光軌和外罩。臺灣時間 2026-10-01 17:00 至隔天 06:30，共 343 格，18 fps，19.06 秒。每格核對日期、實際太陽高度、相機、雜湊與時序。日落日出附近每格 75 秒，18:30 起每格 150 秒，00:30–05:00 每格 300 秒。23:57:30 → 午夜的平均絕對灰階差 0.715，前後一步分別 0.730、0.705。最大差 4.48 在 05:36 左右。17:45–18:00 塔樓和街道亮燈較集中，下輪可將不同街廓和樓層的亮燈起點稍微錯開。保留午夜後的步道照明。
+- 1152 × 648 對照中，101 前廣場區塊 x 506–653、y 360–401 於 20:45 平均灰階從 33.22 提高到 71.89，02:30 從 19.88 到 34.62。20:45 全景從 68.85 到 71.37。以上均為 0–255 影像值。五組相機及日照一致，兩版各 119 幾何、18 貼圖。全景影片在加近景燈柱及內附包回補前開始算圖，該距離燈柱隱藏，加完重拍全景的平均 RGB 差約 0.024／255。雲端軟體渲染 458 秒，另計載入和編碼，不代表實機速度。未測實體手機及獨顯。
+- 建置、以下腳本、FFmpeg 全片解碼均通過。390 px Chromium 兩個版本均通過播放、同步時鐘、半速、六處跳轉、逐格與十張圖滑桿檢查。雲端瀏覽器限制 file URL，以攔截 HTTP 載入檔案內容測試。所需工具沿用 P6，另需 FFmpeg 含 libass 與 libx264、Noto CJK、DejaVu、Pillow 和 NumPy。先 npm run build，再以 npm run preview 於 4386 提供建置檔。重拍不同版本前另存 work/plaza/frames，避免沿用續算檔。
+
+```sh
+node scripts/art/plaza-test.mjs
+node scripts/art/solar-test.mjs
+node scripts/art/evening-test.mjs
+node scripts/verify/verify_road_details.mjs
+node scripts/verify/verify_alive.mjs
+node scripts/verify/verify_transit.mjs
+node scripts/art/lamp-pack-test.mjs
+node scripts/art/plaza-shots.mjs
+node scripts/art/xinyi-night.mjs
+python3 scripts/art/xinyi-encode.py
+node scripts/art/xinyi-review-test.mjs
+node scripts/art/xinyi-review-test.mjs --single
+```
+
+成果在 work/plaza 內。Xinyi-1700-0630.mp4 為無聲縮時，Xinyi-review.html 為單檔圖庫，Xinyi-night-review.zip 含 index.html、影片、比較圖、記錄、來源、從 5192f41 起的增量 patch 與從 b34c8ec 起的分支 bundle。兩種 Git 還原方式擇一使用。未附圖磚、未推送、未合併或部署。
