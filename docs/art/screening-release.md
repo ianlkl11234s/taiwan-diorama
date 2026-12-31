@@ -42,3 +42,11 @@ SKY_URL=https://ianlkl11234s.github.io/taiwan-diorama/art/sky/ node scripts/veri
 ```
 
 同次檢查的放映室實播至 33.1679 秒，三版本互切前後讀回相同時刻。三片各回傳 HTTP 206 及指定區段的 1000 bytes，所有 27 個站內連結與圖像、五個互動展間、白沙岬街區切換及坡地建築換鏡均通過。
+
+## #45 台南的互動光跡
+
+[製作 #44](https://github.com/ianlkl11234s/taiwan-diorama/pull/44) · e23d542 · [發行 #45](https://github.com/ianlkl11234s/taiwan-diorama/pull/45) · main 5dd5e59 · [Pages 53016918877](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53016918877) 成功。
+
+台灣時間 2027-01-01 02:28–02:29 回讀放映室和[《光的記憶》](https://ianlkl11234s.github.io/taiwan-diorama/art/echo/)的 HTML、日照圖集與光跡檔，和發行檔相同。1440 像素桌面與 390 像素觸控模擬均可切換三種餘光、拖動分界和時間軸、播放暫停、重設及存下 1280 × 800 JPG。兩種切片模式畫面有差異。停用 WebGL 的 320 像素視窗保留對照圖和影片入口。放映室的純光跡於 20:40 切入互動版，時間與圖層皆正確。
+
+放映室三片實播互切後同為 33.1259 秒。三片的區間請求皆回傳 HTTP 206 及 1000 bytes，31 個站內連結與圖像及五個互動展間通過。重跑方式見 [afterglow](../../scripts/art/afterglow/README.md)。
