@@ -49,10 +49,10 @@ measure="""([index,theme,id])=>{
 def capture(browser,key,phase):
     path=out/f'{key}-{phase}.json'
     if args.resume and path.exists():return
-    page=browser.new_page() # viewport={'width':480,'height':360},reduced_motion='reduce')
+    page=browser.new_page()
     errors=[]
     page.on('pageerror',lambda error:(print(str(error)),errors.append(str(error))))
-    page.on('console',lambda m:print(m.location,m.text[:300]) if m.type=='error' else None)
+    page.on('console',lambda m:print(m.location,m.text[:300]) if m.type=='error' or '精選地點' in m.text else None)
     page.add_init_script(seed)
     if args.cache:
         raw=(args.cache/f'{key}.json').read_text()
