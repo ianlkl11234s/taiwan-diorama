@@ -46,11 +46,16 @@ measure="""([index,theme,id])=>{
  }
  const {calls,triangles:sceneTriangles}=renderer.info.render;
  return {image,shot,meshes,triangles,timing,buildings:blds.length,calls,sceneTriangles,
-   geometries:renderer.info.memory.geometries,places:d.places(),samples};
+   geometries:renderer.info.memory.geometries,places:d.places(),transit:d.transit(),samples};
 }"""
 def capture(browser,key,phase):
     path=out/f'{key}-{phase}.json'
-    if args.resume and path.exists():return
+    if args.resume and path.exists():
+        checks=json.loads(path.read_text())
+        required=['A'] if phase=='before' else list('ABCDE')
+        if phase=='after' and key in ['ntm','makung','taichung']:required.extend(['white','jade'])
+        if all(k in checks and checks[k].get('transit') is not None and
+               (out/f'{key}-{phase}-{k}.png').exists() for k in required):return
     page=browser.new_page()
     errors=[]
     page.on('pageerror',lambda error:(print(str(error)),errors.append(str(error))))
@@ -61,6 +66,10 @@ def capture(browser,key,phase):
         page.route('https://*.itsmigu.com/**',fetch)
     if args.cache:
         raw=(args.cache/f'{key}.json').read_text()
+        meta=json.loads(raw)['meta']
+        x,y=sites[key]['center']
+        if meta['center']!={'lon':x,'lat':y} or meta['size_m']!=800:
+            raise ValueError('Stale pack, rebuild '+key)
         page.add_init_script("""if(self===top)window.studioPack=JSON.parse(%s,(k,v)=>{
           if(v?.binary==null || typeof v.binary!=='string')return v;
           const b=Uint8Array.from(atob(v.binary),c=>c.charCodeAt(0)).buffer;
@@ -71,6 +80,9 @@ def capture(browser,key,phase):
         url=f'http://127.0.0.1:{args.port}/web/places/landmark-studio/?capture&id='+key
         page.goto(url+('&before' if phase=='before' else ''),wait_until='domcontentloaded')
         page.wait_for_function('!!window.studio',polling=150,timeout=240000)
+        # ready only covers the first render. Wait until optional rail and street
+        # objects are present on both sides of every pair before freezing a frame.
+        page.wait_for_function('!!studio.d.transit()',polling=100,timeout=90000)
         print('ready',key,time.monotonic()-start,flush=True)
         results={}
         views=[(0,None)] if phase=='before' else [(i,None) for i in range(5)]

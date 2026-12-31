@@ -23,3 +23,10 @@ description: 在 taiwan-diorama 研究、新建、精修具名臺灣地標或驗
     python .agents/skills/taiwan-landmark-modeling/scripts/select.py --batch wave2 --resume
 
 批次鎖定有序清單。resume 從未完成項繼續，先看該模型檔、研究、截圖與上次 stage。建模後繼續驗收，用 finished 結束本批工作，不表示已達 verified。工作目錄丟失時依已提交 catalog 狀態建立新批次。自動選取不代替人工查核。
+
+## 查核與交付
+
+- 先跑 `node scripts/landmark-studio/inventory.mjs`，按 ENTRIES.md 判別同址、別名與不同入口。記錄研究時參考 [建築類型](references/architectural-styles.md)、[元件對照](references/geometry-components.md)。命名與寫入前再查一次 ID 及模型資料夾。未入庫的指定地標先查來源，新增一筆候選後再選取，勿任選附近同名點。
+- 依次完成選題、查庫、查重、來源調查、多角度對照、權利審核、量體拆解、座標比例定向、元件選擇、建模、整合、預覽、逐張查看、修正、效能實測、更新資料庫及存檔。每一步結論都應能從研究紀錄、畫面或實測中找回。
+- 從 repo 根目錄執行 `python scripts/landmark-studio/pack.py ID` 快取 Worker 街區，再執行 `python scripts/landmark-studio/capture.py --cache work/landmark-studio/packs --sources ID`。個別修改只重拍受影響的模型，相機有改必須前後都重拍。所有模型的 pack 齊全才能執行 `python scripts/landmark-studio/audit.py work/landmark-studio/packs`。單純查詢輪廓可執行 `node scripts/landmark-studio/footprints.mjs`。
+- 按 HANDOFF.md 跑 `python scripts/landmark-studio/export.py`、`python scripts/landmark-studio/report.py` 和相關測試。只在任務包含圖鑑時更新 public/landmarks，限制為視覺通過項目的展示用 WebP，原圖及工作中間檔置於 work/。遇到載入、定位、畫面或續跑問題先查 [排除方法](references/troubleshooting.md)。
