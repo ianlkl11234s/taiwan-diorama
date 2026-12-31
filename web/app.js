@@ -1589,8 +1589,9 @@ function getWorker() {
 const toolLayout=new URLSearchParams(location.search).get('ui') ?? 'work';
 const study=/^(b|work|photo|min)$/.test(toolLayout) || (import.meta.env.DEV && /^[ac]$/.test(toolLayout));
 if (study) document.body.classList.add('layout-study');
+const roofReviewArg = new URLSearchParams(location.search).get('approvedRoofs') === '0' ? '&approvedRoofs=0' : '';
 function viewerURL(p) {
-  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${LAB_ARG}${p.shot ? '#' + p.shot : ''}`;
+  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${LAB_ARG}${roofReviewArg}${p.shot ? '#' + p.shot : ''}`;
 }
 // 直接沿用建包資料，在 WebGL 初始化前顯示可轉動的地形草圖。
 const relief = $('relief'), proof = $('proof');
