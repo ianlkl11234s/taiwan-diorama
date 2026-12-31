@@ -1,0 +1,66 @@
+{
+  "main": {
+    "before": {
+      "packMs": 2123.0,
+      "loadMs": 13922.6,
+      "overlayMs": 0.0,
+      "objects": 1088.5,
+      "vertices": 93491.0,
+      "bytes": 5834595.0,
+      "calls": 87.5,
+      "triangles": 422200.0,
+      "geometries": 108.0,
+      "gpuMiB": 46.45,
+      "heapMiB": 82.7,
+      "frameMs": 785.95,
+      "samples": 36
+    },
+    "after": {
+      "packMs": 2123.0,
+      "loadMs": 13706.7,
+      "overlayMs": 134.4,
+      "objects": 1088.5,
+      "vertices": 97366.5,
+      "bytes": 6070960.5,
+      "calls": 87.0,
+      "triangles": 422547.0,
+      "geometries": 108.0,
+      "gpuMiB": 47.1,
+      "heapMiB": 143.45,
+      "frameMs": 754.8,
+      "samples": 36
+    }
+  },
+  "holdout": {
+    "before": {
+      "packMs": 1711,
+      "loadMs": 16201.5,
+      "overlayMs": 0,
+      "objects": 509,
+      "vertices": 35425,
+      "bytes": 2209773,
+      "calls": 62,
+      "triangles": 136391,
+      "geometries": 93,
+      "gpuMiB": 43.3,
+      "heapMiB": 65.1,
+      "frameMs": 899.3,
+      "samples": 9
+    },
+    "after": {
+      "packMs": 1711,
+      "loadMs": 14056.1,
+      "overlayMs": 114.1,
+      "objects": 509,
+      "vertices": 38125,
+      "bytes": 2374473,
+      "calls": 62,
+      "triangles": 137253,
+      "geometries": 93,
+      "gpuMiB": 43.5,
+      "heapMiB": 116.6,
+      "frameMs": 571.6,
+      "samples": 9
+    }
+  }
+}

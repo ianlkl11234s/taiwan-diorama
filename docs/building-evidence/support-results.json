@@ -1,0 +1,200 @@
+{
+  "qa": {
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "quality": "753a1364c6c8c8e1",
+    "support": "0225445194c56330",
+    "frames": 232,
+    "editedFrames": 217,
+    "reviewed": 829,
+    "reasons": {
+      "fit": 669,
+      "topology": 98,
+      "original-clearance": 42,
+      "area": 5,
+      "new-clearance": 15
+    },
+    "topology": {
+      "split": 92,
+      "empty": 1,
+      "source-hole": 4,
+      "hole": 1
+    },
+    "equipment": {
+      "round": 475,
+      "square": 194
+    },
+    "hosts": 669,
+    "removedM2": 1270.19
+  },
+  "replay": {
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "quality": "753a1364c6c8c8e1",
+    "support": "0225445194c56330",
+    "frames": 297,
+    "baseline": 1400,
+    "extra": 669,
+    "remainingRoofs": 160,
+    "remainingEdits": 0
+  },
+  "campus": {
+    "framesWithCampus": 67,
+    "rows": 669,
+    "counts": {
+      "host-tint-only": 124,
+      "host-replaced": 65,
+      "unchanged": 480
+    }
+  },
+  "streets": {
+    "frames": 217,
+    "rows": 669,
+    "counts": {
+      "base": 168,
+      "unchanged": 436,
+      "replaced": 65
+    }
+  },
+  "screened": {
+    "frames": 189,
+    "edits": 436
+  },
+  "visual": {
+    "cases": {
+      "f005-4205": {
+        "name": "國立科學工藝博物館",
+        "id": 13997815054869,
+        "viewerIndex": 1199,
+        "capture": "4173a2dab59746b32257981af7e02d87ee51f42db8d3f3cf9aec882d42a7e97c",
+        "checkpoint": "b78418d3b2979a7fe23f6710139f60365c07e3f0f0e4a8a57d0e5232455df479",
+        "viewer": "c8666e37afa8b3d3",
+        "pitchSkips": [],
+        "pixels": {
+          "top": 6560,
+          "angle": 876,
+          "far": 24
+        }
+      },
+      "f009-1988": {
+        "name": "旗山老街",
+        "id": 14001908004995,
+        "viewerIndex": 984,
+        "capture": "b3657c2cc020e94c18817fd3c08770c2b3fbd013150150535031b34bc57f1278",
+        "checkpoint": "20b36fb1e74aa7e7a4d984d38348961d6cac9f513f1a8d1dde8184e44132d4b2",
+        "viewer": "54722b0f3f48faa8",
+        "pitchSkips": [
+          {
+            "at": [
+              -627.6605442353781,
+              58.763047658578444
+            ],
+            "error": "Unable to complete output ring starting at [-613.2101100424935, 70.61245031386062]. Last matching segment found ends at [-613.2004321588623, 70.61496796523048]."
+          }
+        ],
+        "pixels": {
+          "top": 4602,
+          "angle": 1105,
+          "far": 50
+        }
+      },
+      "f023-2862": {
+        "name": "龍潭觀光大池",
+        "id": 14038747009768,
+        "viewerIndex": 709,
+        "capture": "9b1499467d8352fb4c63801ac2d0779d0b3430ca87d7c9c2c2b0634c2887bc0c",
+        "checkpoint": "2dd5dd8d15cf9e730ec738dcec01e5cdf52c3c9194d89eb09d6a05c47fbafe50",
+        "viewer": "c8666e37afa8b3d3",
+        "pitchSkips": [],
+        "pixels": {
+          "top": 7466,
+          "angle": 781,
+          "far": 25
+        }
+      },
+      "f217-1245": {
+        "name": "二水老街",
+        "id": 14010088000863,
+        "viewerIndex": 1245,
+        "capture": "61c3ef8b780d40eb31376d779babfe62aa4f0d5a2c3e9f1e6d3805528e140a3c",
+        "checkpoint": "378728ea9c6421b87c7a93ee612e839d44e31a5562b8f02ed734bf45f4fcc8b2",
+        "viewer": "c8666e37afa8b3d3",
+        "pitchSkips": [],
+        "pixels": {
+          "top": 33574,
+          "angle": 3660,
+          "far": 133
+        }
+      },
+      "f292-1766": {
+        "name": "南投藍田書院",
+        "id": 14014183003535,
+        "viewerIndex": 1766,
+        "capture": "f8186109514876396cb8ac6d9f1ffd4d4710fe0c1502c40563712bd517376810",
+        "checkpoint": "03ee884dcd59a24da8cbc5f7cc2c2ebc96f9e41e56891d4a84620243b7b49695",
+        "viewer": "c8666e37afa8b3d3",
+        "pitchSkips": [],
+        "pixels": {
+          "top": 15512,
+          "angle": 1096,
+          "far": 50
+        }
+      },
+      "f359-1927": {
+        "name": "東石郡役所",
+        "id": 13993709011316,
+        "viewerIndex": 1927,
+        "capture": "c98afec3a3d0014e72871d928337ea2825ea9351184098b7dc3d2c631a806c51",
+        "checkpoint": "62f037f42359040788a03b2cfc2fbead074f5eb479123c11a208f81e971c2b5a",
+        "viewer": "c8666e37afa8b3d3",
+        "pitchSkips": [],
+        "pixels": {
+          "top": 5417,
+          "angle": 640,
+          "far": 25
+        }
+      }
+    },
+    "performance": {
+      "before": {
+        "loadMs": 19690.1,
+        "vertices": 1175772,
+        "bytes": 73241868,
+        "draws": 1711,
+        "triangles": 18731161,
+        "gpuMB": 52.05,
+        "heapMB": 102.6,
+        "frameMs": 493.6
+      },
+      "after": {
+        "loadMs": 17890.1,
+        "vertices": 1175807,
+        "bytes": 73244043,
+        "draws": 1711,
+        "triangles": 18731206,
+        "gpuMB": 52.05,
+        "heapMB": 152.6,
+        "frameMs": 612.9
+      }
+    }
+  },
+  "isolated": {
+    "case": "f009-1988",
+    "before": {
+      "heapMiB": 79.05,
+      "medianMs": 634.3,
+      "calls": [
+        89,
+        89
+      ]
+    },
+    "after": {
+      "heapMiB": 79.18,
+      "medianMs": 672.8,
+      "calls": [
+        89,
+        89
+      ]
+    }
+  }
+}

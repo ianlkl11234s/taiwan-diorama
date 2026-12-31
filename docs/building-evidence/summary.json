@@ -1,0 +1,97 @@
+{
+  "frames": 400,
+  "batches": 52,
+  "status": {
+    "完成": 85,
+    "待做": 315
+  },
+  "existing": {
+    "queue": {
+      "frames": 85,
+      "houses": 157360,
+      "withFloors": 50665,
+      "edits": 67114,
+      "trees": 669680
+    },
+    "school": {
+      "frames": 19,
+      "houses": 14545,
+      "withFloors": 6110,
+      "edits": 24808,
+      "trees": 206124
+    },
+    "station": {
+      "frames": 15,
+      "houses": 27287,
+      "withFloors": 5760,
+      "edits": 25476,
+      "trees": 51989
+    }
+  },
+  "schoolRecords": {
+    "total": 157,
+    "matched": 157,
+    "differences": 89,
+    "existingEdits": 157
+  },
+  "qa": {
+    "frames": 399,
+    "records": 609238,
+    "issues": 18792,
+    "overlays": 1400
+  },
+  "partial": {
+    "f376": {
+      "reason": "no-land",
+      "scope": "v7-centroids-only",
+      "count": 0,
+      "ids": []
+    }
+  },
+  "qaVersions": [
+    [
+      "de3def1d519e0abb",
+      "ec898c56530ec3c7",
+      "753a1364c6c8c8e1"
+    ]
+  ],
+  "preview12ProceduralHosts": 2334,
+  "preview12CorrectedHosts": 33,
+  "issueTypes": {
+    "permit": 8,
+    "needle": 2725,
+    "address": 1873,
+    "seam": 148,
+    "overlap": 3419,
+    "spacing": 863,
+    "road": 684,
+    "roof": 2219,
+    "factory": 347,
+    "slope": 6346,
+    "campus": 110,
+    "missing": 40,
+    "void": 10
+  },
+  "confidence": {
+    "unknown": 7862,
+    "probable": 8701,
+    "confirmed": 2229
+  },
+  "patches": {
+    "roof": 1390,
+    "void": 10
+  },
+  "uniquePatchHosts": 1400,
+  "preview12": {
+    "walkup": 492,
+    "arcade": 347,
+    "row": 1406,
+    "market": 4,
+    "roof-fit": 33,
+    "tower": 9,
+    "factory": 50,
+    "school": 19,
+    "hill": 7
+  },
+  "verifiedInReplay": 1400
+}

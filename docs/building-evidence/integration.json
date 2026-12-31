@@ -1,0 +1,20 @@
+[
+  {
+    "mode": "off",
+    "raw": 1,
+    "rings": 1,
+    "count": 1222,
+    "refined": 0,
+    "vertices": 74609,
+    "glError": 0
+  },
+  {
+    "mode": "candidate",
+    "raw": 1,
+    "rings": 2,
+    "count": 1222,
+    "refined": 56,
+    "vertices": 77359,
+    "glError": 0
+  }
+]

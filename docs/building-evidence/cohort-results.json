@@ -1,0 +1,46 @@
+{
+  "frames": 189,
+  "pending": 430,
+  "counts": {
+    "reviewed": 423,
+    "detail": 293,
+    "topZero": 2,
+    "angleZero": 11,
+    "farZero": 25,
+    "prior": 6,
+    "pitchSkips": 14,
+    "images": 3166,
+    "unresolved": 7
+  },
+  "version": {
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "quality": "753a1364c6c8c8e1",
+    "support": "0225445194c56330"
+  },
+  "workerMedianMs": 1916,
+  "vertices": [
+    41370811,
+    41376971
+  ],
+  "bytes": [
+    2576394255,
+    2576777055
+  ],
+  "assemblyMedianMs": [
+    378.8,
+    301.2
+  ],
+  "calls": [
+    1290,
+    1290
+  ],
+  "triangles": [
+    157520916,
+    157547412
+  ],
+  "renderMedianMs": [
+    192.4,
+    162.8
+  ]
+}
