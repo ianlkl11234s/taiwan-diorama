@@ -1,4 +1,4 @@
-import { galleryAt } from './places/landmark-studio/edition.js';
+import { galleryAt, requestedLandmark } from './places/landmark-studio/edition.js';
 import { editionArgs, compareLandmark } from './places/landmark-studio/compare.js';
 import { initAnalytics, measure } from './analytics.js';
 import landmarks from './landmarks.json';
@@ -1775,6 +1775,7 @@ function fromShareLink() {
   Object.assign(state, { lon, lat, size: clamped, title: title || null });
   state.style = q.get('style') || null;
   const hash = new URLSearchParams(location.hash.slice(1));
+  const landmark = requestedLandmark(q, hash);
   const kind = hash.get('shape');
   let shape = kind === 'circle' ? { kind } : null;
   if (['polygon','freehand'].includes(kind)) {
@@ -1788,7 +1789,6 @@ function fromShareLink() {
   }
   hash.delete('shape'); hash.delete('ring');
   const shot = hash.get('v') === '1' && hash.toString().length < 2048 ? hash.toString() : '';
-  const landmark = q.getAll('landmark').length === 1 ? q.get('landmark') : null;
   const place = { shape, shot, title, center:{lon,lat}, size_m:Math.round(clamped*1000), local:true };
   const edition = editionArgs({...place,landmark}) ? {landmark,original:q.get('original')==='1'} : {};
   const gallery = edition.landmark || galleryAt(place) || undefined;

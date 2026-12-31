@@ -22,3 +22,23 @@ export function galleryAt({center, size_m, shape, title}) {
   }
   return null;
 }
+
+// Inspect the original link before the general map clamps the size, parses
+// numeric prefixes or replaces a malformed polygon with a square. Gallery
+// routes use the exact decimal centre and the app's kilometre or metre size.
+export function requestedLandmark(query, hash) {
+  const id = query.get('landmark');
+  if (!previewIds.has(id) || !Object.hasOwn(sites, id)) return null;
+  for (const key of ['landmark','lon','lat','size']) {
+    if (query.getAll(key).length !== 1 || hash.has(key)) return null;
+  }
+  for (const key of ['shape','ring','clip']) {
+    if (query.has(key) || hash.has(key)) return null;
+  }
+  if (hash.has('original') || query.getAll('original').length > 1 ||
+      (query.has('original') && query.get('original') !== '1')) return null;
+  const [lon,lat] = sites[id].center;
+  if (query.get('lon') !== String(lon) || query.get('lat') !== String(lat) ||
+      !/^(?:0?\.80*|800(?:\.0+)?)$/.test(query.get('size'))) return null;
+  return id;
+}
