@@ -59,3 +59,4 @@ python "$S/contact.py" --frames f064,f103 --width 180
 - 每批按畫面順序以 `inspect_scene.py --frames 框清單 --blocks 各框兩字 --roofs 各框逐棟代碼` 記錄。每框一組，空白分隔，每組近景字數必須等於該框已批准棟數。第一組為斜視「街樓界疏疑」和全景「密疏混坡疑」，第二組每棟取「角邊凹微遮同疑」。無已批准建物用兩個選項各填一個 `-`。代碼定義在 inspect_scene.py。說明用 `--comments` 傳入以框號為鍵的 JSON。舊暫緩另以 `--probes` 傳入框號對應的物件，其中 status 為 hold 或 isolated，text 為實際觀察。僅在母棟、鄰棟及垂向交疊有模型依據，設備支撐無損且圖像核對後才可列入獨立複驗。
 - 全部完成後先確認續跑為 0，再執行 `python "$S/report_scene.py"`。逐框核對觀察指紋和截圖後才可封存。只提交 scene-results.json、scene-conflicts.json 和 scene-progress.jsonl 摘要及文件。完整幾何、驗收包、混合來源均留在工作區。未啟用正式入口。
 - 高差大的框若全景截到山稜或底座，使用 `python "$S/wide.py" --frames f098`，檢查 wide/f098/ 中的各對原圖後，再以同一指令加 `--note` 並寫下具體觀察。框號請換成實際案例。完成封存後以 `python "$S/check_gallery.py"` 驗證離線圖庫，這項測試不能取代目視。
+- 封存前另跑 `python "$S/bevel_pass.py"` 和 `python "$S/contact.py" --bevel`。這一組左側已含批准的屋面，右側只在尖端做額外試切。按 SCENE.md「切角試驗」逐筆輸入 bevel_review.py 的註記與選擇。不可僅依尖角條件批准，陰影加深或難以分辨時保留原版。三份資料依序為原批准、暫緩複驗、切角，後兩份均可獨立停用。

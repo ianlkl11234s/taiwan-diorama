@@ -5,6 +5,7 @@ from statistics import median
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from render import ROOT, HERE, inputs, read
+from bevel_review import summarize, DEST as BEVEL
 from wide import WIDE, LEDGER, widen
 from inspect_scene import NOTES, verify, NEAR, ANGLE, FAR
 
@@ -20,6 +21,7 @@ def package():
     wide=read(LEDGER) if LEDGER.is_file() else {}
     if {p.parent.name for p in WIDE.glob('f*/checkpoint.json')}!=wide.keys() or wide.keys()-jobs.keys():
         raise ValueError('Unreviewed wide captures')
+    bevel,beveled=summarize()
     gallery=[]
     counts=Counter()
     progress=[]
@@ -91,6 +93,16 @@ def package():
             counts.update(wideImages=len(wide_cp['images']))
             details.extend(dict(label='重拍 · '+labels[l],file=l,changed=v['changed'],wide=True)
                            for l,v in wide_cp['shots'].items())
+        if k in bevel:
+            bevel_folder=BEVEL/k
+            test=read(bevel_folder/'checkpoint.json')
+            paths.append(bevel_folder/'checkpoint.json')
+            paths.extend(bevel_folder/n for n in test['images'])
+            text+=' · 收邊複驗 '+bevel[k]['comment']
+            counts.update(bevelImages=len(test['images']))
+            for l,v in test['shots'].items():
+                label=LABELS.get(l,l.replace('-detail',' 特寫'))
+                details.append(dict(label='收邊複驗 · '+label,file=l,changed=v['changed'],bevel=True))
         gallery.append(dict(key=k,site=site['title'],hosts=[a[1] for a in row]+([c['id']] if c else []),
             text=text+' '+note['comment'],probe=note['probe'],views=details))
         progress.append(dict(frame=k,title=site['title'],date=cp['date'],tag=tag,proof=note['stamp'],
@@ -99,6 +111,7 @@ def package():
             context={v:shots[v]['changed'] for v in ('angle','far','reverse') if v in shots}))
     def metrics(name,op=sum,rows=pairs):
         return [round(op(pair[i][name] for pair in rows),2) for i in (0,1)]
+    counts.update(bevelAccepted=len(beveled),bevelTested=sum(len(v['proposed']) for v in bevel.values()))
     summary=dict(version=next(iter(jobs.values()))[1]['current'],framesCaptured=len(jobs),counts=dict(counts),
         observations=dict(observations),pairs=len(pairs),gpu=sorted({c['gpu'] for c in approved}),
         **{k:metrics(k,rows=[c['metrics'] for c in approved]) for k in ['vertices','bytes']},
@@ -106,9 +119,9 @@ def package():
         **{k+'Median':metrics(k,median) for k in ['ms','heap','geometries']},
         **{k+'Median':round(median(c[k] for c in approved),2) for k in ['packMs','loadMs','assemblyMs']})
     print(json.dumps(summary,ensure_ascii=False,indent=2))
-    for name,value in [('scene-results',summary),('scene-conflicts',conflicts)]:
+    for name,value in [('scene-results',summary),('scene-conflicts',conflicts),('scene-bevel',bevel)]:
         (ROOT/(name+'.json')).write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n')
-    for name,rows in [('scene-progress',progress),('secondary',secondary)]:
+    for name,rows in [('scene-progress',progress),('secondary',secondary),('beveled',beveled)]:
         tmp=ROOT/(name+'.tmp')
         tmp.write_text(''.join(json.dumps(r,ensure_ascii=False,separators=(',',':'))+'\n' for r in rows))
         tmp.replace(ROOT/(name+'.jsonl'))
@@ -116,6 +129,7 @@ def package():
     (ROOT/'index.html').write_text((HERE/'gallery.html').read_text().replace('/*DATA*/[]',data))
     if wide:
         paths.append(LEDGER)
+    paths.append(ROOT/'scene-bevel.json')
     tmp=ROOT.with_suffix('.tmp')
     with ZipFile(tmp,'w',ZIP_DEFLATED) as z:
         for path in paths+[ROOT/'index.html',ROOT/'scene-results.json',ROOT/'scene-progress.jsonl',ROOT/'scene-conflicts.json']:

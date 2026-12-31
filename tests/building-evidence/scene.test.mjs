@@ -28,3 +28,17 @@ test('preserve a crossing at separated levels, large residual and uncertain heig
 test('reject even small cuts under equipment',()=>{
   assert.equal(run(other,{...edit,tanks:[[7.8,4,.8,1,4,0]]}).reason,'clearance');
 });
+
+import {bevel} from '../../scripts/building-evidence/scene/bevel.js';
+import {polyArea} from '../../web/gen/geom.js';
+
+test('a new acute spur is beveled inside the original, not a preexisting point or a tank',()=>{
+  const shape=[[[0,0],[8,0],[8,3],[7.4,3],[8.2,3.5],[7.4,3.6],[8,8],[0,8]]];
+  const example={...edit,from:rect(0,0,9,9),to:shape};
+  const reduced=bevel(example,shape);
+  assert.ok(polyArea(reduced)<polyArea(shape));
+  assert.ok(polyArea(reduced)>.98*polyArea(shape));
+  assert.equal(bevel({...example,from:shape},shape),shape);
+  assert.equal(bevel({...example,tanks:[[7.6,3.4,.8,1,4,0]]},shape),shape);
+  assert.equal(bevel(example,rect(0,0,8,8))[0].length,4);
+});

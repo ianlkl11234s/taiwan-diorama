@@ -67,6 +67,9 @@ if __name__=='__main__':
     p.add_argument('--rows',type=int,default=12)
     p.add_argument('--width',type=int,default=156)
     p.add_argument('--frames')
+    p.add_argument('--bevel',action='store_true')
     args=p.parse_args()
+    if args.bevel:
+        ROOT=ROOT/'bevel'
     keys=args.frames.split(',') if args.frames else [p.parent.name for p in sorted(ROOT.glob('f[0-9]*/checkpoint.json'))]
     sheets(keys,args.rows,args.width)
