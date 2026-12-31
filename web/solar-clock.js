@@ -93,8 +93,11 @@ export function solarClock({lon,lat}, {read, write, stopMovie, leaveReplay}) {
     set(valid(date.value)?date.value:days.date,Math.min(1439.999,read()*1440));
   };
   $('sunEvents').onclick = e => {
-    const key=e.target.closest('[data-at]')?.dataset.at;
-    if (key) { stopMovie(); set(date.value,days[key]); }
+    const button=e.target.closest('[data-at],[data-minute]');
+    if (!button) return;
+    const {at,minute}=button.dataset;
+    stopMovie();
+    set(date.value,at ? days[at] : Number(minute));
   };
   window.addEventListener('pagehide',stop);
   return {at,set,stop,show,switchMode,valid,get active(){return mode.checked;},get date(){return date.value;}};

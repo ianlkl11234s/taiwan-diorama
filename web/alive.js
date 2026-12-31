@@ -6,27 +6,59 @@ import { LOOP_SECONDS, wrap } from './city-motion.js';
 const { smoothstep, clamp } = THREE.MathUtils;
 const tau = 2 * Math.PI;
 
-// 亮燈率以日落控制，分區作息只調整深夜仍有人活動的比例。一天從正午分段，
+function quiet(h, close, sleep, early, open) {
+  return smoothstep(h, close, sleep) * (1 - smoothstep(h, early, open));
+}
+
+// 日落決定開始亮燈，分區作息控制返家與熄燈時間。一天從正午分段，
 // 因此 23:59 → 00:00 會沿同一條曲線走。回傳住宅、商辦、工業三個權重。
 export function windowRhythm(hour, out = new THREE.Vector3()) {
   const h = wrap(hour - 12, 24) + 12;
-  const quiet = (close, sleep, early, open) => smoothstep(h, close, sleep) * (1 - smoothstep(h, early, open));
+  const home = (.54 + .46 * smoothstep(h, 17.25, 20.75)) * (1 - .46 * smoothstep(h, 31, 35));
   return out.set(
-    1 - .85 * quiet(22, 26, 28.5, 31),
-    1 - .88 * quiet(19.5, 24.75, 30, 32.5),
-    .84 - .45 * quiet(20.5, 23.5, 28, 30)
+    home * (1 - .91 * quiet(h, 21.8, 26, 28.5, 31)),
+    1 - .94 * quiet(h, 18.75, 24.75, 30, 32.5),
+    .84 - .45 * quiet(h, 20.5, 23.5, 28, 30)
   );
 }
 
+// 商店、景觀投光、街頭活動。這裡只計算作息，天色由日照系統決定。
+// 05 時過後少數早開店家逐漸恢復。正午兩端的值和斜率相同。
+export function streetRhythm(hour, out = new THREE.Vector3()) {
+  const h = wrap(hour - 12, 24) + 12;
+  return out.set(
+    1 - .94 * quiet(h, 21.25, 24.65, 29, 33),
+    1 - .89 * quiet(h, 22.2, 25, 32, 35),
+    1 - .96 * quiet(h, 19.75, 25, 29, 32)
+  );
+}
+
+// 都市的天空有間接光。以建物密度與天際線估計，偏鄉不放大補光。
+export function cityGlow(buildings, size) {
+  let count = 0, towers = 0;
+  for (const b of buildings) {
+    if (b.on !== undefined) continue;
+    count++;
+    if (b.h >= 52) towers++;
+  }
+  const area = (size / 1000) ** 2;
+  return .38*smoothstep(count/area,100,1000) + .62*smoothstep(towers/area,2,23);
+}
+
 export const LIFE_GLSL = /* glsl */`
-  uniform vec3 uAwake;
+  uniform vec3 uAwake, uStreetLife;
+  // 已打烊的店家只留很弱的安全照明，遠景依同一曲線取平均。
+  float openShop(float seed, float blur) {
+    float lit = smoothstep(.84 * seed, .84 * seed + .15, uStreetLife.x);
+    return .045 + .955 * mix(lit, uStreetLife.x, blur);
+  }
   // 街廓決定開始亮燈的區間；同棟仍逐戶開關。遠景改用平均值避免亮點爬動。
   float lifeLights(vec2 finish, float room, float blur, float night) {
     if (uAwake.x < 0.) return 1.;
     float awake = finish.x < .5 ? uAwake.x : (finish.x < 1.5 ? uAwake.y : uAwake.z);
     float delay = .015 + .12 * finish.y;
     float block = smoothstep(delay, delay + .16, night);
-    float lit = smoothstep(.84 * room, .84 * room + .15, awake);
+    float lit = smoothstep(.9 * room, .9 * room + .085, awake);
     return block * mix(lit, awake, blur);
   }
 `;

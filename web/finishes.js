@@ -71,7 +71,9 @@ export function estimateFinish(b, { project, surf, palette }, rural) {
   else if (b.h > 45) roof = 'metal';
   const shade = .83 + .24 * light + .08 * block;
   return {
-    use, block, sheet, wall: grade(wall, palette, shade),
+    // 超高層商辦保留地標本身的日間色票，夜間採商業作息。
+    use: ['101','85sky','folded'].includes(b.lm) ? 1 : use,
+    block, sheet, wall: grade(wall, palette, shade),
     roof: grade(roof, palette, .77 + .34 * cover + .09 * block),
   };
 }

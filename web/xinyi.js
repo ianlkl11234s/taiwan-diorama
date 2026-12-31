@@ -408,13 +408,13 @@ async function parkedScooters(sites, night) {
   return group;
 }
 
-export async function cityParts(layout, night, white = false) {
+export async function cityParts(layout, night, white = false, shopNight = night) {
   const { roofs, balconies, stores, scooters } = layout;
   const tanks = roofs.filter(r => r.tank).map(r => ({ ...r, ...r.tank }));
   const snack = stores.filter(s => s.kind === 'snack');
   const [{ makePart }, { makeStore }, food, bikes] = await Promise.all([
     import('./parts.js'), !white && import('./stores.js'),
-    !white && snack.length && snackShops(snack, night).catch(e => console.warn('小吃店載入失敗', e)),
+    !white && snack.length && snackShops(snack, shopNight).catch(e => console.warn('小吃店載入失敗', e)),
     !white && scooters.length && parkedScooters(scooters, night).catch(e => console.warn('機車載入失敗', e)),
   ]);
   const group = new THREE.Group();
@@ -456,7 +456,7 @@ export async function cityParts(layout, night, white = false) {
       }
     });
   } else {
-    const mat = storeMaterial(night);
+    const mat = storeMaterial(shopNight);
     const paving = new THREE.BoxGeometry(6.02, 0.19, 2.44).translate(0, -0.053, 1.22);
     street.add(instances('arcade-floor', paving, tileMaterial(night), stores));
     for (const kind of ['tea', 'fruit']) {
