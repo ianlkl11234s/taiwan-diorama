@@ -1,0 +1,93 @@
+"""Capture the real viewer. Optional --cache reads locally generated Worker packs."""
+import argparse,base64,json,shutil,time
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+sites = json.loads(Path('web/places/landmark-studio/sites.json').read_text())
+parser = argparse.ArgumentParser()
+parser.add_argument('ids', nargs='*')
+parser.add_argument('--cache',type=Path)
+parser.add_argument('--phase',choices=['before','after','both'], default='both')
+parser.add_argument('--resume',action='store_true')
+parser.add_argument('--output',type=Path,default=Path('work/landmark-studio'))
+args=parser.parse_args()
+out=args.output
+out.mkdir(exist_ok=True,parents=True)
+seed="""let seed=20261211;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+if(self!==top){
+  const next=requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=cb=>next(t=>{if(!window.__diorama?.ready)cb(t)});
+}"""
+measure="""([index,theme,id])=>{
+ const {d,aim}=studio;
+ if(theme)d.setStyle(theme);
+ const shot=aim(index);
+ const {renderer,model,blds}=d._dbg();
+ const gl=renderer.getContext(), px=new Uint8Array(4);
+ const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ d.renderNow();
+ sync();
+ const image=renderer.domElement.toDataURL('image/png').split(',')[1];
+ let meshes=0,triangles=0,timing=null;
+ model.traverse(g=>{
+   if(g.userData.placeId!==id)return;
+   timing=g.userData.studio;
+   g.traverse(m=>{
+     if(!m.isMesh)return;
+     meshes++;
+     triangles+=(m.geometry.index||m.geometry.attributes.position).count/3;
+   });
+ });
+ let samples=[];
+ if(!index&&!theme)for(let i=0;i<3;i++){
+   const t=performance.now();d.renderSync();sync();samples.push(performance.now()-t);
+ }
+ const {calls,triangles:sceneTriangles}=renderer.info.render;
+ return {image,shot,meshes,triangles,timing,buildings:blds.length,calls,sceneTriangles,
+   geometries:renderer.info.memory.geometries,places:d.places(),samples};
+}"""
+def capture(browser,key,phase):
+    path=out/f'{key}-{phase}.json'
+    if args.resume and path.exists():return
+    page=browser.new_page() # viewport={'width':480,'height':360},reduced_motion='reduce')
+    errors=[]
+    page.on('pageerror',lambda error:(print(str(error)),errors.append(str(error))))
+    page.on('console',lambda m:print(m.location,m.text[:300]) if m.type=='error' else None)
+    page.add_init_script(seed)
+    if args.cache:
+        raw=(args.cache/f'{key}.json').read_text()
+        page.add_init_script("""if(self===top)window.studioPack=JSON.parse(%s,(k,v)=>{
+          if(v?.binary==null || typeof v.binary!=='string')return v;
+          const b=Uint8Array.from(atob(v.binary),c=>c.charCodeAt(0)).buffer;
+          return v.type==='ArrayBuffer'?b:new window[v.type](b)
+        })"""%json.dumps(raw))
+    start=time.monotonic()
+    try:
+        url='http://127.0.0.1:4391/web/places/landmark-studio/?capture&id='+key
+        page.goto(url+('&before' if phase=='before' else ''),wait_until='domcontentloaded')
+        page.wait_for_function('!!window.studio',polling=150,timeout=120000)
+        print('ready',key,time.monotonic()-start,flush=True)
+        results={}
+        views=[(0,None)] if phase=='before' else [(i,None) for i in range(5)]
+        if phase=='after' and key in ['ntm','makung','taichung']:
+            views.extend([(1,'white'),(1,'jade')])
+        for i,theme in views:
+            data=page.evaluate(measure,[i,theme,key])
+            suffix=theme or 'ABCDE'[i]
+            (out/f'{key}-{phase}-{suffix}.png').write_bytes(base64.b64decode(data.pop('image')))
+            results[suffix]=data
+        if errors:raise RuntimeError(errors)
+        if phase=='after':assert results['A']['meshes'],key
+        path.write_text(json.dumps(results,indent=2))
+        print(key,phase,round(time.monotonic()-start,1),results['A']['samples'],flush=True)
+    finally:
+        if errors:print(errors)
+        page.close()
+
+with sync_playwright() as p:
+    browser=p.chromium.launch(executable_path=shutil.which('chromium'),args=['--use-angle=gl-egl','--ignore-gpu-blocklist','--use-gl=angle','--disable-features=Vulkan','--disable-software-rasterizer','--ozone-platform=headless'],env=dict(__import__('os').environ,EGL_PLATFORM='surfaceless',LIBGL_ALWAYS_SOFTWARE='1',LP_NUM_THREADS='3'))
+    browser=browser.new_context(viewport={"width":480,"height":360},reduced_motion="reduce")
+    for key in args.ids or sites:
+        assert key in sites
+        for phase in ['before','after'] if args.phase=='both' else [args.phase]:
+            capture(browser,key,phase)

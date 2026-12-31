@@ -1,0 +1,1569 @@
+[
+  {
+    "id": "chengen",
+    "name": "臺北府城北門",
+    "english": "Taipei North Gate",
+    "county": "臺北市",
+    "district": "中正區",
+    "lon": 121.5112232,
+    "lat": 25.0477289,
+    "type": "C",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v1/placenames.json",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112222/219553",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "磚紅城樓與石基，中央拱道",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "下層貫通，上層矩形窗與歇山瓦頂",
+      "details": "基座收邊、雉堞，省略匾文",
+      "uncertain": "地名點在路上，改用屋體，拱洞朝向依道路推定",
+      "sourcePoint": [
+        121.5112,
+        25.0481
+      ],
+      "v7Box": [
+        11.4,
+        15.1,
+        -105.3,
+        {
+          "h": 3.2,
+          "f": 1,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        15.0,
+        11.0,
+        14.0
+      ],
+      "estimatedFacing": 15.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112222/219553"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "ntm",
+    "name": "國立臺灣博物館",
+    "english": "National Taiwan Museum",
+    "county": "臺北市",
+    "district": "中正區",
+    "lon": 121.5150023,
+    "lat": 25.0427463,
+    "type": "G",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112226/219556",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "中央圓頂與伸展兩翼",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "兩層長窗，鼓座與三角山牆，入口高柱",
+      "details": "端館及前階，省略雕像",
+      "uncertain": "北側正面，圓頂高度與鼓座比例待側照",
+      "sourcePoint": [
+        121.515001,
+        25.0427461
+      ],
+      "v7Box": [
+        31.9,
+        90.9,
+        -90.6,
+        {
+          "h": 9.6,
+          "f": 3,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        90.0,
+        32.0,
+        31.0
+      ],
+      "estimatedFacing": 1.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112226/219556"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "theatre",
+    "name": "國家戲劇院",
+    "english": "National Theater",
+    "county": "臺北市",
+    "district": "中正區",
+    "lon": 121.5182033,
+    "lat": 25.0352844,
+    "type": "F",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112232/219558",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "橙瓦廡殿與深色臺基",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 5,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "一條正脊、四坡，重簷下雙層柱廊",
+      "details": "兩側台階，略斗栱細雕",
+      "uncertain": "面向廣場，後台屋面與柱距待核",
+      "sourcePoint": [
+        121.5182034,
+        25.035285
+      ],
+      "v7Box": [
+        103.4,
+        107.4,
+        -118.4,
+        {
+          "h": 37,
+          "f": 7,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        107.0,
+        102.0,
+        43.0
+      ],
+      "estimatedFacing": 28.400000000000006,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112232/219558"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "concert",
+    "name": "國家音樂廳",
+    "english": "National Concert Hall",
+    "county": "臺北市",
+    "district": "中正區",
+    "lon": 121.519237,
+    "lat": 25.0370308,
+    "type": "F",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112231/219559",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "橙瓦歇山與對稱大階",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 5,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "雙側山花、重簷、長柱廊",
+      "details": "側廊、主階，略屋獸",
+      "uncertain": "與戲劇院相望，側面山花尺度推估",
+      "sourcePoint": [
+        121.5192365,
+        25.0370307
+      ],
+      "v7Box": [
+        103.4,
+        102.4,
+        61.6,
+        {
+          "h": 37,
+          "f": 7,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        102.0,
+        103.0,
+        38.0
+      ],
+      "estimatedFacing": 208.4,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112231/219559"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "palace",
+    "name": "國立故宮博物院正館",
+    "english": "National Palace Museum",
+    "county": "臺北市",
+    "district": "士林區",
+    "lon": 121.5485527,
+    "lat": 25.102211,
+    "type": "G",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112178/219580",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "長翼、中央門樓與深綠屋頂",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "中部疊簷，兩側連窗與凸出端樓",
+      "details": "後翼與梯臺，略背山附棟",
+      "uncertain": "僅正館，山坡接地與後棟高差待確認",
+      "sourcePoint": [
+        121.5485754,
+        25.1022035
+      ],
+      "v7Box": [
+        135.5,
+        90.2,
+        25.8,
+        {
+          "h": 12.8,
+          "f": 4,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        135.0,
+        85.0,
+        32.0
+      ],
+      "estimatedFacing": 154.2,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112178/219580"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "shihsan",
+    "name": "十三行博物館",
+    "english": "Shihsanhang Museum of Archaeology",
+    "county": "新北市",
+    "district": "八里區",
+    "lon": 121.4048121,
+    "lat": 25.1570133,
+    "type": "G",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112134/219476",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "扇面量體、斜坡與倒錐",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "弧牆窄帶窗，斜頂銜接高臺",
+      "details": "外坡道，略廣場鋪面",
+      "uncertain": "倒錐傾斜與坡度缺側照",
+      "sourcePoint": [
+        121.404926,
+        25.1570103
+      ],
+      "v7Box": [
+        90.8,
+        64.1,
+        40.9,
+        {
+          "h": 9.5,
+          "f": 3,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        91.0,
+        64.0,
+        22.0
+      ],
+      "estimatedFacing": 139.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112134/219476"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "sandiao",
+    "name": "三貂角燈塔",
+    "english": "Sandiaojiao Lighthouse",
+    "county": "新北市",
+    "district": "貢寮區",
+    "lon": 122.00141,
+    "lat": 25.00786,
+    "type": "J",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v1/placenames.json",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112254/219910",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "短白塔、方形門廊",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 5,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "直筒、外挑環廊、深色圓帽",
+      "details": "門階，留置鄰棟，略雷達",
+      "uncertain": "v7 缺塔身，依正射判位，門向未定",
+      "sourcePoint": [
+        122.0015,
+        25.0079
+      ],
+      "v7Box": null,
+      "estimate": [
+        6.0,
+        6.0,
+        16.5
+      ],
+      "estimatedFacing": 185.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112254/219910"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "baisha",
+    "name": "白沙岬燈塔",
+    "english": "Baishajia Lighthouse",
+    "county": "桃園市",
+    "district": "觀音區",
+    "lon": 121.0762898,
+    "lat": 25.0413097,
+    "type": "J",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v1/placenames.json",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112227/219237",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "長錐狀白塔、紅磚基座",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 5,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "塔身收分、拱窗、燈室欄圈",
+      "details": "入口券門，略宿舍",
+      "uncertain": "原地名點偏西南，門向待確認",
+      "sourcePoint": [
+        121.076,
+        25.041
+      ],
+      "v7Box": [
+        7.1,
+        7.0,
+        54.3,
+        {
+          "h": 4.6,
+          "f": 1,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        7.0,
+        7.0,
+        27.7
+      ],
+      "estimatedFacing": 180.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112227/219237"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "fragrant",
+    "name": "香山車站",
+    "english": "Xiangshan Station",
+    "county": "新竹市",
+    "district": "香山區",
+    "lon": 120.9138788,
+    "lat": 24.7631011,
+    "type": "H",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112450/219118",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "木造站房與兩端山牆",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "單層寄棟，深出簷、細柱與橫窗",
+      "details": "窄雨棚，略月台",
+      "uncertain": "正面朝西，待查屋脊高",
+      "sourcePoint": [
+        120.9138796,
+        24.7631029
+      ],
+      "v7Box": [
+        7.8,
+        21.6,
+        -21.5,
+        {
+          "h": 3,
+          "f": 1,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        21.0,
+        8.0,
+        7.4
+      ],
+      "estimatedFacing": 291.5,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112450/219118"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "rinan",
+    "name": "日南車站",
+    "english": "Rinan Station",
+    "county": "臺中市",
+    "district": "大甲區",
+    "lon": 120.6541305,
+    "lat": 24.3780705,
+    "type": "H",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112759/218929",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "半木造、入口凸山牆",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "單層斜頂、斜撐與木框分格",
+      "details": "北側附室，略月台",
+      "uncertain": "v7 雙層重疊面需一起排除",
+      "sourcePoint": [
+        120.6541534,
+        24.378052
+      ],
+      "v7Box": [
+        13.7,
+        9.7,
+        -128.8,
+        {
+          "h": 3.2,
+          "f": 1,
+          "src": "tc114"
+        }
+      ],
+      "estimate": [
+        18.0,
+        10.0,
+        8.0
+      ],
+      "estimatedFacing": 309.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112759/218929"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "asia",
+    "name": "亞洲大學附屬現代美術館",
+    "english": "Asia Museum of Modern Art",
+    "county": "臺中市",
+    "district": "霧峰區",
+    "lon": 120.6881551,
+    "lat": 24.0470942,
+    "type": "G",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113023/218954",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "三角清水模疊板",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "三層錯位、退縮玻璃與斜柱",
+      "details": "入口切角，略校園連道",
+      "uncertain": "旋轉量推估，保留三角外緣",
+      "sourcePoint": [
+        120.6881269,
+        24.0470825
+      ],
+      "v7Box": [
+        58.8,
+        59.4,
+        -37.5,
+        {
+          "h": 9.6,
+          "f": 3,
+          "src": "tc114"
+        }
+      ],
+      "estimate": [
+        59.0,
+        59.0,
+        15.0
+      ],
+      "estimatedFacing": 217.5,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113023/218954"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "cien",
+    "name": "慈恩塔",
+    "english": "Ci'en Pagoda",
+    "county": "南投縣",
+    "district": "魚池鄉",
+    "lon": 120.9208012,
+    "lat": 23.8419728,
+    "type": "C",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v1/placenames.json",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113186/219123",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "多角高塔與逐層縮小的金瓦簷",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "九重檐、朱柱、頂部塔剎",
+      "details": "臺座，略周邊護欄",
+      "uncertain": "地名點落在林中，改用正射中庭中心",
+      "sourcePoint": [
+        120.9201,
+        23.8427
+      ],
+      "v7Box": [
+        9.2,
+        9.1,
+        79.9,
+        {
+          "h": 46,
+          "f": 8,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        11.0,
+        11.0,
+        46.0
+      ],
+      "estimatedFacing": 190.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113186/219123"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "jiji",
+    "name": "集集車站",
+    "english": "Jiji Station",
+    "county": "南投縣",
+    "district": "集集鎮",
+    "lon": 120.784877,
+    "lat": 23.8264702,
+    "type": "H",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113199/219024",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "木構長屋與中央雨庇",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "單層斜屋頂、木桁架、售票窗",
+      "details": "入口台階，略軌道",
+      "uncertain": "取歷史站房外觀，施工狀態待核",
+      "sourcePoint": [
+        120.784877,
+        23.8264686
+      ],
+      "v7Box": [
+        24.9,
+        13.2,
+        -177.2,
+        {
+          "h": 3.3,
+          "f": 1,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        25.0,
+        13.0,
+        8.0
+      ],
+      "estimatedFacing": 357.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113199/219024"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "chiayi",
+    "name": "嘉義車站",
+    "english": "Chiayi Station",
+    "county": "嘉義市",
+    "district": "西區",
+    "lon": 120.4411964,
+    "lat": 23.4791567,
+    "type": "H",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113475/218774",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "長翼與抬高的平頂中央入口",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "高窗、垂直壁柱及兩側帶窗",
+      "details": "前廊，略月台",
+      "uncertain": "屋頂局部疑施工，依站體外框",
+      "sourcePoint": [
+        120.4411956,
+        23.479156
+      ],
+      "v7Box": [
+        64.6,
+        22.7,
+        -130.3,
+        {
+          "h": 3.7,
+          "f": 1,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        64.0,
+        22.0,
+        13.0
+      ],
+      "estimatedFacing": 130.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113475/218774"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "hayashi",
+    "name": "林百貨",
+    "english": "Hayashi Department Store",
+    "county": "臺南市",
+    "district": "中西區",
+    "lon": 120.2025292,
+    "lat": 22.9917299,
+    "type": "E",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113861/218600",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "街角弧面與屋頂塔屋",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "五層直向開間、腰帶與頂層拱窗",
+      "details": "塔屋與小鳥居，略招牌",
+      "uncertain": "圓角朝路口，女兒牆與塔屋位置推估",
+      "sourcePoint": [
+        120.2025293,
+        22.991729
+      ],
+      "v7Box": [
+        24.3,
+        23.0,
+        -101.4,
+        {
+          "h": 15,
+          "f": 5,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        23.0,
+        24.0,
+        23.0
+      ],
+      "estimatedFacing": 11.400000000000006,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113861/218600"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "weather",
+    "name": "台南氣象博物館（原臺南測候所）",
+    "english": "Former Tainan Weather Observatory",
+    "county": "臺南市",
+    "district": "中西區",
+    "lon": 120.2050364,
+    "lat": 22.9936628,
+    "type": "O",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113860/218602",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "圓形低屋中央穿出測候塔",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "環形開口、錐形屋面、窄塔冠",
+      "details": "入口小階，略儀器",
+      "uncertain": "只做胡椒管主體，塔高待查",
+      "sourcePoint": [
+        120.2050358,
+        22.9936634
+      ],
+      "v7Box": [
+        18.2,
+        18.1,
+        138.9,
+        {
+          "h": 16.4,
+          "f": 5,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        18.0,
+        18.0,
+        18.0
+      ],
+      "estimatedFacing": 180.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113860/218602"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "confucius",
+    "name": "臺南孔子廟",
+    "english": "Tainan Confucius Temple",
+    "county": "臺南市",
+    "district": "中西區",
+    "lon": 120.2040871,
+    "lat": 22.9904796,
+    "type": "D",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113862/218601",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "大成殿、兩廡與院落",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 4,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "重檐歇山、紅柱、前門橫脊",
+      "details": "保留天井，略東側學宮",
+      "uncertain": "內外兩層足跡同址，需保留院外建物",
+      "sourcePoint": [
+        120.2040889,
+        22.9904721
+      ],
+      "v7Box": [
+        61.2,
+        39.4,
+        -90.1,
+        {
+          "h": 8.3,
+          "f": 3,
+          "src": "ov_osm_gba",
+          "t": "臺南孔子廟"
+        }
+      ],
+      "estimate": [
+        39.0,
+        61.0,
+        14.0
+      ],
+      "estimatedFacing": 180.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113862/218601"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "pine",
+    "name": "松園別館",
+    "english": "Pine Garden",
+    "county": "花蓮縣",
+    "district": "花蓮市",
+    "lon": 121.6155048,
+    "lat": 23.9826365,
+    "type": "E",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113074/219629",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "長條外廊與兩端突出量體",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "兩層連拱、水平線腳、低斜頂",
+      "details": "側翼，略松林步道",
+      "uncertain": "v7 高度疑含樹冠，依雙層估高",
+      "sourcePoint": [
+        121.6155045,
+        23.9826364
+      ],
+      "v7Box": [
+        44.5,
+        23.3,
+        -151.4,
+        {
+          "h": 27.3,
+          "f": 9,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        44.0,
+        22.0,
+        11.0
+      ],
+      "estimatedFacing": 151.4,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113074/219629"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "eluanbi",
+    "name": "鵝鑾鼻燈塔",
+    "english": "Eluanbi Lighthouse",
+    "county": "屏東縣",
+    "district": "恆春鎮",
+    "lon": 120.8526589,
+    "lat": 21.9022361,
+    "type": "J",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v1/placenames.json",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/114720/219074",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "白色圓塔、分層凸緣",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 5,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "塔身腰帶、凸出燈室平台及圓帽",
+      "details": "門斗，保留圍牆與宿舍，略火器",
+      "uncertain": "地名點落在草地，改依園內圓形外框",
+      "sourcePoint": [
+        120.8521,
+        21.9024
+      ],
+      "v7Box": [
+        7.2,
+        7.1,
+        -7.1,
+        {
+          "h": 3,
+          "f": 1,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        7.0,
+        7.0,
+        21.4
+      ],
+      "estimatedFacing": 180.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/114720/219074"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "makung",
+    "name": "開臺澎湖天后宮",
+    "english": "Penghu Tianhou Temple",
+    "county": "澎湖縣",
+    "district": "馬公市",
+    "lon": 119.5640299,
+    "lat": 23.5646952,
+    "type": "D",
+    "era": null,
+    "source": "https://data.itsmigu.com/diorama/v2/poi_z14.pmtiles",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113407/218135",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "狹長多進、燕尾與天井",
+    "existing": null,
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 4,
+    "recognition": 4,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "三進依序抬升，橫脊雙翹",
+      "details": "側廊，略剪黏細雕",
+      "uncertain": "屋脊分段依正射，立面未確認",
+      "sourcePoint": [
+        119.5640212,
+        23.5647124
+      ],
+      "v7Box": [
+        42.1,
+        14.8,
+        103.2,
+        {
+          "h": 9.9,
+          "f": 3,
+          "src": "ov_est"
+        }
+      ],
+      "estimate": [
+        15.0,
+        42.0,
+        12.0
+      ],
+      "estimatedFacing": 167.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113407/218135"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "taichung",
+    "name": "臺中火車站ˍ舊站",
+    "english": "Old Taichung Station",
+    "county": "臺中市",
+    "district": "中區",
+    "lon": 120.685266,
+    "lat": 24.136915,
+    "type": "H",
+    "era": null,
+    "source": "web/places/landmarks.js#taichung",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112951/218952",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "紅磚站屋、三重山牆與鐘塔",
+    "existing": "taichung",
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "中央挑高拱窗、淺色水平帶",
+      "details": "補塔面與山牆，略月台",
+      "uncertain": "舊版正面朝軌道，翻向廣場並核對後方長棚",
+      "sourcePoint": [
+        120.685266,
+        24.136915
+      ],
+      "v7Box": [
+        54.6,
+        12.2,
+        -155.5,
+        {
+          "h": 6.4,
+          "f": 2,
+          "src": "tc114"
+        }
+      ],
+      "estimate": [
+        56.0,
+        17.0,
+        21.0
+      ],
+      "estimatedFacing": 335.5,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112951/218952"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "beimen",
+    "name": "北門驛",
+    "english": "Beimen Station",
+    "county": "嘉義市",
+    "district": "東區",
+    "lon": 120.45467,
+    "lat": 23.48762,
+    "type": "H",
+    "era": null,
+    "source": "web/places/landmarks.js#beimen",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113468/218784",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "木造長屋與出簷",
+    "existing": "beimen",
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "單層木壁、雙坡頂、廊柱托架",
+      "details": "補入口、山牆與後廊，略標牌",
+      "uncertain": "屋脊沿軌道，木色與雨庇比例待核",
+      "sourcePoint": [
+        120.45467,
+        23.48762
+      ],
+      "v7Box": [
+        21.9,
+        10.7,
+        -158.0,
+        {
+          "h": 4.5,
+          "f": 1,
+          "src": "ov_osm_gba"
+        }
+      ],
+      "estimate": [
+        22.0,
+        11.0,
+        7.5
+      ],
+      "estimatedFacing": 158.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/113468/218784"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "gate",
+    "name": "迎曦門(東門城)",
+    "english": "Yingxi Gate",
+    "county": "新竹市",
+    "district": "東區",
+    "lon": 120.970256,
+    "lat": 24.804211,
+    "type": "C",
+    "era": null,
+    "source": "web/places/landmarks.js#gate",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112417/219159",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "石基券門與朱色重檐樓",
+    "existing": "gate",
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 5,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "底層通行，上層柱廊和飛簷",
+      "details": "補完整券洞與脊飾，略城牆",
+      "uncertain": "舊版拱向南北，調為東西向",
+      "sourcePoint": [
+        120.970256,
+        24.804211
+      ],
+      "v7Box": [
+        12.3,
+        9.5,
+        -91.3,
+        {
+          "h": 6.4,
+          "f": 2,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        12.0,
+        10.0,
+        14.0
+      ],
+      "estimatedFacing": 271.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112417/219159"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "redhouse",
+    "name": "西門紅樓",
+    "english": "The Red House",
+    "county": "臺北市",
+    "district": "萬華區",
+    "lon": 121.50683,
+    "lat": 25.04201,
+    "type": "E",
+    "era": null,
+    "source": "web/places/landmarks.js#redhouse",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112227/219550",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "八角主樓、十字長翼",
+    "existing": "redhouse",
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 4,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "上下拱廊、八瓣坡頂與屋脊",
+      "details": "保留磚牆，補長翼屋面與入口，略招牌",
+      "uncertain": "原十字翼太近主樓，按輪廓拉長",
+      "sourcePoint": [
+        121.50683,
+        25.04201
+      ],
+      "v7Box": [
+        91.7,
+        47.8,
+        -15.1,
+        {
+          "h": 6.4,
+          "f": 2,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        78.0,
+        44.0,
+        17.0
+      ],
+      "estimatedFacing": 195.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112227/219550"
+      ],
+      "verifiedDimensions": null
+    }
+  },
+  {
+    "id": "hsinchu",
+    "name": "新竹火車站",
+    "english": "Hsinchu Station",
+    "county": "新竹市",
+    "district": "東區",
+    "lon": 120.971641,
+    "lat": 24.801596,
+    "type": "H",
+    "era": null,
+    "source": "web/places/landmarks.js#hsinchu",
+    "image": "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112420/219160",
+    "height": null,
+    "width": null,
+    "length": null,
+    "facing": null,
+    "feature": "狹長翼、中央綠屋面與鐘塔",
+    "existing": "hsinchu",
+    "status": "researched",
+    "confidence": "medium",
+    "difficulty": 3,
+    "recognition": 3,
+    "impact": 4,
+    "priority": 94,
+    "checked": "2026-12-31",
+    "license": "see SOURCE.md / coverage.md",
+    "dataVersion": "v7+v2+v1",
+    "modelVersion": null,
+    "preview": false,
+    "visual": null,
+    "integrated": false,
+    "deployed": false,
+    "research": {
+      "layers": "高門廊、連拱、鐘面與尖頂",
+      "details": "補翼樓及正面層次，略月台",
+      "uncertain": "原正面朝軌道，改向站前",
+      "sourcePoint": [
+        120.971641,
+        24.801596
+      ],
+      "v7Box": [
+        143.7,
+        16.8,
+        32.0,
+        {
+          "h": 9,
+          "f": 2,
+          "src": "ov_osm"
+        }
+      ],
+      "estimate": [
+        137.0,
+        17.0,
+        25.0
+      ],
+      "estimatedFacing": 328.0,
+      "evidence": [
+        "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
+        "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/18/112420/219160"
+      ],
+      "verifiedDimensions": null
+    }
+  }
+]
