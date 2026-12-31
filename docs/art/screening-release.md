@@ -77,3 +77,11 @@ export BASE=https://ianlkl11234s.github.io/taiwan-diorama/
 node scripts/verify/verify_screening_links.mjs
 node scripts/verify/verify_screening.mjs
 ```
+
+### 公開站驗收
+
+[影片連結 #55](https://github.com/ianlkl11234s/taiwan-diorama/pull/55) · d207e47 · [發行 #56](https://github.com/ianlkl11234s/taiwan-diorama/pull/56) · main 15948a2 · [Pages 53023728203](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53023728203)
+
+台灣時間 2027-01-01 03:17–03:19 回讀公開站。放映室 HTML 與建置輸出一致。從桌機複製、以手機模式開啟兩個不同的凌晨四點、入夜光跡和隔天凌晨建築畫面，核對了對應影格時間、版本、暫停狀態和互動連結。停用剪貼簿時顯示手動複製欄位。另實播並切換三片，三次皆在第 33.2057 秒，三個網址的區間請求皆為 HTTP 206 且取得指定的 1000 bytes。32 個站內資源與連結可讀，手機及桌機首頁都有三個展覽入口。
+
+Pages 和自訂網域分開部署。當時自訂網域的 /landmarks/ 回傳 404，本次沒有 Cloudflare 部署憑證。請用上方的 Pages 連結。

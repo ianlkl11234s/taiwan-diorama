@@ -10,3 +10,15 @@ export function previewAt(id, pack) {
       pack.center.lat !== site.center[1]) return null;
   return site;
 }
+
+// Image-only cards also link to the map. Recognize their original URLs,
+// which carry just the exact card centre, size and caption. This gives the
+// link a distinct recent-place key, never permission to replace a model.
+export function galleryAt({center, size_m, shape, title}) {
+  if (!center || size_m !== 800 || shape || !title) return null;
+  for (const [id, site] of Object.entries(sites)) {
+    if (center.lon === site.center[0] && center.lat === site.center[1] &&
+        title === site.name.replaceAll('ˍ','・')) return id;
+  }
+  return null;
+}

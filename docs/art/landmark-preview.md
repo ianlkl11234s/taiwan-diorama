@@ -37,3 +37,11 @@ node scripts/verify/verify_landmark_fallback.mjs hayashi
 node scripts/verify/verify_roof_exhibit.mjs f126
 node scripts/verify/verify_screening.mjs
 ```
+
+## 圖鑑連結和鄰近收藏
+
+#56 之後在同一瀏覽器先開啟[北門東側](https://ianlkl11234s.github.io/taiwan-diorama/web/?lon=121.5113132&lat=25.0477289&size=0.8&style=city&title=Nearby)，再從[北門圖鑑](https://ianlkl11234s.github.io/taiwan-diorama/landmarks/#chengen)開地圖，舊版會把先前的名稱和中心沿用到北門。實際建包讀回的經度為 121.5113132，應為 121.5112232，相差約 9.1 公尺。
+
+- 對照所有卡片的標題、完整中心與 800 公尺方框。含「看 3D 對照」和僅「在地圖取景」的原連結。分享與再次進站沿用完整座標。只有通過另外一層模型審查才可進入對照。
+- 圖鑑的最近地點名稱加上卡片 ID，避免覆寫四位小數相同的私人記錄。從其他連結開地圖時，圖鑑記錄只接受精確中心與尺寸。若指定標題，標題也要一致。一般地圖保留原先的鄰近匹配。
+- 測試使用一次性的瀏覽器設定檔。先重現附近地點，再檢查同一四位小數名稱的既有縮圖和同座標不同名稱的地點。執行 `BASE=http://127.0.0.1:4386/ node scripts/verify/verify_gallery_center.mjs`。此腳本檢查建包和連結，模型與水面另由上方的實景測試處理。
