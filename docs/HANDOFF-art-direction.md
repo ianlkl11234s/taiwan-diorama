@@ -113,3 +113,26 @@ P0–P6 的雲端工作已收斂。日間 HDR 補拍是在 a610fde 上疊加本�
 - work/SOMEWHERE.bundle 含 b34c8ec 之後本分支的提交，在已有該基準的複本執行 `git bundle verify /path/to/SOMEWHERE.bundle`，再用 `git fetch /path/to/SOMEWHERE.bundle refs/heads/codex/somewhere-art-direction:refs/heads/review-somewhere` 取到新的檢視分支。work/SOMEWHERE.patch 是相同修改的另一種交付方式，不要再重複套用。
 - 下一步在實機確認 GPU 表現、長時間反覆換景記憶體與高解析輸出。優先檢查低耗電模式與大量建物，薄霧、長影和夜間山坡要另視裝置螢幕校準。真實地形遮蔽僅由框內投影近似，沒有跨框地平線求解，屋頂色及生活時間皆為示意。P7–P13 尚未開發。
 - 最終 FFprobe 與整段解碼通過，港區末格與首格的 160 × 90 灰階平均亮度差約 0.039／255。完整圖庫逐一切換解碼 108 對並播放各 MP4，獨立版同樣驗 108 對、放大、關閉及 390 px 版面。原始記錄為 reports/gallery.jsonl。
+
+## P6 追加驗收　城市夜間作息與台南美術館
+
+在 d3f18db 上新增兩次修改。c19b382 在 web/tainan-art.js 建立兩館，web/landmarks.json、landmarks-geo.js、gen/geom.js、gen/build.js、main.js 負責新舊資料包、選框、攝影捷徑與海報標題。feda4a1 更新 web/alive.js、finishes.js、main.js、xinyi.js、solar-clock.js、viewer.html 和 scripts/art/evening*。詳見 [操作與作息](ART-LIFE.md)。
+
+- 以微縮街景原色測試。20:45 看店面與辦公樓，22:30 商辦與店家退光，00:00 到 02:30 留少量值班窗、街角與路燈。真實日照快捷鍵採臺灣時間，六個區域均驗證 20:45、00:00、02:30 的點擊與顯示。舊藝術時間和日夜縮時共用作息函式。實際作息、美術館造型及高度均為推估。自動交通亮度依時段改變，手動開關優先。
+- 原二館從平頂單量體改為錯層白色展間、透空五角形棚架與入口階梯。初版的樓梯頂端少了開口，補上玻璃門廳與簷棚。原一館拆出沿街舊館、轉角門廳、天井和新館。測得兩館網格各 4,192 與 3,572 三角形，合併進既有建物幾何，無額外模型下載。邊界檢查保守，完整保留基地安全半徑才替換。以真實圖磚確認兩館各匹配一筆，且兩個攝影捷徑的目標分別對準錨點。
+- 信義初版商街光暈太寬，第二輪減低路面與天光增益，減少高樓過曝。使用 2026-10-01 固定 1152 × 648 畫面，關外罩、車流光軌。以 JPEG 解碼灰階 0–255 衡量畫面，不代表實際照度。舊版 20:45 與 02:30 的全圖平均為 53.02、45.39，新版為 68.86、39.38。101 塔身固定區域 x 590–619、y 115–366 於 18:25、20:45、22:30、00:00、02:30 為 169、156、117、68、54。23:59 → 00:00 逐像素平均絕對差 0.538，正午改前改後為 0。
+- 台南、九份、池上、高雄港、蘭嶼均檢查 20:45 與 02:30。蘭嶼整體平均亮度差僅 0.77，變化集中在聚落與道路。高雄港海域同 P0 沿用既有父圖磚回退。圖庫共 26 張新版、10 張舊版，兩版配對的相機、太陽時間、建物數和地形頂點數相符。390 px 離線圖庫逐頁解碼通過。按鈕可切時段或版本。原 P6 的 108 組圖與影片保留原版本，這一輪未重錄。出圖後簡化重複計算並使縮時車流光軌也隨作息變淡，固定圖中光軌關閉。
+- npm run build、evening-test、verify_alive、verify_twilight、verify_facades、verify_camera_floor、verify_landmark_roofs、verify_city_motion、palette-test、solar-test 均通過。最後建置以 UTC 瀏覽器重驗 clock-test 2,305 次，含暫停、重播、真實日照及跨日。台南夜間同鏡位的幾何及貼圖計數均為 125、17，信義街廓由 108、18 變成 107、18。計數受延後生成與快取影響，不可換算為 GPU 速度。尚待實機換景、手機記憶體、獨顯幀率及校色，未調整框外地形遮蔽，P7–P13 維持待辦。
+
+重現時先建置 d3f18db，另存舊版並以環回 4395 提供。新版使用 npm run build 和 npm run preview 的 4386。由新版目錄執行以下指令。需要專案依賴、Playwright、Chromium、Pillow 和 NumPy。快取位置同 P6。
+
+```sh
+node scripts/art/evening-test.mjs
+BASE=http://127.0.0.1:4395 node scripts/art/evening.mjs before
+node scripts/art/evening.mjs after
+node scripts/art/evening-gallery.mjs --test
+python3 scripts/art/evening-report.py
+PANEL=work/evening/clock.png node scripts/art/clock-test.mjs
+```
+
+work/evening/SOMEWHERE-night.html 可獨立檢視。work/evening/SOMEWHERE-night.zip 另含報告、相機記錄、圖資歸屬、從 d3f18db 開始的增量 patch 和從 b34c8ec 開始的整個美術分支 bundle。二選一使用，圖磚不隨附。此為雲端工作區成果，需留存時請下載。未推送、合併或部署。

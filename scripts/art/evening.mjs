@@ -40,6 +40,8 @@ try {
  await ctx.addInitScript(()=>{let x=31027;Math.random=()=>((x=Math.imul(x,1664525)+1013904223>>>0)/4294967296)});
  for(const [id,[lon,lat,size,views]] of Object.entries(sites)){
    if(process.argv[3]&&!process.argv.slice(3).includes(id))continue;
+   // The original comparison set was five camera/time pairs per city.
+   if(target==='before' && id!=='xinyi' && id!=='tainan')continue;
    const p=await ctx.newPage();
    const errors=[];
    p.on('pageerror',e=>errors.push(e.message));
@@ -79,7 +81,7 @@ try {
      }
      data.checks=checks;
    }
-   for(const [name,...v] of views) {
+   for(const [name,...v] of (target==='before'?views.slice(0,5):views)) {
      await f.evaluate(([a,e,r,t,m])=>{
        const d=__diorama;
        d.setSolar('2026-10-01',m);d.setCamera(a,e,r,t);d.setCityFrame(480);
