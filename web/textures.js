@@ -34,10 +34,12 @@ export function contactShadowTexture(size = 256) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = Math.abs(x / (size - 1) * 2 - 1), v = Math.abs(y / (size - 1) * 2 - 1);
     const d = Math.hypot(Math.max(0, u - 0.55), Math.max(0, v - 0.55)) + Math.min(0, Math.max(u - 0.55, v - 0.55));
-    const a = Math.max(0, 1 - Math.max(0, d + 0.1) / 0.45);
+    // 1.7 倍寬的陰影平面上，約 0.60 是框腳。壓出窄接觸帶，疊上大面柔影。
+    const soft = Math.max(0, 1 - Math.max(0, d + 0.1) / 0.45);
+    const foot = Math.max(0, 1 - Math.max(0, d - 0.034) / 0.088);
     const k = (y * size + x) * 4;
     img.data[k] = img.data[k + 1] = img.data[k + 2] = 0;
-    img.data[k + 3] = Math.round(255 * a * a);
+    img.data[k + 3] = Math.round(255 * (0.58 * soft * soft + 0.42 * foot * foot));
   }
   g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);

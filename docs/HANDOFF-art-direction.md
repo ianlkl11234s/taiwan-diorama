@@ -21,3 +21,7 @@ web/air.js、weather.js、main.js、viewer.html。node scripts/art/air-test.mjs�
 ## P3 街廓配色
 
 web/finishes.js、facades.js、main.js。node scripts/art/palette-test.mjs 及 verify_facades 通過。九份補看 6 種天氣，雨後有斜光、下雨時山體較冷。台南 14:00 三組初拍，大量實有色與淺水泥讓三者差異偏小，已提高記憶的褐色暖調、稍加原色彩度，保留台灣印象為微縮街景預設，未增加重複主題。以地理街廓、用途與屋頂形制推估，不稱逐棟衛星實測。
+
+## P4 工藝
+
+web/craft.js、geometry.js、studio.js、styles.js、textures.js 與 main.js。node scripts/art/craft-test.mjs 通過。確認台南改色版 3 張與信義白模、卡紙、樹脂、木框、移軸、青苔 6 張有模型。白模沿用浮空構圖，卡紙暖色桌面最能看出接觸影，棚拍偏亮。432 px 高全景中紙纖維和景深差異小，材質近看更明顯，未增加遠景噪點。詳 ART-CRAFT.md。

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { buildingGeometry } from '../../web/geometry.js';
+import { applyContact, contactMask, grainShader } from '../../web/craft.js';
+import { standBase, displayStand } from '../../web/studio.js';
+import { STYLES } from '../../web/styles.js';
+
+const N = 100, M = N+1, E = new Float32Array(M*M);
+const surf = { N, M, E, step:1, half:50 };
+const b = { h:10, rings:[[[0,0],[12,0],[12,12],[0,12]]] };
+const geo = buildingGeometry([b], surf, { elevated:[{w:8, pts:[[-42,30,9],[-25,30,9],[-8,30,9]]}] });
+const {piers} = geo.userData;
+assert.deepEqual(piers, [[-25,30,1.05]]);
+const mask = contactMask(surf,[b],piers);
+const at = (x,y) => mask[(50+y)*M+50+x];
+assert(at(-25,30)>at(-23,30));
+assert(at(-23,30)>at(-20,30));
+assert(at(6,0)>at(6,-1) && at(6,-1)>at(6,-3));
+assert.equal(at(6,-3),0);
+assert.deepEqual(contactMask(surf,[b,b],piers),mask);
+assert(contactMask(surf,[{...b,min_h:5}],[]).every(v=>!v));
+const ao = new Uint8Array([0,25,56,88,100,225,255]);
+applyContact(ao, new Uint8Array(ao.length));
+assert(ao[0]>0 && ao[3]===88 && ao[6]===255);
+assert(ao.every((v,i)=>!i || v>=ao[i-1]));
+const base = standBase();
+base.computeBoundingBox();
+assert.deepEqual(base.boundingBox.min.toArray().map(x=>x.toFixed(3)), ['-0.500','-0.500','-0.500']);
+assert.deepEqual(base.boundingBox.max.toArray().map(x=>x.toFixed(3)), ['0.500','0.500','0.500']);
+const {group} = displayStand(1.3);
+for (const child of group.children) {
+  for (const attr of Object.values(child.geometry.attributes)) assert(attr.array.every(Number.isFinite));
+  child.geometry.dispose();
+  child.material.map?.dispose();
+  child.material.dispose();
+}
+const styles = STYLES.filter(st=>st.building.surface);
+assert.deepEqual(styles.map(st=>st.id), ['white','warm','card']);
+assert.equal(new Set(styles.map(st=>grainShader(st.building.surface))).size,3);
+assert.equal(grainShader(), '');
+geo.dispose();
+base.dispose();
+console.log('pass: pier sites, contact falloff, height exclusion, AO roll-off, stand and material styles');

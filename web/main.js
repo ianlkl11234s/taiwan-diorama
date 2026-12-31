@@ -12,7 +12,8 @@ import { farmLandscape, farmPresets } from './farm-presets.js';
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
 // 3 種表現法（單色／我家紅塊往外擴散／迷你台灣 POI 分色與插針）＋Worker 非同步 AO 與節流烘焙。
 import * as THREE from 'three';
-import { displayStand } from './studio.js';
+import { contactMask, applyContact, grainShader, BEVEL_NORMAL } from './craft.js';
+import { displayStand, standBase } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cameraFloor } from './camera-floor.js';
 import { CAR_STYLES, DEFAULT_CARS } from './car-models.js';
@@ -653,12 +654,17 @@ landscapeMode.onchange = () => {
 };
 let festive = null, loadingFestive = false, festiveTime = 0;
 let treeInst, forestClasses, mountainFeatures, streetClearings = [];
+let contacts;
 let unshadedAO;
 function treeShade(rebaked) {
   const tex = terrainGeo.userData.aoTex;
   if (rebaked || !unshadedAO) unshadedAO = tex.image.data.slice();
   else tex.image.data.set(unshadedAO);
   treeInst?.userData.shade(tex.image.data);
+  if (!lowPower) {
+    contacts ??= contactMask(surf, blds, bldGeo.userData.piers);
+    applyContact(tex.image.data, contacts);
+  }
   tex.needsUpdate = true;
 }
 function refreshTrees() {
@@ -812,7 +818,7 @@ function syncTraffic() {
   dirty = true;
 }
 
-const base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+const base = new THREE.Mesh(standBase());
 base.receiveShadow = true; base.castShadow = true;
 solid.add(base);
 // 方形底座側面的小銘牌，預設關閉，?lab=plaque:1 才畫。貼在第一眼面向鏡頭的那一側；之後轉動模型不會跟著換邊。
@@ -1337,7 +1343,9 @@ function renderMain(poster = false, ambient = false) {
   if (reuse && !rtDofA) rtDofA = new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false});
   const horizontal = reuse ? rtDofA : rtDofB;
   dofHMat.uniforms.tSrc.value = hdr.texture;
-  dofHMat.uniforms.uDir.value.set(1.2 / w, 0);
+  // 同一構圖輸出到不同尺寸時，焦外半徑跟短邊等比。上限避免取樣間距太大。
+  const blurStep = Math.min(1.82, Math.max(.54, Math.min(w, h) / 820));
+  dofHMat.uniforms.uDir.value.set(blurStep / w, 0);
   quad.material = dofHMat;
   renderer.setRenderTarget(horizontal);
   renderer.render(quadScene, quadCam);
@@ -1345,7 +1353,7 @@ function renderMain(poster = false, ambient = false) {
   dofFinalMat.uniforms.tSrc.value = horizontal.texture;
   dofFinalMat.uniforms.tBloom.value = rtBloomA.texture;
   dofFinalMat.uniforms.uBloomI.value = bloomI;
-  dofFinalMat.uniforms.uDir.value.set(0, 1.2 / h);
+  dofFinalMat.uniforms.uDir.value.set(0, blurStep / h);
   dofFinalMat.uniforms.uBg.value.copy(savedBg);
   dofFinalMat.uniforms.uExposure.value = exp;
   quad.material = dofFinalMat;
@@ -1826,7 +1834,6 @@ function buildingMaterial(st) {
   const m = new THREE.MeshStandardMaterial({ color: b.color, roughness: b.rough, metalness: 0, emissive: 0x000000 });
   // 各主題已有獨立的材質快取，讓編譯器移除其他主題才用到的著色分支。
   m.defines.CITY_STYLE = st.id === 'city' ? 1 : 0;
-  m.defines.CARD_STYLE = st.id === 'card' ? 1 : 0;
   snowRule(m, 'SNOW_ADD', 'snowLedge');
   const u = {
     uLights: groundUniforms.uLights, uLantern: groundUniforms.uLantern,
@@ -1850,13 +1857,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
 ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
-        if (uBevel > 0.0 && vWall.x > 0.0 && vON.y < 0.5 && isBld > 0.5 && vH > 2.5) {
-          // 倒角寬度跟著像素走，中景仍有一道細亮邊；像素超過約 0.9 m 就淡出，避免遠景閃爍。
-          float px = fwidth(above) + 1e-4, r = clamp(px * 1.25, 0.24, 1.1), keep = uBevel * (1.0 - smoothstep(0.55, 1.15, px));
-          float side = smoothstep(r, 0.0, vWall.x - vU) - smoothstep(r, 0.0, vU), lip = smoothstep(r, 0.0, vH - above);
-          vec3 bent = vON + (vec3(vON.z, 0.0, -vON.x) * side * 0.85 + vec3(0.0, lip, 0.0)) * keep;
-          normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
-        }
+        ${BEVEL_NORMAL}
         if (glassy > 0.0) normal = normalize(normal + (viewMatrix * vec4(-vON.z * paneTilt.x, paneTilt.y, vON.x * paneTilt.x, 0.0)).xyz);`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
@@ -2066,15 +2067,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           float hang = 0.42 + 0.34 * vnoise2(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)) * 0.55, vBid)), soft = max(0.08, fwidth(above));
           snowLedge = max(snowLedge, smoothstep(vH - hang - soft, vH - hang + soft * 0.4, above) * step(abs(vON.y), 0.5) * min(1.0, 2.2 * hang / soft));
         }
-        if (CARD_STYLE == 1) {
-          // 纖維固定在模型表面，遠處淡出，切面露出較深的紙芯。
-          vec2 sheet = mix(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)), above), vLP.xz, isRoof);
-          float fibre = vnoise2(sheet * vec2(0.8, 3.6)) - 0.5;
-          float tooth = vnoise2(sheet * 0.78) - 0.5;
-          float edge = 1.0 - smoothstep(0.18, 0.55 + fwidth(above), abs(vH - above));
-          diffuseColor.rgb *= 1.0 + (0.12 * fibre + 0.09 * tooth) * (1.0 - smoothstep(0.25, 2.0, length(fwidth(sheet))));
-          diffuseColor.rgb *= 1.0 - vec3(0.09, 0.14, 0.22) * edge * (1.0 - isRoof);
-        }
+        ${grainShader(b.surface)}
         // 紙質透光模型：細膩美術紙纖維微粒肌理
         if (uPaper > 0.01) {
           float pFib1 = vnoise2(vWP.xz * 260.0 + vWP.y * 180.0);
@@ -3379,7 +3372,7 @@ function layout(bake = true) {
   if (stand) stand.group.visible = mounted;
   floor.visible = mounted || !st.floor.shadowOnly;
   shadowFloor.visible = !mounted && !!st.floor.shadowOnly && !st.floor.baked;
-  contact.visible = mounted || !!st.floor.shadowOnly;
+  contact.visible = mounted || !clipRing && (!!st.floor.shadowOnly || !!st.base);
   bakedShadow.visible = !mounted && !!st.floor.baked;
   document.body.classList.toggle('seamless', !mounted && !!st.floor.shadowOnly);
   floor.position.y = shadowFloor.position.y = floorY;
@@ -3547,8 +3540,8 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     const soft = lightMode === 'soft';
     Object.assign(p, {
       sunAz: soft ? 218 : 54, sunEl: soft ? 52 : 24, sun: soft ? '#fff3df' : '#ffe0b9',
-      sunI: soft ? 2.08 : 3.35, sky: '#e4efff', gnd: '#b2a493', hemiI: soft ? 0.65 : 0.45,
-      fillAz: 132, fillI: soft ? 0.38 : 0.22, rim: '#dceaff', rimI: 0.38,
+      sunI: soft ? 2.24 : 3.24, sky: '#e8f1fc', gnd: '#b2a493', hemiI: soft ? 0.61 : 0.45,
+      fillAz: 132, fillI: soft ? 0.31 : 0.22, rim: '#e1edff', rimI: soft ? 0.46 : 0.36,
       env: soft ? 0.27 : 0.16, exposure: 0.92, floorK: 1, bg: '#bcb5ab', fogD: 0,
     });
   }
@@ -3681,7 +3674,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
   bakedShadow.material.color.copy(lerpC('#7d776d', '#03060c', nightK));
   bakedShadow.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
-  contact.material.opacity = mounted ? 0.46 : (st.floor.contact || 0) * p.shadowK;
+  contact.material.opacity = mounted ? 0.48 : st.base ? 0.23 : (st.floor.contact || 0) * p.shadowK;
   const L = scene.background.r * 0.3 + scene.background.g * 0.59 + scene.background.b * 0.11;
   document.body.classList.toggle('light', L > 0.45);
 
@@ -4066,6 +4059,7 @@ if (reviewed.length) {
     paintDistrict(next, blds, districtPaint);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
+    contacts = null;
     tops.set(next.userData.tops); roofZ.set(next.userData.roofZ);
     maxTopM = Math.max(...tops, meta.height.max_m - BASE);
     maxBldHAll = tallestBuilding();
