@@ -13,8 +13,7 @@ args = parser.parse_args()
 src, dest = args.root, args.out
 dest.mkdir(exist_ok=True, parents=True)
 camera = json.loads((src / 'camera.json').read_text())
-times = [240,300,320,340,360,380,420,480,540,600,720,840,900,960,
-         1020,1040,1060,1080,1100,1120,1160,1260,1380,1560]
+times = json.loads(Path(__file__).with_name('exposures.json').read_text())
 assert set(times).issubset(camera['frames'])
 # Never ship the underlying street graph. Each fixed-size record is drawn
 # independently. Positions are in 1/16 px, times in 1/40 min.

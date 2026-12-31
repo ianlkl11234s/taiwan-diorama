@@ -13,11 +13,15 @@ const view = JSON.parse(
   process.env.CAMERA || JSON.stringify([192, 65, 0.855 * size, [0, 0.01, 0.065 * size]]),
 );
 const target = root + '/camera.json';
+const echoOnly = process.argv.includes('--echo');
+const exposures = JSON.parse(fs.readFileSync(new URL('exposures.json', import.meta.url)));
 if (fs.existsSync(target)) {
   const saved = JSON.parse(fs.readFileSync(target, 'utf8'));
   if (
     saved.lon !== lon ||
     saved.lat !== lat ||
+    (saved.size ?? size) !== size ||
+    (saved.frames.length === exposures.length) !== echoOnly ||
     saved.date !== day ||
     JSON.stringify(saved.view) !== JSON.stringify(view)
   )
@@ -72,7 +76,7 @@ try {
     a.setTraffic(false);
     a.setCamera(...view);
   }, view);
-  const frames = [
+  const frames = echoOnly ? exposures : [
     ...new Set([
       240,
       720,
@@ -112,7 +116,7 @@ try {
       ref = out.mat;
       fs.writeFileSync(
         root + '/camera.json',
-        JSON.stringify({ ref, lon, lat, view, date, frames: frames.slice().sort((a, b) => a - b) }),
+        JSON.stringify({ ref, lon, lat, size, view, date, frames: frames.slice().sort((a, b) => a - b) }),
       );
     }
     assert(ref.every((a, i) => Math.abs(a - out.mat[i]) < 0.000001));
