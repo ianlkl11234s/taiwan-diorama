@@ -55,3 +55,11 @@ node scripts/verify/verify_screening.mjs
 python3 tests/landmark-studio/gallery.py "${BASE%/}"
 python3 scripts/building-evidence/release/page.py
 ```
+
+## #51 公開驗收
+
+[圖鑑 #48](https://github.com/ianlkl11234s/taiwan-diorama/pull/48)、[建築 #49](https://github.com/ianlkl11234s/taiwan-diorama/pull/49)、[整合 #50](https://github.com/ianlkl11234s/taiwan-diorama/pull/50) 由 [#51](https://github.com/ianlkl11234s/taiwan-diorama/pull/51) 進入 main 6735d96。[Pages 53019281424](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53019281424) 建置、獨立屋頂展示與發布成功。
+
+2027-01-01 02:45–02:46 台灣時間，公開站[圖鑑](https://ianlkl11234s.github.io/taiwan-diorama/landmarks/)及[建築觀察誌](https://ianlkl11234s.github.io/taiwan-diorama/building-review/)的資料與程式比對成功。390 與 1280 像素入口皆正確。手機圖鑑有 25 個展項，搜尋白沙岬、滑桿對照、切到[臺中舊站](https://ianlkl11234s.github.io/taiwan-diorama/landmarks/#taichung)通過。台南影片互切都維持 33.1697 秒，區間讀取皆為 HTTP 206，另通過 32 筆連結與圖像檢查。
+
+從公開展頁打開[橋頭](https://ianlkl11234s.github.io/taiwan-diorama/building-review/live/#f126)與[二水](https://ianlkl11234s.github.io/taiwan-diorama/building-review/live/#f217)，分別核對 1 與 6 處。原始、校正、原始三次切換相機一致，地形和水面物件保留，二水可換棟，兩處皆能回原展頁。實景測試使用雲端圖磚快取。六處均在本機檢查，公開抽驗為上述兩處。

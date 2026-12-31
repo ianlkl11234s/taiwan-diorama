@@ -52,6 +52,7 @@ export const locations = {
 // replacement of existing buildings/bridge decks and supplies the base height.
 export async function loadPlaces({
   project,
+  addition,
   inside,
   base,
   accept,
@@ -80,12 +81,13 @@ export async function loadPlaces({
     active.length = 0;
   }
   try {
-    for (const [id, center] of Object.entries(locations)) {
+    const entries = addition ? [[addition.id, addition.model.center]] : Object.entries(locations);
+    for (const [id, center] of entries) {
       const [east, north] = project(...center);
       if (!inside(east, north) || !accept(id)) continue;
       const height = base(id, east, north);
       if (!Number.isFinite(height)) continue;
-      const site = newPlaces[id]
+      const site = addition ? addition.model : newPlaces[id]
         ? await resolvePlace(id)
         : id === 'port'
           ? await import('./port.js')

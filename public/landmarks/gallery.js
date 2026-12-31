@@ -1,3 +1,6 @@
+// A static copy of the image gallery also works without the map bundle.
+const { previewIds } = await import('../web/places/landmark-studio/reviewed.js')
+  .catch(() => ({previewIds:new Set()}));
 const input = document.querySelector('input[type=search]');
 const type = document.querySelector('select');
 const count = document.querySelector('output');
@@ -44,6 +47,11 @@ function card(row) {
   const link = item.querySelector('a');
   link.href = '../web/?'+new URLSearchParams({lon,lat,size:.8,style:'city',title:name});
   link.setAttribute('aria-label','在地圖取景 '+name);
+  if (previewIds.has(id)) {
+    link.href += '&landmark='+id;
+    link.textContent = '看 3D 對照 ↗';
+    link.setAttribute('aria-label','看 3D 對照 '+name);
+  }
   return item;
 }
 

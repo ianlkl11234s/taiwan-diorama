@@ -268,20 +268,22 @@ export async function spatialSite(id) {
  * callbacks use that same east/north convention.  `omit` is exact to the
  * authored replacement geometry; `ring` is only its culling/ownership extent.
  */
-export async function planPlaces({ project, half, clipRing } = {}) {
+export async function planPlaces({ project, half, clipRing, addition } = {}) {
   if (typeof project !== 'function' || !Number.isFinite(half) || half < 0)
     throw new TypeError('planPlaces requires project(lon, lat) and a non-negative half.');
   if (clipRing && (!Array.isArray(clipRing) || clipRing.length < 3 || !clipRing.flat().every(Number.isFinite)))
     throw new TypeError('clipRing must be an east/north polygon.');
 
   const planned = [];
-  for (const [id, lonLat] of Object.entries(locations)) {
+  const entries = addition ? [[addition.id, addition.model.center]] : Object.entries(locations);
+  for (const [id, lonLat] of entries) {
     const [x, y] = project(...lonLat);
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const [west,east,south,north] = extents[id];
+    const r = addition?.model.span;
+    const [west,east,south,north] = addition ? [-r,r,-r,r] : extents[id];
     const ring = worldRing(boundsRing({west,east,south,north}), x, y);
     if (!overlapsSquare(bounds(ring), half) || (clipRing && !ringsIntersect(ring, clipRing))) continue;
-    const site = await spatialSite(id);
+    const site = addition ? outlinedSite(addition.model) : await spatialSite(id);
     const extent=site.extent;
     planned.push({
       id,

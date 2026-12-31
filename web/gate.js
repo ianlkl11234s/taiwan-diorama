@@ -41,6 +41,18 @@
       <a style="color:#394e45;font-size:15px" href="../building-review/">坡地建築對照 ↗</a>
       <a id="gateForce" href="#map">嘗試開啟 3D 地圖</a>`;
     document.body.appendChild(g);
+    const landmark = new URLSearchParams(location.search).get('landmark');
+    if (landmark && /^[a-z0-9-]{1,32}$/.test(landmark)) {
+      const card = g.querySelector('a[href="../landmarks/"]');
+      card.href = '../landmarks/#' + landmark;
+      card.textContent = '回圖鑑看這座地標的前後對照 ↗';
+      const photo = new Image();
+      photo.onload = () => {
+        photo.alt = '地標圖鑑的微縮模型';
+        g.querySelector('img').replaceWith(photo);
+      };
+      photo.src = '../landmarks/' + landmark + '.webp';
+    }
     g.querySelector('#gateForce').onclick = (event) => {
       event.preventDefault();
       sessionStorage.setItem(FORCE_KEY, '1');
