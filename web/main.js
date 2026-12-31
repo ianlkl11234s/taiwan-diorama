@@ -4692,9 +4692,9 @@ function installMovie(showTool,createMovie) {
   auto.id='autoFilm';
   auto.innerHTML='<summary>自動運鏡與日夜縮時</summary>';
   const direction=$('direction');
-  const growthRow=$('grow').parentElement;
+  const growthRow=$('grow').parentElement, paperButton=$('paperCinema');
   auto.append(...direction.children);
-  direction.append(editor,growthRow,auto);
+  direction.append(paperButton,editor,growthRow,auto);
   function capture(thumbnail) {
     const delta=camera.position.clone().sub(controls.target);
     const pose={az:Math.atan2(delta.x,-delta.z),el:Math.atan2(delta.y,Math.hypot(delta.x,delta.z)),
@@ -5270,6 +5270,29 @@ function applyShot(shot, index, setClock) {
   $('ownView').hidden = !ownView;   // 第一眼的自動鏡位沒有「我的視角」可回
   return shot;
 }
+// 只在按下放映時建立第二個 WebGL 場景。背景檢視器停止繪製，關閉後回原鏡頭。
+let paperOpen=false;
+async function playPaper() {
+  if (paperOpen) return;
+  const buttons=document.querySelectorAll('.paperPlay');
+  const resume=()=>{
+    paperOpen=false;
+    for(const b of buttons) { b.disabled=false; b.textContent='紙上城市 · 藝術動畫'; }
+    dirty=true;wakeFrame();
+  };
+  try {
+    paperOpen=true;
+    for(const b of buttons) { b.disabled=true; b.textContent='載入紙模型…'; }
+    const {openPlayer}=await import('./kinetic-player.js');
+    openPlayer({meta,half,surf,sea:SEA,clipRing,bldGeo,blds,water,roads,trees,landuse},resume);
+  } catch(e) {
+    resume();
+    for(const b of buttons) b.textContent='載入失敗，點此重試';
+    console.error(e);
+  }
+}
+for(const button of document.querySelectorAll('.paperPlay'))button.onclick=playPaper;
+
 // 作品模式保留一般模型；切片是一組獨立、可卸載的展示幾何。
 let sculpture=null, slices=null, preArt=null, beforeBase=null, artMode='';
 // 候選的陰影採用同一日期的日照，重選時不受上一張作品的時鐘影響。
@@ -5777,6 +5800,7 @@ let dirty = true;
 let frames = 0;
 let perfRec = null;
 function frame(now) {
+  if (paperOpen) {frameTimer=null;return;}
   if (document.hidden) {
     document.addEventListener('visibilitychange', () => requestAnimationFrame(frame), { once: true });
     return;

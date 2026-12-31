@@ -158,6 +158,8 @@
   }
   .exp-item:hover:not(:disabled) .exp-tag { color: var(--ink); border-color: var(--ink-soft); }
   #hikingPanel { font-size:12px; line-height:1.6 }
+  #bar .paperPlay { padding:7px 12px; width:100%; margin:4px 0; border-radius:var(--r); font-size:13px; background:#254b43; color:#fffaf1; border:1px solid #254b43 }
+  #bar .paperPlay:hover { background:#336457 }
   #artPanel .seg { display:flex; margin-bottom:7px }
   #artPanel .seg button { flex:1; text-align:center }
   #artPanel .seg button + button { border-left:1px solid var(--line) }
@@ -303,6 +305,7 @@
         </select>
         <div id="artSpacing" hidden><label>層間距 <input type="range" id="artGap" value="2" min="0" max="100"></label></div>
         <small id="artCaption" role="status"></small>
+        <button class="paperPlay" type="button">紙上城市 · 藝術動畫</button>
         <button id="artBack" hidden>回到構圖前</button>
       </div>
     </details>
@@ -417,6 +420,7 @@
     <details id="studioPanel" class="drawer">
       <summary>攝影棚與鏡頭</summary>
       <div id="direction">
+        <button class="paperPlay" id="paperCinema" type="button">紙上城市 · 藝術動畫</button>
         <span class="lbl">城市放映 · 48 秒</span>
         <label class="chk"><input id="dayFilm" type="checkbox">日夜縮時</label>
         <label class="chk"><input id="cameraFilm" type="checkbox">緩慢運鏡 · 移軸</label>
