@@ -20,3 +20,8 @@
 - 全批 189 框的拍攝及觀察已寫入 [完整場景進度](scene-progress.jsonl)，包括原 429 棟的 188 框，以及只有暫緩案件的 f247。原 7 案的 [逐筆決策](scene-conflicts.json) 與 [額外切角](scene-bevel.json) 分開。所有原始模型仍由本機重新建立。
 - 依 [完整場景](SCENE.md) 和 Skill 操作。整批可續跑，資料及攝影指紋有變動會要求回驗。避免使用過期 observations.json。若要精確重現目前封存，先完成 189 框，再做 wide 的 f098、f342 以及 reverse 的 f226，完成主表判讀、切角和三個 orbit 鏡位。最後回驗壓縮包。圖庫在 work/evidence/scene/index.html。受管理的 Chromium 禁止直接導向本機檔案時，check_gallery.py 將解壓檔案透過 Playwright 的本機 request 攔截提供，沒有對外發布。
 - 本輪不切換至另一個 Session 的 viewer 版本。來源漂移和新場景的整合方式見 [交接](HANDOFF.md)。
+
+## 2026-12-31 地形及特色建築
+
+- [流程與實測](RELIEF.md) 鎖定專案圖磚 de3def1d519e0abb，生成器 ec898c56530ec3c7，驗收程式指紋見 [結果](relief-results.json)。初版 9 框發現中點改善但 544 個重心退步，擴充檢查後全部重拍。
+- 共 12 個坡地框及 5 個地標框。目視與補拍 83 對。離線圖庫 work/evidence/relief/comparison.zip 已重讀 166 張 PNG。--resume 同一組 17 框回報 frames 0。未改正式模型或原有加蓋批准。30 項 Node 及 16 項 Python 測試通過。

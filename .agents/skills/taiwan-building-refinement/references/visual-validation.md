@@ -62,3 +62,21 @@ python "$S/contact.py" --frames f064,f103 --width 180
 - 封存前另跑 `python "$S/bevel_pass.py"` 和 `python "$S/contact.py" --bevel`。這一組左側已含批准的屋面，右側只在尖端做額外試切。按 SCENE.md「切角試驗」逐筆輸入 bevel_review.py 的註記與選擇。不可僅依尖角條件批准，陰影加深或難以分辨時保留原版。三份資料依序為原批准、暫緩複驗、切角，後兩份均可獨立停用。
 - 已有正常斜視、尚無自動反向照且有遮擋時，另用 `python "$S/reverse.py" --frames f226` 補拍。核對 reverse/框號 下的兩張圖，再用 inspect_scene.py 重新記錄該框所有近照與 --comments，補拍影像也會併入離線封存。正在執行主批次時加 --running 沿用相同 viewer。
 - 越界位置上方疑有另一屋面時，用 `python "$S/orbit.py" --keys f384-5953 f103-10783 f232-2958`。依實際索引換鍵，檢視 orbit/框號-索引/ 內五對 PNG，用 orbit_review.py --notes 傳入以鍵對應實際觀察的 JSON。垂直射線只證明命中點的模型高差，需另查整個鄰棟投影交集，診斷照不可代替正常視圖。
+
+## 坡地與特色建築
+
+用 [隔離完整場景操作說明](../../../../docs/building-evidence/RELIEF.md) 搭配以下指令。第一次執行 compare.py 會檢查圖磚及 OSM 控制點。若資料不一致，先核對來源及幾何，不要只改紀錄中的 ID 或雜湊。
+
+```sh
+R=scripts/building-evidence/relief
+python "$R/priority.py"
+python "$R/compare.py" --frames f098,f156 --resume
+python "$R/compare.py" --frames presidential-office,cks-memorial --resume
+python "$R/compare.py" --frames f296,f035,f090 --resume
+python "$R/report.py" --frames f098
+```
+
+1. 依舊稽核的坡度警示選框。在地形索引、道路、手工聚落、校園和保護範圍就緒後才驗收。只讀既有高程。禁止對付費、授權不明或缺測來源自動補值。
+2. 查 RTIN 兩側三角形和牆周邊的格線交點，區分顯示偏差、實際網格離地與真實地形不確定性。報告額外抽樣誤差和退步數。地標按個案查主體與附屬部件、庭院、朝向、承接面和階梯位置。對準原輪廓不代表已驗證現況高度。
+3. 逐一打開 work/evidence/relief/框號/compare-*.jpg。近景受擋時查看 wall-索引 的原圖。核對是否穿地、落空、階梯出界、塔樓移到錯側、框緣被截或材質異常。以 report.py --frames 單一框號 --note 加上實際觀察。改動後重拍再記錄。
+4. 本輪完整集合為 compare.py 預設的 14 框及上述額外三框，全部複核後執行 report.py --publish-report 和 priority.py。這只產生本機檔案。重新取得最新圖資或改生成規則後需再審。使用其他區域時另定集合與進度路徑，避免誤覆本輪成果。

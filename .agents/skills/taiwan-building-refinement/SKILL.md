@@ -1,6 +1,6 @@
 ---
 name: taiwan-building-refinement
-description: 在 taiwan-diorama 研究臺灣實景建築、核對門牌和樓高、檢查圖磚與屋面、開發街屋和聚落規則、執行 Chromium WebGL 前後驗收或從候選批次續跑。Use for Taiwan building evidence, procedural geometry, and visual regression.
+description: 在 taiwan-diorama 研究臺灣地形、坡地牆腳、特色建築及實景建築、核對門牌和樓高、檢查圖磚與屋面、開發街屋和聚落規則、執行 Chromium WebGL 前後驗收或從候選批次續跑。Use for Taiwan building evidence, procedural geometry, and visual regression.
 ---
 
 # 臺灣建物精修
@@ -8,6 +8,8 @@ description: 在 taiwan-diorama 研究臺灣實景建築、核對門牌和樓高
 從 repo 根目錄執行。先讀專案規範及 [操作與實例](../../../docs/building-evidence/README.md)。只改授權範圍，保留工作樹、手工模型和正式圖磚。技術路徑已在 scripts/building-evidence/，不要把產生器複製到 Skill 中。
 
 ## 選擇工作
+
+坡地或特色建築先看 [實景對位及高度驗證](references/visual-validation.md) 的「坡地與特色建築」節，使用 relief/ 的隔離地形和單棟測試。
 
 設 `RUN=scripts/building-evidence/run.py`。Node 22.12+、npm ci、Python 3.11+、`python -m pip install -r scripts/building-evidence/requirements.txt`，優先使用系統 chromium，沒有時用 `python -m playwright install chromium`。全新環境第一次會唯讀抓專案圖磚，預留 2 GB。預設只查 12 個代表框，選項如下。
 

@@ -1,6 +1,8 @@
 # 臺灣街廓與建物實景校正
 
-最新進度見 [完整場景複驗](SCENE.md)、[逐框判讀](scene-progress.jsonl)、[交疊診斷](scene-conflicts.json) 與 [切角比較](scene-bevel.json)。前一階段為 [逐框整合與建物層檢查](COHORT.md)。
+最新一輪為 [坡地與特色建築](RELIEF.md)，含 [判讀與鏡位](relief-progress.jsonl)、[局部誤差](relief-results.json) 與 [全臺坡地警示排序](relief-priority.csv)。
+
+前一輪進度見 [完整場景複驗](SCENE.md)、[逐框判讀](scene-progress.jsonl)、[交疊診斷](scene-conflicts.json) 與 [切角比較](scene-bevel.json)。更早階段為 [逐框整合與建物層檢查](COHORT.md)。
 
 這套工具在隔離環境建立可審查的建物差異。基底為 main 的 b34c8ec，測試日 2026-12-31。原始圖磚、正式產生器、校園與地標檔案都沒有變更。資料使用請先看 [來源與授權](SOURCES.md)，安裝和整合方式見下文與 [handoff](HANDOFF.md)。
 

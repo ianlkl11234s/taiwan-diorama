@@ -60,3 +60,9 @@ const meshData = buildingGeometry(checked.buildings, surf, checked.features)
 三個正常近景難辨案例另用 orbit.py 核對。大甲 f103-10783 以 resolveConflict 複驗 0.0363 m² 的殘邊，獨立結果為 work/evidence/scene/repaired.jsonl。只重新驗證過這個目標，不跨框搬用。與同框 f103-10924 的暫緩試切各自比較，未將兩個新提案同時套用。原清水信義新村和葫洲站的目標已無該鄰棟交集，不另產生修正。
 
 核對 dev 2cf578c（含 PR #29），與本分支相對共同基底的變更路徑沒有交集。Git merge-tree 檢查無文字衝突，viewer 的各個插入點在該版本均只出現一次。未合併或部署，這不是新版光影或選取快取的功能驗收。以新基底重算生成器版本再進行回歸。
+
+## 坡地與特色建築的隔離掛接
+
+[本輪](RELIEF.md) 的最小接點見 scripts/building-evidence/relief/viewer.mjs。只在 Vite 暫存建置內讓 buildingGeometry 接受已驗證的底標高及單棟建構函式，沒有改寫正式 web/。shoot.js 使用同一份已完成聚落、道路、校園與地標處理的資料複本，比較合批後的建物與地形索引。只有方框與指定來源可套用。這不是正式上線 patch。
+
+若取得整合授權，先把 groundPlan 的輸出留在 viewer 複本。地形 index 和對應 surface.splits 要成對啟用並在地形重建後失效，不能只替換繪圖索引。驗證選取、道路與植栽貼地、陰影、匯出和動態更新。特色建物另用指定場址及唯一來源 ID 的校正表，任何保護檢查失敗即保留原作。尚未把這些修改與所有加蓋層或 dev 光影一起回歸。
