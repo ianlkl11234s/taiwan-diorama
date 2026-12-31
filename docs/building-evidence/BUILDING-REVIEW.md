@@ -93,7 +93,7 @@ python scripts/building-evidence/release/verify.py --captures
 
 ```sh
 B=scripts/building-evidence/release
-FRAMES=$(python -c 'import json;print(",".join(json.loads(r)["site"]["name"] for n in range(2,9) for r in open(f"docs/building-evidence/hills-{n}.jsonl")))')
+FRAMES=$(python -c 'import json;print(",".join(json.loads(r)["site"]["name"] for n in range(2,10) for r in open(f"docs/building-evidence/hills-{n}.jsonl")))')
 node "$B/road.mjs" "$FRAMES" >work/evidence/road-candidates.jsonl
 diff docs/building-evidence/wall-road-hold.jsonl work/evidence/road-candidates.jsonl
 # 先確認有 769d89c 版 lab 監聽 4379
