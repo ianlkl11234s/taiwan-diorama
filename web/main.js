@@ -3523,7 +3523,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   canyonAmount.value = LAB.canyon; nightRig.value = LAB.night; duskRig.value = LAB.dusk; bevelAmount.value = LAB.bevel;
   // 棚燈只調整既有光源，不增加投影燈或改動城市的時間與窗燈。
   const mounted = frameType !== 'off';
-  if (LAB.sunset && !(mounted && lightMode !== 'sun')) applyTwilight(p, { style: st.id, ...sunAt(tTime), night: nightAmount(tTime), moon: { az: st.night.sunAz, el: st.night.sunEl }, amount: LAB.sunset });
+  if (LAB.sunset && !(mounted && lightMode !== 'sun')) applyTwilight(p, { style: st.id, ...sunAt(tTime), solar: solarDial.active, night: nightAmount(tTime), moon: { az: st.night.sunAz, el: st.night.sunEl }, amount: LAB.sunset });
   if (solarDial.active) {
     // Fade direct light near the horizon. At night the original blue key
     // represents moonlight. Exchange directions only while the key is off.
@@ -3839,7 +3839,7 @@ function setNight(on, instant = false) {
   setTime(on ? 0.96 : 0.40, instant);
 }
 function clockLabel(T) {
-  if (solarDial.active) return new Date(Math.min(1439,Math.floor(T*1440+1e-7))*60000).toISOString().slice(11,16);
+  if (solarDial.active) return new Date(Math.min(1439,Math.round(T*1440))*60000).toISOString().slice(11,16);
   const h = T <= 0.8 ? 6 + (T / 0.8) * 12 : 18 + ((T - 0.8) / 0.2) * 6;
   const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
@@ -4369,8 +4369,9 @@ const lifeEnabled = () => LAB.life && !lowPower && !reduceMotion && !momentId &&
 const breezeEnabled = () => ($('treeBreeze').checked && treeInst.userData.count > 0) ||
   (farmEnabled.value && rice.uRiceWind.value);
 function syncLife() {
-  treeWind.value = breezeEnabled() ? 1 : 0;
-  if (treeWind.value) treeClock.value = rice.uRiceTime.value = cityTime;
+  treeWind.value = $('treeBreeze').checked && treeInst.userData.count > 0 ? 1 : 0;
+  if (treeWind.value) treeClock.value = cityTime;
+  if (rice.uRiceWind.value) rice.uRiceTime.value = cityTime;
   const enabled = lifeEnabled();
   if (alive === undefined && enabled && (cityMotion.checked || cityTime > 0)) {
     alive = createAlive({ blds, tops, picker:picker2D, inside:insideBlock, half, ground:groundM, windDir, windAmp,
@@ -4786,7 +4787,7 @@ function directFrame() {
     const hour=cityTime/2;
     tTime=tTimeTarget=solarDial.active ? hour/24 : hour<6?0:hour<18?(hour-6)/15:.8+(hour-18)/30;
     solarDial.show(tTime);
-    const label=new Date(Math.floor(hour*60)*60000).toISOString().slice(11,16);
+    const label=solarDial.active ? clockLabel(tTime) : new Date(Math.floor(hour*60)*60000).toISOString().slice(11,16);
     if (solarDial.active || $('timeLabel').textContent!==label) {
       $('timeLabel').textContent=label;
       syncTimeQuick(hour<5?1:tTime);

@@ -1,63 +1,291 @@
 <!doctype html>
 <html lang="zh-Hant">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>某處 · 光與街廓</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#282f2d;background:#f3f0e8;font:15px/1.6 system-ui,sans-serif}
-main{width:min(1490px,94vw);margin:3.4vw auto}header,nav,.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-header{border-bottom:1px solid #bbb7aa;padding:0 0 18px}h1,h2{font:500 31px/1.45 serif;letter-spacing:.12em;margin:0}h2{font-size:22px}
-small,figcaption,#spec{font:12px/1.7 monospace;color:#626459}small{letter-spacing:.17em}
-button,select,a{color:inherit;background:none;border:1px solid #cbc6b8;border-radius:3px;font:inherit;padding:6px 13px;cursor:pointer}
-button:hover,a:hover{background:#e6e2d7}button[aria-pressed=true]{color:white;background:#334a45;border-color:#334a45}
-nav{justify-content:start;margin:18px 0}#times{margin:0}.pair,.extras{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
-figure{margin:0}img,video{display:block;width:100%;border-radius:2px}img{cursor:zoom-in}figcaption{margin-top:5px}#spec{font-size:13px}
-section,footer{margin:28px 0;padding:18px 0 0;border-top:1px solid #cbc6b8}
-.extras{grid-template-columns:repeat(3,1fr)}dialog{padding:0;border:0;background:none;max-width:96vw}dialog img{width:min(96vw,156vh);cursor:zoom-out}dialog::backdrop{background:#101718eb}
-@media(max-width:800px){.pair{grid-template-columns:1fr}.extras{grid-template-columns:1fr 1fr}button,select{padding:5px 8px}main{margin:25px auto}}
-</style>
-<main>
-<header><div><small>SOMEWHERE　/　臺灣微縮地景</small><h1>某處　光與街廓</h1></div><small>日照研究　2026.10.01　UTC+8</small></header>
-<nav id="places" aria-label="地點"></nav>
-<div class="row"><nav id="times" aria-label="時間"></nav><select id="distance" aria-label="鏡頭距離"><option>完整模型</option><option selected>街區中景</option><option>局部近景</option></select></div>
-<div class="pair" id="compare"></div>
-<div id="spec"></div><p id="note"></p>
-<section><h2>城市循環</h2><div class="pair"><figure><video controls muted loop playsinline id="film" preload="metadata"></video><figcaption id="clip"></figcaption></figure>
-<figure><video controls muted playsinline src="videos/somewhere.mp4" preload="metadata"></video><figcaption>六景無聲選輯</figcaption></figure></div></section>
-<section><h2>試色、天氣與棚拍</h2><div class="extras" id="extra"></div></section>
-<section><h2>未參與調色的六景</h2><div class="extras" id="blind"></div></section>
-<footer>點圖放大。兩側沿用相同鏡位。原版取日夜縮時最近一格，日出前沿用原有的東向光。新版以太陽幾何高度控制直射光，夜景保留示意月光。圖中建物色彩、田間作物和天氣均含推估。<p>僅供本次驗收。© OpenStreetMap contributors · ODbL ｜ 內政部 DTM ｜ GEBCO ｜ Overture Maps ｜ Meta × WRI ｜ ESA WorldCover。其餘來源與非商業使用限制詳隨附文件。</p></footer>
-</main>
-<dialog id="zoom" aria-label="點圖或按 Esc 關閉"><img alt="放大檢視"></dialog>
-<script src="manifest.js"></script>
-<script>
-const $=id=>document.getElementById(id);
-let site=0,clock=3;
-const time=m=>new Date(Math.round(m)*60000).toISOString().slice(11,16);
-function tabs(id,items,selected,choose){
- $(id).replaceChildren(...items.map((label,i)=>{
- const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed',i===selected);
- b.onclick=()=>{choose(i);update()};return b;
- }));
-}
-function photo(path,caption){
- const f=document.createElement('figure'),im=document.createElement('img'),c=document.createElement('figcaption');
- im.src=path;im.alt=caption;im.tabIndex=0;im.onclick=()=>{$('zoom').firstElementChild.src=path;$('zoom').showModal()};
- im.onkeydown=e=>{if(e.key==='Enter')im.click()};c.textContent=caption;f.append(im,c);return f;
-}
-function update(){
- const s=book.places[site],i=$('distance').selectedIndex;
- tabs('places',book.places.map(p=>p.name),site,k=>site=k);
- tabs('times',['清晨','日出','正午','黃金','藍調','夜晚'],clock,k=>clock=k);
- const file=s.id+'-'+i+'-'+clock+'.jpg',shot=s.shots.find(v=>v.i===i&&v.j===clock);
- $('compare').replaceChildren(photo('baseline/'+file,'原版　藝術光照 · '+shot.before),photo('final/'+file,'新版　台灣印象 · '+time(s.times[clock])));
- $('spec').textContent=[s.center.lon+'°E　'+s.center.lat+'°N',s.size+' m 方框',s.buildings+' 筆建物','日出 '+time(s.sun.sunrise),'日落 '+time(s.sun.sunset),'鏡位 '+shot.cam.map(x=>x.toFixed(3)).join(' / '),'晴朗 · 種子 31027'].join('　');
- $('note').textContent=s.note;
- const src='videos/'+s.id+'.mp4';
- if($('film').getAttribute('src')!==src)$('film').src=src;
- $('clip').textContent=s.name+'　'+s.video;
-}
-$('distance').onchange=update;$('zoom').onclick=()=>$('zoom').close();
-for(const list of ['extra','blind'])for(const item of book[list])$(list).append(photo(...item));
-update();
-</script>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>某處 · 光與街廓</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #282f2d;
+      background: #f3f0e8;
+      font:
+        15px/1.6 system-ui,
+        sans-serif;
+    }
+    main {
+      width: min(1490px, 94vw);
+      margin: 3.4vw auto;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid #bbb7aa;
+      padding: 0 0 18px;
+    }
+    h1,
+    h2 {
+      font: 500 31px/1.45 serif;
+      letter-spacing: 0.12em;
+      margin: 0;
+    }
+    h2 {
+      font-size: 22px;
+    }
+    small,
+    figcaption,
+    #spec {
+      font: 12px/1.7 monospace;
+      color: #626459;
+    }
+    small {
+      letter-spacing: 0.17em;
+    }
+    button,
+    select,
+    a {
+      color: inherit;
+      background: none;
+      border: 1px solid #cbc6b8;
+      border-radius: 3px;
+      font: inherit;
+      padding: 6px 13px;
+      cursor: pointer;
+    }
+    button:hover,
+    a:hover {
+      background: #e6e2d7;
+    }
+    button[aria-pressed='true'] {
+      color: white;
+      background: #334a45;
+      border-color: #334a45;
+    }
+    nav {
+      justify-content: start;
+      margin: 18px 0;
+    }
+    #times {
+      margin: 0;
+    }
+    .pair,
+    .extras {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 20px 0;
+    }
+    figure {
+      margin: 0;
+    }
+    img,
+    video {
+      display: block;
+      width: 100%;
+      border-radius: 2px;
+    }
+    img {
+      cursor: zoom-in;
+    }
+    figcaption {
+      margin-top: 5px;
+    }
+    #spec {
+      font-size: 13px;
+    }
+    section,
+    footer {
+      margin: 28px 0;
+      padding: 18px 0 0;
+      border-top: 1px solid #cbc6b8;
+    }
+    .extras {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    dialog {
+      padding: 0;
+      border: 0;
+      background: none;
+      max-width: 96vw;
+    }
+    dialog img {
+      width: min(96vw, 156vh);
+      cursor: zoom-out;
+    }
+    dialog::backdrop {
+      background: #101718eb;
+    }
+    @media (max-width: 800px) {
+      .pair {
+        grid-template-columns: 1fr;
+      }
+      .extras {
+        grid-template-columns: 1fr 1fr;
+      }
+      button,
+      select {
+        padding: 5px 8px;
+      }
+      main {
+        margin: 25px auto;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>SOMEWHERE　/　臺灣微縮地景</small>
+        <h1>某處　光與街廓</h1>
+      </div>
+      <small>日照研究　2026.10.01　UTC+8</small>
+    </header>
+    <nav id="places" aria-label="地點"></nav>
+    <div class="row">
+      <nav id="times" aria-label="時間"></nav>
+      <select id="distance" aria-label="鏡頭距離">
+        <option>完整模型</option>
+        <option selected>街區中景</option>
+        <option>局部近景</option>
+      </select>
+    </div>
+    <div class="pair" id="compare"></div>
+    <div id="spec"></div>
+    <p id="note"></p>
+    <section>
+      <h2>六地選景</h2>
+      <div class="extras" id="selected"></div>
+    </section>
+    <section>
+      <h2>城市循環</h2>
+      <div class="pair">
+        <figure>
+          <video controls muted loop playsinline id="film" preload="metadata"></video>
+          <figcaption id="clip"></figcaption>
+        </figure>
+        <figure>
+          <video
+            controls
+            muted
+            playsinline
+            poster="selected/lanyu.jpg"
+            src="videos/somewhere.mp4"
+            preload="metadata"
+          ></video>
+          <figcaption>六景無聲選輯</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section>
+      <h2>材料對照</h2>
+      <p>兩側均固定使用藝術光照 14:00，比對白模、卡紙與暖色樹脂。</p>
+      <div class="pair" id="craft"></div>
+    </section>
+    <section>
+      <h2>試色、天氣與棚拍</h2>
+      <div class="extras" id="extra"></div>
+    </section>
+    <section>
+      <h2>未參與調色的七景</h2>
+      <p>
+        每處取正午和黃金時刻。板橋與三重比較商辦、住宅街廓，坪林看背光較深的河谷，基隆與馬公看山港和離島。虎尾這個框以鎮區為主，另取三星檢查田界和水路。
+      </p>
+      <div class="extras" id="blind"></div>
+    </section>
+    <footer>
+      點圖放大。兩側沿用相同鏡位。時間以臺灣時間標示，眼位與目標點依序為東、上、南。原版取日夜縮時最近一格，日出前沿用原有的東向光。新版以太陽幾何高度控制直射光，夜景保留示意月光。圖中建物色彩、田間作物和天氣均含推估。
+      <p>
+        僅供本次驗收。© OpenStreetMap contributors · ODbL ｜ 內政部 DTM ｜ GEBCO ｜ Overture Maps ｜ Meta ×
+        WRI ｜ ESA WorldCover。其餘來源與非商業使用限制詳隨附文件。
+      </p>
+    </footer>
+  </main>
+  <dialog id="zoom" aria-label="點圖或按 Esc 關閉"><img alt="放大檢視" /></dialog>
+  <script src="manifest.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let site = 0,
+      clock = 3;
+    const time = (m) => new Date(Math.round(m) * 60000).toISOString().slice(11, 16);
+    function tabs(id, items, selected, choose) {
+      $(id).replaceChildren(
+        ...items.map((label, i) => {
+          const b = document.createElement('button');
+          b.textContent = label;
+          b.setAttribute('aria-pressed', i === selected);
+          b.onclick = () => {
+            choose(i);
+            update();
+          };
+          return b;
+        }),
+      );
+    }
+    function photo(path, caption) {
+      const f = document.createElement('figure'),
+        im = document.createElement('img'),
+        c = document.createElement('figcaption');
+      im.src = path;
+      im.alt = caption;
+      im.tabIndex = 0;
+      im.onclick = () => {
+        $('zoom').firstElementChild.src = path;
+        $('zoom').showModal();
+      };
+      im.onkeydown = (e) => {
+        if (e.key === 'Enter') im.click();
+      };
+      c.textContent = caption;
+      f.append(im, c);
+      return f;
+    }
+    function update() {
+      const s = book.places[site],
+        i = $('distance').selectedIndex;
+      tabs(
+        'places',
+        book.places.map((p) => p.name),
+        site,
+        (k) => (site = k),
+      );
+      tabs('times', ['清晨', '日出', '正午', '黃金', '藍調', '夜晚'], clock, (k) => (clock = k));
+      const file = s.id + '-' + i + '-' + clock + '.jpg',
+        shot = s.shots.find((v) => v.i === i && v.j === clock);
+      $('compare').replaceChildren(
+        photo('baseline/' + file, '原版　藝術光照 · ' + shot.before),
+        photo('final/' + file, '新版　台灣印象 · ' + time(s.times[clock])),
+      );
+      $('spec').textContent = [
+        s.center.lon + '°E　' + s.center.lat + '°N',
+        s.size + ' m 方框',
+        s.buildings + ' 筆建物',
+        '日出 ' + time(s.sun.sunrise),
+        '日落 ' + time(s.sun.sunset),
+        '眼位與目標點 km　' + shot.cam.map((x) => x.toFixed(3)).join(' / '),
+        '方位 ' + shot.solar.az.toFixed(1) + '°　高度 ' + shot.solar.el.toFixed(1) + '°',
+        '晴朗 · 種子 ' + s.seed,
+        s.width + ' × ' + (s.width * 9) / 16,
+        '版本 ' + s.baseRevision.slice(0, 7) + ' → ' + s.revision.slice(0, 7),
+      ].join('　');
+      $('note').textContent = s.note;
+      const src = 'videos/' + s.id + '.mp4';
+      if ($('film').getAttribute('src') !== src) {
+        $('film').poster = 'selected/' + s.id + '.jpg';
+        $('film').src = src;
+      }
+      $('clip').textContent = s.name + '　' + s.video;
+    }
+    $('distance').onchange = update;
+    $('zoom').onclick = () => $('zoom').close();
+    for (const list of ['extra', 'blind', 'selected', 'craft'])
+      for (const item of book[list]) $(list).append(photo(...item));
+    update();
+  </script>
 </html>

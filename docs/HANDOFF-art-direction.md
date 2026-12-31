@@ -29,3 +29,70 @@ web/craft.js、geometry.js、studio.js、styles.js、textures.js 與 main.js。n
 ## P5 生活
 
 web/alive.js、main.js、rice.js。詳 ART-LIFE.md。四組內附地景各逐格驗兩輪，node scripts/verify/verify_alive.mjs 通過。精緻模式九份近景比對鳥群及蒸氣前後，白牆背景下加深翼尖，蒸氣仍刻意淡。動態生成的九份和高雄港各看四個時段，山城路燈清楚，港區西側淺灘破碎，維持原水體判讀。日照滑桿變更時即時定位，避免跨午夜拖曳時跑過完整白天。下一步為 P6 成對拍攝與影片。既有形狀測試指定 Mac Chrome Metal，雲端待改用 EGL 重驗。
+
+## P6 實拍檢查點
+
+六景 108 張 final 與 108 張 baseline 已完成檢視，圖庫的鏡位、主光和資料檢查通過。拍攝建置為 59c3847。曝光精修只影響 −0.833° 以上至 3.9° 以下的過渡區，六個固定時段不受影響，另有時間標籤與獨立微風開關修正。九份內附包經 UTC Chromium 實測暫停、繼續、從頭、手動接管、即時與固定時間互斥。卡紙主題連續 2305 個時間點驗主光與曝光，另以微縮街景取樣檢查。見 reports/clock-panel.json 和 solar/panel.png。
+
+高雄港第一版第 280 到 285 格的全圖平均亮度由 116.6 暫降至 108.5，太陽幾何高度開始轉正前，原本的曙暮天空補光先退掉。web/twilight.js 保留低角度補光到直射可見，重拍後第 285 格為 113.8，未改變太陽方位、時刻或直射門檻。兩段過渡含前後控制格用 render.mjs horizon harbor 重拍。新建置重跑 film 即可獲得修正，不需二次合成。
+
+### 版本與重現
+
+|節點|用途|
+|---|---|
+|b34c8ec|基準程式，六景原圖、舊主題和效能對照|
+|2a15f6f|P0 雲端取景與驗收工具起點|
+|eca811c|P1 日期、時間與天文位置|
+|242f46e|P2 山嵐、雲影、天氣|
+|77ed606|P3 街廓試色|
+|de2c162|P4 工藝、接觸影與底座|
+|59c3847|P5 生活，P6 主驗收六景與影片初拍建置|
+|本交接所在分支的 P6 提交|時間標籤、風與地平線修正，重拍過渡格、精選大圖、三星、材質對照與效能測試|
+
+測試工具的 revision 預設取執行時的 HEAD。未提交的精修建置仍記錄父版本 59c3847，以上表的建置說明為準。重現舊版一定要另外指定 REVISION 和 BASE。渲染檔不入 Git，環境清除前下載 ZIP、Git bundle 或 patch。
+
+Linux 需安裝 Chromium、Mesa EGL、curl、FFmpeg、Python 3、Pillow、DejaVuSans 字型。使用雲端測試環境的 Playwright 或於 ci 後另裝測試套件。從根目錄執行以下指令。基準另在乾淨的 b34c8ec 工作樹建置並以 4391 提供其 dist，所有驗收腳本均從本分支工作樹執行。正式站不用更新。
+
+```sh
+npm ci --no-audit --no-fund
+npm install --no-save --package-lock=false playwright@1.66.1
+npm run build
+npm run preview -- --host 127.0.0.1
+```
+
+另開終端。CHROMIUM 可指定瀏覽器路徑。頁面以 UTC 執行，雲端透過 curl 轉送指定公開圖磚域的範圍請求，於 work/art-direction/cache 依 URL 及 Range 分開存放，保留原 HTTP 狀態。重現時若上游資料變動，須先比對資料版本，避免混用不同日期的快取。重跑 film 時同 revision、畫寬、取樣步長相同會讀取既有的 samples.jsonl 和 JPEG，不同建置請指定正確 REVISION。
+
+```sh
+mkdir -p work/art-direction/reports work/art-direction/solar
+python -m pip install --target work/art-solar/py ephem==4.2
+PYTHONPATH=work/art-solar/py python scripts/art/solar-test.py >work/art-direction/reports/solar.json
+bash scripts/art/regression.sh >work/art-direction/reports/regression.txt
+PANEL=work/art-direction/solar/panel.png node scripts/art/clock-test.mjs >work/art-direction/reports/clock.json
+for stage in baseline prior perf-before; do
+  case "$stage" in
+    baseline) set -- ;;
+    prior) set -- xinyi ;;
+    perf-before) set -- tainan ;;
+  esac
+  REVISION=$(git rev-parse b34c8ec) BASE=http://127.0.0.1:4391 node scripts/art/render.mjs "$stage" "$@"
+done
+node scripts/art/render.mjs solar xinyi
+node scripts/art/render.mjs atmosphere chishang
+node scripts/art/render.mjs weather jiufen
+node scripts/art/render.mjs colors tainan
+node scripts/art/render.mjs materials xinyi
+node scripts/art/render.mjs craft xinyi
+node scripts/art/life-shots.mjs jiufen
+node scripts/art/render.mjs final
+node scripts/art/render.mjs blind
+W=1536 node scripts/art/render.mjs prints
+node scripts/art/render.mjs film
+node scripts/art/render.mjs perf-after tainan
+python scripts/art/sheet.py baseline
+python scripts/art/sheet.py final
+python scripts/art/screening.py
+python scripts/art/review.py
+python -m http.server 4394 --bind 127.0.0.1 --directory work/art-direction
+```
+
+第三個終端執行 `node scripts/art/gallery-test.mjs` 以及 `python scripts/art/package.py`。圖庫使用相對路徑，解壓後由 index.html 進入。雲端受管理 Chromium 禁止 file 導覽，因此以環回靜態伺服器測試。影片為無聲 H.264。若瀏覽器不支援此編碼，可用支援 MP4 的影片播放器開啟 videos。重現前可在每個取景指令指定末尾地點，例如 `node scripts/art/render.mjs final lanyu`，方便先檢查一個樣本。

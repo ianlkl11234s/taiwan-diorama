@@ -16,6 +16,14 @@ const errors = [];
 async function genAndOpen(page, opts) {
   await page.evaluate(() => window.__app.backToMap());
   await page.waitForTimeout(350);
+  if (process.env.DIORAMA_EGL) {
+    const session=await page.context().newCDPSession(page);
+    await session.send('HeapProfiler.collectGarbage');
+    console.log('unloaded',await session.send('Memory.getDOMCounters'),
+      await session.send('Runtime.getHeapUsage'),
+      await page.evaluate(()=>Object.keys(window.__dioramaPacks)));
+    await session.detach();
+  }
   const t0 = Date.now();
   await page.evaluate((o) => {
     window.__app.generate({
@@ -30,7 +38,7 @@ async function genAndOpen(page, opts) {
   await page.waitForFunction(() => {
     const f = document.getElementById('viewer');
     try { return f?.contentWindow?.__diorama?.ready === true; } catch { return false; }
-  }, { timeout: 50000 });
+  }, null, { timeout: 240000 });
   await page.waitForTimeout(550);
   const fr = page.frameLocator('#viewer');
   const frame = page.frames().find((f) => f.url().includes('viewer.html'));
@@ -38,20 +46,23 @@ async function genAndOpen(page, opts) {
 }
 
 async function main() {
-  const browser = await chromium.launch({
+  const cloud = process.env.DIORAMA_EGL && await import('../art/cloud.mjs');
+  const browser = cloud ? await cloud.launchCloud() : await chromium.launch({
     channel: 'chrome',
     headless: process.env.DIORAMA_HEADED !== '1',
     args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: cloud ? {width: 1088, height: 680} : {width: 1440, height: 900}, deviceScaleFactor: cloud ? 1 : 2, reducedMotion: cloud ? 'reduce' : 'no-preference' });
+  if (cloud) await cloud.routeTiles(ctx,{map:true});
   const page = await ctx.newPage();
+  if (cloud) page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => {
     if (m.type() === 'error' && !/status of 502/.test(m.text())) errors.push('console: ' + m.text());
   });
 
   await page.goto(`${BASE}/web/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => !!window.__app && document.body.classList.contains('static'), { timeout: 25000 });
+  await page.waitForFunction(() => !!window.__app && document.body.classList.contains('static'), null, { timeout: 25000 });
   await page.waitForTimeout(1200);
 
   // 1) 地圖頁：圓形選取框預覽
