@@ -58,3 +58,7 @@ header{padding:12px 0}.heading{margin:21px 0 16px}h1{font-size:clamp(22px,6.7vw,
 #hint{display:none}.tools{justify-content:center}.tools button{min-height:42px}
 article{margin-top:15px}.tag{font-size:10px}#places button{flex-direction:column;gap:4px}#places img{width:100%}
 }
+
+.roofs{border-top:1px solid var(--line);padding:22px 0;font-size:15px;line-height:1.75}
+.roofs p{max-width:52em;margin:.4rem 0}
+.roofs a{display:inline-block;padding:.4rem 0}
