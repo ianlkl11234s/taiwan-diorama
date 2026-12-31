@@ -13,9 +13,11 @@ from sources import fetch
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--port',type=int,default=4391)
 parser.add_argument('--packs',type=Path,default=Path('work/landmark-studio/packs'))
-parser.add_argument('--output',type=Path,default=Path('work/landmark-studio/activation.json'))
+parser.add_argument('--output',type=Path)
 parser.add_argument('--quick',action='store_true',help='Only listed scenes, negative cases and failure rollback')
 args=parser.parse_args()
+if args.output is None:
+    args.output=Path('work/landmark-studio')/('activation-quick.json' if args.quick else 'activation.json')
 rules=json.loads((root/'docs/landmark-studio/viewer-allowlist.json').read_text())
 ground=json.loads((root/'docs/landmark-studio/geo-report.json').read_text())
 sites=json.loads((root/'web/places/landmark-studio/sites.json').read_text())

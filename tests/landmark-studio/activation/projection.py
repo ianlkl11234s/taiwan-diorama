@@ -49,8 +49,15 @@ def inspect(key, faces):
         area = shape.intersection(LineString(road['pts']).buffer(road['w']/2)).area
         if area>0.001:
             streets.append([road['c'],round(area,3)])
+    elevated = []
+    for deck in scene['features']['elevated']:
+        if len(deck['pts'])<2:
+            continue
+        area = shape.intersection(LineString([p[:2] for p in deck['pts']]).buffer(deck['w']/2)).area
+        if area>0.001:
+            elevated.append([deck['c'],round(area,3)])
     return dict(ids=[b.get('id') for b in parents], overlap=round(100*owned.intersection(footprint).area/
-                owned.union(footprint).area,2), neighbours=neighbours,roads=streets,water=round(water,4))
+                owned.union(footprint).area,2), neighbours=neighbours,roads=streets,elevated=elevated,water=round(water,4))
 
 
 with subprocess.Popen(['node',str(here/'project.mjs')],stdout=subprocess.PIPE,text=True) as process:
@@ -68,5 +75,5 @@ rules = json.loads((docs/'viewer-allowlist.json').read_text())
 for key,rule in rules.items():
     row = checks[key]
     assert row['ids']==[rule['id']] and row['overlap']>=99, (key,row)
-    assert not (row['water'] or row['neighbours'] or row['roads']), (key,row)
+    assert not (row['water'] or row['neighbours'] or row['roads'] or row['elevated']), (key,row)
     assert not any(ground[key][k] for k in ['otherIntersectionsM2','roadEnvelope','waterM2']), key
