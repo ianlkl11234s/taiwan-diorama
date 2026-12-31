@@ -8,7 +8,7 @@
 
 ```sh
 npm run build -- --outDir work/after/site
-python3 -m http.server 4375 --bind 127.0.0.1 --directory work/after/site
+npm run preview -- --outDir work/after/site --host 127.0.0.1 --port 4375 --strictPort
 ```
 
 另一個終端機從專案根目錄執行以下步驟。攝影機位置與太陽仰角於每個取樣點核對。每次選不同地方或攝影機請用不同的 OUT 資料夾。
@@ -70,3 +70,24 @@ python3 scripts/art/afterglow/echo.py work/after work/echo-assets
 ```sh
 ECHO_URL=https://ianlkl11234s.github.io/taiwan-diorama/art/echo/ node scripts/verify/verify_echo.mjs
 ```
+
+## 同一分鐘，換到港邊
+
+[預設台南](https://ianlkl11234s.github.io/taiwan-diorama/art/echo/)與[基隆港邊](https://ianlkl11234s.github.io/taiwan-diorama/art/echo/?place=keelung)共用同一份程式，影片仍以台南為主。只擷取互動版需要的 24 格請加上 --echo。完整影片仍使用預設 111 格。兩個模式請分開輸出。
+
+使用本頁開頭的站台在 4375 埠執行以下命令。基隆範例使用 5dd5e59 的地景，請求寬度 1.05 公里，瀏覽器實際建包寬度為 1,100 公尺。本批產生 5,295 個可用節點、8,728 趟合成行程，7,316 趟至少一段進入取景邊界，簡化後有 146,414 條線段、4,585 個停留點。港邊僅利用原有地景和路網。街道會有缺漏，尤其是連通性受限處。光跡可能沿橋面通過水道，畫面沒有額外補造的步道。
+
+```sh
+export OUT=work/echo-keelung
+LON=121.7418 LAT=25.1299 SIZE=1.05 node scripts/art/afterglow/capture.mjs --echo
+python3 scripts/art/afterglow/routes.py "$OUT"
+python3 scripts/art/afterglow/echo.py "$OUT" "$OUT/pub"
+```
+
+僅發行 pub 目錄的 day.json、day.webp、paths.bin，另用互動版的畫面生成 evening.jpg。請先核對投影效果與畫面授權。更新素材並重新建置站台後，可用以下命令輸出 20:00 的對照封面到 work/echo。
+
+```sh
+ECHO_URL=http://127.0.0.1:4375/art/echo/ node scripts/art/afterglow/poster.mjs keelung
+```
+
+點城市名可保留同一分鐘。複製連結會暫停播放，網址只記下城市、從首日零時起算的分鐘（240 至 1680）、畫面分界（千分比）、餘光和切片模式。網址其餘欄位不會轉傳。若剪貼簿無法寫入，就顯示可選取的完整連結。時間不同的切片只取一日循環，隔天的凌晨沿用同一組資料。

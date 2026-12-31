@@ -8,8 +8,9 @@
 <header><a href="../">某處　SOMEWHERE</a><a href="../#film">看台南原片 ↗</a></header>
 <main>
  <section class="intro">
-  <p>臺南中西區　／　人走了以後，光還在</p>
+  <p>人走了以後，光還在</p>
   <h1>光的記憶</h1>
+  <nav aria-label="以相同時刻換城"><a href="?" data-place="tainan" aria-current="page">臺南中西區</a><a href="?place=keelung" data-place="keelung">基隆港邊</a></nav>
  </section>
  <section class="picture">
   <div id="frame">
@@ -40,15 +41,18 @@
     <legend>把時間放進畫面</legend>
     <button value="one" aria-pressed="true">同一刻</button><button value="hour">24 切片</button><button value="flow">連續</button>
    </fieldset>
-   <div class="actions"><button id="home">重設</button><a id="save" download="Tainan.jpg" href="evening.jpg">收藏此刻 ↓</a></div>
+   <div class="actions"><button id="home">重設</button><button id="share">複製連結</button><a id="save" download="Tainan.jpg" href="evening.jpg">收藏此刻 ↓</a></div>
+   <div id="notice" role="status"></div>
+   <input id="address" aria-label="複製這個時刻的網址" readonly hidden>
   </div>
-  <div id="fallback"><a href="../">到放映室看三版影片 ↗</a></div>
+  <div id="fallback"><a href="../">到放映室看台南三版影片 ↗</a></div>
  </aside>
 </main>
 <details><summary>街道如何記得一個人</summary>
 <p>試著停在晚間八點，把分界拖向左邊，讓屋頂退去。在「片刻」和「長留」之間切換。人經過的地方會留下線，停下來的地方會聚成光點，停得越久，離開後就亮得越久。</p>
 <p>「24 切片」把鏡頭固定在一處，把一天從左至右切成二十四個小時。每條取該時段的中點。「連續」讓每個橫向位置各有自己的時間。下方時鐘代表畫面正中央，拖曳時間軸可以改變整天從哪裡開始。這裡把一天當成可循環的作息，凌晨四點接回第一天。</p>
-<p>沿用原片 2026 年 10 月 1 日凌晨四點起的 6,976 趟模擬行程，並非個人定位或即時人數。色彩提示作息交錯。街屋與樹影節選 24 個日照時刻，光跡隨播放時計算，與影片取樣方式略有不同。光影繪在屋頂上方，畫框外的行程可能看不見。</p>
+<p>點選城市名稱，帶著現在的時刻和餘光設定，去另一座城市看一看。「複製連結」會記下畫面中的城市、分鐘、分界、切片和餘光。可以在另一台裝置開啟。</p>
+<p><span id="source">台南沿用原片的 6,976 趟模擬行程。</span>兩地都從 2026 年 10 月 1 日凌晨四點開始，依當地路網和建築用途推演，沒有使用個人定位，亮度和趟數不能用來比較實際人潮。色彩提示作息交錯。街屋與樹影節選 24 個日照時刻，光跡隨播放時計算，與影片取樣方式略有不同。光影繪在屋頂上方，畫框外的行程可能看不見。</p>
 <p>限非商業觀賞。<a href="../#credits">圖資來源與授權</a>　<a href="https://github.com/ianlkl11234s/taiwan-diorama/tree/main/scripts/art/afterglow">生成程式 ↗</a></p>
 </details>
 <script type="module" src="room.js"></script>
