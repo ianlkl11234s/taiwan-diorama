@@ -1,7 +1,6 @@
 """Reproducible inspection of app-generated packs. Run from the project root."""
-import argparse, base64, csv, datetime, hashlib, json, math, os, shutil, subprocess, sys, time
+import argparse, base64, csv, datetime, hashlib, json, math, os, shutil, subprocess, sys, time, tempfile
 from pathlib import Path
-from collections import Counter
 from urllib.request import urlopen
 from sources import ROOT, WORK, SRC, tiles, digest, probe
 
@@ -14,7 +13,7 @@ os.chdir(ROOT)
 
 def write(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
-    tmp=path.with_suffix('.tmp')
+    with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as f: tmp=Path(f.name)
     tmp.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')
     tmp.replace(path)
 
@@ -82,7 +81,7 @@ def start():
 def session(p):
     opts=['--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=gl-egl','--enable-precise-memory-info']
     return p.chromium.launch(executable_path=shutil.which('chromium'),args=opts,
-        env={**os.environ,'EGL_PLATFORM':'surfaceless','LIBGL_ALWAYS_SOFTWARE':'1'})
+        env={**os.environ,'LP_NUM_THREADS':'3','EGL_PLATFORM':'surfaceless','LIBGL_ALWAYS_SOFTWARE':'1'})
 
 def open_lab(browser):
     errors=[]
@@ -128,6 +127,11 @@ def execute(handle,site,folder,a):
     finally:
         if a.visual or a.visual_only: page.close()
 
+def generator_version():
+    inputs=sorted(p for p in (ROOT/'web').rglob('*') if p.suffix in {'.js','.json','.html'})
+    inputs+=sorted(p for p in HERE.iterdir() if p.suffix in {'.js','.mjs','.html'} and p.name!='audit.js')
+    return revision(inputs+[ROOT/'package-lock.json'])
+
 def run(a):
     sites=select(a)
     if a.research:
@@ -135,8 +139,7 @@ def run(a):
         print('範圍',len(sites),'舊佇列',sum(s['batch'] is not None for s in sites))
         return
     data=prepare()
-    gen=revision(sorted(p for p in (ROOT/'web').rglob('*') if p.suffix in {'.js','.json','.html'})+
-                 sorted(p for p in HERE.iterdir() if p.suffix in {'.js','.mjs','.html'})+[ROOT/'package-lock.json'])
+    gen=generator_version()
     jobs=[]
     for site in sites:
         folder=WORK/'runs'/(a.type or 'all')/site['name']
@@ -145,9 +148,12 @@ def run(a):
         meta=dict(site=site,data=data,generator=gen,kind=a.type,views=VIEWS,viewport=list(SIZE))
         old=json.loads(stamp.read_text()) if stamp.exists() else {}
         valid=all(old.get(k)==v for k,v in meta.items())
-        done=valid and old.get('audit') and (folder/'audit.json').exists()
-        seen=valid and old.get('visual') and all((folder/f'{k}-{m}.png').exists() for k in VIEWS for m in ['before','after'])
-        if a.resume and (done or a.visual_only) and (seen or not (a.visual or a.visual_only)):
+        meta['quality']=digest(HERE/'audit.js')[:16]
+        done=(valid and old.get('audit') and old.get('quality')==meta['quality']
+              and all((folder/k).exists() for k in ('audit.json','issues.json','overlay.json')))
+        seen=valid and old.get('visual') and (folder/'perf.json').exists() and (folder/'after-changes.json').exists() and all((folder/f'{k}-{m}.png').exists() for k in VIEWS for m in ['before','after'])
+        partial=valid and old.get('partial') and old.get('quality')==meta['quality'] and (folder/'raw.json').exists()
+        if a.resume and not old.get('incomplete') and (done or partial or a.visual_only) and (seen or not (a.visual or a.visual_only)):
             continue
         jobs.append((site,folder,meta,done,seen))
     print('selected',len(sites),'pending',len(jobs),flush=True)
@@ -155,7 +161,10 @@ def run(a):
     server=None if a.running else start()
     failures=[]
     try:
-        if a.serve: server.wait(); return
+        if a.serve:
+            if server is None: raise ValueError('Use --serve or --running, not both')
+            server.wait()
+            return
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             b=session(p)
@@ -163,12 +172,22 @@ def run(a):
             for site,folder,meta,done,seen in jobs[:a.limit]:
                 try:
                     if not handle or handle[0].is_closed(): handle=open_lab(b)
+                    # A partial restart must not make an old completion marker valid.
+                    stamp=folder/'checkpoint.json'
+                    write(stamp,dict(**meta,date=DATE,audit=bool(done and a.visual_only),
+                        visual=bool(seen and not (a.visual or a.visual_only)),incomplete=True))
                     execute(handle,site,folder,a)
                     write(folder/'checkpoint.json',dict(**meta,date=DATE,audit=bool(done or not a.visual_only),
                         visual=bool(seen or a.visual or a.visual_only)))
                     print('checkpoint',site['name'],flush=True)
                 except Exception as e:
                     if handle: handle[0].close()
+                    if '沒有陸地' in str(e) and not (a.visual or a.visual_only):
+                        raw=subprocess.check_output(['node',HERE/'review/tiles.mjs',*[str(site[k]) for k in ('lon','lat','size_m')]])
+                        write(folder/'raw.json',json.loads(raw))
+                        write(stamp,dict(**meta,date=DATE,audit=False,visual=False,partial='no-land'))
+                        print('PARTIAL',site['name'],'raw only',flush=True)
+                        continue
                     failures.append(site['name'])
                     print('ERROR',site['name'],e,flush=True)
                     if len(failures)>=5: break

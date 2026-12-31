@@ -1,6 +1,5 @@
 """Generate a review index. Never set the original backlog's completion flag."""
-import csv, json, statistics, sys
-from pathlib import Path
+import csv, json, statistics
 from collections import Counter
 from sources import WORK, ROOT
 
@@ -42,16 +41,23 @@ def report():
     ids=set()
     perf=[]
     picked=[]
-    history=[]
+    root=WORK/'report'
+    root.mkdir(exist_ok=True)
+    official=[]
+    proceduralHosts=set()
+    confirmedHosts=set()
+    partial={}
+    versions=set()
     refs=WORK/'references.json'
     if refs.exists():
         facts=read(refs)
-        dump(DOC/'satellite.json',facts['satellite'])
+        dump(root/'satellite.json',facts['satellite'])
         base['schoolRecords']=dict(total=len(facts['school']),matched=sum(b['unique'] for b in facts['school']),
             differences=sum(b['raw']!=[b['floors']] for b in facts['school']),existingEdits=sum(b['applied'] for b in facts['school']))
     with (WORK/'candidates.jsonl').open('w') as candidates,(WORK/'corrections.jsonl').open('w') as corrections:
         for cp in sorted((WORK/'runs/all').glob('*/checkpoint.json')):
             d=read(cp)
+            if d.get('incomplete'): continue
             folder=cp.parent
             s=d['site']
             key=s['name']
@@ -68,7 +74,13 @@ def report():
             for edit in edits:
                 assert any(i['index']==edit['index'] and i['confidence']=='confirmed' and i['after'] for i in issues)
                 corrections.write(json.dumps(dict(frame=key,**edit),ensure_ascii=False)+'\n')
-            if key in queue:
+            if key in queue and d.get('partial'):
+                partial[key]=dict(reason=d['partial'],**read(folder/'raw.json'))
+            if key in queue and d['audit']:
+                versions.add((d['data'],d['generator'],d.get('quality')))
+                official_edits=[e for e in edits if e['type']=='void' and e['src'] in ('tc114','tc114_est')]
+                if official_edits:
+                    official.append(dict(frame=key,site=s,data=d['data'],generator=d['generator'],quality=d.get('quality'),edits=official_edits))
                 total.update(frames=1,records=audit.get('count',0),issues=len(issues),overlays=len(edits))
                 confidence.update(conf)
                 checks.update(types)
@@ -83,11 +95,15 @@ def report():
                 review=reviews.get(key,{})
                 if all(review.get(k)==d[k] for k in ('generator','data')) and review.get('site')==s:
                     status=review['status']
-                actions=Counter(a['type'] for a in read(folder/'after-changes.json'))
+                altered=read(folder/'after-changes.json')
+                actions=Counter(a['type'] for a in altered)
                 m=read(folder/'perf.json')
                 delta=read(folder/'pixels.json') if (folder/'pixels.json').exists() else {}
                 if not key.startswith('hold-') and not s['batch'] and not key.startswith('point-'):
                     changes.update(actions)
+                    for item in altered:
+                        hosts=proceduralHosts if item['basis']=='procedural' else confirmedHosts
+                        hosts.add((key,item['id']))
                 for mode in ['before','after']:
                     a=m[mode]
                     for view in d['views']:
@@ -99,21 +115,21 @@ def report():
                             heapMiB=round(v['heap']/1048576,1),frameMs=round(statistics.median(v['frames']),1),
                             changedPct=delta.get(view,{}).get('above12')))
             rows.append(dict(id=key,title=s['title'],region=s['region'],bbox=s['bbox'],center=[s['lon'],s['lat']],size=s['size_m'],
-                             batch=s['batch'],lastCheck=d['date'],data=d['data'],generator=d['generator'],audit=d['audit'],
+                             batch=s['batch'],lastCheck=d['date'],data=d['data'],generator=d['generator'],quality=d.get('quality'),audit=d['audit'],partial=d.get('partial'),
                              confirmed=conf['confirmed'],overlay=len(edits),probable=conf['probable'],unknown=conf['unknown'],
                              fixedInPreview=actions['void']+actions['roof-fit'],procedural=sum(actions.values())-actions['void']-actions['roof-fit'],
                              types=types,renderChanges=actions,visual=status,results=str(folder.relative_to(ROOT)),
-                             next='review '+','.join(k for k,_ in types.most_common(3)) if issues else 'check independent footprints'))
-    summary=dict(**base,qa=total,issueTypes=checks,confidence=confidence,patches=patches,uniquePatchHosts=len(ids),preview12=changes)
+                             next='acquire terrain and independent footprints' if d.get('partial') else 'review '+','.join(k for k,_ in types.most_common(3)) if issues else 'check independent footprints'))
+    summary=dict(**base,qa=total,partial=partial,qaVersions=sorted(versions,key=str),
+                 preview12ProceduralHosts=len(proceduralHosts),preview12CorrectedHosts=len(confirmedHosts),issueTypes=checks,confidence=confidence,patches=patches,uniquePatchHosts=len(ids),preview12=changes)
     print(json.dumps(summary,ensure_ascii=False,indent=2))
-    root=WORK/'report'
-    root.mkdir(exist_ok=True)
     dump(root/'summary.json',summary)
+    dump(root/'tc114.json',dict(credit='臺中市政府 臺中市建物GIS圖資 114 年版，政府資料開放授權條款第 1 版。由專案 v7 轉為局部公尺並恢復內環。',source='https://data.gov.tw/dataset/158889',frames=official))
     with (root/'progress.jsonl').open('w') as f:
         for r in rows: f.write(json.dumps(r,ensure_ascii=False,separators=(',',':'))+'\n')
     with (root/'performance.csv').open('w') as f:
         if perf:
-            csvwriter=csv.DictWriter(f,perf[0].keys())
+            csvwriter=csv.DictWriter(f,perf[0].keys(),lineterminator='\n')
             csvwriter.writeheader()
             csvwriter.writerows(perf)
     with (root/'review-sample.csv').open('w') as f:

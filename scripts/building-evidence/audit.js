@@ -18,11 +18,22 @@ const suggestions = {
   roof:'將程序加蓋限制在母棟屋面內',
   void:'恢復臺中官方輪廓的內環',
   spacing:'核對同排分戶線與防火巷',
+  topology:'核對自交或共線輪廓後重算交集',
   slope:'用高解析地形與樓層入口核對基座',
 };
 const expand=([x,y,u,v],d)=>[x-d,y-d,u+d,v+d];
 const intersects=(a,b)=>a[0]<b[2] && a[1]<b[3] && a[2]>b[0] && a[3]>b[1];
 const clippedArea=(a,b)=>pc.intersection(a,b).reduce((sum,p)=>sum+polyArea(p),0);
+// Worker rings are already rounded to decimetres. Retry failed *diagnostics*
+// in integer units. Do not snap or change any geometry used to build the model.
+export function pairArea(a,b,intersect=clippedArea) {
+  try { return {area:intersect(a,b)}; }
+  catch (e) {
+    const dm=rings=>rings.map(r=>r.map(p=>p.map(v=>Math.round(10*v))));
+    try { return {area:intersect(dm(a),dm(b))/100,retry:'integer-dm'}; }
+    catch { return {area:null,reason:e.message}; }
+  }
+}
 const edge=(v)=>Math.abs(v-Math.round(v));
 function seam(ring,P) {
   const xy=ring.map(p=>P.inv(...p)).map(([x,y])=>[(x+180)/360*16384,(1-Math.asinh(Math.tan(y*Math.PI/180))/Math.PI)*8192]);
@@ -35,7 +46,7 @@ export function audit(pack) {
   const {buildings:list, roads=[],pois=[],meta}=pack, half=meta.size_m/2;
   const P=tmerc(meta.center.lon,meta.center.lat), grid=new Grid(30), lines=new Grid(40);
   const dem=new HeightGrid(meta,pack.height), zonesAt=zones(pack.landscape,pack.landuse);
-  const issues=[], overlays=[], occupied=new Set((pack.features?.tanks||[]).map(t=>t[4]));
+  const issues=[], overlays=[], retries=[], occupied=new Set((pack.features?.tanks||[]).map(t=>t[4]));
   const records=list.map((b,i)=>{
     const a=polyArea(b.rings), c=centroid(b.rings), bb=bbox(b.rings);
     if(b.on!==undefined) occupied.add(b.on);
@@ -54,7 +65,7 @@ export function audit(pack) {
     const id=b.id??list[b.on]?.id??null;
     const before=b.rings?{area:round(a),h:b.h,f:b.f}:null;
     const after=patch?{...before,area:round(polyArea(patch))}:null;
-    issues.push({frame:meta.name,place:meta.title,at,id,index:i,type,src:b.src,sourceDate:b.src==='poi'?null:'2026-12-24',confidence,evidence,suggestion:suggestions[type],before,after});
+    issues.push({frame:meta.name,place:meta.title,at,id,index:i,type,src:b.src,sourceDate:null,sourceVersion:b.src==='poi'?'poi-v2':'buildings-v7 (2026-12-24)',confidence,evidence,suggestion:suggestions[type],before,after});
     if(patch) overlays.push({id,index:i,type,at,src:b.src,from:b.rings,to:patch});
   }
   for(const o of records){
@@ -97,7 +108,13 @@ export function audit(pack) {
     for(const n of neighbours){
       if(n.i<=i || n.b.min_h>0 || n.b.split || n.b.lm || !n.r) continue;
       if(intersects(bb,n.bb)){
-        const A=clippedArea(b.rings,n.b.rings);
+        const pair=pairArea(b.rings,n.b.rings);
+        if(pair.retry) retries.push({id:b.id,other:n.b.id,...pair});
+        if(pair.area===null){
+          add(o,'topology',{other:n.b.id,reason:pair.reason},'unknown');
+          continue;
+        }
+        const A=pair.area;
         if(A>5 && A>.35*Math.min(a,n.a)){
           const ratio=A/Math.max(a,n.a);
           add(o,ratio>.96 && Math.abs(b.h-n.b.h)<.6?'duplicate':'overlap',{other:n.b.id,otherIndex:n.i,intersection:round(A),ratio:round(ratio,3)});
@@ -116,5 +133,5 @@ export function audit(pack) {
     const box=[x-28,y-28,x+28,y+28];
     if(![...grid.query(box)].some(n=>intersects(box,n.bb))) add({b:{src:'poi'},c:[x,y],i:null},cat==='edu'?'campus':'missing',{name,cat,radius:28},'unknown');
   }
-  return {issues,overlays,count:records.filter(o=>o.b.on===undefined).length,sources:meta.buildings.by_src,terrain:meta.height.source};
+  return {issues,overlays,retries,count:records.filter(o=>o.b.on===undefined).length,sources:meta.buildings.by_src,terrain:meta.height.source};
 }

@@ -11,6 +11,7 @@ PROBES = {
     'NLSC': 'https://www.nlsc.gov.tw/cp.aspx?n=1549',
     '3D': 'https://www.nlsc.gov.tw/cp.aspx?n=16733',
     'Taipei3D': 'https://www.historygis.udd.gov.taipei/arcgis/rest/services/Hosted/LOD1_2025/SceneServer/layers/0?f=pjson',
+    'tc114': 'https://data.gov.tw/api/v2/rest/dataset/158889',
     'addresses': 'https://data.gov.tw/api/v2/rest/dataset/155472',
     'permits': 'https://data.gov.tw/api/v2/rest/dataset/151936',
     'DTM': 'https://data.gov.tw/api/v2/rest/dataset/35430',
@@ -36,14 +37,21 @@ def fetch(url, path):
 
 def tiles(keys):
     manifest = {}
+    old = WORK/'tiles.json'
+    prev = json.loads(old.read_text()) if old.exists() else {}
+
     for k in keys:
         name = SRC['files'][k]
+        if k in prev and prev[k][0]!=name:
+            raise ValueError(f'{k} 圖磚版本不同，請封存 work/evidence 再取得新版本')
         path = fetch(SRC['base']+name, WORK/Path(name).name)
         with path.open('rb') as f:
             signature = f.read(7)
         if signature != b'PMTiles':
             raise ValueError(path)
         manifest[k] = [name,digest(path)]
+        if k in prev and manifest[k]!=prev[k]:
+            raise ValueError(f'{k} 快取雜湊不符，請封存並重新下載')
     return manifest
 
 def probe():

@@ -14,6 +14,7 @@ def gallery(kind='all'):
         if not c['visual']: continue
         p=cp.parent
         site=c['site']
+        cached=(p/'sheet.jpg').exists() and (p/'pixels.json').exists() and (p/'sheet.jpg').stat().st_mtime>cp.stat().st_mtime
         index.append(f'<h2>{html.escape(site["title"])} · {site["lon"]}, {site["lat"]} · {site["size_m"]} m</h2>')
         diff={}
         sheet=Image.new('RGB',(970,1074),'#eeeae2')
@@ -24,15 +25,18 @@ def gallery(kind='all'):
                 path=p/f'{key}-{mode}.png'
                 relative=path.relative_to(root)
                 index.append(f'<a href="{relative}"><img loading="lazy" src="{relative}" alt="{mode}"></a>')
+                if cached: continue
                 im=Image.open(path).convert('RGB')
                 pair.append(im)
                 im=im.copy()
                 im.thumbnail((480,352),Image.Resampling.LANCZOS)
                 sheet.paste(im,(485*i,358*j))
             index.append('</section>')
+            if cached: continue
             delta=ImageChops.difference(*pair).convert('L')
             diff[key]=dict(mean=round(ImageStat.Stat(delta).mean[0],2),
                            above12=round(100*sum(delta.histogram()[13:])/(delta.width*delta.height),2))
+        if cached: continue
         sheet.save(p/'sheet.jpg',quality=92)
         (p/'pixels.json').write_text(json.dumps(diff))
     index.append('<p>© OpenStreetMap contributors · Overture Maps · Shi et al. 2023 · GlobalBuildingAtlas (TUM, CC BY-NC 4.0) · 臺中市政府、內政部及各縣市政府 · ESA WorldCover 2021 · 其他資料及授權見 repo README 和 data/SOURCE.md。</p></html>')

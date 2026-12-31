@@ -23,6 +23,10 @@ function hooks() {
       code=patch(code,'if (rules) q = dropSmallHoles', 'const original = q; if (rules) q = dropSmallHoles');
       return patch(code,'_g: q, id: f.id','_g: q, id: f.id, voids: ringsOut(original.slice(1).filter(r=>!q.includes(r)))');
     }
+    if (id.endsWith('/web/rooftops.js')) {
+      // Instanced equipment assumes a flat support at max Z. Skip stepped or ridged roofs.
+      return patch(code, 'if (b.t || b.lm ||', 'if (b.refinement || b.t || b.lm ||');
+    }
     if (id.endsWith('/web/main.js')) {
       const hook = readFileSync(new URL('./viewer-hook.js',import.meta.url),'utf8');
       return patch(code,'let bldGeo = buildingGeometry', hook+'\nlet bldGeo = buildingGeometry');

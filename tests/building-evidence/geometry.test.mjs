@@ -123,3 +123,35 @@ test('typology gates and tower total height',()=>{
     if(kind==='tower') assert.equal(b.h+Math.max(...b.hip.V.map(v=>v[2])),original);
   }
 });
+
+test('failed pair clipping retries at native precision, never silently accepts zero',async()=>{
+  const {pairArea}=await import('../../scripts/building-evidence/audit.js');
+  const g=[box(.3,1,10,12)];
+  const old=structuredClone(g);
+  const result=pairArea(g,g,(a,b)=>{
+    if(!Number.isInteger(a[0][0][0])) throw Error('precision');
+    return polyArea(b);
+  });
+  assert.deepEqual(result,{area:120,retry:'integer-dm'});
+  assert.equal(pairArea(g,g,()=>{throw Error('bad rings')}).area,null);
+  assert.deepEqual(g,old);
+});
+
+test('replay requires matching versions, original rings, current eligibility and rederived output',async()=>{
+  const {replay}=await import('../../scripts/building-evidence/review/replay.js');
+  const b=house(0,0,30,30,{src:'tc114',voids:[box(6,5,9,8)]});
+  const p=pack([b]);
+  p.meta.name='sample';
+  const bundle={data:'v',generator:'g',quality:'q',frame:'sample',edits:audit(p).overlays};
+  assert.throws(()=>replay(p,bundle,{...bundle,data:'new'}));
+  assert.throws(()=>replay(p,{...bundle,frame:'other'},bundle));
+  const after=replay(p,bundle,bundle);
+  assert.equal(p.buildings[0].rings.length,1);
+  assert.equal(after.buildings[0].rings.length,2);
+  assert.throws(()=>replay(after,bundle,bundle));
+  for(const e of [{to:[]},{from:[]},{id:2},{src:'ov_est'}]){
+    assert.throws(()=>replay(p,{...bundle,edits:[{...bundle.edits[0],...e}]},bundle));
+  }
+  b.manual=true;
+  assert.throws(()=>replay(p,bundle,bundle));
+});

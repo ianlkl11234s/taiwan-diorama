@@ -112,24 +112,24 @@
   {
     "id": "qianzhen",
     "region": "高雄市前鎮區",
-    "sourceCount": 225,
-    "eligible": 40,
-    "built": 38,
+    "sourceCount": 1003,
+    "eligible": 183,
+    "built": 174,
     "crop": 0,
     "tree": 0,
-    "urbanCells": 798,
-    "emptyUrban": 225
+    "urbanCells": 1248,
+    "emptyUrban": 174
   },
   {
     "id": "sanxing",
     "region": "宜蘭縣三星鄉",
-    "sourceCount": 36,
-    "eligible": 3,
-    "built": 2,
-    "crop": 1,
+    "sourceCount": 347,
+    "eligible": 147,
+    "built": 147,
+    "crop": 0,
     "tree": 0,
-    "urbanCells": 43,
-    "emptyUrban": 13
+    "urbanCells": 739,
+    "emptyUrban": 29
   },
   {
     "id": "hold-hill",
