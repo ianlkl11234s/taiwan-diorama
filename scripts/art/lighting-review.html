@@ -33,13 +33,13 @@ a{color:#ffdda9}
 <nav aria-label="地點" id="places"></nav>
 <nav aria-label="時段"><button data-time="0" aria-pressed="true">20:45</button><button data-time="1" aria-pressed="false">02:30</button></nav>
 </div>
-<figure><img id="new" alt="分區照明實驗"><img id="base" alt="原版街景"><div id="bar"></div></figure>
-<label for="slider"><span>左　原版</span><span>右　照明實驗</span></label>
-<input id="slider" type="range" min="0" max="100" value="50" aria-label="原版畫面比例">
-<div class="row"><nav><button data-side="100">看原版</button><button data-side="50">左右比較</button><button data-side="0">看實驗版</button></nav><small id="caption"></small></div>
+<figure><img id="new" alt="分時照明"><img id="base" alt="關閉效果街景"><div id="bar"></div></figure>
+<label for="slider"><span>左　關閉效果</span><span>右　分時照明</span></label>
+<input id="slider" type="range" min="0" max="100" value="50" aria-label="關閉效果畫面比例">
+<div class="row"><nav><button data-side="100">關閉效果</button><button data-side="50">左右比較</button><button data-side="0">看正式版</button></nav><small id="caption"></small></div>
 <div id="tip"></div>
 <div id="data"></div>
-<footer>這是 WebGL 模型的固定時刻渲染。已知燈位來自縣市政府路燈清冊。缺漏處依道路、店面和建物估計，燈色與營業狀態為藝術推估。<br>
+<footer>這是 WebGL 模型的固定時刻渲染。左側關閉分時照明材質，保留同一批實體燈具。已知燈位來自縣市政府路燈清冊。缺漏處依道路、店面和建物估計，燈色與營業狀態為藝術推估。<br>
 <a href="https://github.com/ianlkl11234s/mini-taiwan-pulse">Mini Taiwan Pulse</a> ·
 <a href="https://data.gov.tw/dataset/128270">臺北市</a> · <a href="https://data.gov.tw/dataset/123962">新北市</a> · 政府資料開放授權條款第 1 版 · © OpenStreetMap contributors (ODbL) · Overture Maps · 內政部 DTM · Meta × WRI · ESA WorldCover · GBA (CC BY-NC 4.0)。僅供驗收。</footer>
 <script>

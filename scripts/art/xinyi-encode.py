@@ -1,5 +1,5 @@
 """Inspect the rendered time sequence and add a local clock below the WebGL image."""
-import hashlib, html
+import hashlib, html, os
 from base64 import b64encode
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ from subprocess import run, check_output
 from PIL import Image
 import numpy as np
 
-root = Path('work/plaza')
+root = Path(os.environ.get('OUT','work/release'))
 meta = json.loads((root/'timelapse.json').read_text())
 fps, frames = meta['fps'], meta['samples']
 width, height = meta['width'], meta['height']
@@ -89,7 +89,7 @@ assert len({s['hash'] for s in frames})==len(frames)
 print('Largest changes', sorted(diff,key=lambda x:-x['delta'])[:6])
 (root/'clock.ass').write_text('\n'.join(events)+'\n')
 out=root/'Xinyi-1700-0630.mp4'
-vf='scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p,pad=896:576:0:0:color=0x111C29,ass=work/plaza/clock.ass'
+vf=f'scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p,pad=896:576:0:0:color=0x111C29,ass={root}/clock.ass'
 run(['ffmpeg','-v','error','-y','-framerate',str(fps),'-i',str(root/'frames/%04d.jpg'),
      '-vf',vf,'-c:v','libx264','-crf','15','-preset','medium','-g',str(2*fps),'-pix_fmt','yuv420p',
      '-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709','-an','-movflags','+faststart',
@@ -103,12 +103,27 @@ print(out,streams[0]['duration'])
 # Provide an offline single-file copy as well as the small relative-path page.
 
 page = Path('scripts/art/xinyi-review.html').read_text()
-(root/'index.html').write_text(page)
-if (root/'stills/views.json').exists():
+# All comparisons use the exact camera and time of the movie. Keep the
+# reference frames separate so publishing a new run cannot overwrite them.
+baseline=Path(os.environ.get('BEFORE','work/plaza'))
+if (baseline/'timelapse.json').exists() and baseline.resolve()!=root.resolve():
+    previous=json.loads((baseline/'timelapse.json').read_text())
+    for field in ('dates','view','width','height','fps'):
+        assert previous[field]==meta[field]
+    pairs={}
+    for key,i in [('dusk',48),('evening',126),('closing',168),('midnight',204),('quiet',240),('morning',307)]:
+        assert previous['samples'][i]['solar']==frames[i]['solar']
+        for label,source in [('before',baseline),('after',root)]:
+            path=source/'frames'/f'{i:04d}.jpg'
+            dest=root/'stills'/f'{key}-{label}.jpg'
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(path.read_bytes())
+            pairs[dest.relative_to(root).as_posix()]=dest
+    (root/'index.html').write_text(page)
     def uri(path, mime):
         return 'data:'+mime+';base64,'+b64encode(path.read_bytes()).decode('ascii')
-    pics = {p.relative_to(root).as_posix():uri(p,'image/jpeg') for p in (root/'stills').glob('*.jpg')}
-    assert len(pics)==10
+    pics = {key:uri(p,'image/jpeg') for key,p in pairs.items()}
+    assert len(pics)==12
     page=page.replace('src="'+out.name+'"','src="'+uri(out,'video/mp4')+'"')
     page=page.replace('src="stills/', 'data-local="stills/').replace('<script>', '''<script>
 const pictures='''+json.dumps(pics)+''';

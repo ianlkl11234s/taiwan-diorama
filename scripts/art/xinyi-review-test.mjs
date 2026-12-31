@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const browser=await launchCloud();
-const root='work/plaza/';
+const root=(process.env.OUT||'work/release')+'/';
 try {
   const page=await browser.newPage({viewport:{width:390,height:830}});
   const errors=[];
@@ -46,5 +46,5 @@ try {
   assert.equal(await page.evaluate(()=>Math.floor(18*document.querySelector('video').currentTime)),306);
   await page.screenshot({path:root+'mobile.png'});
   assert.deepEqual(errors,[]);
-  console.log('Review playback, seeking, frame step, slider, 10 images, mobile layout passed.');
+  console.log('Review playback, seeking, frame step, slider, 12 images, mobile layout passed.');
 } finally { await browser.close() }

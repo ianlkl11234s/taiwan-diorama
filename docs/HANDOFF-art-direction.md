@@ -190,3 +190,43 @@ node scripts/art/lighting-shots.mjs
 python3 scripts/art/lighting-metrics.py
 node scripts/art/lighting-review.mjs
 ```
+
+## 城市分時照明正式版
+
+從 21f1795 接續，程式檢查點 422acd9。一般使用者選「微縮街景」即可看到新版。規則、配燈參考與估計限制見 [LIGHTING.md](LIGHTING.md)。圖資發布權利仍以 data/SOURCE.md 和各來源為準。建置包放在 work/release/Somewhere-city-build.zip，需透過 HTTP 服務存取，生成地景仍需原有圖磚服務。保留在獨立分支，沒有對外發布。
+
+**看畫面**　work/release 的 Xinyi-1700-0630.mp4 是固定鏡位無聲縮時，Xinyi-comparison.mp4 左側為上次縮時，右側為正式版。Xinyi-review.html 已內嵌影片和六組前後對照，可以半速、跳時刻、左右鍵逐格看。stills/Somewhere-lights.html 收錄四區、八個觀察項目與兩個時刻，左側僅關閉新材質以保留同樣的近景燈具。兩種對照的基準不同。
+
+**拍攝條件**　臺北信義 121.5645、25.0335，邊長 1.4 km。日期 2026-10-01 17:00 至 10-02 06:30，日落 17:41，日出 05:46。以臺灣時間逐格取樣太陽方位和高度，使用已有的日夜配色及曝光，關閉外罩與車流光軌。渲染 896 × 504，下方另加 72 像素的時鐘。每秒 18 格，日落和日出前後每格 75 秒，晚間 150 秒，00:30 至 05:00 為 300 秒。這是藝術化選框的模擬，沒有真實攝影或即時店家資料。
+
+**樣區及限制**　信義 2,199 棟，3,550 筆候選路燈中採用 3,262 個位置，另推估 30 個道路點和 128 個廣場、步行及入口點。全區 204 面騎樓有 428 個分間，含其他店面一共 458 個外溢光源。近景 2,196 組實體燈，會排除離車道、建物、水面或其他燈桿太近的候選點。台南、池上沒有清冊點，九份有 666 個可用位置。省電模式九份保留相同光池，近景實體燈從 698 組減至 550 組。兩張新增貼圖的名目容量約 16 MiB，省電模式約 4 MiB。雲端 Chromium 以 Mesa 軟體 WebGL 2 執行，測試期間多場景同時渲染，離線輸出每秒 18 格與瀏覽器即時幀率無關。未在實機量測行動 GPU、電力或 GPU 常駐記憶體。
+
+**重跑**　先執行 `npm run build`，以 `npm run preview -- --host 127.0.0.1 --port 4386` 在雲端服務 dist，另開終端執行以下指令。重拍時選新的 OUT 目錄，避免混用不同建置的檔案。無上一輪素材仍能輸出單版 MP4。比較頁和雙片比較需要上一輪同鏡位和時間軸的素材，預設 BEFORE=work/plaza。環境需有 Chromium、Playwright、Python、numpy、Pillow、FFmpeg、libass 和 Noto CJK 字型。
+
+```sh
+node scripts/art/lighting-test.mjs
+node scripts/art/lighting-clock-test.mjs
+node scripts/art/lamp-pack-test.mjs
+for test in plaza solar evening palette craft air
+do
+  node "scripts/art/$test-test.mjs"
+done
+for test in facades road_details transit city_details signs vernacular twilight alive
+do
+  node "scripts/verify/verify_${test}.mjs"
+done
+export OUT=work/night-repeat
+node scripts/art/xinyi-night.mjs
+python3 scripts/art/xinyi-encode.py
+python3 scripts/art/xinyi-compare.py
+node scripts/art/xinyi-review-test.mjs --single
+ECO=1 OUT="$OUT/eco" node scripts/art/lighting-shots.mjs jiufen
+export OUT="$OUT/stills"
+RAIN=1 node scripts/art/lighting-shots.mjs
+python3 scripts/art/lighting-metrics.py
+node scripts/art/lighting-review.mjs
+```
+
+**本輪檢查結果**　建置成功，dist 與交付站台檔案一致。原有 gate.js 載入方式及大型分塊仍可能產生 Vite 提示。15 組 Node 測試、WebGL 商戶與樓層時序、內建信義線上與無網路回退、近景 15 批店面材質、雨夜與白模切換、九份省電及四區 20 組材質比較通過。四組正午對照灰階差為零。檢視器單檔與相對路徑版本通過跳時刻、半速、逐格、12 張圖片和 390 px 寬度測試，四區圖庫 32 張照片均可解碼。兩支影片各 343 格，通過 FFmpeg 完整解碼。相鄰原始畫面的平均灰階絕對差，午夜前後均約 0.67／255，峰值在日出前 05:38，為 4.74／255。每格的時間、太陽、鏡位、雜湊和記憶體計數見 timelapse.json，亮度見 review.json。
+
+**版本對照**　長片使用開啟分時照明預設的建置。渲染期間又補上近景專用店面、橋面配光、濕地遮擋及近景燈牌斷電處理。無雨全景不含上述店面或高架車道頂面。補完橋面及濕地等修正後用相同鏡位抽拍 8 格，對應平均灰階絕對差最高 0.020／255。近景燈牌的最後調整另以交付建置的內建信義區離線測過。四地定格取自加強雨中公燈遮擋及橋面配光前，驗收用的材質對照不代表逐像素重播。詳細說明見 work/release/QA.md。

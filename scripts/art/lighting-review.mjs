@@ -11,9 +11,12 @@ const list=[
   ['jiufen','九份',false,'從山坡看聚落。燈籠光和道路光分開，山林維持暗面。','只有少數點位具備燈高資料，其餘位置推估光域。'],
   ['chishang','池上',false,'留意田間道路。遠離聚落時，推估路燈會降低亮度。','沒有清冊和商場補光，住家退光後留下較弱的道路照明。']
 ];
+for(const [id,place] of [['tainan','台南雨夜'],['xinyi','信義雨夜']]){
+  if(fs.existsSync(dir+'/'+id+'-rain-after.jpg')) list.push([id,place,'rain','看濕路上沿視線拉長的倒影和店面暖光。','收店後櫥窗倒影跟著淡去，路燈仍照著濕路。']);
+}
 const items=list.map(([id,place,close,...tip])=>{
   const {study,lighting,rows}=JSON.parse(fs.readFileSync(dir+'/'+id+'.json'));
-  const pairs=(close?['bay0','quiet0']:['street','late']).map(name=>{
+  const pairs=(close==='rain'?['rain','rainlate']:close?['bay0','quiet0']:['street','late']).map(name=>{
     const pair=rows.filter(r=>r.name===name);
     assert.deepEqual(pair.map(r=>r.variant),['before','after']);
     assert.deepEqual(pair[0].solar,pair[1].solar);
@@ -55,5 +58,5 @@ try{
   });
   await page.screenshot({path:dir+'/mobile.png'});
   assert.deepEqual(errors,[]);
-  console.log('Passed all 24 images, 6 views, 2 times, slider, mobile width.');
+  console.log('Passed',items.length*4,'images,',items.length,'views, 2 times, slider, mobile width.');
 } finally {await browser.close()}

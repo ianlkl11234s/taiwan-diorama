@@ -33,19 +33,20 @@ input{width:100%;margin:0;accent-color:#ffd398}
 </nav>
 <nav aria-label="播放速度"><button data-rate=".5">半速</button><button data-rate="1" aria-pressed="true">原速</button></nav>
 </div>
-<p>先看日落後辦公室和街燈亮起的先後，再看 22:30 到午夜之間，塔身和地面燈光的變化。點時刻可暫停，按左右方向鍵逐格看。</p>
+<p>日落與日出附近放慢了時間。先看日落後辦公室和街燈亮起的先後，再看 22:30 到午夜之間，塔身和地面燈光的變化。點時刻可暫停，按左右方向鍵逐格看。</p>
 <section>
-<div class="row"><h2>101 廣場與街廓</h2><nav id="view" aria-label="比較鏡位">
-<button data-shot="forecourt" aria-pressed="true">廣場 20:45</button><button data-shot="quiet">廣場 02:30</button>
-<button data-shot="walk">步道</button><button data-shot="street">街廓</button><button data-shot="city">全景</button>
+<div class="row"><h2>同一刻的信義區</h2><nav id="view" aria-label="比較時段">
+<button data-shot="evening" aria-pressed="true">20:45</button><button data-shot="dusk">18:00</button>
+<button data-shot="closing">22:30</button><button data-shot="midnight">00:00</button>
+<button data-shot="quiet">02:30</button><button data-shot="morning">05:46</button>
 </nav></div>
 <figure>
-<img id="after" src="stills/forecourt-after.jpg" alt="加入清冊及商業步行空間照明">
-<img id="reveal" src="stills/forecourt-before.jpg" alt="原道路推估">
-<div id="divider"></div><figcaption><span>原有路網照明</span><span>路燈清冊＋商圈補光</span></figcaption>
+<img id="after" src="stills/evening-after.jpg" alt="正式版分時照明">
+<img id="reveal" src="stills/evening-before.jpg" alt="上次縮時畫面">
+<div id="divider"></div><figcaption><span>上次縮時</span><span>正式版</span></figcaption>
 </figure>
 <input type="range" min="0" max="100" value="50" aria-label="拖曳比較兩版">
-<p>拖曳滑桿看同一時刻的差異。兩版都保留建築窗光與樓層作息。右側優先使用市府路燈點位，再依商業建物、人行道與鄰近商店配置補光。清冊無法涵蓋所有私有廣場，補光位置、亮度和打烊時間均為推估。</p>
+<p>拖曳滑桿比較上次和這次的縮時。兩版都用市府路燈清冊，也都有廣場補光。留意 101 和右側高樓，這次同一棟樓會分層收燈，街邊的公共燈會留到天亮。店家作息、燈色及私人廣場燈位均為推估。</p>
 </section>
 <footer>固定鏡位 · 343 張 WebGL 畫面 · 每秒 18 格 · 無聲 · 關閉車流光軌與外罩。日出日落附近每格推進 75 秒，晚間每格 150 秒，00:30 至 05:00 每格 300 秒。時間標示四捨五入至分鐘。<br>
 <a href="https://data.gov.tw/dataset/128270">臺北市政府工務局公園路燈工程管理處</a> · 政府資料開放授權條款第 1 版 ·

@@ -15,6 +15,7 @@ try {
   const ctx=await browser.newContext({viewport:{width:1024,height:576},timezoneId:'UTC'});
   await routeTiles(ctx);
   await ctx.addInitScript(()=>{let x=31027;Math.random=()=>((x=Math.imul(x,1664525)+1013904223>>>0)/4294967296)});
+  if(process.env.ECO) await ctx.addInitScript(()=>localStorage.setItem('diorama.quality','eco'));
   for(const [id,[lon,lat,size,view]] of Object.entries(sites)){
     if(process.argv[2]&&!process.argv.slice(2).includes(id))continue;
     const page=await ctx.newPage(),errors=[];
@@ -22,14 +23,20 @@ try {
     page.on('console',m=>{if(/shader error|VALIDATE_STATUS|WebGL: INVALID|context lost|too many textures/i.test(m.text())){
       errors.push(m.text());if(errors.length<3) console.error(m.text().slice(0,1500));
     }});
-    const url=(process.env.BASE||'http://127.0.0.1:4386')+'/web/?lon='+lon+'&lat='+lat+'&size='+size+'&lab=lighting:1';
+    const url=(process.env.BASE||'http://127.0.0.1:4386')+'/web/?lon='+lon+'&lat='+lat+'&size='+size;
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>document.querySelector('#viewer')?.contentWindow?.__diorama?.settled,null,{timeout:210000});
     const f=page.frames().find(f=>f.url().includes('viewer.html'));
     const stats=await f.evaluate(()=>{
       const d=__diorama;
       d.clean();d.setCityFrame(480);d.setGlass(false);d.setStyle('city');d.setTraffic(false);
-      const {blds,buildings}=d._dbg();
+      const {blds,buildings,model}=d._dbg();
+      const heads=model.getObjectByName('road-light-heads')?.count;
+      const types={};
+      for(const b of blds){
+        const kind=Math.floor(b.lightCode/256);
+        types[kind]=(types[kind]||0)+1;
+      }
       const {normal}=buildings.geometry.attributes;
       const views=blds.filter(b=>b.arcade?.span && b.arcade.units>=3).map(({arcade:a})=>{
         const [p,q]=[a.p,a.q],x=(p[0]+q[0])/2,y=(p[1]+q[1])/2;
@@ -38,9 +45,11 @@ try {
         const score=dist+Math.abs(a.units-5)*16;
         return {score,view:[az+19,10,.030,[x/1000,(a.floor+2)/1000,-y/1000]]};
       }).sort((a,b)=>a.score-b.score).slice(0,6).map(c=>c.view);
-      return {lighting:d.lighting(),study:d.lightingStudy(),buildings:blds.length,views};
+      return {heads,types,lighting:d.lighting(),study:d.lightingStudy(),buildings:blds.length,views};
     });
-    console.log(id,stats.lighting,stats.study);
+    console.log(id,stats.lighting,stats.study,stats.heads,stats.types);
+    assert(stats.study.width===(process.env.ECO?768:1536));
+    assert(!stats.types.NaN);
     const rows=[];
     const shots=[['street',view,1245],['late',view,150],['day',view,720]];
     if(id==='tainan' || id==='xinyi'){
@@ -48,7 +57,11 @@ try {
         if(stats.views[i]) shots.push(['bay'+i,stats.views[i],1245],['quiet'+i,stats.views[i],150]);
       }
     }
+    if(process.env.RAIN && (id==='xinyi'||id==='tainan')){
+      shots.push(['rain',view,1245],['rainlate',view,150]);
+    }
     for(const [name,cam,m] of shots){
+      if(name==='rain') await f.evaluate(()=>__diorama.setWeather('rain',true));
       await f.evaluate(([v,t])=>{
         const d=__diorama;d.setSolar(t===150?'2026-10-02':'2026-10-01',t);
         d.setCamera(...v);d.setCityFrame(480);

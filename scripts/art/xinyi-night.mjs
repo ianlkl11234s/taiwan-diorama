@@ -4,7 +4,8 @@ import { solarAt } from '../../web/solar.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-const dir = 'work/plaza/frames';
+const root = process.env.OUT || 'work/release';
+const dir = root+'/frames';
 const width = 896, height = 504, fps = 18;
 const view = [147,35,1.708,[0,.09,0]];
 const dates = ['2026-10-01','2026-10-02'];
@@ -40,17 +41,19 @@ try {
     document.getElementById('dayFilm').checked=true;
     d.setCityFrame(816);
     const {blds,terrain}=d._dbg();
-    return {buildings:blds.length,terrain:terrain.geometry.attributes.position.count,lighting:d.lighting(),cam:d.camera()};
+    return {buildings:blds.length,terrain:terrain.geometry.attributes.position.count,lighting:d.lighting(),rules:d.lightingStudy?.(),cam:d.camera()};
   },{view,dates});
   console.log(info);
-  assert(info.buildings>0 && info.terrain>0 && info.lighting.fixtures>0 && info.lighting.fills>0);
+  assert(info.buildings>0 && info.terrain>0 && info.lighting.fixtures>0 && info.lighting.fills>0 && info.rules?.intercepted>0);
   await f.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const signature=JSON.stringify({info,html:f.url().split('?')[0],src:await f.evaluate(()=>[...document.querySelectorAll('script[src]')].map(s=>s.src)),width,height,view,dates,timeline});
   const config=dir+'/config.json';
   if (fs.existsSync(config)) assert.equal(fs.readFileSync(config,'utf8'),signature,'Use a fresh directory for another build');
   fs.writeFileSync(config,signature);
   const start=Date.now();
-  const todo=timeline.filter(({n})=>!scanned.has(n));
+  const sample=process.env.SAMPLE?.split(',').map(Number);
+  const todo=timeline.filter(({n})=>!scanned.has(n) && (!sample || sample.includes(n)));
+  if(sample)console.log('Deck vertices', await f.evaluate(()=>__diorama._dbg().buildings.geometry.attributes.aH.array.reduce((a,h)=>a+(h===-.5),0)));
   for (let k=0;k<todo.length;k+=8) {
     const rows=await f.evaluate(({batch,dates})=>{
       const d=__diorama,{camera,renderer}=d._dbg();
@@ -81,6 +84,10 @@ try {
     }
     console.log(scanned.size,'/',timeline.length,Math.round((Date.now()-start)/1000),'s');
   }
-  const samples=timeline.map(({n})=>scanned.get(n));
-  fs.writeFileSync('work/plaza/timelapse.json',JSON.stringify({url,dates,view,fps,width,height,...info,samples}));
+  if(sample) {
+    assert(sample.every(n=>scanned.has(n)));
+  } else {
+    const samples=timeline.map(({n})=>scanned.get(n));
+    fs.writeFileSync(root+'/timelapse.json',JSON.stringify({url,dates,view,fps,width,height,...info,samples}));
+  }
 } finally {await browser.close()}
