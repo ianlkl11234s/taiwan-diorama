@@ -44,3 +44,48 @@ class TestCohort(unittest.TestCase):
     def test_notes_cannot_implicitly_approve_other_rows(self):
         with self.assertRaises(ValueError):
             review.observe(['f999-42'],[],{})
+
+    def test_release_coverage_and_review_bindings(self):
+        docs=ROOT/'docs/building-evidence'
+        screened={row['frame']:row['screened'] for row in map(json.loads,(docs/'screened-progress.jsonl').read_text().splitlines()) if row['screened']}
+        prior=json.loads((docs/'support-review.json').read_text())
+        reviewed=set()
+        examined=set()
+        for stage in ['cohort','finish']:
+            rows=list(map(json.loads,(docs/f'{stage}-progress.jsonl').read_text().splitlines()))
+            summary=json.loads((docs/f'{stage}-results.json').read_text())
+            observations=json.loads((docs/f'{stage}-review.json').read_text())
+            self.assertEqual(len(set(r['frame'] for r in rows)),summary['frames'])
+            self.assertEqual(sum(len(r['results']) for r in rows),summary['pending'])
+            if stage=='cohort':
+                self.assertEqual({r['frame']:len(r['prior'])+len(r['results']) for r in rows},screened)
+                self.assertEqual({r['frame']+'-'+str(i) for r in rows for i in r['prior']},set(prior))
+            expected=set()
+            for row in rows:
+                for item in row['results']:
+                    key=row['frame']+'-'+str(item['original'])
+                    if stage=='cohort':
+                        self.assertNotIn(key,prior)
+                        examined.add(key)
+                    else:
+                        self.assertIn(key,examined|set(prior))
+                    if item['status']=='held':
+                        self.assertIn('reason',item)
+                        continue
+                    expected.add(key)
+                    record=observations[key]
+                    self.assertRegex(record['capture'],r'^[0-9a-f]{64}$')
+                    for name,table in zip(review.VIEWS,[review.TOP,review.ANGLE,review.FAR]):
+                        self.assertIn(record[name],table.values())
+                    if item['status']=='reviewed':
+                        self.assertGreater(item['pixels']['top'],0)
+                        self.assertNotEqual(record['top'],review.TOP['遮'])
+                        if stage=='cohort':
+                            reviewed.add(key)
+            self.assertEqual(expected,set(observations))
+            self.assertEqual(len(expected)*6+2*summary['counts']['detail'],summary['counts']['images'])
+
+        assembly=json.loads((docs/'cohort-assembly.json').read_text())
+        self.assertEqual(assembly['hosts'],len(reviewed)+len(prior))
+        self.assertEqual(set(assembly['withheld']),expected-reviewed-set(prior))
+        self.assertEqual(assembly['tips'],len(expected & (reviewed|set(prior))))

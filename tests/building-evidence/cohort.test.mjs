@@ -54,3 +54,16 @@ test('approved replay checks references again and fails closed before any mutati
   pack.buildings[0]={...pack.buildings[0]};
   assert.throws(()=>bind(pack),/Replaced/);
 });
+
+import {optionalPitch} from '../../scripts/building-evidence/cohort/pitch.js';
+test('only the optional pitch handles a missing sweep-line segment',()=>{
+  const log=[];
+  const segment='Unable to find segment #1515465 [-608, -456] -> [-606, -456] in SweepLine tree.';
+  const fail=message=>()=>{throw Error(message)};
+  for(const message of [segment,'Unable to complete output ring starting at [0,0]']){
+    assert.equal(optionalPitch(fail(message),error=>log.push(error)),null);
+    assert.equal(log.at(-1),message);
+  }
+  assert.throws(()=>optionalPitch(fail('Unable to find segment in evidence'),()=>{}),/evidence/);
+  assert.throws(()=>optionalPitch(fail('Unverified correction'),()=>{}),/Unverified/);
+});

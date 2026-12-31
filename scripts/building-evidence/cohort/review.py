@@ -10,6 +10,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from capture import ROOT, DOC, inputs, digest, valid, write
 import contact
 from recheck import jobs as finish_jobs
+from retry import actual
 
 # Each position describes a different question. Never infer observations from
 # change counts. A fresh render can't inherit an old observation by index alone.
@@ -88,6 +89,8 @@ def report(package=False,finish=False):
     for frame,job in jobs.items():
         folder=ROOT/frame
         cp=read(folder/'checkpoint.json')
+        if not finish:
+            job=actual(folder,job)
         verify(cp,job,folder)
         files.extend(folder/name for name in ['checkpoint.json',*cp['images']])
         batches.append(cp['metrics'])

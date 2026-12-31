@@ -11,3 +11,10 @@
 
 - 出現 Unverified correction 時，先看 changed 欄位。base 表示母棟原環不再相符，from 表示加蓋環改變，tanks 表示設備改變。索引重排只接受原物件本身。禁止硬改候選索引、放寬輪廓匹配或略過保護。可單獨重現 f011:2955、f264:566。
 - 旗山 f009 的案例顯示，另一棟程序坡頂交集無法閉合時整個 viewer 可能失敗。第二輪 Vite 測試入口只針對這種閉環錯誤保留該棟原屋頂，丟棄本次坡頂所有片段，兩版記錄必須一致。此回退不能用在校正 overlay 本身。
+
+## 跨框故障與遮蔽
+
+- cohort 拍攝遇到選配坡頂的 SweepLine tree 找不到線段時，先確認堆疊落在 ridge。等拍攝結束後，改用 `python scripts/building-evidence/cohort/retry.py --resume`。它核對原相機及回退版兩種指紋，僅跑缺漏。不把錯誤捕捉擴及支撐校正或 Worker 資料。查看 pitchSkips 及重拍結果。更新生成器時要重跑預選。
+- 看到幾個像素的差異，先檢查是否只是陰影或別棟的變動。82° 同圖或肉眼無法分辨時暫緩。用 `python scripts/building-evidence/cohort/context.py --reverse f064-7463` 補拍，無變化會非零退出，前後 PNG 仍保留。每次可只指定一筆，避免其中一筆被擋而中止其他補拍。
+- `python scripts/building-evidence/cohort/isolate.py` 另以原包母子棟和設備單獨驗證，接著 `node scripts/building-evidence/cohort/intersections.mjs` 計算原始鄰棟投影交集。分離圖缺鄰房及道路，平面相交也無法證明體積衝突。需以原框判讀為準，不能因分離圖明顯就直接解除暫緩。
+- 兩階段封存後以 `python scripts/building-evidence/cohort/index.py` 和 `python scripts/building-evidence/cohort/check_index.py` 產生與驗證本機索引。可搜尋每筆並點開原圖。交付前檢查所有路徑、雜湊與人工意見。
