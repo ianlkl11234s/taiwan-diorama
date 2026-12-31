@@ -16,7 +16,9 @@ video.single{aspect-ratio:16/10}
 .jumps{gap:1.4rem;font-variant-numeric:tabular-nums}output{font-family:ui-monospace,monospace;color:var(--gold);font-size:1.25rem}
 .jumps button{font-size:.9rem;color:#d5dce2}.jumps button:hover{color:var(--gold)}
 #timing{margin:1rem 0;padding-bottom:.8rem;border-bottom:1px solid var(--line)}
-.links{gap:1.5rem;color:var(--gold)}.links a{padding:.35rem 0;border-bottom:1px solid #695441}
+.links{gap:1.5rem;color:var(--gold)}.links a,.links button{padding:.35rem 0;border-bottom:1px solid #695441}
+#copyStatus{color:var(--muted);font-size:.88rem}
+#copyAddress{width:100%;max-width:44rem;background:#17232e;color:inherit;border:1px solid var(--line);font:inherit;padding:.5rem}
 #note{max-width:49rem;color:#bfcbd2;letter-spacing:.05em;margin:0 0 1.1rem}
 h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 .4rem}.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2.5rem 1.6rem}
 .item img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#0f1822}
@@ -34,7 +36,9 @@ h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 
 <div id="timing" class="line"><output>封面 20:00</output><div class="jumps">
 <button data-t="0">凌晨<span> 04:00</span></button><button data-t="4">早市<span> 06:00</span></button><button data-t="8">上學<span> 08:00</span></button><button data-t="16">午間<span> 12:00</span></button><button data-t="28">傍晚<span> 18:00</span></button><button data-t="33">入夜<span> 20:30</span></button><button data-t="40">午夜<span> 00:00</span></button><button data-t="44">深夜<span> 02:00</span></button></div></div>
 <p id="note">同一條街，白天看得見屋頂與樹影，夜裡記得的是誰在這裡停過。試著在入夜時切換到「只看光跡」，看看最後還亮著的地方。每秒走過半小時，切換時保留進度。這是依街道與場所生成的模擬人流。</p>
-<div class="links"><a href="echo/" id="echo" style="color:var(--gold)">拖開建築，調整餘光 ↗</a><a href="pair.mp4" download>對照版 MP4 ↓</a><a href="city.mp4" download>建築版 MP4 ↓</a><a href="light.mp4" download>光跡版 MP4 ↓</a></div>
+<div class="links"><a href="echo/" id="echo" style="color:var(--gold)">拖開建築，調整餘光 ↗</a><button id="copyMoment" type="button">複製此刻連結</button><a href="pair.mp4" download>對照版 MP4 ↓</a><a href="city.mp4" download>建築版 MP4 ↓</a><a href="light.mp4" download>光跡版 MP4 ↓</a></div>
+<div id="copyStatus" role="status"></div>
+<input id="copyAddress" readonly hidden aria-label="含播放時間的影片連結">
 <h2 id="archive">作品選集</h2>
 <div class="gallery"></div>
 <footer id="credits"><details open><summary>作品說明與圖資</summary>
@@ -46,38 +50,65 @@ h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 
 const v=document.querySelector('video'),o=document.querySelector('output'),btns=[...document.querySelectorAll('[data-film]')]
 let hasPlayed=false,current='pair',playhead=0,playing=false,serial=0
 const echo=document.querySelector('#echo')
-function echoLink(){
- const minute=hasPlayed||v.currentTime>0?240+Math.min(1440,Math.round(v.currentTime*30)):1200
- echo.href='echo/?at='+minute+'&view='+current
+const address=document.querySelector('#copyAddress'),statusLine=document.querySelector('#copyStatus')
+const params=new URLSearchParams(location.search)
+const at=Number(params.get('at'))
+const saved=Number.isInteger(at)&&at>=240&&at<=1680
+function minute(){
+ if(!hasPlayed&&v.currentTime===0&&!playhead)return 1200
+ const t=v.readyState>=1?v.currentTime:playhead
+ return 240+Math.min(1440,Math.floor(t*30+.01))
 }
-echo.addEventListener('click',echoLink)
 function clock(){
- echoLink()
- if(!hasPlayed&&v.currentTime===0)return
- const n=240+Math.min(1440,Math.floor(v.currentTime*30+.01))
- o.textContent=(n>=1440?'翌日 ':'')+String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
+ const n=minute()
+ echo.href='echo/?at='+n+'&view='+current
+ const cover=!hasPlayed&&v.currentTime===0&&!playhead
+ o.textContent=(cover?'封面 ':n>=1440?'翌日 ':'')+String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
 }
 v.onplay=()=>{hasPlayed=true;clock()}
 v.ontimeupdate=clock
-function change(id){
- if(current===id)return
+echo.addEventListener('click',clock)
+function change(id,restore=false){
+ if(current===id&&!restore)return
  const job=++serial
- if(v.readyState>=1){playhead=v.currentTime;playing=!v.paused}
+ if(!restore&&v.readyState>=1){playhead=v.currentTime;playing=!v.paused}
  current=id
- echoLink()
  v.pause();v.classList.toggle('single',id!=='pair')
- v.poster=id+'.jpg'
+ if(hasPlayed||playhead)v.removeAttribute('poster')
+ else v.poster=id+'.jpg'
  v.src=id+'.mp4'
  v.onloadedmetadata=()=>{
   if(job!==serial)return
   v.currentTime=playhead
+  clock()
   if(playing)v.play().catch(()=>{})
  }
  v.load()
+ clock()
  btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.film===id))
 }
 btns.forEach(b=>b.onclick=()=>change(b.dataset.film))
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{playhead=Number(b.dataset.t);playing=true;v.currentTime=playhead;v.play().catch(()=>{})})
+const view=params.get('view')
+const initial=btns.some(b=>b.dataset.film===view)?view:'pair'
+if(saved){playhead=(at-240)/30;hasPlayed=true}
+if(saved||initial!==current)change(initial,true)
+else clock()
+document.querySelector('#copyMoment').onclick=async()=>{
+ v.pause()
+ playing=false
+ clock()
+ const link=new URL('?view='+current+'&at='+minute(),location.href)
+ const label=btns.find(b=>b.dataset.film===current).textContent+'・'+o.textContent.replace('封面 ','')
+ address.hidden=true
+ try{
+  await navigator.clipboard.writeText(link.href)
+  statusLine.textContent='已複製連結　'+label
+ }catch{
+  statusLine.textContent=label+'　請複製下方網址'
+  address.value=link.href;address.hidden=false;address.focus();address.select()
+ }
+}
 const works=[
 ['echo/evening','光的記憶','拖開臺南中西區的街屋，再帶著同一分鐘的餘光去基隆港邊。',['互動光跡','echo/'],['一日切片','echo/?cut=24'],['基隆港邊','echo/?place=keelung']],
 ['sky/fire','雲過某處','從日月潭晨光、九份雨歇到淡水河口與晚燈。',['互動光景','sky/'],['薄暮','sky/#blue']],
