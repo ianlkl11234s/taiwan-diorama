@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>河的另一個時辰　｜　某處 SOMEWHERE</title>
+<style>
+:root{color-scheme:dark;--fog:#a0afb9;--gold:#edc69a;--edge:#36424b}
+*{box-sizing:border-box}body{background:#0d141c;color:#f1ece2;margin:0;font:15px/1.82 system-ui,sans-serif;letter-spacing:.04em}
+main{width:min(1420px,92vw);margin:0 auto;padding:26px 0}
+header,nav,.row,footer,.tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+header{padding:0 0 16px;border-bottom:1px solid var(--edge)}
+header b{letter-spacing:.23em;font:16px Georgia,serif;color:var(--gold);letter-spacing:.18em}
+header span,small,footer,.row{font:12px/1.65 system-ui,sans-serif;color:var(--fog);letter-spacing:.11em;font-variant-numeric:tabular-nums}
+nav{gap:clamp(14px,3vw,60px);margin:18px 0 24px}
+button{background:none;color:var(--fog);border:0;cursor:pointer;padding:6px 0;min-height:38px;letter-spacing:.1em;font:inherit}
+button:hover,button[aria-pressed=true],output{color:var(--gold)}
+button:focus-visible,canvas:focus-visible{outline:1px solid var(--gold);outline-offset:2px}
+nav button{border-bottom:1px solid transparent}nav button[aria-pressed=true]{border-color:var(--gold)}
+nav i{font:12px Georgia;letter-spacing:.05em;margin-right:9px}
+article{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,22%);gap:3.7vw}
+section{min-width:0}canvas{display:block;width:100%;aspect-ratio:16/9;cursor:crosshair;touch-action:none;user-select:none;background:#091020;-webkit-touch-callout:none}
+#stage{position:relative}.row{margin:10px 0;gap:4px;min-height:20px}#info{font-size:12px;letter-spacing:.05em;text-align:center}
+aside{align-self:center}h1,#poem{font-family:'Songti TC','Noto Serif CJK TC',serif;font-weight:400}
+h1{font-size:clamp(23px,2.25vw,40px);letter-spacing:.07em;line-height:1.48;margin:15px 0}
+#poem{margin:14px 0 24px;white-space:pre-line;font-size:clamp(15px,1.2vw,20px);letter-spacing:.09em;line-height:2.15;color:#d6d3cc}
+#note{color:var(--fog);border-top:1px solid var(--edge);padding-top:18px;font-size:14px;line-height:1.9}
+.tools{gap:13px;font-size:14px;margin-top:14px;min-height:45px}
+.tools span{color:var(--fog);font-size:13px}input{accent-color:var(--gold);min-width:65px;flex:1;cursor:pointer}
+.tools output{font-variant-numeric:tabular-nums}#save{color:#d8d7d0;border:1px solid var(--edge);font-size:13px;padding:6px 18px}
+#save:hover{border-color:var(--gold);color:var(--gold)}
+footer{margin-top:26px;padding-top:16px;border-top:1px solid var(--edge);letter-spacing:.03em}
+footer a{color:inherit}#loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#dedcd3;font-size:14px;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-width:880px){article{display:flex;flex-direction:column;gap:6px}aside{width:100%}nav{gap:10px 18px;margin:12px 0 18px}h1{margin:6px 0}#poem{margin:8px 0 10px}#note{padding-top:12px}.tools{gap:10px;margin:8px 0 16px}.tools span{font-size:12px}header b{font-size:14px}nav button{font-size:14px}nav i{margin-right:4px}main{padding-top:15px}header{gap:5px}#info{letter-spacing:0}footer{margin-top:14px}#laglabel{flex-basis:100%;height:0}#laglabel>span{display:none}}
+@media(max-width:480px){.row{letter-spacing:0;font-size:11px}#info{font-size:11px}header span{font-size:10px}#hint{font-size:12px}nav{gap:2px 16px}}
+</style>
+<main>
+<header><b>某處　SOMEWHERE</b><span>時間研究　／　淡水・信義・高雄</span></header>
+<nav><button><i>01</i>淡水入夜</button><button><i>02</i>日出到日落</button><button><i>03</i>信義區</button><button><i>04</i>高雄港</button><button><i>05</i>留一個位置</button></nav>
+<article><section>
+<div id="stage"><canvas id="view" width="1440" height="810" tabindex="0" aria-label="互動作品，可用左右鍵檢視時刻，按 Esc 還原"></canvas><div id="loading">正在展開時間…</div></div>
+<div class="row"><span id="start"></span><output id="info"></output><span id="end"></span></div>
+<div class="tools" id="cut"><span>切片</span><button>7</button><button>13</button><button>25</button><button>49</button><label id="laglabel" for="lag"><span>　</span></label><span id="lagtext">河面延遲</span><input id="lag" aria-label="河面延遲分鐘數" type="range" min="0" max="180" value="0" step="15"><output id="gap"></output></div>
+<div class="tools" id="walk" hidden><button id="play">暫停</button><input id="phase" type="range" aria-label="聚散進度" min="0" max="1000" step="1" value="0"><button id="ritual">停在相聚時</button><button id="home">回到河岸</button></div>
+<small id="hint"></small>
+</section>
+<aside><small id="place"></small><h1></h1><p id="poem"></p><p id="note"></p><button id="save">存下這一刻　↓</button></aside></article>
+<footer><span>臺灣時間 UTC+8　／　模擬創作，非實拍或即時人流。圖資衍生作品限非商業研究。</span><details><summary>圖資與製作</summary>
+淡水河口地形採內政部 20 m DTM，海床資料 GEBCO 2025。路網、水岸與部分建物 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>（ODbL）。建物含 Overture Maps、Shi et al. 2023、GlobalBuildingAtlas（TUM, Zhu et al. 2025，CC BY-NC 4.0）。<br>
+淡水為程式繪製的插畫，遠山、船、窗燈與波光均經創作。信義區與高雄港取自「某處」固定視角的 3D 模型。日照使用地點與日期計算。除日出到日落以外，暮曉較密集取樣。時間顯示至分鐘，延遲取最接近的影格，超過起點則保留首格。<br>
+第五件以淡水老街與河面為底，依道路推演聚散，部分鄰近斷點已相接。聚集點、動線與河流速度均為想像。<a href="https://github.com/ianlkl11234s/taiwan-diorama/blob/dev/data/SOURCE.md">完整來源</a></details></footer>
+</main>
+<script>
+__SLICES__
+__WALK__
+const data=__DATA__,geo=__GEO__
+const works=[
+['淡水河口　06.01 — 06.02','河的另一個時辰','岸上最後一盞燈熄了。\n我低下頭，\n在水裡還能找到它。','從左邊的傍晚走到右邊的清晨。試著把河面延遲調到 120 分鐘，再看右方山頭的朝陽。'],
+['淡水河口　2026.06.01','白晝的長度','每隔十七分鐘，\n從同一個地方\n取走一小片天。','49 片恰好橫跨日出和日落。模型朝東北看，傍晚太陽在身後，天光從山和河的顏色裡退去。'],
+['臺北信義　10.01 — 10.02','誰還醒著','下班的人走過同一條街。\n有人往家裡走，\n有人剛來接班。','沿著 101 周圍的樓層看，窗燈與街道有不同的作息。按住深夜的一片，再往傍晚拖，看看哪一棟樓先暗下來。'],
+['高雄港　2026.10.01','影子走過港口','碼頭站在原地，\n一整天，\n它的影子走了多遠？','留意倉庫投在岸邊的影子。從左向右拖過畫面，就能看見固定鏡位下的一天。'],
+['淡水老街　16 秒循環','留一個位置','有人穿過巷子，\n有人從河邊來。\n大家讓出一點地方。','我想從人的停步去想像神的存在。每個亮點沿著街道走，聚集時空出中心。試著點另一個街口，整座城會重新找路。']
+]
+const $=s=>document.querySelector(s),nav=[...document.querySelectorAll('nav button')],cuts=[...document.querySelectorAll('#cut button')],canvas=$('#view'),g=canvas.getContext('2d',{willReadFrequently:true}),lag=$('#lag'),ph=$('#phase')
+const clock=m=>{m=Math.round(m);return String(Math.floor(m/60)%24).padStart(2,0)+':'+String(m%60).padStart(2,0)}
+let mode=-1,count=25,pics=[],cached=-1,job=0,ratio=-1,pressed=false,field,elapsed=0,running=false,prev=0,raf=0
+function bar(i){
+ const entry=works[i]
+ for(let [j,key] of ['#place','h1','#poem','#note'].entries())$(key).textContent=entry[j]
+ nav.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ $('#cut').hidden=i===4;$('#walk').hidden=i!==4
+ for(let s of ['#laglabel','#lagtext','#lag','#gap'])$(s).hidden=i>=2
+ $('#hint').textContent=i===4?'點選街口移動聚集處。可拖曳進度，觀察人群聚散。':'按住一片看整幅，左右拖曳看時間，放開回到拼圖。'
+ $('#start').textContent=i===4?'各自出發':clock(data[i][0][0])
+ $('#end').textContent=i===4?'散去':(data[i][0][48]>=1440?'翌日 ':'')+clock(data[i][0][48])
+}
+function report(a,b){
+ $('#info').textContent=a==null?count+' 個時刻':a===b?clock(a):'岸 '+clock(a)+'　河 '+clock(b)
+}
+function render(){
+ if(mode===4||cached!==mode)return
+ const l=mode<2?Number(lag.value):0
+ let sel=slices(g,pics,data[mode][0],count,l,ratio,pressed?1:0)
+ report(...sel)
+ $('#gap').textContent=l?l+' 分':'同步'
+ cuts.forEach(b=>b.setAttribute('aria-pressed',Number(b.textContent)===count))
+}
+function draw(){
+ field.draw(elapsed/16000)
+ ph.value=Math.round(elapsed/16)
+ $('#info').textContent=elapsed<3300?'過路':elapsed<7900?'靠近':elapsed<11100?'停步':'歸去'
+}
+function tick(n){
+ if(mode!==4||!running)return
+ elapsed=(elapsed+Math.min(200,n-prev))%16000;prev=n;draw();raf=requestAnimationFrame(tick)
+}
+function play(on){
+ running=on;cancelAnimationFrame(raf);$('#play').textContent=on?'暫停':'播放'
+ if(on){prev=performance.now();raf=requestAnimationFrame(tick)}
+}
+async function show(i){
+ const current=++job;mode=i;bar(i);pressed=false;ratio=-1;play(false)
+ $('#info').textContent='';$('#loading').hidden=false;$('#save').disabled=true
+ if(i===4){
+  canvas.width=1440;canvas.height=810
+  field??=nightWalk(g,geo);elapsed=5700;draw();play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+ }else{
+  lag.value=0;count=i===1?49:25
+  if(cached!==i){
+   cached=-1;pics=[]
+   const batch=await Promise.all(data[i][1].map(async d=>{const p=new Image();p.src='data:image/webp;base64,'+d;await p.decode();return p}))
+   if(job!==current)return
+   pics=batch;cached=i
+  }
+  canvas.width=pics[0].width;canvas.height=pics[0].height;render()
+ }
+ $('#loading').hidden=true;$('#save').disabled=false
+}
+function locate(e){
+ const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)/b.width
+ ratio=Math.max(0,Math.min(.99999,x))
+ if(mode===4){field.gather(ratio*1440,(e.clientY-b.top)*810/b.height);draw()}
+ else render()
+}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pressed=true;locate(e)}
+canvas.onpointermove=e=>{if(pressed&&mode!==4)locate(e)}
+canvas.onlostpointercapture=canvas.onpointercancel=()=>{pressed=false;ratio=-1;render()}
+canvas.onkeydown=e=>{
+ if(mode===4){if(e.key===' '){e.preventDefault();play(!running)}return}
+ if(e.key==='Escape'){pressed=false;ratio=-1;render();return}
+ if(!['ArrowRight','ArrowLeft'].includes(e.key))return
+ e.preventDefault();pressed=true
+ let n=ratio<0?Math.floor(count/2):Math.floor(ratio*count)+(e.key==='ArrowRight'?1:-1)
+ ratio=(Math.max(0,Math.min(count-1,n))+.5)/count;render()
+}
+canvas.onblur=()=>{pressed=false;ratio=-1;render()}
+nav.forEach((b,i)=>b.onclick=()=>show(i))
+cuts.forEach(b=>b.onclick=()=>{count=Number(b.textContent);render()})
+lag.oninput=render
+ph.oninput=()=>{play(false);elapsed=Number(ph.value)*16;draw()}
+$('#play').onclick=()=>play(!running)
+$('#home').onclick=()=>{field.gather(902,413);draw()}
+$('#ritual').onclick=()=>{play(false);elapsed=9300;draw()}
+$('#save').onclick=()=>{let a=document.createElement('a');a.download='SOMEWHERE-'+works[mode][1]+'.png';a.href=canvas.toDataURL();a.click()}
+show(0)
+</script></html>

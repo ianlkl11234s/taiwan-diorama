@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="用光看見臺南街道的一天。切換建築和光跡，走進淡水河、信義區和島嶼的動態作品。"><title>人走了以後，光還在 ｜ 某處 SOMEWHERE</title>
+<style>
+*{box-sizing:border-box}html{background:#080f18;color:#efece5;font:16px/1.75 system-ui,sans-serif;color-scheme:dark;--gold:#ffd193;--line:#2b3640;--muted:#a7b7c4}
+body{margin:0}main{width:min(92%,1440px);margin:0 auto 6rem}header,.line,.switch,.links,.jumps{display:flex;align-items:center;gap:1.2rem;flex-wrap:wrap}header,.line{justify-content:space-between}header{padding:1.2rem 0;border-bottom:1px solid var(--line)}header a{font:1rem Georgia,serif;color:var(--gold);letter-spacing:.17em}
+a,button{font:inherit;color:inherit;letter-spacing:.06em;cursor:pointer;text-decoration:none;background:none;border:0;padding:0}
+button{min-height:44px;border-bottom:1px solid transparent}button[aria-pressed=true],button:hover,a:hover{color:var(--gold);border-color:var(--gold)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+h1,h2,h3{font-family:'Noto Serif CJK TC','Songti TC',serif;font-weight:400;letter-spacing:.08em;margin:0;line-height:1.45}h1{font-size:clamp(1.6rem,3.2vw,3.3rem)}.intro{padding:1.5rem 0 1.1rem;align-items:flex-end}
+header div,.small,.switch,.links,.jumps,.aux,.item p,footer{font-size:.91rem;color:var(--muted)}
+.intro p{margin:0 0 .2rem;letter-spacing:.12em;font-size:.875rem;color:var(--gold)}
+video{display:block;width:100%;height:auto;max-height:72vh;aspect-ratio:1920/784;object-fit:contain;background:#040911}
+video.single{aspect-ratio:16/10}
+.jumps{gap:1.4rem;font-variant-numeric:tabular-nums}output{font-family:ui-monospace,monospace;color:var(--gold);font-size:1.25rem}
+.jumps button{font-size:.9rem;color:#d5dce2}.jumps button:hover{color:var(--gold)}
+#timing{margin:1rem 0;padding-bottom:.8rem;border-bottom:1px solid var(--line)}
+.links{gap:1.5rem;color:var(--gold)}.links a{padding:.35rem 0;border-bottom:1px solid #695441}
+#note{max-width:49rem;color:#bfcbd2;letter-spacing:.05em;margin:0 0 1.1rem}
+h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 .4rem}.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2.5rem 1.6rem}
+.item img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#0f1822}
+.item p{margin:0 0 .55rem}.item .links{gap:1rem;font-size:.88rem}footer{margin-top:3rem;padding:1.4rem 0;border-top:1px solid var(--line)}
+@media(max-width:900px){.gallery{grid-template-columns:1fr 1fr}.jumps{gap:1rem}.line{gap:.55rem}#timing{margin:.55rem 0}.jumps button{font-size:.86rem}}
+@media(max-width:580px){.gallery{grid-template-columns:1fr}.intro{padding:.95rem 0 .5rem}.switch{gap:1rem}.jumps{width:100%;gap:0;justify-content:space-between}.jumps button{font-size:.8rem;letter-spacing:0}.jumps button span{display:none}.links{gap:.85rem}header div{font-size:.79rem}header a{font-size:.9rem}header{gap:.5rem}.aux{font-size:.86rem}.gallery{gap:1.6rem}h2{padding-top:2.5rem}#note{font-size:.95rem}}
+.switch button{padding:0 4px}header div a{font:inherit}footer p{max-width:72ch}details summary{cursor:pointer}
+@media(max-width:580px){.switch{gap:.64rem}header a{letter-spacing:.08em}h1{font-size:1.5rem}.links a{padding-block:.55rem}}
+</style>
+<main>
+<header><a href="../web/">某處　SOMEWHERE</a><div><a href="#archive">作品選集 ↓</a></div></header>
+<div class="line intro" id="film"><div><p>臺南中西區　／　04:00 — 翌日 04:00</p><h1>人走了以後，光還在</h1></div>
+<div class="switch"><button data-film="pair" aria-pressed="true">同步對照</button><button data-film="city">保留建築</button><button data-film="light">只看光跡</button></div></div>
+<video src="pair.mp4" poster="pair.jpg" controls playsinline preload="metadata" muted aria-label="台南中西區人流與餘光，無聲影片"></video>
+<div id="timing" class="line"><output>封面 20:00</output><div class="jumps">
+<button data-t="0">凌晨<span> 04:00</span></button><button data-t="4">早市<span> 06:00</span></button><button data-t="8">上學<span> 08:00</span></button><button data-t="16">午間<span> 12:00</span></button><button data-t="28">傍晚<span> 18:00</span></button><button data-t="33">入夜<span> 20:30</span></button><button data-t="40">午夜<span> 00:00</span></button><button data-t="44">深夜<span> 02:00</span></button></div></div>
+<p id="note">同一條街，白天看得見屋頂與樹影，夜裡記得的是誰在這裡停過。試著在入夜時切換到「只看光跡」，看看最後還亮著的地方。每秒走過半小時，切換時保留進度。這是依街道與場所生成的模擬人流。</p>
+<div class="links"><a href="pair.mp4" download>對照版 MP4 ↓</a><a href="city.mp4" download>建築版 MP4 ↓</a><a href="light.mp4" download>光跡版 MP4 ↓</a></div>
+<h2 id="archive">作品選集</h2>
+<div class="gallery"></div>
+<footer id="credits"><details open><summary>作品說明與圖資</summary>
+<p>攝影機固定於台南中西區上方，場景範圍約 900 × 900 公尺。2026 年 10 月 1 日至 2 日的臺灣時間。三版為同一批 6,976 趟模擬步行，依道路、建物用途、場所與分時活動生成，並非實際定位紀錄。點光代表移動和短暫停留，行走的光線逐漸消退，停留越久，餘光越久。色彩提示不同作息。以固定時間間隔擷取 3D 光影，在相鄰影格間過渡，行人的光跡逐分鐘計算。主片無聲。</p>
+<p>地形採內政部 20 m DTM、GEBCO 2025。路網與部分建物 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>（ODbL）。建物含 Overture Maps、Shi et al. 2023、GlobalBuildingAtlas（TUM，Zhu et al. 2025，CC BY-NC 4.0）。作品供非商業觀賞。以臺灣地景資料重建並藝術化轉譯，含內政部、林業及自然保育署與各縣市政府開放資料。© ESA WorldCover project 2021 · Contains modified Copernicus Sentinel data (2021, 2025, 2026)。<a href="https://github.com/ianlkl11234s/taiwan-diorama/blob/main/data/SOURCE.md">完整來源 ↗</a></p>
+<p><a href="https://creativecommons.org/licenses/by-nc/4.0/">GlobalBuildingAtlas · CC BY-NC 4.0</a>　<a href="https://opendatacommons.org/licenses/odbl/">OSM · ODbL</a>　<a href="THREE-LICENSE.txt">Three.js · MIT</a>　<a href="https://github.com/ianlkl11234s/taiwan-diorama/tree/main/scripts/art">生成程式 ↗</a></p></details></footer>
+</main>
+<script>
+const v=document.querySelector('video'),o=document.querySelector('output'),btns=[...document.querySelectorAll('[data-film]')]
+let hasPlayed=false,current='pair',playhead=0,playing=false,serial=0
+function clock(){
+ if(!hasPlayed&&v.currentTime===0)return
+ const n=240+Math.min(1440,Math.floor(v.currentTime*30+.01))
+ o.textContent=(n>=1440?'翌日 ':'')+String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
+}
+v.onplay=()=>{hasPlayed=true;clock()}
+v.ontimeupdate=clock
+function change(id){
+ if(current===id)return
+ const job=++serial
+ if(v.readyState>=1){playhead=v.currentTime;playing=!v.paused}
+ current=id
+ v.pause();v.classList.toggle('single',id!=='pair')
+ v.poster=id+'.jpg'
+ v.src=id+'.mp4'
+ v.onloadedmetadata=()=>{
+  if(job!==serial)return
+  v.currentTime=playhead
+  if(playing)v.play().catch(()=>{})
+ }
+ v.load()
+ btns.forEach(b=>b.setAttribute('aria-pressed',b.dataset.film===id))
+}
+btns.forEach(b=>b.onclick=()=>change(b.dataset.film))
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{playhead=Number(b.dataset.t);playing=true;v.currentTime=playhead;v.play().catch(()=>{})})
+const works=[
+['Estuary','河的另一個時辰','淡水、信義與高雄港的時間切片。',['互動展間','Somewhere-Time.html'],['影片','River-Time.mp4'],['下載','River-Time.mp4']],
+['Vigil-still','留一個位置','在淡水的街巷之間，看人群聚集與散去。',['互動展間','Somewhere-Time.html#vigil'],['影片','Vigil.mp4'],['下載','Vigil.mp4']],
+['The-River-Remembers','岸先天亮','渡船劃開水面，河裡的夜色逐漸消失。',['雙片展間','Somewhere-Tide.html'],['天亮以前','Before-the-First-Light.mp4'],['河還記得','The-River-Remembers.mp4']],
+['Somewhere-P9','紙上城市','摺疊、浮動與重組的微縮地景。',['互動展間','Somewhere-P9.html'],['影片','Somewhere-P9.mp4'],['下載','Somewhere-P9.mp4']],
+['P7','島嶼的摺痕','七座地景的自動構圖與地形標本。',['作品集','Somewhere-collection.html'],['構圖','P7.jpg'],['標本','P8.jpg']],
+['Xinyi-1700-0630','信義區的一夜','從傍晚亮燈，一直到清晨。',['影片','Xinyi-1700-0630.mp4'],['下載','Xinyi-1700-0630.mp4']],
+['somewhere','某處・六地選映','六處微縮場景的日光、風和生活。',['影片','somewhere.mp4'],['下載','somewhere.mp4']]
+]
+document.querySelector('.gallery').innerHTML=works.map(([pic,name,note,...items])=>'<section class="item"><a href="'+items[0][1]+'"><img src="'+pic+'.jpg" loading="lazy" alt="'+name+'"></a><h3>'+name+'</h3><p>'+note+'</p><div class="links">'+items.map(([text,file])=>'<a href="'+file+'"'+(text==='下載'?' download':'')+'>'+text+(text==='下載'?' ↓':' ↗')+'</a>').join('')+'</div></section>').join('')
+</script></html>
