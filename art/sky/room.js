@@ -11,6 +11,34 @@ const $=selector=>document.querySelector(selector)
 const still=$('#still'),canvas=$('canvas'),play=$('#play'),quality=$('#quality'),scrub=$('#scrub'),notice=$('#notice')
 const pad=n=>String(n).padStart(2,'0')
 const label=minute=>pad(Math.floor(minute/60))+':'+pad(minute%60)
+const clip=$('#clip'),watch=$('#watch'),download=$('#download')
+function closeMovie(){
+ clip.pause();clip.removeAttribute('src');clip.load();clip.hidden=true
+ watch.textContent='播放短片'
+ $('#full').hidden=!stage.requestFullscreen
+ $('#save').hidden=false
+}
+function offerMovie(){
+ watch.hidden=false
+ download.href=current.id+'.mp4'
+ download.hidden=false
+}
+watch.onclick=()=>{
+ if(clip.hidden){
+  playing=false;sync()
+  clip.src=download.href;clip.poster=still.src
+  clip.hidden=false;still.hidden=true;canvas.hidden=true
+  $('.bar').hidden=true;$('#full').hidden=true;$('#save').hidden=true
+  watch.textContent=ready?'回互動版':'回劇照'
+  notice.textContent=''
+  $('#time').textContent=current.date+'　'+label(current.minute-5)+' – '+label(current.minute+5)+'　／　16 秒'
+  clip.play().catch(()=>{})
+ }else{
+  closeMovie()
+  if(!ready)return fallback()
+  $('.bar').hidden=false;canvas.hidden=false;paint()
+ }
+}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 let lite=innerWidth<760||navigator.hardwareConcurrency<=4||reduced
 let current,scenes,r,job=0,ready=false,phase=.5,playing=!reduced,prev=0,raf=0,stalls=0,manual=false
@@ -48,13 +76,15 @@ function sync(){
 }
 function fallback(){
  ready=false;sync()
+ closeMovie();offerMovie()
  canvas.hidden=true;still.hidden=false
  $('.bar').hidden=true
- notice.textContent='目前展示靜態作品，可切換下方五景或收藏圖片。'
+ notice.textContent='目前展示靜態作品。可切換五景，按「播放短片」看光線變化。'
  const {altitude,azimuth}=position(current,.5)
  $('#time').textContent=current.date+'　'+label(current.minute)+'　／　太陽方位 '+azimuth.toFixed(1)+'°　仰角 '+altitude.toFixed(1)+'°'
 }
 async function select(){
+ closeMovie();watch.hidden=true;download.hidden=true
  const serial=++job
  const id=location.hash.slice(1)
  current=scenes.find(s=>s.id===id)||scenes[0]
@@ -79,7 +109,7 @@ async function select(){
   resize();paint()
   still.hidden=true;canvas.hidden=false;$('.bar').hidden=false
   notice.textContent=''
-  sync()
+  offerMovie();sync()
  }catch(error){if(job===serial){console.warn(error);fallback()}}
 }
 $('#save').onclick=event=>{

@@ -1,5 +1,5 @@
 // 桌機限定的門口：手機（觸控為主且螢幕窄）或瀏覽器不支援 WebGL2 時，不載入地圖與 3D，
-// 改顯示一張安靜的提示頁＋作品圖。留一個「仍要嘗試」可強制進入（記在 sessionStorage，同一個分頁內有效）。
+// 改顯示一張安靜的提示頁＋作品圖。留一個「嘗試開啟 3D 地圖」可強制進入（記在 sessionStorage，同一個分頁內有效）。
 // 用法：dioramaGate(() => { …真正載入網站的程式… })
 (function () {
   const FORCE_KEY = 'diorama.force';
@@ -34,14 +34,15 @@
     g.innerHTML = `
       <img src="../renders/preview/r4_white_t4_evening.png" alt="白色漂浮的象山・信義微縮模型（傍晚）">
       <div class="eyebrow">SOMEWHERE · 某處</div>
-      <h1>${/WebGL/.test(msg) ? '這個瀏覽器無法顯示模型' : '3D 模型請用電腦開啟'}</h1>
-      <p>${msg}<br>用電腦的 Chrome、Edge、Safari 或 Firefox 開這個網址就能看。</p>
+      <h1>島嶼作品選集</h1>
+      <p>影片、光景與建築圖鑑都能在這裡看。<br>${/WebGL/.test(msg) ? '3D 地圖需要支援 WebGL 2 的瀏覽器。' : '互動 3D 地圖建議用電腦開啟。'}</p>
       <a href="../art/" style="color:white;background:#394e45;border-radius:4px;font-size:16px;padding:12px 20px">在這裡看藝術放映室 ↗</a>
       <a style="color:#394e45;font-size:15px" href="../landmarks/">台灣地標圖鑑 ↗</a>
       <a style="color:#394e45;font-size:15px" href="../building-review/">坡地建築對照 ↗</a>
-      <a id="gateForce">仍要嘗試</a>`;
+      <a id="gateForce" href="#map">嘗試開啟 3D 地圖</a>`;
     document.body.appendChild(g);
-    g.querySelector('#gateForce').onclick = () => {
+    g.querySelector('#gateForce').onclick = (event) => {
+      event.preventDefault();
       sessionStorage.setItem(FORCE_KEY, '1');
       g.remove();
       enter();
