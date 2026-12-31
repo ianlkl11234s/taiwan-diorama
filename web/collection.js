@@ -51,7 +51,8 @@ export function curate(set, land, center, date, close = false) {
     const height = close ? land.elevation * .85 : land.elevation;
     // 同時比較太陽高度與向光面，保留主體，讓田界、海岸與街道有斜向透視。
     // 避免低角度近景只剩半座山，尤其當稜線剛好抵達裁切邊界。
-    const edgeLoss = close ? Math.max(0,.75-(m.cover??1)) + (m.empty?.b??0)*.45 +
+    // 高樓保留塔尖上方的天空，由原有主體完整度評分避免切頭。
+    const edgeLoss = close && land.kind!=='towers' ? Math.max(0,.75-(m.cover??1)) + (m.empty?.b??0)*.45 +
       Math.max(0,Math.max(m.empty?.l??0,m.empty?.r??0)-.7)*.24 : 0;
     const score = shot.score - edgeLoss + .13 * Math.cos((shot.el-height)*.065)
       + .08 * Math.abs(Math.sin(shot.az*Math.PI/90))

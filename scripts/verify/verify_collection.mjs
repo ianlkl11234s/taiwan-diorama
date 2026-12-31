@@ -21,7 +21,9 @@ for(const date of ['2026-06-21','2026-12-21']){
   assert.equal(pick.shot,full);
   assert.equal(curate(set,district,center,date,true).shot,near);
   const edge={...near,score:1,breakdown:{measured:{cover:.55,empty:{l:1,b:.35}}}};
-  assert.equal(curate({shots:[near,edge]},district,center,date,true).shot,near);
+  const hillside={...district,kind:'forest'};
+  assert.equal(curate({shots:[near,edge]},hillside,center,date,true).shot,near);
+  assert.equal(curate({shots:[near,edge]},district,center,date,true).shot,edge);
   assert.equal(curate({shots:[full]},district,center,date,true).shot,full);
   assert.ok(solarAt(center.lon,center.lat,date,pick.minute).altitude>4);
 }
