@@ -1,3 +1,4 @@
+import { editionArgs, compareLandmark } from './places/landmark-studio/compare.js';
 import { initAnalytics, measure } from './analytics.js';
 import landmarks from './landmarks.json';
 import { farmPresets } from './farm-presets.js';
@@ -1591,7 +1592,7 @@ const study=/^(b|work|photo|min)$/.test(toolLayout) || (import.meta.env.DEV && /
 if (study) document.body.classList.add('layout-study');
 const roofReviewArg = new URLSearchParams(location.search).get('approvedRoofs') === '0' ? '&approvedRoofs=0' : '';
 function viewerURL(p) {
-  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${LAB_ARG}${roofReviewArg}${p.shot ? '#' + p.shot : ''}`;
+  return `viewer.html?${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}${state.style ? '&style=' + encodeURIComponent(state.style) : ''}${LAB_ARG}${roofReviewArg}${editionArgs(p)}${p.shot ? '#' + p.shot : ''}`;
 }
 // 直接沿用建包資料，在 WebGL 初始化前顯示可轉動的地形草圖。
 const relief = $('relief'), proof = $('proof');
@@ -1724,6 +1725,13 @@ async function generate(p) {
 function shareURL(p, style, shot = p.shot) {
   const u = new URL(location.href.split('?')[0].split('#')[0]);
   u.search = new URLSearchParams({ lon: p.center.lon.toFixed(5), lat: p.center.lat.toFixed(5), size: (p.size_m / 1000).toFixed(1), ...(style ? { style } : {}) });
+  if (editionArgs(p)) {
+    u.searchParams.set('lon',p.center.lon);
+    u.searchParams.set('lat',p.center.lat);
+    u.searchParams.set('landmark',p.landmark);
+    if (p.original) u.searchParams.set('original','1');
+    u.searchParams.set('title',p.title || '');
+  }
   if (shot) u.hash = shot;
   if (p.shape) {
     const hash = new URLSearchParams(u.hash.slice(1));
@@ -1770,9 +1778,12 @@ function fromShareLink() {
   }
   hash.delete('shape'); hash.delete('ring');
   const shot = hash.get('v') === '1' && hash.toString().length < 2048 ? hash.toString() : '';
-  const hit = !shape && packFor(state);
+  const landmark = q.getAll('landmark').length === 1 ? q.get('landmark') : null;
+  const edition = editionArgs({landmark,shape,local:true,center:{lon,lat},size_m:Math.round(clamped*1000)})
+    ? {landmark,original:q.get('original')==='1'} : {};
+  const hit = !edition.landmark && !shape && packFor(state);
   if (hit) openPack({ ...hit, shot });
-  else generate({ name: placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll), shape, shot, title: state.title || '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
+  else generate({ name: placeKey(lon, lat, clamped, shape?.kind, shape?.ring_ll), shape, shot, ...edition, title: state.title || '', center: { lon, lat }, size_m: Math.round(clamped * 1000), local: true });
   return true;
 }
 
@@ -1785,6 +1796,7 @@ function openPack(p) {
 }
 function showPack(p, release, started) {
   state.current = p;
+  $('landmarkCompare').hidden = true;
   if (STATIC) {
     const url=new URL(shareURL(p,state.style));
     if (study || toolLayout==='classic') {
@@ -1810,7 +1822,8 @@ function showPack(p, release, started) {
     if (release) {
       delete window.__viewerPending;
       release();
-    } else f.src = viewerURL(p);
+    } else if (editionArgs(p)) f.contentWindow.location.replace(viewerURL(p));
+    else f.src = viewerURL(p);
     state.style = null;
   }, map ? 120 : release ? 32 : 0);
   clearInterval(openPack.wait);
@@ -1833,6 +1846,10 @@ function showPack(p, release, started) {
     const dock = w.document.getElementById('dock');
     const offset = innerWidth > 700 && dock?.dataset.stage !== '1' ? (dock?.offsetWidth || 0)/2 : 0;
     $('progress').style.setProperty('--pan',offset+'px');
+    compareLandmark(p,w.__diorama,(next,style)=>{
+      state.style = style;
+      generate(next);
+    });
     document.body.classList.add('loaded');
     $('progress').classList.remove('on');
     syncTheme(w.document.body);

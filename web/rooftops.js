@@ -6,7 +6,7 @@ import { S, pointInPoly } from './geometry.js';
 const seed = (a, b, c = 0) => { const v = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453; return v - Math.floor(v); };
 const ringArea = (r) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(a / 2); };
 
-export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true, reserved = () => false, lowPower = false }) {
+export function rooftops({ roofSeeds, blds = [], tops = [], tanks = [], inside = () => true, reserved = () => false, lowPower = false }) {
   const group = new THREE.Group();
   group.name = 'rooftops';
   const limit = lowPower ? 0.3 : 1, boxes = [], panels = [], counts = { roofs: 0, units: 0, panels: 0 };
@@ -46,10 +46,11 @@ export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true
       placed.push([u, v, w, d]);
       return true;
     };
-    const hall = b.h < 15 && area > 700, pick = seed(id, 3, 1);
+    const key = roofSeeds?.get(b) ?? id;
+    const hall = b.h < 15 && area > 700, pick = seed(key, 3, 1);
     if (hall && pick < 0.12) {
       // Solar arrays in rows with service aisles, on part of the roof.
-      const from = seed(id, 5) * 0.25, to = 0.65 + seed(id, 6) * 0.35;
+      const from = seed(key, 5) * 0.25, to = 0.65 + seed(key, 6) * 0.35;
       let n = 0;
       for (let v = v0 + 2.6; v < v1 - 2 && n < 150; v += 3) for (let u = u0 + 4.4; u < u1 - 4 && n < 150; u += Math.floor((u - u0) / 6.3) % 5 === 4 ? 9 : 6.3) {
         const t = (u - u0) / (u1 - u0);
@@ -67,10 +68,10 @@ export function rooftops({ blds = [], tops = [], tanks = [], inside = () => true
       // Air handlers stand in short rows; larger roofs carry more rows.
       const rows = Math.min(7, Math.max(1, Math.round(area / 420)));
       for (let k = 0; k < rows; k++) {
-        const u = u0 + (0.12 + 0.76 * seed(id, k, 7)) * (u1 - u0), v = v0 + (0.12 + 0.76 * seed(id, k, 8)) * (v1 - v0), big = seed(id, k, 9) > 0.55;
-        const [w, d, h] = big ? [3.4, 2.1, 1.9] : [1.5, 1, 1.3], many = 2 + Math.floor(seed(id, k, 10) * 3);
+        const u = u0 + (0.12 + 0.76 * seed(key, k, 7)) * (u1 - u0), v = v0 + (0.12 + 0.76 * seed(key, k, 8)) * (v1 - v0), big = seed(key, k, 9) > 0.55;
+        const [w, d, h] = big ? [3.4, 2.1, 1.9] : [1.5, 1, 1.3], many = 2 + Math.floor(seed(key, k, 10) * 3);
         for (let i = 0; i < many; i++) if (put(boxes, u + i * (w + 0.7), v, w, d, h, big ? 0xb9bcb6 : 0xcac9c0, 0.15)) boxes.push({ ...boxes.at(-1), z: z + h + 0.21, w: w * 0.62, d: d * 0.62, h: 0.12, color: 0x5a605f });
-        if (big && seed(id, k, 11) > 0.4) put(boxes, u + many * 1.4, v + 2.6, many * 3, 0.55, 0.5, 0xa7aba8, 0.3);
+        if (big && seed(key, k, 11) > 0.4) put(boxes, u + many * 1.4, v + 2.6, many * 3, 0.55, 0.5, 0xa7aba8, 0.3);
       }
     }
     if (placed.length) counts.roofs++;

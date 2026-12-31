@@ -118,7 +118,7 @@ function named(p, pattern) { return typeof p?.name === 'string' && pattern.test(
  * 以小型程序化模型增加可辨識的都市服務。沒有通過地面／建物／裁切檢查時直接略過，
  * 所以 counts 是實際繪出的數量，並非輸入資料量。
  */
-export function cityDetails({ signClock, points = [], pois = [], blds = [], roads = [], water = [], below = [], objects = [], trees = [], reserved, picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
+export function cityDetails({ roofSeeds, signClock, points = [], pois = [], blds = [], roads = [], water = [], below = [], objects = [], trees = [], reserved, picker, surf, tops, feats, lowPower, inside = () => true } = {}) {
   const group = new THREE.Group();
   group.name = 'city-details';
   const views=[];
@@ -279,7 +279,7 @@ export function cityDetails({ signClock, points = [], pois = [], blds = [], road
   const street = streetscape({ objects, roads, points, trees, picker, ground, inside, lowPower, streetClear, nearRoad, wet, reserved, taken: access.taken });
   if (street.group.children.length) group.add(street.group);
   views.push(...street.views);
-  const roofs = rooftops({ blds, tops, tanks: feats?.tanks, inside, reserved, lowPower });
+  const roofs = rooftops({ roofSeeds, blds, tops, tanks: feats?.tanks, inside, reserved, lowPower });
   if (roofs.group.children.length) group.add(roofs.group);
   counts.roofs = roofs.counts;
   counts.street = street.counts;
