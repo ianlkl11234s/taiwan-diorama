@@ -16,3 +16,22 @@
 - 針對已有官方內環的固定基底跑 `python scripts/building-evidence/review/verify.py`。舊版候選失效時先看 diff，禁止直接變更版本欄使驗證過關。生成新候選後還需重驗。
 - 全批結束跑 `python scripts/building-evidence/review/roundtrip.py`。逐框重建 Worker 結果、重算可套用清單、檢查原環未變與母棟 ID、樓高、數量、面積並再次 QA。可直接重跑，重用通過且指紋未變的框。此步只證明模型內一致性。
 - 先讀 docs/building-evidence/HANDOFF.md。整合 patch 由下一輪經授權者在獨立副本驗證。實驗預覽不需要套用 patch。
+
+## 屋頂設備與加蓋
+
+限已完成一般 QA 的佇列框。從 repo 根目錄依序執行，執行前讀 [第二輪驗收與案例](../../../../docs/building-evidence/SUPPORT.md)。
+
+```bash
+python scripts/building-evidence/run.py --all --resume
+python scripts/building-evidence/support/extract.py
+node scripts/building-evidence/support/summary.mjs
+node scripts/building-evidence/support/campus.mjs
+python scripts/building-evidence/support/verify.py --jobs 2
+python scripts/building-evidence/support/streets.py --jobs 2
+```
+
+- 保留第一輪 checkpoint。第二輪在 work/evidence/support/，先比對 summary.json、verified.json、decisions.jsonl 與逐框 progress.jsonl。只有 audit 完成的框會進入，缺測不可算零。改過資料、幾何規則或檢查器，重新由第一步開始。
+- 僅處理程式生成的 roof_add，單一交集且不含洞。投影包含在原加蓋和母棟內。設備中心到所有邊界的距離須同時符合既有 1.2 m 下限與外接圓半徑加 0.05 m，前後都檢查。這是模型保守門檻，沒有建築法規或現地實測意義。
+- 設備和母棟都不移動。若存在上層、保護標記、幾何衝突或不確定的掛接，保留原值。校園替換後不可拿原索引硬套。用 support/link.js 追蹤存活物件，再驗 ID、輪廓、樓高、設備與保留區。
+- 選候選索引重跑 support/visual.py，再逐張檢查與記錄，見 [視覺驗收](visual-validation.md)。框內模型問題與實體建物問題需分開統計，不從裁切面積推算違建或樓地板面積。
+- 校園縮小檢查後，再看 streets.jsonl 的全框道路退縮衝突。screened.jsonl 僅供預選，仍要在 viewer 的建築合批前做 link 驗證。道路步驟使用原 DEM 近似，並保留山城框待人工比對。

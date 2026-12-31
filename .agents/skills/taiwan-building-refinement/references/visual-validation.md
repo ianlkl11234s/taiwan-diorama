@@ -10,3 +10,9 @@
 
 同頁依序載入會暫留上一個 iframe 的物件。若 heap 變化過大，跑 `python scripts/building-evidence/review/heap.py`。各模式另開 context、交換載入順序並請求回收。保留原量測，不從單張畫面外推手機幀率。
 7. 圖面檢查重點包含折面設備是否漂浮或被遮、內院中間有沒有面板、棟間是否留出原巷道。本輪彰濱重拍後跳過平屋頂設備，未驗證真實太陽能板位置。七期遠景幾乎無變化、三星沒命中農舍都要如實記錄。
+
+## 有設備的屋頂
+
+完成第二輪 QA 後執行 `python scripts/building-evidence/support/visual.py f005:4205 f023:2862 f292:1766 f359:1927 f217:1245 f009:1988`。索引僅適用此版。資料更新時先從 decisions.jsonl 找到同框、同 ID 及位置，核對來源後再選新索引。左側是第一輪 After，右側只改該筆。圖在 work/evidence/support/visual/框號-原索引/。先打開 sheet.jpg 再查原尺寸，檢查 74° 近俯視、45° 街廓與 32° 遠景，留意孔洞、底座懸空、遠景截邊及鄰棟遮蔽。用 checkpoint 與 perf 核對相機、掛接和指紋。失敗、沒有顯著差異、被覆寫或未目視都要獨立標記。
+
+以 `python scripts/building-evidence/support/profile.py f009:1988` 交換順序做同鏡頭獨立記憶體與幀時間試驗。執行 `python scripts/building-evidence/support/report_review.py --results`，檢查當次 measurements.json 的像素、checkpoint 和 capture，再用眼睛確認每對圖。support-review.json 僅記錄實際看過的畫面。舊版僅接受已審查的原 checkpoint 與原圖，不當作新版回歸。人工查核 results.json 後把結果保存到 docs/building-evidence/support-results.json。加 `--package` 會核對所有紀錄並輸出 work/evidence/support.zip。檢查 pitchSkips 與外部附屬圖層失敗紀錄，分別說明回退方式及無法驗收的框。
