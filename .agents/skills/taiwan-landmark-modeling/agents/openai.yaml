@@ -1,0 +1,4 @@
+interface:
+  display_name: "台灣特色地標建模"
+  short_description: "研究台灣建築、製作微縮地標並用真實街區多角度驗收"
+  default_prompt: "使用 $taiwan-landmark-modeling 選下一批 3 座地標，核對足跡並完成多角度驗收。"

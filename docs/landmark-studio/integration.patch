@@ -1,0 +1,62 @@
+--- a/web/places/index.js
++++ b/web/places/index.js
+@@ -1,3 +1,4 @@
++import { selections, resolveStudio } from './landmark-studio/registry.js';
+ // Tiny spatial index. Keep geometry imports behind the selection check.
+ import { newPlaces } from './catalog.js';
+ export const locations = {
+@@ -50,6 +51,7 @@
+ };
+ // project(lon,lat) returns [east,north] in local metres. The caller confirms
+ // replacement of existing buildings/bridge decks and supplies the base height.
++for (const [key, row] of Object.entries(selections)) locations[key] = row.center;
+ export async function loadPlaces({
+   project,
+   inside,
+@@ -89,7 +91,7 @@
+         ? await resolvePlace(id)
+         : id === 'port'
+           ? await import('./port.js')
+-          : (await import('./landmarks.js')).sites[id];
++          : selections[id] ? await resolveStudio(id) : (await import('./landmarks.js')).sites[id];
+       const { finish } = await import('./finish.js');
+       const operations =
+         turnaround &&
+--- a/web/places/spatial.js
++++ b/web/places/spatial.js
+@@ -4,6 +4,11 @@
+ import { locations, resolvePlace } from './index.js';
+ import { newPlaces } from './catalog.js';
+ 
++import { selections, resolveStudio } from './landmark-studio/registry.js';
++for (const [key, row] of Object.entries(selections)) {
++  const r = Math.ceil(Math.hypot(...row.size.slice(0, 2)));
++  extents[key] = [-r, r, -r, r];
++}
+ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+ const smoothstep = (edge0, edge1, value) => {
+   const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
+@@ -256,6 +261,7 @@
+     const { turfMargin } = await import('./airfields.js');
+     return airfieldSite(site,id,turfMargin);
+   }
++  if (selections[id]) return outlinedSite(await resolveStudio(id));
+   if (id === 'port') return portSite();
+   const { sites } = await import('./landmarks.js');
+   return genericSite(sites[id], outlines[id]);
+--- a/web/places-adapter.js
++++ b/web/places-adapter.js
+@@ -12,8 +12,13 @@
+   ladder:[281,-1.7,2], lover:[161,-1.735,10], bulowan:[196,1.98,0], penghu:[2450,.94,10], zhuwei:[182,-.664,7] };
+ 
+ // Authored lighthouse heights. The coastal layer puts its beam on these towers.
++import { selections } from './places/landmark-studio/registry.js';
+ const beacons = { keelung:11, dongyin:14.2, qijin:15.2, qilai:13.4, xiyu:11, dongju:19.5 };
+ 
++for (const [key, row] of Object.entries(selections)) {
++  labels[key] = row.name;
++  if (row.beacon) beacons[key] = row.beacon;
++}
+ function bridgeAxis(p) {
+   const [length,a,h] = bridges[p.id];
+   return { u:Math.cos(a), v:Math.sin(a), r:length/2, h };
