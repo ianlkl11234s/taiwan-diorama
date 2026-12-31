@@ -43,8 +43,18 @@ try{
  }
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,ignoreHTTPSErrors:true})
  await mobile.goto(new URL('web/',root).href,{waitUntil:'domcontentloaded'})
- assert.equal(await mobile.locator('#gate a[href]').evaluate(e=>e.href),url(''))
+ assert.equal(await mobile.locator('#gate a[href="../art/"]').evaluate(e=>e.href),url(''))
  assert.equal(await mobile.locator('#artEntrance').evaluate(e=>e.href),url(''))
+ for(const entry of ['#editions','#gate']){
+  assert.equal(await mobile.locator(entry+' a[href="../landmarks/"]').evaluate(e=>e.href),new URL('landmarks/',root).href)
+ }
+ await mobile.locator('#gate a[href="../landmarks/"]').click()
+ await mobile.waitForSelector('article img')
+ await mobile.locator('input').fill('白沙岬')
+ assert.equal(await mobile.locator('article').count(),1)
+ await mobile.locator('article button').click()
+ await mobile.locator('article img').evaluate(img=>img.decode())
+ assert((await mobile.locator('article img').getAttribute('src')).includes('-area.webp'))
  assert.deepEqual(errors,[])
  console.log('PASS',url(''))
 }finally{await browser.close()}
