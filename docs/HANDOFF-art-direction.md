@@ -318,3 +318,14 @@ python3 -m http.server 4438 --bind 127.0.0.1 --directory work/kinetic/verified
 ## P9 人走了以後，光還在
 
 在 scripts/art/afterglow 新增固定鏡位的離線影片流程，沿用動態地景包、路網、場所與真實日照。台南中西區 24 小時試映，兩版共享 6,976 趟生成行程。工作區的 work/after/public 包含影片與前作放映室。重現步驟、跨地區測試及限制見[製作說明](../scripts/art/afterglow/README.md)。獨立實驗，沒有改正式檢視器或發佈至正式站。
+
+## 非商業放映室
+
+Pages 的公開入口為 [藝術放映室](https://ianlkl11234s.github.io/taiwan-diorama/art/)。根目錄進入 web 後，可在地圖左上與手機提示頁直接開啟。Vite 原樣複製 art 內已審查的靜態作品，正常建站不依賴工作區。主頁有三支台南對照影片，選集含七組前作。手機可透過 MP4 觀看紙上城市。若要將成品另存，使用各影片下載連結。大型離線 ZIP、圖磚快取、原始 GIS 與工作目錄不隨網站公開。
+
+生成用的程式碼在 scripts/art。estuary 與 clockprints 保留當時的工作目錄相對路徑，請複製到 work/tide、work/time 後執行，避免把原始影格寫進版控。所有程式在雲端以專案根目錄為基準。
+
+- 淡水雙片執行 render.sh 和 echo.sh。review.sh 與 build.mjs 另做離線版。
+- 切片使用 render.sh、map.mjs、pack.mjs、shutter.sh、movie.sh。pack.mjs 核對信義和高雄港原始影格的雜湊，需有既有工作區影格庫。純線上播放不依賴這些原始檔。
+- publish-exhibits.mjs 讀取上述切片、39 張 exhibit/prints 和 kinetic-build.mjs 產物，產生展間。publish-film.sh 在舊作已經由 afterglow/collection.sh 整理好後轉出有關鍵影格的 H.264 壓縮影片。保留來源署名、非商業和示意標示。
+- 執行 npm run build，從 Vite preview 供應建置成果，再以 BASE 指定含結尾斜線的站台根網址，執行 node scripts/verify/verify_screening.mjs。測試含影片切換、分段讀取、作品及手機門口。
