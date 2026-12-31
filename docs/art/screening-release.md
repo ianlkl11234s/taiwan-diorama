@@ -61,3 +61,19 @@ SKY_URL=https://ianlkl11234s.github.io/taiwan-diorama/art/sky/ node scripts/veri
 - 兩地在無 WebGL 2 時都能回到對照圖。台南三片實播互切至 33.1296 秒不跳時，三個 MP4 範圍讀取為 HTTP 206。放映室 32 個連結與圖像及五個舊展間通過。
 
 這次只追加基隆的互動展示。三支完整影片、預設城市與入口維持台南。
+
+## 直接傳送片中的一分鐘
+
+在[放映室](https://ianlkl11234s.github.io/taiwan-diorama/art/)暫停或播放時，按「複製此刻連結」會停住畫面，記住版本和台灣時間。瀏覽器禁止剪貼簿時可從下方欄位手動複製。開啟網址會停在指定分鐘，按播放可繼續。尚未播放時會採用封面的 20:00。連結僅含公開版本和時刻。
+
+- [從 04:00 開始對照](https://ianlkl11234s.github.io/taiwan-diorama/art/?view=pair&at=240)
+- [20:30 只看光跡](https://ianlkl11234s.github.io/taiwan-diorama/art/?view=light&at=1230)
+- [隔天 01:00 保留建築](https://ianlkl11234s.github.io/taiwan-diorama/art/?view=city&at=1500)
+
+沿用互動展間的時間格式。at 為從首日零時起算的分鐘數，240 到 1680 含首尾。影片每一幀經過一分鐘，每秒 30 幀。以目前幀換算時間，並把相同的時間與版本帶到「拖開建築，調整餘光」。原影片檔與下載網址不變。
+
+```sh
+export BASE=https://ianlkl11234s.github.io/taiwan-diorama/
+node scripts/verify/verify_screening_links.mjs
+node scripts/verify/verify_screening.mjs
+```
