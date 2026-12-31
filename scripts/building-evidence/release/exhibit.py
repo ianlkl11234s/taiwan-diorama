@@ -1,4 +1,4 @@
-"""Reshoot reviewed B02 scenes at display resolution, using only the pinned viewer."""
+"""Reshoot reviewed hillside scenes at display resolution, using only the pinned viewer."""
 import base64
 import io
 import json
@@ -10,9 +10,11 @@ from PIL import Image, ImageChops
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'relief'))
 from compare import OUT, WORK, VIEW, session, read, write, open_lab, serve, sync_playwright, digest
 
-CASES={'f008':['angle','detail','wall-174'],'f175':['angle','top','wall-748'],
+CASES={'f124':['angle','detail','wall-214'],'f158':['angle','detail','wall-49'],
+       'f008':['angle','detail','wall-174'],'f175':['angle','top','wall-748'],
        'f105':['angle','top','detail'],'f335':['angle','detail','wall-34']}
-REVIEWS={r['site']['name']:r for r in map(json.loads,Path('docs/building-evidence/hills-2.jsonl').read_text().splitlines())}
+REVIEWS={r['site']['name']:r for file in Path('docs/building-evidence').glob('hills-*.jsonl')
+         if file.stem.removeprefix('hills-').isdigit() for r in map(json.loads,file.read_text().splitlines())}
 DEST=WORK/'exhibit'
 
 
@@ -33,6 +35,9 @@ def capture(browser,key):
     approved=REVIEWS[key]
     if cp['tag']!=approved['tag'] or cp['images']!=approved['review']['images']:
         raise ValueError('Unreviewed source '+key)
+    if any(json.loads(line)['frame']==key for line in Path(
+            'docs/building-evidence/wall-road-hold.jsonl').read_text().splitlines()):
+        raise ValueError('Road hold in '+key)
     page,errors=open_lab(browser)
     page.set_viewport_size(dict(width=400,height=358))
     page.route('**/assets/*',high)

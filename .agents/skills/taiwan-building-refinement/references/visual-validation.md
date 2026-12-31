@@ -103,3 +103,11 @@ python "$R/report.py" --frames f098
 每批坡地複核另跑 release/road.mjs 框號清單，保留舊批次，按來源圖磚和道路中心線排查交集。若輪廓內有車道或來源缺失，先列 wall-road-hold.jsonl，不能靠把牆往下拉解決。檢查是否通廊、挑空或道路分層。可在鎖版 lab 用 pinned.py guarded f131 f150 重播排除衝突和重取景。blocked 不得改建築底邊，其餘牆腳仍為實驗。原批次的數字不能當作地圖核准數。
 
 對疑似浮空的小樓，以來源 ID 追加測試，例如 `python scripts/building-evidence/release/pinned.py contact f346 14026486000329`。打開 work/evidence/contact/框號/來源ID/ 的四面近照，並讀 checkpoint.json 的 probe。clearance 為模型底邊減去原網格沿輪廓射線的最低交點。負值表示最低取樣點仍比底邊高。有限取樣不保證無細縫，不應自動移動建物。遇到坡面遮住背牆時，列待查地坪與地形精度。這項診斷只適用普通水平基座。
+
+## 處理遮擋與生成後的道路偏差
+
+在 repo 根目錄設 `B=scripts/building-evidence/release`。先依 [鎖版步驟](../../../../docs/building-evidence/BUILDING-REVIEW.md) 取得同版 lab。只對失敗的普通牆腳使用 `python "$B/pinned.py" rescue --frames "$NEXT"`。它會保留完整且相符的 checkpoint，單色牆腳以固定次序更換成對鏡位，記錄捨棄和採用的姿態。貼牆但有材質的畫面仍可能無效。若 detail 仍看不到，對有試作的普通單輪廓主棟追加 `python "$B/pinned.py" contact f327 14046937011651 --close`。看四面斜拍和四張最低點對照。沿輪廓射線有落差也可能完全遮住，幾何通過與目視通過分開記錄。
+
+依 [道路複核](../../../../docs/building-evidence/ROAD-REVIEW.md) 先跑來源檢查，再用 road_pack.py --resume 讀鎖版 Worker 結果。對照 road_review.mjs --maps、road_sheet.py 和 road_queue.py。所有牆腳都要查，包含來源未命中者。僅在生成後命中者用 trace_roads.mjs 查裁切、簡化、取位各步驟，以及切換輪廓的影響。折線吻合只支援推論。不能把來源和生成包當成不同實測。保留舊批次，異動先審再更新四個道路紀錄檔。
+
+執行 `python "$B/guard_review.py"` 取得待退回複驗的框。用 pinned.py guarded 加空白分隔的框號重播，再以 guard_review.py --sheets 加相同框號製作圖板。實際看圖並記錄遮擋、間隙與街廓，使用 guard_review.py --record 加筆記 JSON。重跑查剩餘框並執行 verify.py --captures。任何一側命中都保留原牆底，不能開放該框的未排除試作。展頁僅使用全框沒有道路暫緩的已審一般案例，經 exhibit.py 重拍後比對來源、鏡位、像素差與指紋，手選才用 publish_hills.py。此流程不更新正式地圖或地標。

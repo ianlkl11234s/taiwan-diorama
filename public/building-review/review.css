@@ -42,7 +42,7 @@ h2{font-size:clamp(28px,3vw,44px);margin:12px 0 24px}
 strong{font-size:36px;margin-right:9px;font-weight:500;font-variant-numeric:tabular-nums}
 small{display:block;font-size:14px;color:#52645e}
 .pager button{border:1px solid;border-radius:40px;padding:6px 18px}
-#places{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin:36px 0}
+#places{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:36px 0}
 #places button{gap:12px;justify-content:start;border-top:2px solid var(--line);padding:12px 0;text-align:left}
 #places button[aria-current=true]{color:var(--red);border-color:currentColor;font-weight:700}
 #places img{width:34%;border-radius:3px}
@@ -67,10 +67,8 @@ aside.roofs a{display:inline-block;padding:.4rem 0}
 #chapters a[aria-current=true]{color:var(--red);border-color:currentColor;font-weight:700}
 #chapters small{display:inline;font:12px system-ui;color:inherit}
 #live:not([hidden]){display:inline-block;margin:0 0 1em;color:var(--red);font-weight:600}
-#places.roofs{grid-template-columns:repeat(3,1fr)}
 #stage{scroll-margin-top:12px}
 @media(max-width:900px){
 .heading{flex-direction:column;align-items:start;gap:10px}
-#places.roofs{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:540px){#places button{font-size:14px}}

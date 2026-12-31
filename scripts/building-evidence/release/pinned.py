@@ -7,7 +7,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[3]
 BASE='769d89c79465b798083edcf4023ff4bc09db5ca9'
-ENTRY={'contact':'release/contact.py','guarded':'release/guarded.py','relief':'relief/compare.py','compat':'release/compat.py','detail':'release/detail.py',
+ENTRY={'rescue':'release/rescue.py','contact':'release/contact.py','guarded':'release/guarded.py','relief':'relief/compare.py','compat':'release/compat.py','detail':'release/detail.py',
        'restore':'scene/restore.py','audit':'run.py'}
 if __name__=='__main__':
     if len(sys.argv)<2 or sys.argv[1] not in ENTRY:
@@ -39,7 +39,7 @@ if __name__=='__main__':
         compare.OUT=compare.OUT.resolve()
         compare.main()
     else:
-        if main.name in ('detail.py','guarded.py','contact.py'):
+        if main.name in ('detail.py','guarded.py','contact.py','rescue.py'):
             sys.path.insert(0,str(code/'relief'))
             import compare
             compare.OUT=compare.OUT.resolve()

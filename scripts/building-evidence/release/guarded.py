@@ -84,7 +84,19 @@ if __name__=='__main__':
     keys=sys.argv[1:]
     if not keys or any(len(k)!=4 or k[0]!='f' or not k[1:].isdigit() for k in keys):
         raise SystemExit('Expected ordinary frame IDs')
-    rows=list(map(json.loads,(BASE.parents[1]/'docs/building-evidence/wall-road-hold.jsonl').read_text().splitlines()))
+    doc=BASE.parents[1]/'docs/building-evidence'
+    rows=list(map(json.loads,(doc/'road-review.jsonl').read_text().splitlines()))
+    source=list(map(json.loads,(doc/'wall-road-hold.jsonl').read_text().splitlines()))
+    for key in keys:
+        cp=read(WORK/'relief'/key/'checkpoint.json')
+        checked=[r for r in rows if r['frame']==key]
+        if sorted((r['id'],r['bid'],r['frameTag']) for r in checked)!=sorted(
+                (w['id'],w['bid'],cp['tag']) for w in cp['walls']):
+            raise ValueError('Missing or stale street review '+key)
+        blocked={(r['id'],r['bid']) for r in checked if r['action']=='hold'}
+        if any((r['id'],r['bid']) not in blocked for r in source if r['frame']==key):
+            raise ValueError('Unexpected approval '+key)
+    rows=[r for r in rows if r['action']=='hold']
     compare.OUT=OUT
     build()
     with sync_playwright() as p:

@@ -26,7 +26,7 @@ class Review(unittest.TestCase):
 
     def test_comparison_pairs(self):
         folder=ROOT/'public/building-review'
-        for key in ['f008','f335','f175','f105']:
+        for key in ['f008','f335','f175','f105','f124','f158']:
             for n in range(3):
                 a,b=[Image.open(folder/f'{key}-{n}-{side}.webp').convert('RGB')
                      for side in ['before','after']]
