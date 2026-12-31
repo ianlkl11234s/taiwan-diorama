@@ -42,6 +42,7 @@ import { loadRailForBox, createRailOverlay } from './rail.js';
 import { createCityGrowth } from './growth.js';
 import tintGrid from '../data/landscape-tints.json';
 import { landscapeTint } from './gen/landscape-tints.js';
+import { paintDistrict } from './finishes.js';
 import { ruralFinishes } from './gen/height-review.js';
 import { wallFrames, FACADE_GLSL, FACADE_VERTEX, FACADE_VERTEX_MAIN } from './facades.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
@@ -477,6 +478,8 @@ model.add(buildings);
 const finishes = ruralFinishes(blds,genPack?.cover,water);
 markFrontages(bldGeo,pois,picker2D,blds,finishes);
 wallFrames(bldGeo,blds,picker2D);
+const districtPaint = { project: P_PROJ, surf, finishes, palette: qParams.get('palette') };
+paintDistrict(bldGeo, blds, districtPaint);
 let facades, sites, walkers, walkTime = 0;
 const detailLayers = new Map();
 if (tower101) {
@@ -1844,7 +1847,7 @@ function buildingMaterial(st) {
       .replace('#include <common>', '#include <common>\n' + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
 ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
         if (uBevel > 0.0 && vWall.x > 0.0 && vON.y < 0.5 && isBld > 0.5 && vH > 2.5) {
@@ -1872,22 +1875,13 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           if (uLantern > 0.5) lantern = max(lightMap.a, texture2D(uLights, 0.5 + (vLP.xz + vON.xz * 2.5) * vec2(1.0, -1.0) / (2.0 * uHalf), 1.0).a);
         }
         if (CITY_STYLE == 1 && uMode < 0.5 && isBld > 0.5 && vH > 0.0) {
-          float finish = hsh(vec3(vBid, 12.6, 9.1));
-          vec3 tile = mix(vec3(0.65, 0.44, 0.33), vec3(0.94, 0.89, 0.78), smoothstep(0.0, 0.55, finish));
-          vec3 glass = mix(vec3(0.23, 0.41, 0.46), vec3(0.62, 0.72, 0.74), finish);
-          vec3 roof = mix(vec3(0.57, 0.56, 0.51), vec3(0.85, 0.82, 0.73), finish);
-          if (vH < 21.0 && finish < 0.19) roof = finish < 0.08 ? vec3(0.48, 0.17, 0.11) : vec3(0.18, 0.38, 0.42);
+          ${CITY_FACADE ? `
+          vec3 tile = vPaint, glass = mix(vPaint, vec3(.24,.405,.46), .42), roof = vRoof.rgb;
           if (vShop < -0.5) {
-            tile = mix(vec3(0.57,0.51,0.42),vec3(0.82,0.79,0.67),finish);
-            roof = mix(vec3(0.26,0.36,0.35),vec3(0.62,0.62,0.54),finish);
-            if (finish < 0.17) roof = vec3(0.43,0.21,0.14);
             if (vShop < -33.5) {
               // 低矮房屋的斜屋頂：浪板、油毛氈、瓦。板紋順坡而下，像素大過一片時改成平均色，不閃爍。
               float code = floor(-vShop - 34.0 + 0.5), family = floor(code / 32.0), angle = mod(code, 32.0) * 0.09817477;
-              float across = dot(vLP.xz, vec2(sin(angle), cos(angle))), span = fwidth(across), tone = hsh(vec3(vBid, 5.7, 2.3));
-              if (family < 0.5) roof = tone < 0.22 ? vec3(0.20,0.31,0.27) : tone < 0.42 ? vec3(0.27,0.38,0.44) : tone < 0.56 ? vec3(0.44,0.19,0.13) : tone < 0.76 ? vec3(0.50,0.52,0.50) : vec3(0.62,0.62,0.57);
-              else if (family < 1.5) roof = mix(vec3(0.125,0.125,0.13), vec3(0.24,0.23,0.215), tone);
-              else roof = mix(vec3(0.40,0.165,0.10), vec3(0.47,0.25,0.17), tone);
+              float across = dot(vLP.xz, vec2(sin(angle), cos(angle))), span = fwidth(across);
               if (tinted > 0.5) roof = vColor + 2.0;
               float rust = 0.65 * vnoise2(vLP.xz * 0.35 + vBid) + 0.35 * vnoise2(vLP.xz * 1.3 + vBid); roof *= 0.90 + 0.20 * rust;
               float pitch = family < 0.5 ? 0.9 : family < 1.5 ? 1.0 : 0.32, near = 1.0 - smoothstep(0.18, 0.55, span / pitch);
@@ -1903,17 +1897,16 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,span));
             }
           }
-          ${CITY_FACADE ? `
+          if (tinted > 0.5 && isRoof < 0.5) tile = glass = vColor + 2.0;
           if (vShop > -0.5) {
-            if (vWall.x > 0.0) tile = vPaint;
-            if (tinted > 0.5 && isRoof < 0.5) tile = glass = vColor + 2.0;
             if (vWall.y < 1.5 || vWall.y > 2.5) {
               float ca = cos(vWall.z), sa = sin(vWall.z), sheet;
               if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
               if (isRoof > 0.5 && tinted > 0.5) roof = (vColor + 2.0) * (0.80 + 0.26 * vnoise2(vLP.xz * 0.45 + vBid) + 0.14 * vnoise2(vLP.xz * 1.9 + vBid));
             }
-          }` : ''}
-          diffuseColor.rgb = mix(mix(tile, glass, ${CITY_FACADE ? '(vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH))' : 'smoothstep(32.0, 80.0, vH)'}), roof, isRoof);
+          }
+          float curtainWall = vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH);
+          diffuseColor.rgb = mix(mix(tile, glass, curtainWall), roof, isRoof);` : ''}
         }
         if (CITY_STYLE == 1 && uMode < 0.5 && isRoof > 0.5 && abs(vH + 0.5) < 0.1) {
           diffuseColor.rgb = vec3(0.175, 0.175, 0.18) * (1.0 - 0.9 * uNight);
@@ -4070,6 +4063,7 @@ if (reviewed.length) {
     const next = buildingGeometry(blds, surf, feats);
     markFrontages(next, pois, picker2D, blds, finishes);
     wallFrames(next, blds, picker2D);
+    paintDistrict(next, blds, districtPaint);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
     tops.set(next.userData.tops); roofZ.set(next.userData.roofZ);
@@ -5725,6 +5719,12 @@ window.__diorama = {
   settled: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,
+  setPalette: (palette) => {
+    districtPaint.palette = palette;
+    paintDistrict(bldGeo, blds, districtPaint);
+    dirty = true;
+    wakeFrame();
+  },
   setMode: (m) => (setMode(m), 'ok'),
   setMonoColor: (hex) => { monoHex = hex; exprUniforms.uMonoColor.value.set(hex); setMode('mono'); return 'ok'; },
   setHome: (lat, lon, r = 600, anim = false) => {

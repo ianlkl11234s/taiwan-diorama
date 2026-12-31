@@ -17,3 +17,7 @@ web/solar.js、solar-clock.js、main.js、viewer.html、layout-study.js。node s
 ## P2 空氣
 
 web/air.js、weather.js、main.js、viewer.html。node scripts/art/air-test.mjs、node scripts/verify/verify_snow.mjs 通過。池上中景 4 張已檢視，薄霧在遠丘可見，田界仍可讀。P1 清晨過暗，已延長曙暮光、藍調增加淡藍補光並暫時壓低窗燈。原版雲影會扣整體亮度，現改由局部直射光負責，消除雲影跨 48 秒跳動。補拍九份多種天氣與最終六景。
+
+## P3 街廓配色
+
+web/finishes.js、facades.js、main.js。node scripts/art/palette-test.mjs 及 verify_facades 通過。九份補看 6 種天氣，雨後有斜光、下雨時山體較冷。台南 14:00 三組初拍，大量實有色與淺水泥讓三者差異偏小，已提高記憶的褐色暖調、稍加原色彩度，保留台灣印象為微縮街景預設，未增加重複主題。以地理街廓、用途與屋頂形制推估，不稱逐棟衛星實測。
