@@ -11,6 +11,7 @@ parser.add_argument('--sources',action='store_true',help='Cache public assets us
 parser.add_argument('--port',type=int,default=4391)
 parser.add_argument('--phase',choices=['before','after','both'], default='both')
 parser.add_argument('--resume',action='store_true')
+parser.add_argument('--control',action='store_true',help='Measure an unchanged viewer with the target group hidden/shown')
 parser.add_argument('--output',type=Path,default=Path('work/landmark-studio'))
 args=parser.parse_args()
 out=args.output
@@ -18,12 +19,13 @@ out.mkdir(exist_ok=True,parents=True)
 seed="""let seed=20261211;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 if(self!==top){
   const next=requestAnimationFrame.bind(window);
-  window.requestAnimationFrame=cb=>next(t=>{if(!window.__diorama?.ready)cb(t)});
+  window.requestAnimationFrame=cb=>next(t=>{if(!window.__diorama?.settled)cb(t)});
 }"""
 measure="""([index,theme,id])=>{
  const {d,aim}=studio;
  if(theme)d.setStyle(theme);
  const shot=aim(index);
+ d.setCityFrame(0);
  const {renderer,model,blds}=d._dbg();
  const gl=renderer.getContext(), px=new Uint8Array(4);
  const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
@@ -48,9 +50,37 @@ measure="""([index,theme,id])=>{
  return {image,shot,meshes,triangles,timing,buildings:blds.length,calls,sceneTriangles,
    geometries:renderer.info.memory.geometries,places:d.places(),transit:d.transit(),samples};
 }"""
+control="""id=>{
+ const {d,aim}=studio;
+ const shot=aim(0);
+ d.setCityFrame(0);
+ const {renderer,model}=d._dbg();
+ const gl=renderer.getContext(),px=new Uint8Array(4);
+ const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
+ let group;
+ model.traverse(o=>{if(o.userData.placeId===id)group=o});
+ if(!group)throw Error(id+' not active');
+ const frames=[];
+ d.renderNow();
+ sync();
+ // One synchronous browser task prevents layer arrivals between the two arms.
+ // Keep both the ground replacement and all other scene layers unchanged.
+ try {
+   for(let i=0;i<10;i++)for(const visible of i%2?[true,false]:[false,true]){
+     group.visible=visible;
+     const start=performance.now();
+     d.renderSync();sync();
+     const ms=performance.now()-start;
+     const {calls,triangles}=renderer.info.render;
+     if(i>=2) frames.push({visible,ms,calls,triangles});
+   }
+ } finally {group.visible=true}
+ return {shot,frames};
+}"""
 def capture(browser,key,phase):
     path=out/f'{key}-{phase}.json'
-    if args.resume and path.exists():
+    if args.control:path=out/f'{key}-control.json'
+    if args.resume and path.exists() and not args.control:
         checks=json.loads(path.read_text())
         required=['A'] if phase=='before' else list('ABCDE')
         if phase=='after' and key in ['ntm','makung','taichung']:required.extend(['white','jade'])
@@ -82,8 +112,14 @@ def capture(browser,key,phase):
         page.wait_for_function('!!window.studio',polling=150,timeout=240000)
         # ready only covers the first render. Wait until optional rail and street
         # objects are present on both sides of every pair before freezing a frame.
-        page.wait_for_function('!!studio.d.transit()',polling=100,timeout=90000)
+        page.wait_for_function('studio.d.settled && !!studio.d.transit()',polling=100,timeout=90000)
         print('ready',key,time.monotonic()-start,flush=True)
+        if args.control:
+            result=page.evaluate(control,key)
+            if errors:raise RuntimeError(errors)
+            path.write_text(json.dumps(result,indent=2))
+            print('control',key,flush=True)
+            return
         results={}
         views=[(0,None)] if phase=='before' else [(i,None) for i in range(5)]
         if phase=='after' and key in ['ntm','makung','taichung']:
@@ -106,5 +142,5 @@ with sync_playwright() as p:
     browser=browser.new_context(viewport={"width":480,"height":360},reduced_motion="reduce")
     for key in args.ids or sites:
         assert key in sites
-        for phase in ['before','after'] if args.phase=='both' else [args.phase]:
+        for phase in ['after'] if args.control else (['before','after'] if args.phase=='both' else [args.phase]):
             capture(browser,key,phase)

@@ -48,7 +48,8 @@
 ## 資料口徑
 
 - 主檔為 catalog.json，執行 python scripts/landmark-studio/export.py 更新 CSV 及三份清單。時間用 UTC。經緯度為 WGS84。資料點只代表查找位置，正式建模要另核對主體建築。候選按名稱、地區與地點類型逐筆篩選，排除沒有來源座標及異地同名者，未逐一查核開放、整修或遷址現況。
-- 地名來自 v1 內政部地名資訊，POI 來自 v2 綜合圖磚。corroboration 記同名且約 167 m 內的另一份點位或航港局登錄，兩資料可能同源。POI 行政區由位置及地方資料判讀，邊界待複查。feature 為建模考察重點。中信心指多份點位或已核對輪廓，低信心指單一位置線索。均不代表立面尺寸已實測。
+- 地名來自 v1 內政部地名資訊，POI 來自 v2 綜合圖磚。corroboration 記同名且約 167 m 內的另一份點位或專案海岸圖層，兩資料可能同源。POI 行政區由位置及地方資料判讀，邊界待複查。feature 為建模考察重點。中信心指多份點位或已核對輪廓，低信心指單一位置線索。均不代表立面尺寸已實測。
 - image 為內政部國土測繪中心 PHOTO2 的中心圖磚索引。僅首批 research 記錄實際查閱的鳥瞰角度。其餘供後續定位，未抓取作模型貼圖。v7Box 是主輪廓最小旋轉矩形兩邊公尺長、軸角度與來源屬性，可能含估高或樹冠。estimate 是模型名義寬、深、高，fit 是局部退縮。軸角不等於正面。未確認的物理值為 null，CSV 對應空欄。
-- 取用條件依 [資料清單](../../data/SOURCE.md)。© OpenStreetMap contributors（ODbL）、政府資料開放授權條款第 1 版、Overture Maps（ODbL／CC BY 4.0）、GlobalBuildingAtlas（CC BY-NC 4.0）。依專案限制僅供非商用，照片權利另計，不在庫中散布。航港局燈塔資料集 6091 見 web/gen/coastal-sites.json。
+- 取用條件依 [資料清單](../../data/SOURCE.md)。© OpenStreetMap contributors（ODbL）、政府資料開放授權條款第 1 版、Overture Maps（ODbL／CC BY 4.0）、GlobalBuildingAtlas（CC BY-NC 4.0）。依專案限制僅供非商用，照片權利另計，不在庫中散布。
+- 以 [政府開放資料目錄](https://data.gov.tw/api/v2/rest/dataset/export?format=csv) 核對標題與摘要。governmentRecord 是已讀的公開目錄資訊，followUpDatasets 是待查清單，尚未取得明細。專案海岸點位來自 web/gen/coastal-sites.json。該檔標記的 [6091](https://data.gov.tw/dataset/6091) 實為教育部大專校院名錄，已從地標證據移除。另見 [來源覆核](SOURCES.md)。
 - 難度、辨識、視覺影響為 1 至 5 級主觀評估。起始分為辨識 × 7 加影響 × 6，另計可重用構件、在地性、離島與文化代表性、交叉資料。再由人工按輪廓、已查參考與跨組風險調整。優先度高者先做研究，交通、水面、校園與聚落須先釐清範圍。

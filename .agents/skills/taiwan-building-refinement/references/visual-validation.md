@@ -95,3 +95,11 @@ python "$R/report.py" --frames f098
 正式接入試跑分成 replay.mjs 原始依賴、target.py 指定版本的 Worker、--viewer 實際套 patch 及 pinned.py compat 同鏡位複拍。新版須再檢查配色、遮擋、手工保護及站區替換。不要把 Worker 通過算成看過完整場景。公開對照頁更新後執行 npm run build 和 release/page.py，再看桌機與手機的圖。保持網站入口與部署由整合者處理。
 
 交付前在 repo 根目錄執行 `python scripts/building-evidence/release/verify.py`，比較核准指紋、圖集與各批的審查記錄。保留整輪原始 WebGL 圖檔的環境另加 `--captures`。要輸出逐筆來源紀錄，在 recheck.mjs 既有框號參數後加 `--jsonl`。若 lab 服務中斷，先恢復同一版 lab 和資料，再以原框號與 --resume 補跑，檢查仍待審的個案。每一批都以 batch.py 當下的進度決定起點。
+
+## 切換完整街區及道路暫緩
+
+依 [LIVE.md](../../../../docs/building-evidence/LIVE.md) 在打包前核對 dev 的 reviewedRoofs、變更物件及 viewer 掛點。從 release/live/sites.json 選完整核准框，不能用鄰近中心替代。先 capture.py --resume 再逐對開圖，檢查原附屬結構、屋頂缺口、水塔和街廓，尤其檢查拖曳後來回切換是否跳動。照片一律需要重新查核指紋。publish.py 只寫 repo 展頁候選檔。跑 page.py、live/smoke.py、單元測試和 verify.py。未開放的互動頁不得留下失效連結，手機應能閱讀靜態對照。部署與合併交由整合者。
+
+每批坡地複核另跑 release/road.mjs 框號清單，保留舊批次，按來源圖磚和道路中心線排查交集。若輪廓內有車道或來源缺失，先列 wall-road-hold.jsonl，不能靠把牆往下拉解決。檢查是否通廊、挑空或道路分層。可在鎖版 lab 用 pinned.py guarded f131 f150 重播排除衝突和重取景。blocked 不得改建築底邊，其餘牆腳仍為實驗。原批次的數字不能當作地圖核准數。
+
+對疑似浮空的小樓，以來源 ID 追加測試，例如 `python scripts/building-evidence/release/pinned.py contact f346 14026486000329`。打開 work/evidence/contact/框號/來源ID/ 的四面近照，並讀 checkpoint.json 的 probe。clearance 為模型底邊減去原網格沿輪廓射線的最低交點。負值表示最低取樣點仍比底邊高。有限取樣不保證無細縫，不應自動移動建物。遇到坡面遮住背牆時，列待查地坪與地形精度。這項診斷只適用普通水平基座。

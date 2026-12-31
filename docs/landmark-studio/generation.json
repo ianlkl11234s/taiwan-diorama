@@ -1,0 +1,612 @@
+{
+  "chengen": {
+    "before": null,
+    "after": {
+      "meshes": 6,
+      "triangles": 930,
+      "materials": 6,
+      "heightM": 14.11,
+      "medianMs": 4.746,
+      "samplesMs": [
+        3.159,
+        3.697,
+        3.996,
+        4.374,
+        4.746,
+        6.653,
+        8.112,
+        9.071,
+        10.047
+      ]
+    }
+  },
+  "ntm": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 4546,
+      "materials": 5,
+      "heightM": 31.12,
+      "medianMs": 31.478,
+      "samplesMs": [
+        9.858,
+        12.118,
+        25.99,
+        31.374,
+        31.478,
+        32.967,
+        37.897,
+        60.391,
+        848.676
+      ]
+    }
+  },
+  "theatre": {
+    "before": null,
+    "after": {
+      "meshes": 8,
+      "triangles": 8970,
+      "materials": 8,
+      "heightM": 43.69,
+      "medianMs": 19.504,
+      "samplesMs": [
+        16.665,
+        17.336,
+        17.957,
+        19.19,
+        19.504,
+        19.855,
+        22.237,
+        22.385,
+        24.899
+      ]
+    }
+  },
+  "concert": {
+    "before": null,
+    "after": {
+      "meshes": 8,
+      "triangles": 8970,
+      "materials": 8,
+      "heightM": 38.43,
+      "medianMs": 23.501,
+      "samplesMs": [
+        12.692,
+        18.493,
+        22.459,
+        23.261,
+        23.501,
+        23.783,
+        25.118,
+        30.938,
+        31.611
+      ]
+    }
+  },
+  "palace": {
+    "before": null,
+    "after": {
+      "meshes": 7,
+      "triangles": 5352,
+      "materials": 7,
+      "heightM": 32.61,
+      "medianMs": 11.355,
+      "samplesMs": [
+        7.773,
+        7.955,
+        8.458,
+        9.117,
+        11.355,
+        11.436,
+        11.702,
+        18.768,
+        19.984
+      ]
+    }
+  },
+  "shihsan": {
+    "before": null,
+    "after": {
+      "meshes": 6,
+      "triangles": 2052,
+      "materials": 6,
+      "heightM": 22.9,
+      "medianMs": 7.002,
+      "samplesMs": [
+        5.199,
+        5.409,
+        6.431,
+        6.989,
+        7.002,
+        8.437,
+        9.197,
+        10.069,
+        11.862
+      ]
+    }
+  },
+  "sandiao": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 2128,
+      "materials": 5,
+      "heightM": 16.51,
+      "medianMs": 4.304,
+      "samplesMs": [
+        3.135,
+        3.778,
+        3.909,
+        3.949,
+        4.304,
+        4.62,
+        4.906,
+        6.11,
+        17.124
+      ]
+    }
+  },
+  "baisha": {
+    "before": null,
+    "after": {
+      "meshes": 6,
+      "triangles": 2456,
+      "materials": 6,
+      "heightM": 27.7,
+      "medianMs": 3.366,
+      "samplesMs": [
+        2.94,
+        2.945,
+        2.976,
+        3.276,
+        3.366,
+        3.367,
+        3.415,
+        3.621,
+        7.826
+      ]
+    }
+  },
+  "fragrant": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 1672,
+      "materials": 5,
+      "heightM": 7.46,
+      "medianMs": 3.446,
+      "samplesMs": [
+        2.957,
+        3.192,
+        3.26,
+        3.273,
+        3.446,
+        3.674,
+        3.751,
+        4.007,
+        4.524
+      ]
+    }
+  },
+  "rinan": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 1506,
+      "materials": 5,
+      "heightM": 7.47,
+      "medianMs": 3.163,
+      "samplesMs": [
+        2.26,
+        2.676,
+        2.792,
+        3.142,
+        3.163,
+        3.584,
+        4.003,
+        4.735,
+        4.949
+      ]
+    }
+  },
+  "asia": {
+    "before": null,
+    "after": {
+      "meshes": 4,
+      "triangles": 1124,
+      "materials": 4,
+      "heightM": 15.05,
+      "medianMs": 4.076,
+      "samplesMs": [
+        3.181,
+        3.747,
+        3.81,
+        3.961,
+        4.076,
+        4.692,
+        5.079,
+        5.596,
+        10.179
+      ]
+    }
+  },
+  "cien": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 4856,
+      "materials": 5,
+      "heightM": 46,
+      "medianMs": 8.702,
+      "samplesMs": [
+        7.06,
+        7.331,
+        7.444,
+        7.665,
+        8.702,
+        10.16,
+        14.766,
+        15.162,
+        22.762
+      ]
+    }
+  },
+  "jiji": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 1474,
+      "materials": 5,
+      "heightM": 7.83,
+      "medianMs": 2.256,
+      "samplesMs": [
+        1.972,
+        2.012,
+        2.109,
+        2.223,
+        2.256,
+        2.4,
+        2.736,
+        3.647,
+        4.17
+      ]
+    }
+  },
+  "chiayi": {
+    "before": null,
+    "after": {
+      "meshes": 4,
+      "triangles": 1404,
+      "materials": 4,
+      "heightM": 12.6,
+      "medianMs": 3.034,
+      "samplesMs": [
+        2.08,
+        2.214,
+        2.571,
+        3.019,
+        3.034,
+        3.515,
+        4.004,
+        4.632,
+        5.721
+      ]
+    }
+  },
+  "hayashi": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 3108,
+      "materials": 5,
+      "heightM": 22.89,
+      "medianMs": 9.451,
+      "samplesMs": [
+        5.158,
+        6.265,
+        6.914,
+        6.922,
+        9.451,
+        9.621,
+        10.121,
+        11.297,
+        11.458
+      ]
+    }
+  },
+  "weather": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 1284,
+      "materials": 5,
+      "heightM": 17.98,
+      "medianMs": 2.257,
+      "samplesMs": [
+        1.53,
+        1.74,
+        1.745,
+        1.821,
+        2.257,
+        2.381,
+        2.577,
+        3.234,
+        4.779
+      ]
+    }
+  },
+  "confucius": {
+    "before": null,
+    "after": {
+      "meshes": 8,
+      "triangles": 4764,
+      "materials": 8,
+      "heightM": 14.25,
+      "medianMs": 13.972,
+      "samplesMs": [
+        9.036,
+        9.149,
+        10.568,
+        13.704,
+        13.972,
+        14.82,
+        15.545,
+        17.56,
+        26.059
+      ]
+    }
+  },
+  "pine": {
+    "before": null,
+    "after": {
+      "meshes": 4,
+      "triangles": 3126,
+      "materials": 4,
+      "heightM": 10.42,
+      "medianMs": 3.219,
+      "samplesMs": [
+        2.853,
+        2.855,
+        2.954,
+        3.172,
+        3.219,
+        3.351,
+        3.569,
+        6.089,
+        8.44
+      ]
+    }
+  },
+  "eluanbi": {
+    "before": null,
+    "after": {
+      "meshes": 5,
+      "triangles": 2794,
+      "materials": 5,
+      "heightM": 21.4,
+      "medianMs": 3.87,
+      "samplesMs": [
+        2.2,
+        2.554,
+        3.3,
+        3.388,
+        3.87,
+        4.276,
+        4.368,
+        6.401,
+        328.106
+      ]
+    }
+  },
+  "makung": {
+    "before": null,
+    "after": {
+      "meshes": 8,
+      "triangles": 2798,
+      "materials": 8,
+      "heightM": 12.09,
+      "medianMs": 4.608,
+      "samplesMs": [
+        3.817,
+        3.963,
+        4.29,
+        4.599,
+        4.608,
+        4.968,
+        6.158,
+        7.683,
+        8.91
+      ]
+    }
+  },
+  "taichung": {
+    "before": {
+      "meshes": 5,
+      "triangles": 1108,
+      "materials": 5,
+      "heightM": 21,
+      "medianMs": 1.867,
+      "samplesMs": [
+        1.318,
+        1.453,
+        1.51,
+        1.767,
+        1.867,
+        2.098,
+        2.282,
+        2.372,
+        2.931
+      ]
+    },
+    "after": {
+      "meshes": 5,
+      "triangles": 8752,
+      "materials": 5,
+      "heightM": 21.09,
+      "medianMs": 10.392,
+      "samplesMs": [
+        9.04,
+        9.636,
+        10.065,
+        10.22,
+        10.392,
+        11.242,
+        12.001,
+        12.928,
+        18.765
+      ]
+    }
+  },
+  "beimen": {
+    "before": {
+      "meshes": 6,
+      "triangles": 434,
+      "materials": 6,
+      "heightM": 7.5,
+      "medianMs": 0.685,
+      "samplesMs": [
+        0.479,
+        0.52,
+        0.559,
+        0.626,
+        0.685,
+        0.689,
+        0.691,
+        0.798,
+        0.866
+      ]
+    },
+    "after": {
+      "meshes": 6,
+      "triangles": 1948,
+      "materials": 6,
+      "heightM": 7.55,
+      "medianMs": 3.267,
+      "samplesMs": [
+        2.077,
+        2.455,
+        2.517,
+        2.531,
+        3.267,
+        3.774,
+        3.874,
+        4.661,
+        8.998
+      ]
+    }
+  },
+  "gate": {
+    "before": {
+      "meshes": 7,
+      "triangles": 1904,
+      "materials": 7,
+      "heightM": 15.71,
+      "medianMs": 4.834,
+      "samplesMs": [
+        3.228,
+        3.476,
+        4.171,
+        4.81,
+        4.834,
+        6.725,
+        6.756,
+        6.883,
+        11.633
+      ]
+    },
+    "after": {
+      "meshes": 8,
+      "triangles": 1472,
+      "materials": 8,
+      "heightM": 14.3,
+      "medianMs": 1.625,
+      "samplesMs": [
+        1.459,
+        1.576,
+        1.593,
+        1.602,
+        1.625,
+        1.634,
+        1.863,
+        1.883,
+        2.77
+      ]
+    }
+  },
+  "redhouse": {
+    "before": {
+      "meshes": 5,
+      "triangles": 624,
+      "materials": 5,
+      "heightM": 15.3,
+      "medianMs": 1.372,
+      "samplesMs": [
+        0.836,
+        0.887,
+        0.901,
+        1.37,
+        1.372,
+        1.423,
+        1.707,
+        3.743,
+        4.347
+      ]
+    },
+    "after": {
+      "meshes": 5,
+      "triangles": 5392,
+      "materials": 5,
+      "heightM": 16.84,
+      "medianMs": 9.532,
+      "samplesMs": [
+        7.316,
+        8.364,
+        9.107,
+        9.303,
+        9.532,
+        10.557,
+        10.681,
+        12.832,
+        14.946
+      ]
+    }
+  },
+  "hsinchu": {
+    "before": {
+      "meshes": 7,
+      "triangles": 932,
+      "materials": 7,
+      "heightM": 25,
+      "medianMs": 1.495,
+      "samplesMs": [
+        1.109,
+        1.18,
+        1.272,
+        1.437,
+        1.495,
+        1.531,
+        1.626,
+        1.834,
+        2.148
+      ]
+    },
+    "after": {
+      "meshes": 5,
+      "triangles": 4186,
+      "materials": 5,
+      "heightM": 25.87,
+      "medianMs": 8.414,
+      "samplesMs": [
+        6.57,
+        7.465,
+        8.15,
+        8.2,
+        8.414,
+        10.168,
+        10.207,
+        11.037,
+        11.875
+      ]
+    }
+  }
+}

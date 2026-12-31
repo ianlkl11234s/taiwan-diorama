@@ -1,9 +1,11 @@
-import { place } from '../kit.js';
+import { place, frame } from '../kit.js';
+import { drawPanels } from './panels.js';
+import { cream, stone, slate, glass, timber, red } from './palette.js';
 
 export function makeSite(row, build, loadMs=0) {
   const site = place({
     center: row.center, span: Math.max(...row.size)*2, outlines: row.outlines,
-    share: .48, build: s => build(s, row),
+    share: .48, build: s => drawPanels(s, panels=>build(panels,row)),
   });
   return { ...site, create(options) {
     const start = performance.now();
@@ -18,9 +20,6 @@ export function makeSite(row, build, loadMs=0) {
     return obj;
   }};
 }
-
-import { frame } from '../kit.js';
-import { cream, stone, slate, glass, timber, red } from './palette.js';
 
 export const sides = [-1,1];
 export function row(n, span, fn) {
