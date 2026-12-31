@@ -10,6 +10,7 @@
 <div id="stage">
   <img id="still" src="fire.jpg" alt="信義上空的晚霞">
   <canvas width="1440" height="810" hidden aria-label="光景動畫"></canvas>
+  <video id="clip" hidden playsinline muted controls preload="none" aria-label="此景的無聲短片"></video>
   <button id="full" aria-label="全螢幕觀賞" title="全螢幕">⛶</button>
 </div>
 <div class="bar">
@@ -21,10 +22,10 @@
 <div id="caption" aria-live="polite"><h2>金邊</h2><span id="place">象山・信義</span></div>
 <p id="poem"></p>
 <nav aria-label="選取光景"></nav>
-<div class="info"><p id="time"></p><a id="save" href="fire.jpg" download>收藏此景 ↓</a></div>
+<div class="info"><p id="time"></p><div class="exports"><button id="watch" hidden>播放短片</button><a id="download" hidden download>MP4 ↓</a><a id="save" href="fire.jpg" download>收藏此景 ↓</a></div></div>
 <p id="notice" role="status"></p>
 <details><summary>地景、日照與想像</summary>
-<p>每景將十分鐘濃縮成約 32 秒。可拖曳時間、暫停，或收藏當下的畫面。選擇省電可降低解析度與光束取樣。若裝置不支援 WebGL 2，仍可切換五幅靜態作品。</p>
+<p>每景將十分鐘濃縮成約 32 秒。可拖曳時間、暫停，或收藏當下的畫面。選擇省電可降低解析度與光束取樣。無聲影片長度為 16 秒。若裝置不支援 WebGL 2，仍可切換五景和播放影片。</p>
 <p>地形與建築來自「某處」的四份臺灣微縮地景。以臺灣時間計算太陽位置，擷取開頭、中央和結尾的地面光影，播放時在三者之間過渡。雲的厚度、風向、色彩、星空及地面光帶是生成式藝術推演。雲隙光與地面投影採畫面近似，星點位置及亮度為創作設定，未套用當日實測天氣。薄暮場景的太陽已落到地平線下。</p>
 <p>沿用 <a href="../#credits">放映室的圖資與授權</a>，限非商業觀賞。<a href="https://github.com/ianlkl11234s/taiwan-diorama/tree/main/scripts/art/skylight">生成程式 ↗</a></p>
 </details>

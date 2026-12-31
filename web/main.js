@@ -131,6 +131,11 @@ const [hBuf, blds, tBuf, water, roads, landuse, feats, pois] = genPack
     getJSON(meta.features?.file, { elevated: [], tanks: [], bridges: [] }),
     getJSON(meta.poi?.file, []),
   ]);
+// Only the reviewed 1.4 km square frames can match. Never edit the source pack.
+const reviewedRoofs = genPack && !meta.clip && meta.size_m===1400 && qParams.get('approvedRoofs') !== '0'
+  ? await import('../scripts/building-evidence/release/approved.js')
+    .then(m => m.bindApproved(meta, blds)).catch(e => { console.warn('Roof review unavailable', e); return null; })
+  : null;
 const T_FETCHED = performance.now();
 for (const e of feats.elevated || []) { const rise = deckRise(e); e.pts = e.pts.map((p, i) => [p[0], p[1], rise[i]]); }
 
@@ -486,6 +491,15 @@ const surveyRoofs = () => { if (!LAB.roof) return 0; const n = planRoofs(blds, {
   if (allTanks) feats.tanks = allTanks.filter((t) => !blds[t[4]]?.low);   // 斜屋頂上不放水塔
   return n; };
 let lowRoofs = surveyRoofs();
+let roofReview = null;
+if (reviewedRoofs) {
+  const fit = await reviewedRoofs(blds, feats, (x, y) => !!placePlan?.covers(x, y))
+    .catch(e => { console.warn('Roof review skipped', e); return null; });
+  if (fit) {
+    for (const i of fit.indices) blds[i] = fit.buildings[i];
+    roofReview = { frame: fit.key, count: fit.indices.length };
+  }
+}
 let bldGeo = buildingGeometry(blds, surf, feats);
 // 石階、墓座、燈籠、礦水與水舌
 const shopNight = {value:0}, litNight = {value:0}, waterDark = {value:0};
@@ -6197,7 +6211,7 @@ window.__diorama = {
   frames: () => frames,
   poiCounts: () => ({ ...poiCounts }),
   edges: () => ({ plain: plainEdges, samples: rtScene?.samples ?? null, pace: motionPace, dpr: currentDpr }),
-  _dbg: () => ({ THREE, renderer, scene, camera, terrain, buildings, treeInst, walls, waterMesh, key, model, solid, ground, blds }),
+  _dbg: () => ({ roofReview, THREE, renderer, scene, camera, terrain, buildings, treeInst, walls, waterMesh, key, model, solid, ground, blds }),
   perf: (opt) => perfRun(opt).then((r) => JSON.stringify(r)),
   // 供外層 app.js 擷取縮圖前同步繪製一格（搭配 preserveDrawingBuffer: false）
   renderSync: () => { renderMain(); },
