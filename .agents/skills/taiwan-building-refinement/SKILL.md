@@ -9,7 +9,7 @@ description: 在 taiwan-diorama 研究臺灣地形、坡地牆腳、特色建築
 
 ## 選擇工作
 
-坡地或特色建築先看 [實景對位及高度驗證](references/visual-validation.md) 的「坡地與特色建築」節，使用 relief/ 的隔離地形和單棟測試。
+坡地或特色建築先看 [實景對位及高度驗證](references/visual-validation.md) 的「坡地與特色建築」節，使用 relief/ 的隔離地形和單棟測試。總統府多角度和門廊細查另依同頁「總統府環景」與 [個案紀錄](../../../docs/building-evidence/OFFICE.md)。
 
 設 `RUN=scripts/building-evidence/run.py`。Node 22.12+、npm ci、Python 3.11+、`python -m pip install -r scripts/building-evidence/requirements.txt`，優先使用系統 chromium，沒有時用 `python -m playwright install chromium`。全新環境第一次會唯讀抓專案圖磚，預留 2 GB。預設只查 12 個代表框，選項如下。
 

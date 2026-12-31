@@ -1,0 +1,790 @@
+{
+  "version": {
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "rule": "2012fcd09e8de7e1b750e58c153d7a419a3fd6b6a71debe0b294383d6c34a23c",
+    "office": {
+      "office.js": "092d1cc5d751b1be7c4f1b2045ab5ec6a514e305060a4291de2aca635b09b1bf",
+      "porch.js": "30f1f69c6e11748af79b5c4a34912ef498bb13807dafb4b609412843a2b88381",
+      "viewer.mjs": "9611cda0a0fae6e43a5e1470e8f9128d75bef68594476507976b377bfa76bbf8",
+      "render_office.py": "f3b4e5a9732eddcd1cd7d64a54424bcffdd0f17a04d77ecae1634cc718df8552"
+    },
+    "site": {
+      "name": "presidential-office",
+      "title": "總統府",
+      "region": "臺北市中正區",
+      "lon": 121.51197,
+      "lat": 25.03999,
+      "size_m": 1000,
+      "batch": null,
+      "bbox": [
+        121.5070125,
+        25.0354774,
+        121.5169275,
+        25.0445026
+      ]
+    },
+    "elevation": {
+      "13-6860-3507.png": "38e82d66f9d199062b04d5d54cdbae7390528b3eada371553679853996e826fb",
+      "13-6861-3507.png": "44cce4e86736d535b269d8a46db00330b86a1bcad45441c7b5698a6172e39043"
+    },
+    "seed": 20261211,
+    "gpu": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  },
+  "date": "2027-01-01",
+  "packMs": 3172,
+  "loadMs": 17983,
+  "office": {
+    "sections": [
+      {
+        "role": "link",
+        "id": 14051033051768,
+        "bid": 518,
+        "h": 7.6,
+        "key": 2596293524,
+        "source": "ov_osm_gba",
+        "mode": "procedural",
+        "afterIoU": 0.9999997369246679,
+        "groundEdges": [
+          4
+        ]
+      },
+      {
+        "role": "porch",
+        "id": 14051033051765,
+        "bid": 595,
+        "h": 5.5,
+        "key": 337635428,
+        "source": "ov_osm_gba",
+        "mode": "procedural",
+        "afterIoU": 0.9999998381159153,
+        "groundEdges": [
+          4
+        ]
+      },
+      {
+        "role": "cap",
+        "id": null,
+        "bid": 693,
+        "h": 3,
+        "key": 871069548,
+        "source": "roof_add",
+        "mode": "procedural",
+        "afterIoU": 0.9999997344138245,
+        "groundEdges": [
+          4
+        ]
+      }
+    ],
+    "id": 14051033051786,
+    "bid": 256,
+    "mode": "procedural",
+    "tower": [
+      33.199111092472954,
+      -3.1959453798657416
+    ],
+    "base": 5.112596809001063,
+    "afterIoU": 0.9999999329147222,
+    "groundEdges": [
+      73,
+      12,
+      12
+    ]
+  },
+  "walls": [],
+  "hold": [],
+  "inspected": 0,
+  "metrics": [
+    {
+      "vertices": 70771,
+      "terrainTriangles": 23208,
+      "bytes": 4695975
+    },
+    {
+      "vertices": 93040,
+      "terrainTriangles": 23208,
+      "bytes": 6089496
+    }
+  ],
+  "planningMs": 2.100000001490116,
+  "assemblyMs": 446.3999999985099,
+  "edits": [],
+  "anchor": null,
+  "landmark": {
+    "id": 14051033051786,
+    "bid": 256,
+    "kind": "presidential",
+    "source": "ov_osm",
+    "evidence": {
+      "id": "presidential-office",
+      "host": 14051033051786,
+      "at": [
+        121.51197,
+        25.03999
+      ],
+      "source": "ov_osm",
+      "layer": "roads",
+      "feature": 2861094506,
+      "name": "凱達格蘭大道",
+      "approach": [
+        95.29633172314968,
+        -6.138183305438281
+      ]
+    },
+    "mode": "procedural",
+    "poses": {
+      "top": [
+        180,
+        83,
+        336.59999999999997,
+        1.5,
+        0.1,
+        21.421587121881103
+      ],
+      "angle": [
+        110,
+        45,
+        403.91999999999996,
+        1.5,
+        0.1,
+        25.421587121881103
+      ],
+      "detail": [
+        110,
+        14,
+        276.01199999999994,
+        1.5,
+        0.1,
+        29.421587121881103
+      ]
+    },
+    "beforeIoU": 0.5715703786672971,
+    "oldTower": [
+      -35.42096026835883,
+      3.938892139962859
+    ],
+    "tower": [
+      33.199111092472954,
+      -3.1959453798657416
+    ],
+    "retreat": 5.25,
+    "support": 1,
+    "afterIoU": 0.9999999329147222,
+    "groundEdges": [
+      73,
+      12,
+      12
+    ]
+  },
+  "objects": 976,
+  "source": "內政部 20 m DTM＋GEBCO",
+  "base": 0,
+  "gpu": "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)",
+  "shots": {
+    "01-front": {
+      "pose": [
+        96,
+        8,
+        248,
+        0,
+        0,
+        27.11259680900106
+      ],
+      "camera": [
+        0.24424113260859143,
+        0.0616275258470973,
+        0.025670777463248674,
+        0,
+        0.027112596809001063,
+        0
+      ],
+      "images": [
+        {
+          "ms": 20169.30000000447,
+          "calls": 165,
+          "triangles": 1643777
+        },
+        {
+          "ms": 1110.9000000059605,
+          "calls": 165,
+          "triangles": 1663707
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "01-front-before.png": "93af925e10822e274040f47235e3e78d108d6cd7b68383e4169beb2d76b35ae1",
+        "01-front-after.png": "4b6375557af25522d60791fd57c97160b19a26281d1a1df700ff315cc4ab224d"
+      },
+      "bounds": [
+        117,
+        203,
+        1200,
+        687
+      ],
+      "note": "塔頂已由尖錐換成收分屋冠，正面分帶、旗桿、三拱可辨。入口保留向前伸出的原始輪廓。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "02-southeast": {
+      "pose": [
+        132,
+        25,
+        250,
+        0,
+        0,
+        26.11259680900106
+      ],
+      "camera": [
+        0.16837948555653862,
+        0.1317671622441759,
+        0.1516095697718971,
+        0,
+        0.026112596809001062,
+        0
+      ],
+      "images": [
+        {
+          "ms": 988.1000000014901,
+          "calls": 164,
+          "triangles": 1643625
+        },
+        {
+          "ms": 1121.6000000014901,
+          "calls": 164,
+          "triangles": 1663555
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "02-southeast-before.png": "a72f2823efa78d16a19d49c220ddab810db7df5d9b16649475de3cdc2c3ffc6b",
+        "02-southeast-after.png": "0f1e8802b64cbf1d5cef2f2dee8ebf358fff845178a8191e4df16d0e2cf0da02"
+      },
+      "bounds": [
+        115,
+        267,
+        1116,
+        846
+      ],
+      "note": "東南側能看到塔樓與兩翼屋面交接，前景角樓在畫面內。門廊頂已沒有綠色外皮。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "03-northeast": {
+      "pose": [
+        53,
+        19,
+        264,
+        0,
+        0,
+        27.11259680900106
+      ],
+      "camera": [
+        0.19935292340909888,
+        0.1130625895856904,
+        -0.15022320283475862,
+        0,
+        0.027112596809001063,
+        0
+      ],
+      "images": [
+        {
+          "ms": 831.1000000014901,
+          "calls": 160,
+          "triangles": 1643153
+        },
+        {
+          "ms": 983.4000000059605,
+          "calls": 160,
+          "triangles": 1663083
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "03-northeast-before.png": "b7cc18ff256951f9411c250599011df0a539212a456a045d0135c3799d589558",
+        "03-northeast-after.png": "8343662c8c215b01f0d83fb54a4f527da4a4da910855496f49d904fa260c8dcf"
+      },
+      "bounds": [
+        170,
+        256,
+        1184,
+        849
+      ],
+      "note": "從東北斜看，北側院牆和入口兩側小屋頂可辨。拉開鏡位後角樓完整。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "04-south": {
+      "pose": [
+        186,
+        23,
+        242,
+        0,
+        0,
+        24.11259680900106
+      ],
+      "camera": [
+        -0.023284987778355647,
+        0.11866952990340532,
+        0.22154186003539422,
+        0,
+        0.02411259680900106,
+        0
+      ],
+      "images": [
+        {
+          "ms": 1552.8999999985099,
+          "calls": 160,
+          "triangles": 1643153
+        },
+        {
+          "ms": 1342.1000000014901,
+          "calls": 160,
+          "triangles": 1663083
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "04-south-before.png": "b8c02fef821b0cc867ec69003bd7d59043fc6ff6a9e16a36f318e98c214038aa",
+        "04-south-after.png": "fa03573ed58e304d911fca079a226c445c542a676411eef4fbdd6be6132fac94"
+      },
+      "bounds": [
+        224,
+        182,
+        995,
+        810
+      ],
+      "note": "南翼長牆的水平分帶連續，鄰棟遮住部分底層，保留真實場景遮擋。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "05-southwest": {
+      "pose": [
+        235,
+        27,
+        257,
+        0,
+        0,
+        24.11259680900106
+      ],
+      "camera": [
+        -0.1875765426512787,
+        0.14078815524206456,
+        0.13134250915574058,
+        0,
+        0.02411259680900106,
+        0
+      ],
+      "images": [
+        {
+          "ms": 971.6000000014901,
+          "calls": 160,
+          "triangles": 1643153
+        },
+        {
+          "ms": 1092.7000000029802,
+          "calls": 160,
+          "triangles": 1663083
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "05-southwest-before.png": "7d0ba480c9b83ee27604ea23fcaa79f1d6e5f00ce0022ec4077692d36e682572",
+        "05-southwest-after.png": "f55a5c38a4e70f1835d40fbfe9aa4e9133de564d6d632e17f8119a55e46fd2d6"
+      },
+      "bounds": [
+        73,
+        156,
+        1077,
+        843
+      ],
+      "note": "西南角與兩庭院同時入鏡，遠側主塔可見。後方半圓附樓保留。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "06-west": {
+      "pose": [
+        276,
+        21,
+        265,
+        0,
+        0,
+        26.11259680900106
+      ],
+      "camera": [
+        -0.24604353643826032,
+        0.12108010343850562,
+        -0.025860217739405805,
+        0,
+        0.026112596809001062,
+        0
+      ],
+      "images": [
+        {
+          "ms": 756.8999999985099,
+          "calls": 160,
+          "triangles": 1643153
+        },
+        {
+          "ms": 839.2000000029802,
+          "calls": 160,
+          "triangles": 1663083
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "06-west-before.png": "2633a1c2bd9372afef155eac7c90dcabd91e77e62529ee44d6e814047e31edf7",
+        "06-west-after.png": "4f3390263e283d246a009d5b5507aaf02becd6eabc8862a4e5a9144a3ecf4b16"
+      },
+      "bounds": [
+        32,
+        180,
+        1047,
+        688
+      ],
+      "note": "西側正看主塔仍在後方，窗列延伸至兩側。西側附樓用途和材質未判讀。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "07-northwest": {
+      "pose": [
+        326,
+        32,
+        275,
+        0,
+        0,
+        23.11259680900106
+      ],
+      "camera": [
+        -0.13041118122245143,
+        0.16884039447313243,
+        -0.19334252713804825,
+        0,
+        0.023112596809001063,
+        0
+      ],
+      "images": [
+        {
+          "ms": 720.7000000029802,
+          "calls": 160,
+          "triangles": 1643153
+        },
+        {
+          "ms": 770.1000000014901,
+          "calls": 160,
+          "triangles": 1663083
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "07-northwest-before.png": "dad6d74066b1ee80db21b5397be543e2b885d5d1f2d40e6b24284361f93428bf",
+        "07-northwest-after.png": "9be49ff5d45b5f4be917da6b15ab6c5eb01d68c4e4eae727e944ac549452c394"
+      },
+      "bounds": [
+        83,
+        176,
+        991,
+        900
+      ],
+      "note": "西北角樓、中央連接翼和兩個院口可同時辨識，主體未截斷。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "08-north": {
+      "pose": [
+        6,
+        24,
+        263,
+        0,
+        0,
+        25.11259680900106
+      ],
+      "camera": [
+        0.025114265239694372,
+        0.1320843339379365,
+        -0.2389462724904664,
+        0,
+        0.02511259680900106,
+        0
+      ],
+      "images": [
+        {
+          "ms": 1141.8999999985099,
+          "calls": 159,
+          "triangles": 1643001
+        },
+        {
+          "ms": 1597.7000000029802,
+          "calls": 159,
+          "triangles": 1662931
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "08-north-before.png": "c9f70a38220a1bdeba27a8473eba2eb85d265a35b89efc8cfc59848116d77925",
+        "08-north-after.png": "7b9bd3074fd3fb83c382453dcc2eb13c092ab34f028ee4200db12a45a80ca192"
+      },
+      "bounds": [
+        254,
+        216,
+        1002,
+        886
+      ],
+      "note": "北翼兩端有圓形屋冠，前景矮屋保留，牆腳部分受遮。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "09-plan": {
+      "pose": [
+        96,
+        89,
+        232,
+        0,
+        0,
+        23.11259680900106
+      ],
+      "camera": [
+        0.004026777676268358,
+        0.25507726208528386,
+        0.00042323138824908337,
+        0,
+        0.023112596809001063,
+        0
+      ],
+      "images": [
+        {
+          "ms": 719.7999999970198,
+          "calls": 159,
+          "triangles": 1643001
+        },
+        {
+          "ms": 919,
+          "calls": 159,
+          "triangles": 1662931
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "09-plan-before.png": "0536553e9be27b2f83e29b95f58cb96e7aebc9bafb0529f1ef589ef1c3ffc31c",
+        "09-plan-after.png": "1cbeefae556bcc4a557c084847c33d954a763292f55e0adceb8a7f4a064cd93f"
+      },
+      "bounds": [
+        148,
+        126,
+        1142,
+        804
+      ],
+      "note": "正俯視兩個庭院皆開放，中央屋脊沒有封住庭院。屋脊線為推估。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "10-portico": {
+      "pose": [
+        122,
+        7,
+        72,
+        44,
+        -3,
+        16.11259680900106
+      ],
+      "camera": [
+        0.10460433494577033,
+        0.024887189534171676,
+        0.04086979150045931,
+        0.044000000000000004,
+        0.01611259680900106,
+        0.003
+      ],
+      "images": [
+        {
+          "ms": 1028.7999999970198,
+          "calls": 164,
+          "triangles": 1144977
+        },
+        {
+          "ms": 850.4000000059605,
+          "calls": 164,
+          "triangles": 1164907
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "10-portico-before.png": "e42e247f13e2d547071181166e198a459b05ed44c0301570ccac184107c27f9a",
+        "10-portico-after.png": "75295543f4743ed83322c86d367fb74ba8501fe55612f75ebc703bd80866f883"
+      },
+      "bounds": [
+        0,
+        0,
+        1200,
+        776
+      ],
+      "note": "前方三拱和側拱可透視，門廊上方斜面可見，已排除四片鐵皮。門廊用途仍待查圖。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "11-crown": {
+      "pose": [
+        65,
+        12,
+        93,
+        33,
+        -3,
+        44.11259680900106
+      ],
+      "camera": [
+        0.1154447592297126,
+        0.06344838405505268,
+        -0.03544462260355997,
+        0.033,
+        0.044112596809001065,
+        0.003
+      ],
+      "images": [
+        {
+          "ms": 1414.6000000014901,
+          "calls": 160,
+          "triangles": 1144505
+        },
+        {
+          "ms": 1146.5,
+          "calls": 160,
+          "triangles": 1164435
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "11-crown-before.png": "60113c4ee137e9a73f2833b3714fc58679a8e2f75d8015cabd0aabbc78b7f2c7",
+        "11-crown-after.png": "883fce72a86d0339d5ff32290f504af8b2c0a44ba1f4bec7f57adb0d4cdba920"
+      },
+      "bounds": [
+        0,
+        86,
+        1200,
+        900
+      ],
+      "note": "塔頂與旗面完整，近看能見三個長拱窗。未還原細部雕飾。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "12-corner": {
+      "pose": [
+        133,
+        17,
+        106,
+        35,
+        -50,
+        20.11259680900106
+      ],
+      "camera": [
+        0.10913608445385586,
+        0.05110399750961116,
+        0.11913301718039633,
+        0.035,
+        0.02011259680900106,
+        0.05
+      ],
+      "images": [
+        {
+          "ms": 943,
+          "calls": 164,
+          "triangles": 1144977
+        },
+        {
+          "ms": 1205.1000000014901,
+          "calls": 164,
+          "triangles": 1164907
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "12-corner-before.png": "7d50c2d485d22943972d2911bd21811958ec01c1fc83c7bbba1727898ca2d0c7",
+        "12-corner-after.png": "86d4a676c3408b00e476ea0d3206f3be35d40e0dd10949b32ed3ce9bde3e91cd"
+      },
+      "bounds": [
+        0,
+        0,
+        1200,
+        730
+      ],
+      "note": "東南角樓與兩翼交接可見。修正街屋零件重選後背景回復。鏡位刻意裁去上方塔頂。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "13-courts": {
+      "pose": [
+        112,
+        55,
+        258,
+        0,
+        0,
+        23.11259680900106
+      ],
+      "camera": [
+        0.13720718927531828,
+        0.23445382423556096,
+        0.05543530284035683,
+        0,
+        0.023112596809001063,
+        0
+      ],
+      "images": [
+        {
+          "ms": 1064.8999999985099,
+          "calls": 160,
+          "triangles": 1643153
+        },
+        {
+          "ms": 1135,
+          "calls": 160,
+          "triangles": 1663083
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "13-courts-before.png": "f4455f5d7ed6a091b4ef48da6f52fbe77671af057601908104b71149560d2e1f",
+        "13-courts-after.png": "f25b2cd3a094029fb4699b680b287302cf6d145979d2d9357fde8d1e52092b58"
+      },
+      "bounds": [
+        165,
+        159,
+        1136,
+        849
+      ],
+      "note": "兩庭院與主樓四角皆納入構圖，院中植栽可見。右側斜屋面不再貼著畫面邊。",
+      "beforeMatchesPriorSkinRun": true
+    },
+    "14-city": {
+      "pose": [
+        119,
+        30,
+        490,
+        0,
+        0,
+        20.11259680900106
+      ],
+      "camera": [
+        0.37114701366627917,
+        0.265112596809001,
+        0.20573014909488302,
+        0,
+        0.02011259680900106,
+        0
+      ],
+      "images": [
+        {
+          "ms": 892.2999999970198,
+          "calls": 161,
+          "triangles": 1047717
+        },
+        {
+          "ms": 972.5999999940395,
+          "calls": 161,
+          "triangles": 1068319
+        }
+      ],
+      "roofSkinExcluded": 4,
+      "files": {
+        "14-city-before.png": "29e73bb20e7feb499dcad70cfccf218eb4f42a9de4d05b5298397d910631c48b",
+        "14-city-after.png": "709772b11c54c49864f6c004171a77003c2cf6fbb827c1da30cf8f4d57e1eb9d"
+      },
+      "bounds": [
+        362,
+        327,
+        890,
+        613
+      ],
+      "note": "城區尺度仍可讀出塔、紅白兩翼和雙院。跨輪 Before 指紋有差異，同輪變動限於主體附近。",
+      "beforeMatchesPriorSkinRun": false
+    }
+  },
+  "visual": "reviewed-procedural",
+  "gallery": "work/evidence/office/index.html",
+  "next": "取得可衍生建模的立面圖，校核塔冠、角樓及門廊用途。"
+}

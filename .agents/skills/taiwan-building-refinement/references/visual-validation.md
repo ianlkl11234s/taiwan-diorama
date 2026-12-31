@@ -80,3 +80,10 @@ python "$R/report.py" --frames f098
 2. 查 RTIN 兩側三角形和牆周邊的格線交點，區分顯示偏差、實際網格離地與真實地形不確定性。報告額外抽樣誤差和退步數。地標按個案查主體與附屬部件、庭院、朝向、承接面和階梯位置。對準原輪廓不代表已驗證現況高度。
 3. 逐一打開 work/evidence/relief/框號/compare-*.jpg。近景受擋時查看 wall-索引 的原圖。核對是否穿地、落空、階梯出界、塔樓移到錯側、框緣被截或材質異常。以 report.py --frames 單一框號 --note 加上實際觀察。改動後重拍再記錄。
 4. 本輪完整集合為 compare.py 預設的 14 框及上述額外三框，全部複核後執行 report.py --publish-report 和 priority.py。這只產生本機檔案。重新取得最新圖資或改生成規則後需再審。使用其他區域時另定集合與進度路徑，避免誤覆本輪成果。
+
+## 總統府環景
+
+1. 只在 1 km 固定框使用 office/。先重讀 v7 主體、前方兩個 ID、相連屋頂加蓋、既有斜屋面和凱達格蘭大道。Worker 和 viewer 的陣列索引會改，依 ID 和 on 關係重找。任一輪廓、附著物、保護狀態或方向檢查失敗就停用該適配並記錄。
+2. 從 repo 根目錄執行 `python scripts/building-evidence/office/render_office.py --resume`，再執行 `python scripts/building-evidence/office/gallery.py`。打開 work/evidence/office/index.html。對照基準是 relief 已對位版本。不要把圖磚或舊版幾何當作實景照。
+3. 逐對看八方位、正俯視、門廊、塔冠、角樓、庭院與遠景。特別查拱門是否被不相關屋頂遮住、屋脊有無蓋住內庭、背立面和旗桿是否截斷。圖面有疑點先查實際附著物，不移除鄰棟來取景。
+4. 重新拍攝後以 capture.json 中每對原圖指紋與 docs/building-evidence/office-progress.json 比對，有變更需重新人工審圖。更新 OFFICE.md 和進度，記錄量測與推估的界線。這是單一地標研究，不能套至其他官署。

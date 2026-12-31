@@ -25,3 +25,7 @@
 
 - [流程與實測](RELIEF.md) 鎖定專案圖磚 de3def1d519e0abb，生成器 ec898c56530ec3c7，驗收程式指紋見 [結果](relief-results.json)。初版 9 框發現中點改善但 544 個重心退步，擴充檢查後全部重拍。
 - 共 12 個坡地框及 5 個地標框。目視與補拍 83 對。離線圖庫 work/evidence/relief/comparison.zip 已重讀 166 張 PNG。--resume 同一組 17 框回報 frames 0。未改正式模型或原有加蓋批准。30 項 Node 及 16 項 Python 測試通過。
+
+## 2027-01-01 臺北總統府
+
+[14 組環景複驗](OFFICE.md) 從 5646a3b 的總統府對位成果接續。三個來源 ID 與一個既有程序加蓋，沒有新測量或改寫正式批准。按 [逐對紀錄](office-progress.json) 固定程式、鏡位及截圖指紋。修正門廊、既有斜屋面和街屋外皮後重新審圖。已解開 work/evidence/office/office.zip，在隔離 HTTP 環境以 390、1280 px 寬度驗證 28 張可解碼及三種檢視切換。Cloud 瀏覽器限制直接開啟 file URL。

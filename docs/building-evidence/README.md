@@ -1,6 +1,8 @@
 # 臺灣街廓與建物實景校正
 
-最新一輪為 [坡地與特色建築](RELIEF.md)，含 [判讀與鏡位](relief-progress.jsonl)、[局部誤差](relief-results.json) 與 [全臺坡地警示排序](relief-priority.csv)。
+最新一輪為 [總統府 14 組環景](OFFICE.md) 和 [逐對驗收](office-progress.json)。
+
+[坡地與特色建築](RELIEF.md) 包含 [判讀與鏡位](relief-progress.jsonl)、[局部誤差](relief-results.json) 與 [全臺坡地警示排序](relief-priority.csv)。
 
 前一輪進度見 [完整場景複驗](SCENE.md)、[逐框判讀](scene-progress.jsonl)、[交疊診斷](scene-conflicts.json) 與 [切角比較](scene-bevel.json)。更早階段為 [逐框整合與建物層檢查](COHORT.md)。
 
