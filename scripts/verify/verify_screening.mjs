@@ -46,6 +46,7 @@ try{
  assert.equal(await mobile.locator('#gate a[href="../art/"]').evaluate(e=>e.href),url(''))
  assert.equal(await mobile.locator('#artEntrance').evaluate(e=>e.href),url(''))
  for(const entry of ['#editions','#gate']){
+  assert.equal(await mobile.locator(entry+' a[href="../building-review/"]').evaluate(e=>e.href),new URL('building-review/',root).href)
   assert.equal(await mobile.locator(entry+' a[href="../landmarks/"]').evaluate(e=>e.href),new URL('landmarks/',root).href)
  }
  await mobile.locator('#gate a[href="../landmarks/"]').click()
@@ -55,6 +56,14 @@ try{
  await mobile.locator('article button').click()
  await mobile.locator('article img').evaluate(img=>img.decode())
  assert((await mobile.locator('article img').getAttribute('src')).includes('-area.webp'))
+ await mobile.goto(new URL('web/',root).href,{waitUntil:'domcontentloaded'})
+ await mobile.locator('#gate a[href="../building-review/"]').click()
+ await mobile.waitForSelector('#stage[aria-busy="false"] #pair img')
+ await mobile.locator('.brand img').evaluate(img=>img.decode())
+ await mobile.locator('#views button').nth(2).click()
+ await mobile.waitForFunction(()=>location.hash.endsWith('/2')&&document.querySelector('#stage').getAttribute('aria-busy')==='false')
+ await mobile.locator('#modes button').nth(2).click()
+ assert.equal(await mobile.locator('#ratio').inputValue(),'0')
  assert.deepEqual(errors,[])
  console.log('PASS',url(''))
 }finally{await browser.close()}

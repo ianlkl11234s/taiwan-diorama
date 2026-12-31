@@ -41,10 +41,17 @@ function aim(index) {
   const [w,l,h] = row.size;
   const radius = Math.max(w*.84,l,h*1.12);
   const [delta,el,factor] = [[-24,24,2.15],[39,45,2.42],[154,29,2.25],[0,89,2.36],[32,34,4.4]][index];
-  const az = 180-row.angle+delta;
-  const dist = Math.max(index===4 ? 116 : 0, radius*factor) / 1000;
-  const target = [id==='redhouse' ? -.021 : 0,(base+h*.41)*.001,id==='redhouse'?-.006:0];
-  d.setCamera(az,el,dist,target);
+  const angles = {weather:[-33,-54,154,0,-46],hayashi:[38,-15,154,0,34],
+    beimen:[47,-52,154,0,43],redhouse:[-65,38,154,0,32]};
+  const az = 180-row.angle+(angles[id]?.[index] ?? delta);
+  let dist = Math.max(index===4 ? 116 : 0, radius*factor*(id==="chengen" && index===1 ? 1.15 : id==="hayashi" ? 1.26 : id==="rinan" ? 1.33 : 1.0)) / 1000;
+  const target = [id==='redhouse' ? -.034 : id==='rinan' ? .002 : 0,(base+h*.41)*.001,id==='redhouse'?-.009:id==='rinan'?-.003:0];
+  if(id==='redhouse' && index===0){
+    target[0]=target[2]=0;
+    dist=.063;
+  }
+  const tilt = id==='beimen' && index===0 ? 37 : id==='weather' && index===4 ? 43 : el;
+  d.setCamera(az,tilt,dist,target);
   // The viewer orbit control clamps very small subjects. Keep its target and
   // change only the camera distance for the synchronous capture.
   const {camera,THREE} = d._dbg();
@@ -52,7 +59,7 @@ function aim(index) {
   camera.position.sub(center).setLength(dist).add(center);
   camera.lookAt(center);
   camera.updateMatrixWorld();
-  return {az,el,dist,target};
+  return {az,el:tilt,dist,target};
 }
 
 async function main() {

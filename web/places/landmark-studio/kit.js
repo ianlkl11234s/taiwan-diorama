@@ -9,6 +9,11 @@ export function makeSite(row, build, loadMs=0) {
     const start = performance.now();
     const obj = site.create(options);
     obj.group.rotation.y = row.angle*Math.PI/180;
+    // Fit the entrance steps and projecting porches inside narrow street setbacks.
+    if (row.depthScale) obj.group.scale.z = row.depthScale;
+    if (row.widthScale) obj.group.scale.x = row.widthScale;
+    if (row.shiftX) obj.group.translateX(row.shiftX);
+    if (row.shiftZ) obj.group.translateZ(row.shiftZ);
     obj.group.userData.studio = {loadMs, buildMs:performance.now()-start};
     return obj;
   }};
@@ -58,9 +63,16 @@ export function arcade(s,n,w,y,z,r,h,c=cream) {
   s.box(c,0,y+h+1.25*r,z,w+.65,.3,.74);
 }
 
+// Keep both slopes facing upwards so shadow bias works on the far side too.
+export function roofPanel(s, color, ...points) {
+  const [a,b,c] = points;
+  const ny = (b[2]-a[2])*(c[0]-a[0]) - (b[0]-a[0])*(c[2]-a[2]);
+  return s.face(color,...(ny < 0 ? points.reverse() : points));
+}
+
 // Pitched, swept eaves. Return the ridge ends in towards the centre.
 export function hip(s,c,x,y,z,w,d,h,lift=0,cut=Math.min(w*.4,d*.38)) {
-  frame(s,0,0,0).roof(c,x,y,z,w,d,h,{hip:cut,sweep:lift,wall:cream});
+  frame({rod:s.rod,face:(...args)=>roofPanel(s,...args)},0,0,0).roof(c,x,y,z,w,d,h,{hip:cut,sweep:lift,wall:cream});
   const n=lift ? 6 : 1;
   for(const side of sides) {
     const e=t=>[x+w*(t-.5),y+lift*.45*Math.abs(2*t-1)**2.4,z+side*d/2];

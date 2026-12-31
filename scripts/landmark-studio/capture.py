@@ -7,6 +7,8 @@ sites = json.loads(Path('web/places/landmark-studio/sites.json').read_text())
 parser = argparse.ArgumentParser()
 parser.add_argument('ids', nargs='*')
 parser.add_argument('--cache',type=Path)
+parser.add_argument('--sources',action='store_true',help='Cache public assets using curl and local data/')
+parser.add_argument('--port',type=int,default=4391)
 parser.add_argument('--phase',choices=['before','after','both'], default='both')
 parser.add_argument('--resume',action='store_true')
 parser.add_argument('--output',type=Path,default=Path('work/landmark-studio'))
@@ -44,18 +46,30 @@ measure="""([index,theme,id])=>{
  }
  const {calls,triangles:sceneTriangles}=renderer.info.render;
  return {image,shot,meshes,triangles,timing,buildings:blds.length,calls,sceneTriangles,
-   geometries:renderer.info.memory.geometries,places:d.places(),samples};
+   geometries:renderer.info.memory.geometries,places:d.places(),transit:d.transit(),samples};
 }"""
 def capture(browser,key,phase):
     path=out/f'{key}-{phase}.json'
-    if args.resume and path.exists():return
+    if args.resume and path.exists():
+        checks=json.loads(path.read_text())
+        required=['A'] if phase=='before' else list('ABCDE')
+        if phase=='after' and key in ['ntm','makung','taichung']:required.extend(['white','jade'])
+        if all(k in checks and checks[k].get('transit') is not None and
+               (out/f'{key}-{phase}-{k}.png').exists() for k in required):return
     page=browser.new_page()
     errors=[]
     page.on('pageerror',lambda error:(print(str(error)),errors.append(str(error))))
     page.on('console',lambda m:print(m.location,m.text[:300]) if m.type=='error' or '精選地點' in m.text else None)
     page.add_init_script(seed)
+    if args.sources:
+        from sources import fetch
+        page.route('https://*.itsmigu.com/**',fetch)
     if args.cache:
         raw=(args.cache/f'{key}.json').read_text()
+        meta=json.loads(raw)['meta']
+        x,y=sites[key]['center']
+        if meta['center']!={'lon':x,'lat':y} or meta['size_m']!=800:
+            raise ValueError('Stale pack, rebuild '+key)
         page.add_init_script("""if(self===top)window.studioPack=JSON.parse(%s,(k,v)=>{
           if(v?.binary==null || typeof v.binary!=='string')return v;
           const b=Uint8Array.from(atob(v.binary),c=>c.charCodeAt(0)).buffer;
@@ -63,9 +77,12 @@ def capture(browser,key,phase):
         })"""%json.dumps(raw))
     start=time.monotonic()
     try:
-        url='http://127.0.0.1:4391/web/places/landmark-studio/?capture&id='+key
+        url=f'http://127.0.0.1:{args.port}/web/places/landmark-studio/?capture&id='+key
         page.goto(url+('&before' if phase=='before' else ''),wait_until='domcontentloaded')
-        page.wait_for_function('!!window.studio',polling=150,timeout=120000)
+        page.wait_for_function('!!window.studio',polling=150,timeout=240000)
+        # ready only covers the first render. Wait until optional rail and street
+        # objects are present on both sides of every pair before freezing a frame.
+        page.wait_for_function('!!studio.d.transit()',polling=100,timeout=90000)
         print('ready',key,time.monotonic()-start,flush=True)
         results={}
         views=[(0,None)] if phase=='before' else [(i,None) for i in range(5)]

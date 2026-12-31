@@ -2,7 +2,7 @@ import { lantern, steps } from './kit.js';
 import { white, cream, slate, stone, glass } from './palette.js';
 
 // The beam belongs to createCoastal. Keep its focal plane at H - 2.2.
-export function tower(s,h,r,foot,top,cap,bands,windows) {
+export function tower(s,h,r,foot,top,cap,bands,windows,shortEntry=false) {
   const deck=h-4.3;
   const radius=y=>r+(foot-r)*(1-y/deck);
   s.cyl(white,0,deck/2,0,r,deck,28,foot);
@@ -26,5 +26,5 @@ export function tower(s,h,r,foot,top,cap,bands,windows) {
   s.cyl(cap,0,h-1.32,0,top+.23,.25,20);
   s.cyl(cap,0,h-.85,0,top*.45,.78,20,top+.12);
   s.cyl(cap,0,h-.35,0,.14,.7,10,.35);
-  steps(s,1.9,foot+.34,.44,3,.27);
+  if (!shortEntry) steps(s,1.9,foot+.34,.44,3,.27);
 }

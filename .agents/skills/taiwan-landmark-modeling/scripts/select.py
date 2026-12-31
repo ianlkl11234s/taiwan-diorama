@@ -17,6 +17,10 @@ p.add_argument('--stage',choices=['candidate','researched','modeling','modeled',
 args=p.parse_args()
 rows=json.loads((root/'docs/landmark-studio/catalog.json').read_text())
 lookup={r['id']:r for r in rows}
+if args.near and not (118 <= args.near[0] <= 123 and 21 <= args.near[1] <= 27):
+    p.error('Use WGS84 longitude then latitude in Taiwan')
+if args.stage and not args.done:
+    p.error('Stage requires --done ID')
 if args.n<1 or (args.resume or args.done) and not args.batch:
     p.error('Use a positive limit and a named batch for checkpoint operations')
 if args.batch and not re.fullmatch('[a-zA-Z0-9_-]+',args.batch):
@@ -33,6 +37,7 @@ def match(r):
     if args.mode=='review':return r['modelVersion'] is not None
     if args.mode=='refine':return bool(r['existing'] or r['modelVersion'])
     if args.mode=='research':return True
+    if (root/'web/places/landmark-studio/models'/(r['id']+'.js')).exists():return False
     return not r['existing'] and not r['modelVersion'] and r['status'] in ('candidate','researched')
 
 if args.resume or args.done:
@@ -45,6 +50,8 @@ if args.resume or args.done:
 else:
     if args.batch and file.exists():p.error('Existing batch, use --resume')
     job={r['id']:r['status'] for r in sorted(filter(match,rows),key=key)[:args.n]}
+if not job and not args.resume:
+    p.error('No eligible candidates. Check names and mode, or research the site first.')
 if args.batch and (not args.resume or args.done):
     file.parent.mkdir(parents=True,exist_ok=True)
     tmp=file.with_suffix('.tmp')

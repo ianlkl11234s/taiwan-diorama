@@ -45,7 +45,7 @@ if (process.argv.includes('--patch')) {
   }
 } else {
   const server = await createServer({
-    server: { host: '127.0.0.1', port: 4391, strictPort: true, hmr: false },
+    server: { host: '127.0.0.1', port: Number(process.env.STUDIO_PORT || 4391), strictPort: true, hmr: false },
     plugins: [{name:'landmark-preview', enforce:'pre', transform(code, id) {
       const file = Object.keys(edits).find(p => id.endsWith('/'+p));
       if (file) code = adapt(file, code);
