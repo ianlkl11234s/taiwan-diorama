@@ -54,6 +54,8 @@ def verify(captures=False):
             images(WORK/'integration'/replay['revision']/'work/evidence/scene'/key,scene['images'])
 
     reviewed=set()
+    targets=set()
+    tags={}
     ids=set()
     count=0
     for source in sorted(DOC.glob('hills-*.jsonl')):
@@ -70,6 +72,8 @@ def verify(captures=False):
             proof=row['review']
             require(key not in reviewed and proof['note'].strip() and not row['landmark'],key)
             reviewed.add(key)
+            tags[key]=row['tag']
+            targets.update((key,w['id'],w['bid']) for w in row['walls'])
             require(row['terrain']['independent']['worse']==0,key)
             ids.update(w['id'] for w in row['walls'])
             shots={'top','angle','detail','far'}|{'wall-'+str(w['bid']) for w in row['walls']}
@@ -90,6 +94,24 @@ def verify(captures=False):
                 images(WORK/'terrain',row['elevation'])
         require(main==stats['images'] and extra==stats['additionalImages'],source)
         count+=main+extra
+    blocked=set()
+    for row in map(json.loads,(DOC/'wall-road-hold.jsonl').read_text().splitlines()):
+        key=(row['frame'],row['id'],row['bid'])
+        require(key in targets and key not in blocked and row['action']=='hold',key)
+        require(row['reason']=='unmatched' or (row['reason']=='centreline' and row['crossings']
+            and all(v['length_m']>0 for v in row['crossings'])),key)
+        blocked.add(key)
+    require(not {k for k,i,b in blocked}&{n[:4] for n in record['exhibit']},'Check published wall holds')
+    for key,check in json.loads((DOC/'guard-review.json').read_text()).items():
+        require(tags[key]==check['tag'] and check['note'].strip(),key)
+        require(sorted(check['guard'])==sorted([i,b] for k,i,b in blocked if k==key),key)
+        names={'top','angle','detail'}|{'wall-'+str(b) for i,b in check['guard']}
+        require(set(check['shots'])==names and set(check['images'])=={
+            name+'-'+side+'.png' for name in names for side in ('before','after')},key)
+        if captures:
+            require(digest(WORK/'relief'/key/'checkpoint.json')==check['parent'],key)
+            images(WORK/'guarded'/key,check['images'])
+    print(len(blocked),'wall trials withheld for road checks')
     print(len(reviewed),'frames',len(ids),'distinct wall IDs',count,'renders',sum(expected.values()),'roofs')
 
 

@@ -28,13 +28,13 @@ function hooks(){
     },
     transform(src,id){
       if(id.endsWith('/web/main.js')){
-        const a='const T_FETCHED =',b='let bldGeo = buildingGeometry';
-        src=swap(src,a,`import {bindApproved as bindRoofReview} from '../scripts/building-evidence/release/approved.js';
-const prepareRoofReview=genPack && bindRoofReview(meta,blds);
-`+a);
-        src=swap(src,b,`const roofReview=await prepareRoofReview?.(blds,feats,(x,y)=>!!placePlan?.covers(x,y));
-if(!roofReview) throw Error('Unverified roof scene');
-`+b);
+        // dev binds the approved ledger before settlements. Keep the verified
+        // result, but postpone its application until the visitor chooses it.
+        src=swap(src,'    for (const i of fit.indices) blds[i] = fit.buildings[i];','');
+        src=swap(src,'roofReview = { frame: fit.key, count: fit.indices.length };','roofReview = fit;');
+        const anchor='let bldGeo = buildingGeometry';
+        src=swap(src,anchor,`if(!roofReview) throw Error('Unverified roof scene');
+`+anchor);
         return src+'\n'+read('hook.js');
       }
       if(local && id.endsWith('/web/gen/sources.js')){

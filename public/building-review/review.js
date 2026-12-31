@@ -69,7 +69,10 @@ async function show(){
   split(46);
   el('title').textContent=item.name;
   el('count').textContent='0'+(index+1)+' / 0'+cases.length;
-  el('live').hidden=!roofs;
+  const touch=Math.min(screen.width,screen.height)<900 &&
+    (matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
+  el('live').hidden=!roofs || touch;
+  el('desktop').hidden=!roofs || !touch;
   if(roofs)el('live').href='live/#'+key;
   el('region').textContent=item.city;
   el('observation').textContent=item.notes[view];

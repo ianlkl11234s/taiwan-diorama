@@ -67,6 +67,7 @@ def inspect(browser,url,width):
     page.wait_for_function('location.hash==="#f335/1"')
     ready()
     assert not page.locator('#live').is_visible()
+    assert page.locator('aside.roofs a').count()==2
     assert not errors,errors
     page.close()
     print(width,'ok')
@@ -82,6 +83,13 @@ if __name__=='__main__':
                 browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
                 for width in [1366,390,320]:
                     inspect(browser,f'http://127.0.0.1:{server.server_port}/building-review/',width)
+                phone=browser.new_page(viewport=dict(width=390,height=800),is_mobile=True,has_touch=True)
+                phone.goto(f'http://127.0.0.1:{server.server_port}/building-review/#f126/2')
+                phone.wait_for_selector('#pair img')
+                assert not phone.locator('#live').is_visible()
+                assert phone.locator('#desktop').is_visible()==Path('dist/building-review/live/index.html').is_file()
+                phone.screenshot(path='work/evidence/exhibit/touch.png',full_page=True)
+                phone.close()
                 browser.close()
         finally:
             server.shutdown()
