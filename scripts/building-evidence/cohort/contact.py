@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageChops
-from capture import ROOT
+from capture import ROOT, WORK
 
 
 def sheet(rows,path,w=132):
@@ -47,7 +47,10 @@ if __name__=='__main__':
     p.add_argument('--rows',type=int,default=15)
     p.add_argument('--width',type=int,default=132)
     p.add_argument('--keys',nargs='+')
+    p.add_argument('--finish',action='store_true')
     args=p.parse_args()
+    if args.finish:
+        ROOT=WORK/'finish'
     rows=[r for r in collected() if not args.keys or '-'.join(r[:2]) in args.keys]
     print(len(rows))
     for i in range(0,len(rows),args.rows):

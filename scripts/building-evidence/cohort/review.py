@@ -8,7 +8,8 @@ from statistics import median
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from capture import ROOT, DOC, inputs, digest, valid, write
-from contact import sheet
+import contact
+from recheck import jobs as finish_jobs
 
 # Each position describes a different question. Never infer observations from
 # change counts. A fresh render can't inherit an old observation by index alone.
@@ -73,9 +74,9 @@ def compare(pairs,field,agg=sum):
     return [round(agg(pair[k][field] for pair in pairs),2) for k in range(2)]
 
 
-def report(package=False):
-    jobs=inputs()
-    entries=read(LEDGER) if LEDGER.exists() else read(DOC/'cohort-review.json')
+def report(package=False,finish=False):
+    jobs=finish_jobs() if finish else inputs()
+    entries=read(LEDGER) if LEDGER.exists() else read(DOC/f'{ROOT.name}-review.json')
     cases=[]
     progress=[]
     batches=[]
@@ -121,11 +122,14 @@ def report(package=False):
                 tally[v+'Zero']+=int(pixels[v]==0)
             results.append(dict(**active,status=status,pixels=pixels))
         # Previously reviewed neighbours also participated in the paired meshes.
-        prior=[e['original'] for e in cp['active'] if e['original'] not in cp['pending']]
+        prior=[] if finish else [e['original'] for e in cp['active'] if e['original'] not in cp['pending']]
         bundle=job[0]
         edits=[e for e in bundle['edits'] if e['index'] in accepted+prior]
         if edits:
-            overlays.append({**bundle,'edits':edits})
+            if finish:
+                overlays.append(dict(frame=frame,targets=[t for t in bundle['targets'] if t['original'] in accepted]))
+            else:
+                overlays.append({**bundle,'edits':edits})
         tally['prior']+=len(prior)
         tally['pitchSkips']+=len(cp['pitchSkips'])
         tally['images']+=len(cp['images'])
@@ -148,7 +152,7 @@ def report(package=False):
             z.writestr('observations.json',json.dumps(entries,ensure_ascii=False,indent=2))
             for i in range(0,len(cases),10):
                 path=ROOT/f'gallery-{i//10:02}.jpg'
-                sheet(cases[i:i+10],path,200)
+                contact.sheet(cases[i:i+10],path,200)
                 z.write(path,path.name)
 
 
@@ -158,8 +162,12 @@ if __name__=='__main__':
     parser.add_argument('--notes',nargs='+')
     parser.add_argument('--comments',type=json.loads,default={})
     parser.add_argument('--package',action='store_true')
+    parser.add_argument('--finish',action='store_true')
     args=parser.parse_args()
+    if args.finish:
+        ROOT=contact.ROOT=contact.WORK/'finish'
+        LEDGER=ROOT/'observations.json'
     if args.keys:
         observe(args.keys,args.notes,args.comments)
     else:
-        report(args.package)
+        report(args.package,args.finish)

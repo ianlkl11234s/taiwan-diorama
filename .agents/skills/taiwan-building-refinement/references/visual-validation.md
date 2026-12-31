@@ -16,3 +16,27 @@
 完成第二輪 QA 後執行 `python scripts/building-evidence/support/visual.py f005:4205 f023:2862 f292:1766 f359:1927 f217:1245 f009:1988`。索引僅適用此版。資料更新時先從 decisions.jsonl 找到同框、同 ID 及位置，核對來源後再選新索引。左側是第一輪 After，右側只改該筆。圖在 work/evidence/support/visual/框號-原索引/。先打開 sheet.jpg 再查原尺寸，檢查 74° 近俯視、45° 街廓與 32° 遠景，留意孔洞、底座懸空、遠景截邊及鄰棟遮蔽。用 checkpoint 與 perf 核對相機、掛接和指紋。失敗、沒有顯著差異、被覆寫或未目視都要獨立標記。
 
 以 `python scripts/building-evidence/support/profile.py f009:1988` 交換順序做同鏡頭獨立記憶體與幀時間試驗。執行 `python scripts/building-evidence/support/report_review.py --results`，檢查當次 measurements.json 的像素、checkpoint 和 capture，再用眼睛確認每對圖。support-review.json 僅記錄實際看過的畫面。舊版僅接受已審查的原 checkpoint 與原圖，不當作新版回歸。人工查核 results.json 後把結果保存到 docs/building-evidence/support-results.json。加 `--package` 會核對所有紀錄並輸出 work/evidence/support.zip。檢查 pitchSkips 與外部附屬圖層失敗紀錄，分別說明回退方式及無法驗收的框。
+
+## 跨框逐棟複核
+
+先完成 support 階段的 `screened.jsonl` 與原來的人工審查。確定 `support-review.json` 仍指向當時的 ID 與資料版本。新資料若有舊 ID 但拍攝指紋或資料不同，先封存舊審查，重建清單後再跑。下例從 repo 根目錄操作。隔離伺服器若已由 lab.mjs 啟動，可在兩個拍攝指令加 `--running`。一個工作目錄同時只用一組相同階段的拍攝程序。
+
+```sh
+C=scripts/building-evidence/cohort
+python "$C/capture.py" --frames f009,f017 --jobs 1 --resume
+python "$C/capture.py" --jobs 2 --resume
+python "$C/contact.py" --rows 10 --width 200
+python "$C/recheck.py" --resume
+python "$C/contact.py" --finish --rows 8 --width 210
+```
+
+1. 首次開啟 city viewer 等待 settled。每框載入真實 Worker 包、重新執行場景替換至 buildingGeometry 前、沿用 viewer 材質與日光。Before 是第一輪完成後，After 是本框存活且通過檢查的全部屋頂一起校正。此前已逐筆看過的鄰棟仍在合批，避免缺掉相鄰變化。每張為建物層 WebGL 畫面，沒有樹木、地表、街道與後製。看環境或遮蔽問題時另跑 support/visual.py 的完整場景，不用單層畫面主張地表正確。
+2. 逐列開啟 work/evidence/cohort/sheet-*.jpg。每組左前右後，依序是 82°、越界處 89.9° 特寫或俯視原圖裁切、45°、32°。靠邊時遠景有大幅留白。看不清就開框目錄內的 PNG，特別查屋頂孔洞、設備懸空、殘留窄牆、內凹被封、前景遮擋。不可依像素差代替判讀。finish 目錄的左右是裁切後及再收邊，須獨立複驗。
+3. 每看完一組，執行 `python "$C/review.py" --keys 框號-索引 --notes 三字紀錄`。可同時指定多個鍵和對應紀錄，順序必須一致。加 `--comments '{"框號-索引":"實際所見"}'` 補充。複驗在 review.py 加 `--finish`。第一字選「角、凹、邊、缺、尖、細、遮」，第二字選「見、微、遮、同」，第三字選「密、疏、界、同、遮」。依序為俯視或特寫變化、斜視可見度、遠景特徵。定義見 review.py 的 TOP、ANGLE、FAR。看不清和有疑慮的近照一律選「遮」並補充說明，暫緩套用。未拍或失配不填假紀錄。
+4. `observations.json` 每筆綁定輸入和影像指紋。新照片有變必須重看。所有框完備後跑下列核對。複驗未過的收邊不要加入 targets。確認沒有重新引入排除項後才將 results、progress、observations 摘要存入 docs/building-evidence/ 對應階段紀錄。原始拍攝、混合圖資、套用資料一律留在 work/。不要用篩選數或局部修正數當作正式採用數。
+
+```sh
+python "$C/review.py" --package
+python "$C/review.py" --finish --package
+node "$C/assemble.mjs"
+```
