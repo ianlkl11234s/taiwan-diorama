@@ -79,7 +79,7 @@ function change(id){
 btns.forEach(b=>b.onclick=()=>change(b.dataset.film))
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{playhead=Number(b.dataset.t);playing=true;v.currentTime=playhead;v.play().catch(()=>{})})
 const works=[
-['echo/evening','光的記憶','在台南的同一條街，試試時間切片與長短不同的餘光。',['互動光跡','echo/'],['一日切片','echo/?cut=24']],
+['echo/evening','光的記憶','拖開臺南中西區的街屋，再帶著同一分鐘的餘光去基隆港邊。',['互動光跡','echo/'],['一日切片','echo/?cut=24'],['基隆港邊','echo/?place=keelung']],
 ['sky/fire','雲過某處','從日月潭晨光、九份雨歇到淡水河口與晚燈。',['互動光景','sky/'],['薄暮','sky/#blue']],
 ['Estuary','河的另一個時辰','淡水、信義與高雄港的時間切片。',['互動展間','Somewhere-Time.html'],['影片','River-Time.mp4'],['下載','River-Time.mp4']],
 ['Vigil-still','留一個位置','在淡水的街巷之間，看人群聚集與散去。',['互動展間','Somewhere-Time.html#vigil'],['影片','Vigil.mp4'],['下載','Vigil.mp4']],

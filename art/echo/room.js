@@ -1,14 +1,24 @@
 import {setup} from './draw.js'
+import {initial,readMoment,momentQuery} from './moment.js'
 const $=selector=>document.querySelector(selector)
 const canvas=$('canvas'),hint=$('#hint'),gate=$('#gate'),line=$('#line'),clock=$('#clock'),play=$('#play'),hours=$('#hours')
-const initial={minute:1200,span:0,shutter:0,decay:1,reveal:.5}
-const state={...initial}
 const query=new URLSearchParams(location.search)
-const at=Number(query.get('at'))
-if(Number.isInteger(at)&&at>=240&&at<=1680)state.minute=at
-if(query.get('view')==='city')state.reveal=1
-if(query.get('view')==='light')state.reveal=0
-if(query.get('cut')==='24')Object.assign(state,{minute:960,span:1440,shutter:24,reveal:1})
+const state=readMoment(query)
+const port=query.get('place')==='keelung'
+const place=port?'keelung':'tainan'
+const name=port?'Keelung':'Tainan'
+const locations=[...document.querySelectorAll('nav a')]
+for(const link of locations){
+ if(link.dataset.place===place)link.setAttribute('aria-current','page')
+ else link.removeAttribute('aria-current')
+}
+if(port){
+ document.title='基隆港邊　｜　光的記憶'
+ $('#poster').src='keelung/evening.jpg'
+ $('#poster').alt='入夜後的基隆港邊，一半保留屋頂，一半只剩人群的光跡'
+ canvas.setAttribute('aria-label','基隆港邊的生成式光影')
+ $('#source').textContent='基隆取景自仁愛市場至港邊的街道，共 8,728 趟模擬行程。'
+}
 const pad=n=>String(n).padStart(2,'0')
 function time(n){
  const m=(Math.round(n)+1440)%1440
@@ -27,7 +37,10 @@ function show(){
  const {minute,reveal,span,shutter,decay}=state
  clock.value=minute
  const text=(minute>=1440?'翌日 ':'')+time(minute)
- $('output').textContent=text
+ $('output[for=clock]').textContent=text
+ for(const link of locations)link.href=momentQuery(state,link.dataset.place)
+ $('#address').hidden=true
+ $('#notice').textContent=''
  clock.setAttribute('aria-valuetext',text)
  gate.value=Math.round(reveal*1000)
  gate.setAttribute('aria-valuetext','建築 '+Math.round(reveal*100)+'%')
@@ -89,10 +102,25 @@ function connect(){
   }
  }
  $('#home').onclick=()=>{stop();Object.assign(state,initial);schedule()}
+ $('#share').onclick=async()=>{
+  stop()
+  state.minute=Math.round(state.minute)
+  if(frame){cancelAnimationFrame(frame);frame=0}
+  paint()
+  const url=new URL(momentQuery(state,place),location.href).href
+  try{
+   await navigator.clipboard.writeText(url)
+   $('#notice').textContent='已複製此刻的連結'
+  }catch{
+   const address=$('#address')
+   address.value=url;address.hidden=false;address.focus();address.select()
+   $('#notice').textContent='請複製下方網址'
+  }
+ }
  $('#save').onclick=e=>{
   stop();paint()
   const id=state.span?(state.shutter?'slices':'day'):'moment'
-  e.currentTarget.download='Tainan-'+id+'-'+time(state.minute).replace(':','')+'.jpg'
+  e.currentTarget.download=name+'-'+id+'-'+time(state.minute).replace(':','')+'.jpg'
   e.currentTarget.href=canvas.toDataURL('image/jpeg',.97)
  }
  document.addEventListener('visibilitychange',()=>{last=0})
@@ -100,7 +128,7 @@ function connect(){
 async function start(){
  try{
   canvas.addEventListener('webglcontextlost',fallback)
-  render=await setup(canvas)
+  render=await setup(canvas,port?'keelung/':'')
   if(failed)return
   connect()
   for(const el of [canvas,gate,$('#transport'),$('#controls')])el.hidden=false

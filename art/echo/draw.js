@@ -122,12 +122,12 @@ void main(){
  pixel=vec4(base+light*(1.-base*.9),1.);
 }`
 
-export async function setup(canvas){
+export async function setup(canvas,folder=''){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true})
  if(!gl||gl.getParameter(gl.MAX_TEXTURE_SIZE)<3840)throw Error('WebGL 2')
  const image=new Image()
- image.src='day.webp'
- const [info,bytes]=await Promise.all([fetch('day.json').then(r=>r.json()),fetch('paths.bin').then(r=>r.arrayBuffer()),image.decode()])
+ image.src=folder+'day.webp'
+ const [info,bytes]=await Promise.all([fetch(folder+'day.json').then(r=>r.json()),fetch(folder+'paths.bin').then(r=>r.arrayBuffer()),image.decode()])
  if((info.lines+info.stops)*16!==bytes.byteLength||image.width!==3840||image.height!==3600)throw Error('Incomplete edition')
  function program(v,f,names){
   const p=gl.createProgram()

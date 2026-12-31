@@ -1,7 +1,15 @@
 import {launchCloud} from '../art/cloud.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-const base=process.env.ECHO_URL||'http://127.0.0.1:4589/echo/'
+import {initial,momentQuery,readMoment} from '../../art/echo/moment.js'
+for(const minute of [240,1225,1440,1680])for(const reveal of [0,.5,.734,1])for(const decay of [.08,1,2.8]){
+ for(const [span,shutter] of [[0,0],[1440,24],[1440,0]]){
+  const state={minute,reveal,span,shutter,decay}
+  assert.deepEqual(readMoment(new URLSearchParams(momentQuery(state,'keelung'))),state)
+ }
+}
+assert.deepEqual(readMoment(new URLSearchParams('gate=-1&at=90000&cut=3&hold=1e9')),initial)
+const base=process.env.ECHO_URL||'http://127.0.0.1:4375/art/echo/'
 fs.mkdirSync('work/echo',{recursive:true})
 const browser=await launchCloud()
 try{
@@ -17,7 +25,12 @@ try{
     assert(await p.locator('#poster').isVisible())
     assert(await p.locator('#fallback').isVisible())
     assert(!(await p.locator('canvas').isVisible()))
+    await p.locator('[data-place=keelung]').click()
+    await p.waitForFunction(()=>document.querySelector('#poster').src.includes('keelung/')&&document.querySelector('#poster').naturalWidth===1280)
+    assert(await p.locator('#fallback').isVisible())
+    assert(!(await p.locator('canvas').isVisible()))
     console.log('fallback OK')
+    await p.close()
     continue
   }
   await p.waitForSelector('canvas')
@@ -59,6 +72,36 @@ try{
   const [file]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()])
   assert.equal(file.suggestedFilename(),'Tainan-moment-2000.jpg')
   await file.saveAs('work/echo/saved-'+w+'.jpg')
+  if(w===390){
+   // Exercise the manual fallback without touching the machine clipboard.
+   await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:null}))
+   await p.locator('#share').click()
+   const link=await p.locator('#address').inputValue()
+   assert.equal(new URL(link).searchParams.get('gate'),await gate.inputValue())
+   assert.equal(new URL(link).searchParams.get('at'),'1200')
+   await pick('memory','2.8')
+   await pick('slices','flow')
+   await p.locator('#clock').press('ArrowRight')
+   await p.waitForFunction(()=>document.querySelector('output').textContent==='16:01')
+   const before=await sample()
+   await p.locator('[data-place=keelung]').click()
+   await p.waitForSelector('canvas')
+   assert.equal(await p.locator('output').textContent(),'16:01')
+   assert.equal(await p.locator('#memory [aria-pressed=true]').getAttribute('value'),'2.8')
+   assert.equal(await p.locator('#slices [aria-pressed=true]').getAttribute('value'),'flow')
+   assert.notEqual(await sample(),before)
+   await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>{window.testLink=url}}}))
+   await p.locator('#share').click()
+   const harbour=await p.evaluate(()=>window.testLink)
+   assert.equal(new URL(harbour).searchParams.get('place'),'keelung')
+   await p.goto(harbour,{waitUntil:'domcontentloaded'})
+   await p.waitForSelector('canvas')
+   assert.equal(await p.locator('output').textContent(),'16:01')
+   await p.locator('[data-place=tainan]').click()
+   await p.waitForSelector('canvas')
+   assert.equal(await sample(),before)
+   console.log('shared view',harbour)
+  }
   assert.deepEqual(issues,[])
   console.log(w,{short,pure,long,cut,ribbon})
   await p.close()
