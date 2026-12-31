@@ -469,13 +469,13 @@ export function cityDetails({ points = [], pois = [], blds = [], roads = [], wat
   counts.signs = signs.counts.signs;
   group.userData.counts = counts;
   group.userData.sourceBuildings = Array.isArray(blds) ? blds.length : 0;
-  group.userData.updateNight = (night) => {
+  group.userData.updateNight = (night,signGain=1) => {
     access.updateNight(night);
-    signs.updateNight(night);
+    signs.updateNight(night*signGain);
     const intensity = Number(night)*1.25;
     for (const { material, emissive } of nightMaterials) {
       material.emissive.setHex(night ? emissive : 0x000000);
-      material.emissiveIntensity = intensity;
+      material.emissiveIntensity = intensity * (material===signLight ? signGain : 1);
     }
   };
   return { group, counts, views, clearings: access.clearings, planted: street.planted, update: (distance) => { street.update(distance); roofs.update(distance); signs.update(distance); } };

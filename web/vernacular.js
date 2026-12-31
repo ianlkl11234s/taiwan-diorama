@@ -262,7 +262,7 @@ const LIMIT = { cage: 5200, balcony: 2600, awning: 2400, board: 1600, cooler: 18
 const ROOF = new Set(['shed', 'canopy', 'stair']), SHEETED = new Set(['shed', 'canopy', 'skin']);
 // 中景的陰影圖一格約半公尺，鐵窗、招牌、冷氣與浪板外皮的影子畫不出來，只有這幾種還值得投影。
 const CASTS_FAR = new Set(['balcony', 'awning', 'shed', 'canopy', 'stair']);
-export function vernacularLayer(rows, { night = { value: 0 }, lowPower = false, simplify = () => true } = {}) {
+export function vernacularLayer(rows, { night = { value: 0 }, boardNight = night, lowPower = false, simplify = () => true } = {}) {
   const group = new THREE.Group(), grow = { value: 0 }, plain = { value: 0 }, paint = new THREE.Color(), parts = [];
   group.name = 'vernacular';
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
@@ -271,7 +271,7 @@ export function vernacularLayer(rows, { night = { value: 0 }, lowPower = false, 
     const cap = Math.min(list.length, Math.round(LIMIT[kind] * (lowPower ? 0.35 : 1))), material = new THREE.MeshStandardMaterial({ roughness: kind === 'cage' ? 0.5 : 0.82, metalness: 0 });
     const lit = kind === 'board' ? 1 : 0, roof = ROOF.has(kind);
     material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uGrow: grow, uPlain: plain, uPlainC: { value: paint }, uPartNight: night });
+      Object.assign(sh.uniforms, { uGrow: grow, uPlain: plain, uPlainC: { value: paint }, uPartNight: lit ? boardNight : night });
       sh.vertexShader = 'attribute float aTone; varying float vTone; varying float vPick; varying vec3 vRib; uniform float uGrow;\n' + sh.vertexShader
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed.${roof ? 'y' : 'z'} *= uGrow; vTone = aTone; vPick = fract(sin(dot(instanceMatrix[3].xz, vec2(1271.3, 3117.7))) * 4375.85); vRib = position * vec3(length(instanceMatrix[0].xyz), 1.0, length(instanceMatrix[2].xyz)) * 1000.0;`);
       sh.fragmentShader = 'varying float vTone; varying float vPick; varying vec3 vRib; uniform float uPlain, uPartNight; uniform vec3 uPlainC;\n' + sh.fragmentShader

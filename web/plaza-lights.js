@@ -17,7 +17,13 @@ export function localLamps(layer, project, half, clip) {
     const key = x + ',' + y;
     const h = Number(p.height_m);
     const level = h > 0 && h <= 5 ? 0 : h >= 8 || +p.n_lamps > 1 ? 2 : 1;
-    if (!points.has(key) || points.get(key)[2] < level) points.set(key,[x,y,level]);
+    // Optional extra fields for the lighting study. Preserve legacy triples
+    // when neither a valid mounting height nor LED wattage was published.
+    const height = h >= .4 && h <= 18 ? h : 0;
+    const led = String(p.led).toLowerCase()==='true' || /LED/i.test(p.lamp_type || '');
+    const watts = led && +p.power_w>0 && +p.power_w<=500 ? +p.power_w : 0;
+    if (!points.has(key) || points.get(key)[2] < level)
+      points.set(key,height || watts ? [x,y,level,height,watts] : [x,y,level]);
   }
   return [...points.values()];
 }

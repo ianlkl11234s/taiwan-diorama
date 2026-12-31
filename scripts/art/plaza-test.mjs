@@ -8,7 +8,7 @@ const data = new Map([
 ]);
 const clip = [[-20,-20],[60,-20],[60,20],[-20,20]];
 const lamps = localLamps(data,{fwd:(x,y)=>[x,y]},100,clip);
-assert.deepEqual(lamps,[[0,0,2],[5,1,1],[12,5,0]]);
+assert.deepEqual(lamps,[[0,0,2],[5,1,1],[12,5,0,4,0]]);
 const roads=[{c:'footway',pts:[[-70,0],[70,0]]}];
 const scene = {blds:[],pois:[],roads,landuse:[],inside:()=>true,dry:()=>true,blocked:()=>false,green:()=>false};
 assert.deepEqual(plazaLights(scene).fills,[]);

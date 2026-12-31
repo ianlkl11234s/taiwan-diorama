@@ -230,10 +230,10 @@ export async function makeTransit(ctx) {
   function moving() {
     return group.visible && ((rail.visible && (stock.moving || tracks.moving)) || (cars.group.visible && (cars.cars || streets.counts.signals)));
   }
-  function update(distance,night) {
+  function update(distance,night,signGain=1) {
     if(!group.visible) return;
     streets.update(distance,night);
-    details.group.userData.updateNight(night);
+    details.group.userData.updateNight(night,signGain);
     details.update?.(distance);
     details.group.visible=detailsOn && distance<2.1;
     for (const mesh of fine) mesh.visible=distance<3;

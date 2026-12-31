@@ -286,6 +286,7 @@ export function streetLightTexture(roads, half, W = 1536, pools = false, plan = 
         const side = bothSides ? (idx % 2 === 0 ? 1 : -1) : (rand() < 0.5 ? 1 : -1);
         const core = grads[Math.floor(rand() * (isMaj ? 4 : 2))];
         if (plan?.covered(x + side * nx * off, y + side * ny * off, 23)) { idx++; continue; }
+        plan?.fallback?.push([x + side * nx * off, y + side * ny * off, isMaj ? 2 : 1]);
         gR.fillStyle = core;
         gR.setTransform(1, 0, 0, 1, px(x + side * nx * off), py(y + side * ny * off));
         gR.fillRect(-dotR, -dotR, dotR * 2, dotR * 2);

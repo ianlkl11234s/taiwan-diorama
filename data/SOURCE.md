@@ -32,7 +32,7 @@
 | `v4/buildings_z14.pmtiles`（125.8 MB） | 臺中 114 官方建物圖（100% 保留）＋ Overture Maps `2026-11-18`（含馬祖／金門／澎湖／小琉球／綠島真實輪廓）＋ 臺北市建照套繪圖（`151936`）＋ 15 縣市免費官方門牌坐標（樓層校準、Voronoi 切分 GBA 糊塊、未覆蓋聚落沿路補棟）＋ GlobalBuildingAtlas 高度回填／補底 | 臺中／建照／門牌：政府資料開放授權條款第 1 版；Overture：ODbL／CC BY 4.0；GBA：**CC BY-NC 4.0（非商用）** |
 | `v1/osm_z14.pmtiles`（57 MB） | OpenStreetMap 臺灣全境道路、水體、綠地、鋪面、廟宇、`building:part`（含六大離島） | ODbL（© OpenStreetMap contributors） |
 | `v1/canopy_z14.pmtiles`（133 MB） | Meta × WRI Global Canopy Height Map v2（10 m 格，目前涵蓋臺灣本島） | CC BY 4.0 |
-| [county_streetlights_v1.pmtiles](https://data.itsmigu.com/site/civic_facilities/county_streetlights_v1.pmtiles) | [Mini Taiwan Pulse](https://github.com/ianlkl11234s/mini-taiwan-pulse) 彙整各縣市清冊。信義樣區為臺北市政府工務局公園路燈工程管理處[臺北市路燈位置分布圖](https://data.gov.tw/dataset/128270)。同址合併為一處，可能有多盞燈。未收錄處依路網推估，商業建物周邊與步道另以 POI 和 OSM 推估補光。亮度、燈具外形及開關時段皆為示意 | 政府資料開放授權條款第 1 版（路燈清冊）／ODbL（OSM） |
+| [county_streetlights_v1.pmtiles](https://data.itsmigu.com/site/civic_facilities/county_streetlights_v1.pmtiles) | [Mini Taiwan Pulse](https://github.com/ianlkl11234s/mini-taiwan-pulse) 彙整各縣市清冊。信義樣區為臺北市政府工務局公園路燈工程管理處[臺北市路燈位置分布圖](https://data.gov.tw/dataset/128270)。九份樣區為[新北市路燈清冊](https://data.gov.tw/dataset/123962)。同址合併為一處，可能有多盞燈。燈高及 LED 功率僅輔助推估光域，無實測色溫。未收錄處依路網推估，商業建物周邊與步道另以 POI 和 OSM 推估補光。亮度、燈具外形及開關時段皆為示意 | 政府資料開放授權條款第 1 版（路燈清冊）／ODbL（OSM） |
 | `v2/poi_z14.pmtiles`（4.66 MB） | 9 大類 POI（校園、醫療、寺廟、交通、公園、商業、超商、公部、警消；整合開放資料與 OSM） | 政府資料開放授權條款第 1 版 ／ ODbL |
 | `v2/rail_z14.pmtiles`（0.21 MB） | 全臺 38 條軌道光帶（高鐵、臺鐵、北捷、桃捷、中捷、高捷、淡海／安坑／高雄輕軌等） | ODbL ／ 政府開放資料 |
 | `v1/placenames.json`（2.6 MB） | 內政部地名資訊＋OSM 補齊（供搜尋定位） | 政府資料開放授權條款第 1 版 ／ ODbL |
