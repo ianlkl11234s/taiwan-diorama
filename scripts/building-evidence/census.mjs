@@ -26,7 +26,7 @@ for (let x=X(minLon); x<=X(maxLon); x++) for (let y=Y(maxLat); y<=Y(minLat); y++
     totals.bySource[src]=(totals.bySource[src]||0)+1;
     if(Math.min(...[a,b,c,d].flatMap(v=>[Math.abs(v),Math.abs(e-v)]))*m<.4) totals.edge04++;
     if(h>=19) totals.tall19++;
-    if(h>=30 && rings.reduce((s,r)=>s+polyArea([r]),0)*m*m<160) totals.needle30++;
+    if(h>=30 && src!=="ov_osm" && rings.reduce((s,r)=>s+polyArea([r]),0)*m*m<160) totals.needle30++;
   }
 }
 console.log(JSON.stringify(totals,null,2));

@@ -1,0 +1,4 @@
+interface:
+  display_name: "臺灣建物精修"
+  short_description: "核對臺灣建物資料、生成街廓及屋頂，逐框驗圖並保存進度"
+  default_prompt: "使用 $taiwan-building-refinement 查核指定地點，建立隔離候選並驗收三組前後畫面。"

@@ -17,8 +17,8 @@ window.__evidence = {
     const d = window.__diorama, gl=renderer.getContext();
     d.setFloat(false); d.setTraffic(false); d.setTime(.37,true);
     controls.autoRotate=false;
-    d.setCamera(az,el,distance*KS,[0,groundM(0,0)*.001+.05*KS,0]);
-    controls.update();
+    d.setCamera(az,el,distance*KS,[0,groundM(0,0)*.001+(distance>5?-.10:.05)*KS,0]);
+    controls.update(); await new Promise(r=>requestAnimationFrame(r));
     const info=renderer.info, sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
     renderMain(); sync();
     const frames=[];
@@ -32,7 +32,7 @@ window.__evidence = {
       }
       if(gl.isContextLost() || gl.getError()) throw Error('WebGL error');
       return {camera:d.camera(),frames,calls:info.render.calls,triangles:info.render.triangles,
-        geometries:info.memory.geometries,heap:performance.memory?.usedJSHeapSize,
+        gpuMB:gpuMemoryMB(),geometries:info.memory.geometries,heap:performance.memory?.usedJSHeapSize,
         image:canvas.toDataURL('image/png')};
     } finally {info.autoReset=true;}
   }

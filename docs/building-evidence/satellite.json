@@ -1,0 +1,167 @@
+[
+  {
+    "id": "dadaocheng",
+    "region": "臺北市大同區",
+    "sourceCount": 1733,
+    "eligible": 271,
+    "built": 270,
+    "crop": 0,
+    "tree": 1,
+    "urbanCells": 1146,
+    "emptyUrban": 2
+  },
+  {
+    "id": "wanhua",
+    "region": "臺北市萬華區",
+    "sourceCount": 1672,
+    "eligible": 300,
+    "built": 299,
+    "crop": 0,
+    "tree": 1,
+    "urbanCells": 1307,
+    "emptyUrban": 7
+  },
+  {
+    "id": "sanchong",
+    "region": "新北市三重區",
+    "sourceCount": 2143,
+    "eligible": 412,
+    "built": 412,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 1364,
+    "emptyUrban": 7
+  },
+  {
+    "id": "guishan",
+    "region": "桃園市龜山區",
+    "sourceCount": 1722,
+    "eligible": 316,
+    "built": 316,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 2113,
+    "emptyUrban": 20
+  },
+  {
+    "id": "hsinchu",
+    "region": "新竹市東區",
+    "sourceCount": 364,
+    "eligible": 100,
+    "built": 88,
+    "crop": 0,
+    "tree": 12,
+    "urbanCells": 1546,
+    "emptyUrban": 221
+  },
+  {
+    "id": "phase7",
+    "region": "臺中市西屯區",
+    "sourceCount": 905,
+    "eligible": 219,
+    "built": 217,
+    "crop": 0,
+    "tree": 2,
+    "urbanCells": 1938,
+    "emptyUrban": 163
+  },
+  {
+    "id": "lukang",
+    "region": "彰化縣鹿港鎮",
+    "sourceCount": 1684,
+    "eligible": 257,
+    "built": 257,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 1370,
+    "emptyUrban": 13
+  },
+  {
+    "id": "zhushan",
+    "region": "南投縣竹山鎮",
+    "sourceCount": 867,
+    "eligible": 308,
+    "built": 308,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 1380,
+    "emptyUrban": 5
+  },
+  {
+    "id": "chiayi",
+    "region": "嘉義市東區",
+    "sourceCount": 775,
+    "eligible": 290,
+    "built": 290,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 1392,
+    "emptyUrban": 11
+  },
+  {
+    "id": "chengkung",
+    "region": "臺南市東區",
+    "sourceCount": 714,
+    "eligible": 131,
+    "built": 127,
+    "crop": 0,
+    "tree": 4,
+    "urbanCells": 1170,
+    "emptyUrban": 55
+  },
+  {
+    "id": "qianzhen",
+    "region": "高雄市前鎮區",
+    "sourceCount": 225,
+    "eligible": 40,
+    "built": 38,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 798,
+    "emptyUrban": 225
+  },
+  {
+    "id": "sanxing",
+    "region": "宜蘭縣三星鄉",
+    "sourceCount": 36,
+    "eligible": 3,
+    "built": 2,
+    "crop": 1,
+    "tree": 0,
+    "urbanCells": 43,
+    "emptyUrban": 13
+  },
+  {
+    "id": "hold-hill",
+    "region": "新北市烏來區",
+    "sourceCount": 435,
+    "eligible": 44,
+    "built": 28,
+    "crop": 0,
+    "tree": 16,
+    "urbanCells": 168,
+    "emptyUrban": 1
+  },
+  {
+    "id": "hold-row",
+    "region": "雲林縣斗六市",
+    "sourceCount": 497,
+    "eligible": 237,
+    "built": 237,
+    "crop": 0,
+    "tree": 0,
+    "urbanCells": 1400,
+    "emptyUrban": 13
+  },
+  {
+    "id": "hold-factory",
+    "region": "彰化縣鹿港鎮",
+    "sourceCount": 86,
+    "eligible": 34,
+    "built": 23,
+    "crop": 1,
+    "tree": 0,
+    "urbanCells": 1178,
+    "emptyUrban": 502
+  }
+]

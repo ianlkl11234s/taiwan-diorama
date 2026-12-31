@@ -28,7 +28,7 @@ async function show(mode, type='') {
   frame.style.display='block';
   const previous=frame.contentDocument;
   frame.src='../viewer.html?gen=v&style=city&time=0.37&dof=off&lab=compose:0&variant='+mode+'&only='+encodeURIComponent(type);
-  await wait(()=>frame.contentDocument!==previous && frame.contentWindow?.__diorama?.ready);
+  await wait(()=>frame.contentDocument!==previous && frame.contentWindow?.__diorama?.settled);
   return frame.contentWindow.__evidence.summary();
 }
 async function select(mode){
