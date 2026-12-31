@@ -92,3 +92,28 @@ for path in sorted((root/'life').glob('*.png')):
 shutil.copyfile(Path(__file__).with_name('gallery.html'),root/'index.html')
 (root/'manifest.js').write_text('const book='+json.dumps(book,ensure_ascii=False)+';')
 print('Matched 108 views and camera positions,',len(book['blind']),'holdout frames and',len(book['extra'])+len(book['craft']),'studies')
+
+# A second, self-contained version can be saved as one file. No scripts, fonts or
+# images need to be fetched from another origin. The MP4s stay in the full ZIP.
+from base64 import b64encode
+from html import escape
+images={}
+def embed(path):
+    media='image/png' if path.endswith('.png') else 'image/jpeg'
+    images[path]='data:'+media+';base64,'+b64encode((root/path).read_bytes()).decode('ascii')
+for collection in ('craft','extra','blind','selected'):
+    for path,_ in book[collection]: embed(path)
+for place in book['places']:
+    for shot in place['shots']:
+        for stage in ('baseline','final'):
+            embed(f"{stage}/{place['id']}-{shot['i']}-{shot['j']}.jpg")
+page=(root/'index.html').read_text()
+start=page.index('<h2>城市循環</h2>')
+page=page[:start]+page[page.index('<h2>材料對照</h2>',start):]
+start=page.index("const src = 'videos/")
+page=page[:start]+page[page.index("\n    }\n    $('distance')",start):]
+page=page.replace('.src = path;', '.src = images[path];')
+data=(root/'manifest.js').read_text().replace('</','<\\/')+'const images='+json.dumps(images)+';'
+page=page.replace('<script src="manifest.js"></script>','<script>'+data+'</script>')
+page=page.replace('</footer>', '<details><summary>資料來源</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+escape(Path('data/SOURCE.md').read_text())+'</pre></details></footer>')
+(root/'SOMEWHERE-pictures.html').write_text(page)

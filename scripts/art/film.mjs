@@ -6,13 +6,22 @@ import { createHash } from 'node:crypto';
 // Sample the real WebGL scene. Frames are resumable per revision, size and step.
 export async function film(f, report, view, out) {
   const { id, date, width, revision, sun } = report;
-  const study = report.stage === 'horizon';
+  const study = report.stage !== 'film';
   const day = id === 'harbor';
   const step = Number(process.env.STEP || 1),
     count = day ? 1152 : 192;
   if (![1, 2, 3, 4, 6, 8, 12].includes(step)) throw RangeError('STEP must divide 24');
   const dir =
-    out + '/frames/' + (study ? 'horizon-' : '') + id + '-' + revision.slice(0, 8) + '-' + width + '-' + step;
+    out +
+    '/frames/' +
+    (study ? report.stage + '-' : '') +
+    id +
+    '-' +
+    revision.slice(0, 8) +
+    '-' +
+    width +
+    '-' +
+    step;
   fs.mkdirSync(dir, { recursive: true });
   fs.mkdirSync(out + '/videos', { recursive: true });
   const path = (n) => dir + '/' + String(n).padStart(4, '0') + '.jpg';
@@ -61,7 +70,7 @@ export async function film(f, report, view, out) {
       if (study) {
         const { lon, lat } = report.center;
         const el = solarAt(lon, lat, date, n * step * 1.25).altitude;
-        if (el < -1.8 || el > 5.2) return false;
+        if (report.stage === 'daylight' ? el < 20 : el < -1.8 || el > 5.2) return false;
       }
       return !sampled.has(n) || !fs.existsSync(path(n));
     });

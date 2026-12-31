@@ -66,6 +66,14 @@ try {
       d.setCityFrame(n);
       return { ...d.solar(), light: ray(), intensity: key.intensity };
     });
+    // An HDR/direct transition changes how low-contrast distant fog is mixed.
+    // Verify the same render target is retained even when noon has zero bloom.
+    const post = [0, 576, 1152].map((n) => {
+      d.setCityFrame(n);
+      d.renderSync();
+      return d.edges().samples;
+    });
+    check(post[0] !== null && post.every((v) => v === post[0]), 'solar HDR transition');
     $('time').value = 1439;
     $('time').dispatchEvent(new Event('input'));
     check(!$('dayFilm').checked && $('timeLabel').textContent === '23:59', 'scrub');
@@ -77,7 +85,7 @@ try {
     $('realSun').click();
     check($('time').max === '1', 'original');
     d.setSolar('2026-06-21', gold.minute);
-    return { gold, light, shot, now, samples };
+    return { gold, light, shot, now, samples, post };
   });
   assert.deepEqual(res.samples.slice(0, 6), res.samples.slice(6, 12));
   assert.deepEqual(res.samples[0], res.samples[12]);

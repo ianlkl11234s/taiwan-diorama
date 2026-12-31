@@ -140,7 +140,7 @@ for (const [id, lon, lat, size, az, y] of sites) {
       await p.close();
       continue;
     }
-    if (stage === 'film' || stage === 'horizon') {
+    if (['film', 'horizon', 'daylight'].includes(stage)) {
       await film(f, report, views[1], out);
       if (errors.length) throw Error(errors.join('\n'));
       await p.close();

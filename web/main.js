@@ -1256,7 +1256,10 @@ function renderMain(poster = false, ambient = false) {
   if (outdoor.value || backdrop.uTopK.value) { const near = aimBackdrop(camera, ...sunRad); backdrop.uGlow.value.copy(backGlow).multiplyScalar(near * near); }
   const useBloom = bloomStrength > 0.015;
   const photo = focusMode === 'lens';
-  if (focusMode === 'off' && !useBloom && !crowdMode) {
+  // 日照縮時跨越柔光門檻時，不能在 sRGB 和線性 HDR 之間切換霧色及混合。
+  // 只在放映期間保留既有合成目標，正午仍略過柔光擷取與模糊。
+  const solarFilm = filmOn.value && !lowPower && $('realSun').checked && ($('dayFilm').checked || movie?.active);
+  if (focusMode === 'off' && !useBloom && !crowdMode && !solarFilm) {
     if (rtScene && !poster) disposePostTargets();
     renderer.setRenderTarget(null);
     backSky.visible = backdrop.uTopK.value > 0;
