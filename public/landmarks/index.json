@@ -1,5 +1,125 @@
 [
   {
+    "id": "taichung",
+    "county": "臺中市",
+    "district": "中區",
+    "name": "臺中火車站ˍ舊站",
+    "lon": 120.685266,
+    "lat": 24.136915,
+    "feature": "紅磚站屋、三重山牆與鐘塔",
+    "english": "Old Taichung Station",
+    "detail": "中央挑高拱窗、淺色水平帶",
+    "kind": "車站"
+  },
+  {
+    "id": "theatre",
+    "county": "臺北市",
+    "district": "中正區",
+    "name": "國家戲劇院",
+    "lon": 121.5182033,
+    "lat": 25.0352844,
+    "feature": "橙瓦廡殿與深色臺基",
+    "english": "National Theater",
+    "detail": "一條正脊、四坡，重簷下雙層柱廊",
+    "kind": "表演藝術"
+  },
+  {
+    "id": "concert",
+    "county": "臺北市",
+    "district": "中正區",
+    "name": "國家音樂廳",
+    "lon": 121.519237,
+    "lat": 25.0370308,
+    "feature": "橙瓦歇山與對稱大階",
+    "english": "National Concert Hall",
+    "detail": "雙側山花、重簷、長柱廊",
+    "kind": "表演藝術"
+  },
+  {
+    "id": "palace",
+    "county": "臺北市",
+    "district": "士林區",
+    "name": "國立故宮博物院正館",
+    "lon": 121.5485527,
+    "lat": 25.102211,
+    "feature": "長翼、中央門樓與深綠屋頂",
+    "english": "National Palace Museum",
+    "detail": "中部疊簷，兩側連窗與凸出端樓",
+    "kind": "博物館"
+  },
+  {
+    "id": "makung",
+    "county": "澎湖縣",
+    "district": "馬公市",
+    "name": "開臺澎湖天后宮",
+    "lon": 119.5640299,
+    "lat": 23.5646952,
+    "feature": "狹長多進、燕尾與天井",
+    "english": "Penghu Tianhou Temple",
+    "detail": "三進依序抬升，橫脊雙翹",
+    "kind": "廟宇"
+  },
+  {
+    "id": "asia",
+    "county": "臺中市",
+    "district": "霧峰區",
+    "name": "亞洲大學附屬現代美術館",
+    "lon": 120.6881551,
+    "lat": 24.0470942,
+    "feature": "三角清水模疊板",
+    "english": "Asia Museum of Modern Art",
+    "detail": "三層錯位、退縮玻璃與斜柱",
+    "kind": "博物館"
+  },
+  {
+    "id": "cien",
+    "county": "南投縣",
+    "district": "魚池鄉",
+    "name": "慈恩塔",
+    "lon": 120.9208012,
+    "lat": 23.8419728,
+    "feature": "多角高塔與逐層縮小的金瓦簷",
+    "english": "Ci'en Pagoda",
+    "detail": "九重檐、朱柱、頂部塔剎",
+    "kind": "古蹟"
+  },
+  {
+    "id": "confucius",
+    "county": "臺南市",
+    "district": "中西區",
+    "name": "臺南孔子廟",
+    "lon": 120.2040871,
+    "lat": 22.9904796,
+    "feature": "大成殿、兩廡與院落",
+    "english": "Tainan Confucius Temple",
+    "detail": "重檐歇山、紅柱、前門橫脊",
+    "kind": "廟宇"
+  },
+  {
+    "id": "hsinchu",
+    "county": "新竹市",
+    "district": "東區",
+    "name": "新竹火車站",
+    "lon": 120.971641,
+    "lat": 24.801596,
+    "feature": "狹長翼、中央綠屋面與鐘塔",
+    "english": "Hsinchu Station",
+    "detail": "高門廊、連拱、鐘面與尖頂",
+    "kind": "車站"
+  },
+  {
+    "id": "chiayi",
+    "county": "嘉義市",
+    "district": "西區",
+    "name": "嘉義車站",
+    "lon": 120.4411964,
+    "lat": 23.4791567,
+    "feature": "長翼與抬高的平頂中央入口",
+    "english": "Chiayi Station",
+    "detail": "高窗、垂直壁柱及兩側帶窗",
+    "kind": "車站"
+  },
+  {
     "id": "chengen",
     "county": "臺北市",
     "district": "中正區",
@@ -7,6 +127,20 @@
     "lon": 121.5112232,
     "lat": 25.0477289,
     "feature": "磚紅城樓與石基，中央拱道",
+    "english": "Taipei North Gate",
+    "detail": "下層貫通，上層矩形窗與歇山瓦頂",
+    "kind": "古蹟"
+  },
+  {
+    "id": "gate",
+    "county": "新竹市",
+    "district": "東區",
+    "name": "迎曦門(東門城)",
+    "lon": 120.970256,
+    "lat": 24.804211,
+    "feature": "石基券門與朱色重檐樓",
+    "english": "Yingxi Gate",
+    "detail": "底層通行，上層柱廊和飛簷",
     "kind": "古蹟"
   },
   {
@@ -17,26 +151,8 @@
     "lon": 121.0762898,
     "lat": 25.0413097,
     "feature": "長錐狀白塔、紅磚基座",
-    "kind": "燈塔"
-  },
-  {
-    "id": "gate",
-    "county": "新竹市",
-    "district": "東區",
-    "name": "迎曦門(東門城)",
-    "lon": 120.970256,
-    "lat": 24.804211,
-    "feature": "石基券門與朱色重檐樓",
-    "kind": "古蹟"
-  },
-  {
-    "id": "eluanbi",
-    "county": "屏東縣",
-    "district": "恆春鎮",
-    "name": "鵝鑾鼻燈塔",
-    "lon": 120.8526589,
-    "lat": 21.9022361,
-    "feature": "白色圓塔、分層凸緣",
+    "english": "Baishajia Lighthouse",
+    "detail": "塔身收分、拱窗、燈室欄圈",
     "kind": "燈塔"
   },
   {
@@ -47,6 +163,20 @@
     "lon": 122.00141,
     "lat": 25.00786,
     "feature": "短白塔、方形門廊",
+    "english": "Sandiaojiao Lighthouse",
+    "detail": "直筒、外挑環廊、深色圓帽",
+    "kind": "燈塔"
+  },
+  {
+    "id": "eluanbi",
+    "county": "屏東縣",
+    "district": "恆春鎮",
+    "name": "鵝鑾鼻燈塔",
+    "lon": 120.8526589,
+    "lat": 21.9022361,
+    "feature": "白色圓塔、分層凸緣",
+    "english": "Eluanbi Lighthouse",
+    "detail": "塔身腰帶、凸出燈室平台及圓帽",
     "kind": "燈塔"
   }
 ]

@@ -10,7 +10,7 @@
 <main>
   <p class="label">TAIWAN　/　ARCHITECTURE</p>
   <h1>台灣地標圖鑑</h1>
-  <p class="intro">從城門的磚石、車站的山牆，到海角的燈室。選一座微縮模型，看它在街區裡的樣子。</p>
+  <p class="intro">從城門的磚石、車站的山牆，到海角的燈室。選一座地標，拖動分隔線比較建模前後，也能退一步看周圍街區。</p>
   <section>
     <label>尋找地標 <input type="search" placeholder="名稱或地區" autocomplete="off"></label>
     <select aria-label="建築類型"><option value="">所有類型</option></select>
@@ -20,9 +20,21 @@
   <template>
     <article>
       <div class="picture"><img width="480" height="360" loading="lazy" alt=""><button>看街區</button></div>
-      <p></p><h2></h2><div class="feature"></div><a>在地圖取景 ↗</a>
+      <p></p><h2></h2><div class="feature"></div><div class="actions"><button class="compare">比較前後</button><a>在地圖取景 ↗</a></div>
     </article>
   </template>
+  <dialog aria-labelledby="caption">
+    <form method="dialog"><h2 id="caption"></h2><button aria-label="關閉比較">關閉</button></form>
+    <div class="pair">
+      <img id="new" width="480" height="360" alt="工作室模型">
+      <img id="old" width="480" height="360" alt="原版街區">
+      <span>原版</span><span>工作室</span>
+      <i aria-hidden="true"></i>
+      <input type="range" min="0" max="100" value="50" aria-label="左右拖動比較，調整原版畫面比例">
+    </div>
+    <p></p>
+    <small>同一地點、同一鏡頭。畫面依據地圖與建築輪廓建模，比例為估算。</small>
+  </dialog>
   <footer>圖中為實驗版模型。連結會在現行地圖生成相同地點，地標版本可能不同。位置、比例與細節為示意。<br>
   非商業用途 · © OpenStreetMap contributors · 內政部 · Overture Maps · GlobalBuildingAtlas ·
   <a href="https://github.com/ianlkl11234s/taiwan-diorama/blob/main/data/SOURCE.md">資料與授權</a></footer>

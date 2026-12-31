@@ -1,5 +1,6 @@
 {
   "chengen": {
+    "onSitePercent": 100.0,
     "excluded": [
       965
     ],
@@ -9,6 +10,7 @@
     "baseM2": 112.36
   },
   "ntm": {
+    "onSitePercent": 97.5,
     "excluded": [
       578
     ],
@@ -18,6 +20,7 @@
     "baseM2": 1709.4
   },
   "theatre": {
+    "onSitePercent": 96.4,
     "excluded": [
       26
     ],
@@ -27,6 +30,7 @@
     "baseM2": 7151.71
   },
   "concert": {
+    "onSitePercent": 96.3,
     "excluded": [
       26
     ],
@@ -36,6 +40,7 @@
     "baseM2": 7151.71
   },
   "palace": {
+    "onSitePercent": 96.6,
     "excluded": [
       22
     ],
@@ -45,6 +50,7 @@
     "baseM2": 6238.26
   },
   "shihsan": {
+    "onSitePercent": 98.7,
     "excluded": [
       69
     ],
@@ -54,6 +60,7 @@
     "baseM2": 2167.68
   },
   "sandiao": {
+    "onSitePercent": 99.3,
     "excluded": [],
     "otherIntersectionsM2": [],
     "roadEnvelope": [],
@@ -61,6 +68,7 @@
     "baseM2": 21.94
   },
   "baisha": {
+    "onSitePercent": 89.1,
     "excluded": [
       96
     ],
@@ -70,6 +78,7 @@
     "baseM2": 42.12
   },
   "fragrant": {
+    "onSitePercent": 90.8,
     "excluded": [
       583
     ],
@@ -79,6 +88,7 @@
     "baseM2": 147.48
   },
   "rinan": {
+    "onSitePercent": 88.8,
     "excluded": [
       867,
       1591,
@@ -90,6 +100,7 @@
     "baseM2": 149.66
   },
   "asia": {
+    "onSitePercent": 99.0,
     "excluded": [
       167
     ],
@@ -99,6 +110,7 @@
     "baseM2": 1447.49
   },
   "cien": {
+    "onSitePercent": 69.8,
     "excluded": [
       0
     ],
@@ -108,6 +120,7 @@
     "baseM2": 95.77
   },
   "jiji": {
+    "onSitePercent": 94.3,
     "excluded": [
       392,
       508
@@ -118,6 +131,7 @@
     "baseM2": 256.27
   },
   "chiayi": {
+    "onSitePercent": 90.9,
     "excluded": [
       567
     ],
@@ -127,6 +141,7 @@
     "baseM2": 1063.84
   },
   "hayashi": {
+    "onSitePercent": 100.0,
     "excluded": [
       441
     ],
@@ -136,6 +151,7 @@
     "baseM2": 488.57
   },
   "weather": {
+    "onSitePercent": 98.3,
     "excluded": [
       301
     ],
@@ -145,6 +161,7 @@
     "baseM2": 254.0
   },
   "confucius": {
+    "onSitePercent": 100.0,
     "excluded": [
       1273,
       1446
@@ -155,6 +172,7 @@
     "baseM2": 1210.07
   },
   "pine": {
+    "onSitePercent": 90.7,
     "excluded": [
       90,
       91
@@ -165,6 +183,7 @@
     "baseM2": 634.65
   },
   "eluanbi": {
+    "onSitePercent": 94.9,
     "excluded": [
       124
     ],
@@ -174,6 +193,7 @@
     "baseM2": 35.86
   },
   "makung": {
+    "onSitePercent": 99.0,
     "excluded": [
       142,
       1025
@@ -184,6 +204,7 @@
     "baseM2": 388.68
   },
   "taichung": {
+    "onSitePercent": 100.0,
     "excluded": [
       1550,
       2105
@@ -194,6 +215,7 @@
     "baseM2": 791.34
   },
   "beimen": {
+    "onSitePercent": 93.9,
     "excluded": [
       404,
       533
@@ -204,6 +226,7 @@
     "baseM2": 220.86
   },
   "gate": {
+    "onSitePercent": 98.2,
     "excluded": [
       1192
     ],
@@ -213,6 +236,7 @@
     "baseM2": 76.8
   },
   "redhouse": {
+    "onSitePercent": 93.5,
     "excluded": [
       1246
     ],
@@ -222,6 +246,7 @@
     "baseM2": 1361.42
   },
   "hsinchu": {
+    "onSitePercent": 99.3,
     "excluded": [
       737
     ],

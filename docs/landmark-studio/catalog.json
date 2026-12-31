@@ -168,7 +168,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -207,7 +207,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/theatre-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。面向廣場，後台屋面與柱距待核",
+    "order": 3
   },
   {
     "id": "concert",
@@ -238,7 +239,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -277,7 +278,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/concert-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。與戲劇院相望，側面山花尺度推估",
+    "order": 4
   },
   {
     "id": "palace",
@@ -308,7 +310,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -347,7 +349,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/palace-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。僅正館，山坡接地與後棟高差待確認",
+    "order": 5
   },
   {
     "id": "shihsan",
@@ -737,7 +740,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -776,7 +779,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/asia-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。旋轉量推估，保留三角外緣",
+    "order": 11
   },
   {
     "id": "cien",
@@ -807,7 +811,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -846,7 +850,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/cien-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。地名點落在林中，改用正射中庭中心",
+    "order": 12
   },
   {
     "id": "jiji",
@@ -947,7 +952,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -986,7 +991,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/chiayi-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。屋頂局部疑施工，依站體外框",
+    "order": 20
   },
   {
     "id": "hayashi",
@@ -1157,7 +1163,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1197,7 +1203,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/confucius-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。內外兩層足跡同址，需保留院外建物",
+    "order": 13
   },
   {
     "id": "pine",
@@ -1374,7 +1381,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1418,7 +1425,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/makung-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。屋脊分段依正射，立面未確認",
+    "order": 8
   },
   {
     "id": "taichung",
@@ -1449,7 +1457,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1492,7 +1500,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/taichung-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。舊版正面朝軌道，翻向廣場並核對後方長棚",
+    "order": 0
   },
   {
     "id": "beimen",
@@ -1733,7 +1742,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1772,7 +1781,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/hsinchu-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。原正面朝軌道，改向站前",
+    "order": 19
   },
   {
     "id": "tw-001",
