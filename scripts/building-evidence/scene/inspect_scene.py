@@ -1,5 +1,6 @@
 """Bind explicit contact-sheet observations to the reviewed capture."""
 import argparse
+from pathlib import Path
 import hashlib
 import json
 import math
@@ -49,6 +50,19 @@ def verify(cp,folder,job=None):
     return hashlib.sha256(json.dumps(cp,sort_keys=True).encode()).hexdigest()
 
 
+def reverse(folder,tag):
+    path=folder/'checkpoint.json'
+    if not path.exists():
+        return None
+    cp=read(path)
+    names={'reverse-before.png','reverse-after.png'}
+    if (cp['tag']!=tag or cp['runner']!=digest(Path(__file__).with_name('reverse.py'))
+        or cp['images'].keys()!=names or any(digest(folder/n)!=cp['images'][n] for n in names)
+        or len(cp['pair']['images'])!=2 or len(cp['pair']['camera'])!=6):
+        raise ValueError('Stale supplementary comparison '+folder.name)
+    return digest(path)
+
+
 def observe(keys,blocks,roofs,comments,probes):
     if len(set(keys))!=len(keys) or len(keys)!=len(blocks) or len(keys)!=len(roofs):
         raise ValueError('One assessment per frame')
@@ -68,7 +82,10 @@ def observe(keys,blocks,roofs,comments,probes):
             raise ValueError('No approved roofs here '+key)
         if '疑' in block+near and not comments.get(key):
             raise ValueError('Explain concern '+key)
-        notes[key]=dict(stamp=stamp,block=block,roofs={str(a['original']):n for a,n in zip(cp['active'],near)},
+        extra=reverse(ROOT/'reverse'/key,cp['tag'])
+        if extra and not comments.get(key):
+            raise ValueError('Record supplemental observation '+key)
+        notes[key]=dict(stamp=stamp,extra=extra,block=block,roofs={str(a['original']):n for a,n in zip(cp['active'],near)},
                         comment=comments.get(key,''),probe=probes.get(key))
     write(NOTES,dict(sorted(notes.items())))
     print('Observed',len(notes))

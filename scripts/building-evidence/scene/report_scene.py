@@ -6,8 +6,9 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 from render import ROOT, HERE, inputs, read
 from bevel_review import summarize, DEST as BEVEL
+import orbit_review as orbit
 from wide import WIDE, LEDGER, widen
-from inspect_scene import NOTES, verify, NEAR, ANGLE, FAR
+from inspect_scene import NOTES, verify, reverse, NEAR, ANGLE, FAR
 
 LABELS={'angle':'45° 街廓','far':'34° 全景','reverse':'45° 反向',
         'trialTop':'暫緩試切 · 俯視','trialAngle':'暫緩試切 · 斜視','section':'遮蔽診斷 · 隱去鄰棟外殼'}
@@ -22,6 +23,14 @@ def package():
     if {p.parent.name for p in WIDE.glob('f*/checkpoint.json')}!=wide.keys() or wide.keys()-jobs.keys():
         raise ValueError('Unreviewed wide captures')
     bevel,beveled=summarize()
+    orbits=read(orbit.LEDGER) if orbit.LEDGER.is_file() else {}
+    if {p.parent.name for p in orbit.DEST.glob('f*-*/checkpoint.json')}!=orbits.keys():
+        raise ValueError('Unreviewed orbit')
+    for name,review in orbits.items():
+        stamp=orbit.inspect(name,jobs[name.split('-')[0]])
+        if stamp!={k:v for k,v in review.items() if k!='comment'} or not review['comment']:
+            raise ValueError('Revisit orbit '+name)
+    repaired=[]
     gallery=[]
     counts=Counter()
     progress=[]
@@ -82,6 +91,17 @@ def package():
         block=note['block']
         text='' if not row else ANGLE[block[0]]+' · '+FAR[block[1]]
         details=[dict(label=labels[l],file=l,changed=v['changed']) for l,v in shots.items()]
+        extra_folder=ROOT/'reverse'/k
+        extra=reverse(extra_folder,tag)
+        if extra!=note.get('extra'):
+            raise ValueError('Revisit reverse '+k)
+        if extra:
+            supplement=read(extra_folder/'checkpoint.json')
+            paths.append(extra_folder/'checkpoint.json')
+            paths.extend(extra_folder/n for n in supplement['images'])
+            details.append(dict(label='另拍 · 反向 45°',file='reverse',
+                changed=supplement['pair']['changed'],opposite=True))
+            counts.update(reverseImages=2)
         if k in wide:
             wide_folder=WIDE/k
             wide_cp=read(wide_folder/'checkpoint.json')
@@ -103,16 +123,35 @@ def package():
             for l,v in test['shots'].items():
                 label=LABELS.get(l,l.replace('-detail',' 特寫'))
                 details.append(dict(label='收邊複驗 · '+label,file=l,changed=v['changed'],bevel=True))
+        side={name:v for name,v in orbits.items() if name.startswith(k+'-')}
+        for name,review in side.items():
+            folder=orbit.DEST/name
+            capture=read(folder/'checkpoint.json')
+            paths.append(folder/'checkpoint.json')
+            paths.extend(folder/n for n in capture['images'])
+            text+=' · '+review['comment']
+            cover=review['cover']
+            if 'rings' in cover:
+                if cover.get('repaired',1)>1e-7 or not review['pixels']['seam']:
+                    raise ValueError('Unresolved repair '+name)
+                repaired.append(dict(key=name,tag=tag,blocking=cover['id'],rings=cover.pop('rings')))
+                counts.update(extraRepairs=1)
+            counts.update(orbitImages=len(capture['images']))
+            for l,v in capture['shots'].items():
+                details.append(dict(label=name+(' · 殘邊再驗 · ' if 'repaired' in cover else ' · ')+orbit.LABELS[l],file=l,changed=v['changed'],orbit=name))
         gallery.append(dict(key=k,site=site['title'],hosts=[a[1] for a in row]+([c['id']] if c else []),
             text=text+' '+note['comment'],probe=note['probe'],views=details))
         progress.append(dict(frame=k,title=site['title'],date=cp['date'],tag=tag,proof=note['stamp'],
             block=block,roofs=row,comment=note['comment'],probe=note['probe'] and note['probe']['status'],
-            wide=wide.get(k),images=len(cp['images']),skips=len(cp['pitchSkips']),
+            extra=extra,side=side,wide=wide.get(k),images=len(cp['images']),skips=len(cp['pitchSkips']),
             context={v:shots[v]['changed'] for v in ('angle','far','reverse') if v in shots}))
     def metrics(name,op=sum,rows=pairs):
         return [round(op(pair[i][name] for pair in rows),2) for i in (0,1)]
     counts.update(bevelAccepted=len(beveled),bevelTested=sum(len(v['proposed']) for v in bevel.values()))
-    summary=dict(version=next(iter(jobs.values()))[1]['current'],framesCaptured=len(jobs),counts=dict(counts),
+    context=[c['shots'][k]['images'] for c in approved for k in ('angle','far')]
+    summary=dict(contextPairMedianMs=metrics('ms',median,context),
+        totalImages=sum(counts[k] for k in ['images','wideImages','bevelImages','reverseImages','orbitImages']),
+        version=next(iter(jobs.values()))[1]['current'],framesCaptured=len(jobs),counts=dict(counts),
         observations=dict(observations),pairs=len(pairs),gpu=sorted({c['gpu'] for c in approved}),
         **{k:metrics(k,rows=[c['metrics'] for c in approved]) for k in ['vertices','bytes']},
         **{k:metrics(k) for k in ['calls','triangles']},
@@ -121,12 +160,14 @@ def package():
     print(json.dumps(summary,ensure_ascii=False,indent=2))
     for name,value in [('scene-results',summary),('scene-conflicts',conflicts),('scene-bevel',bevel)]:
         (ROOT/(name+'.json')).write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n')
-    for name,rows in [('scene-progress',progress),('secondary',secondary),('beveled',beveled)]:
+    for name,rows in [('scene-progress',progress),('secondary',secondary),('beveled',beveled),('repaired',repaired)]:
         tmp=ROOT/(name+'.tmp')
         tmp.write_text(''.join(json.dumps(r,ensure_ascii=False,separators=(',',':'))+'\n' for r in rows))
         tmp.replace(ROOT/(name+'.jsonl'))
     data=json.dumps(gallery,ensure_ascii=False).replace('<','\\u003c')
     (ROOT/'index.html').write_text((HERE/'gallery.html').read_text().replace('/*DATA*/[]',data))
+    if orbits:
+        paths.append(orbit.LEDGER)
     if wide:
         paths.append(LEDGER)
     paths.append(ROOT/'scene-bevel.json')

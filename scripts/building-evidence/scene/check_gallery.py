@@ -2,6 +2,7 @@
 import json
 import tempfile
 from pathlib import Path
+from urllib.parse import urlparse
 from zipfile import ZipFile
 from render import ROOT, session, sync_playwright, digest
 
@@ -24,7 +25,17 @@ def check():
             page=browser.new_page()
             errors=[]
             page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto((base/'index.html').as_uri())
+            # The managed browser disallows file: navigation. Serve only the
+            # extracted contents on an intercepted loopback origin, no network.
+            def serve(route):
+                url=urlparse(route.request.url)
+                path=(base/url.path.lstrip('/')).resolve()
+                if url.hostname=='127.0.0.1' and path.is_relative_to(base) and path.is_file():
+                    route.fulfill(path=path)
+                else:
+                    route.abort()
+            page.route('**/*',serve)
+            page.goto('http://127.0.0.1:4379/index.html')
             result=page.evaluate("""async()=>{
                 const urls=new Set();
                 for(const row of rows){

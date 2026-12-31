@@ -60,3 +60,5 @@ python "$S/contact.py" --frames f064,f103 --width 180
 - 全部完成後先確認續跑為 0，再執行 `python "$S/report_scene.py"`。逐框核對觀察指紋和截圖後才可封存。只提交 scene-results.json、scene-conflicts.json 和 scene-progress.jsonl 摘要及文件。完整幾何、驗收包、混合來源均留在工作區。未啟用正式入口。
 - 高差大的框若全景截到山稜或底座，使用 `python "$S/wide.py" --frames f098`，檢查 wide/f098/ 中的各對原圖後，再以同一指令加 `--note` 並寫下具體觀察。框號請換成實際案例。完成封存後以 `python "$S/check_gallery.py"` 驗證離線圖庫，這項測試不能取代目視。
 - 封存前另跑 `python "$S/bevel_pass.py"` 和 `python "$S/contact.py" --bevel`。這一組左側已含批准的屋面，右側只在尖端做額外試切。按 SCENE.md「切角試驗」逐筆輸入 bevel_review.py 的註記與選擇。不可僅依尖角條件批准，陰影加深或難以分辨時保留原版。三份資料依序為原批准、暫緩複驗、切角，後兩份均可獨立停用。
+- 已有正常斜視、尚無自動反向照且有遮擋時，另用 `python "$S/reverse.py" --frames f226` 補拍。核對 reverse/框號 下的兩張圖，再用 inspect_scene.py 重新記錄該框所有近照與 --comments，補拍影像也會併入離線封存。正在執行主批次時加 --running 沿用相同 viewer。
+- 越界位置上方疑有另一屋面時，用 `python "$S/orbit.py" --keys f384-5953 f103-10783 f232-2958`。依實際索引換鍵，檢視 orbit/框號-索引/ 內五對 PNG，用 orbit_review.py --notes 傳入以鍵對應實際觀察的 JSON。垂直射線只證明命中點的模型高差，需另查整個鄰棟投影交集，診斷照不可代替正常視圖。

@@ -1,0 +1,197 @@
+{
+  "f373": {
+    "stamp": "cf0e0d88c8f3c5bb03b88a595aac18efe59822a6cc52f994a952499a58b97a16",
+    "decisions": {
+      "9656": "keep"
+    },
+    "comment": "特寫同圖，停車區旁的短角無清楚改善。",
+    "tag": "b57b463a3450503f28d63b7606550a7040ddef7914f4f92faa5dcd8509004786",
+    "date": "2026-12-31",
+    "images": 10,
+    "pixels": {
+      "9656": 24,
+      "9656-detail": 0,
+      "angle": 1,
+      "reverse": 1,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 9656,
+        "id": 14005988016748,
+        "removed": 0.020615528127564176
+      }
+    ]
+  },
+  "f052": {
+    "stamp": "eb2268977420d73c415bf43d3f788361eae9994c70e476cb91386b2f446b1fc3",
+    "decisions": {
+      "7904": "bevel"
+    },
+    "comment": "左下薄角縮回，圓桶、巷道和街廓不變。",
+    "tag": "e5d18ef067811b7c8df8f2ad77e20b04f45128a1ba55bde697b72576badefc01",
+    "date": "2026-12-31",
+    "images": 6,
+    "pixels": {
+      "7904": 2652,
+      "angle": 45,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 7904,
+        "id": 14014180068995,
+        "removed": 0.07994886900269194
+      }
+    ]
+  },
+  "f137": {
+    "stamp": "b6ba1d61b25876a3cffff25fdca606c231145a6a69d9bb534dde24c0a60a5d64",
+    "decisions": {
+      "2750": "keep"
+    },
+    "comment": "細尖靠原輪廓，特寫差別極小，兩側斜視均難辨。",
+    "tag": "a03817dfef7f28150184f71c3fd8718238ec1dca78b9d3dfc0c1499da085ba89",
+    "date": "2026-12-31",
+    "images": 10,
+    "pixels": {
+      "2750": 3,
+      "2750-detail": 7,
+      "angle": 0,
+      "reverse": 0,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 2750,
+        "id": 14055129047664,
+        "removed": 0.012870252345237532
+      }
+    ]
+  },
+  "f167": {
+    "stamp": "dc213019615991949a65842b76c65d34e7aeb3c9953aea68c1377368221b72a0",
+    "decisions": {
+      "604": "bevel",
+      "640": "bevel"
+    },
+    "comment": "604 的短齒在特寫中略縮，640 橘色尖端改為平口，凹角和方桶保留。斜視及全景難辨。",
+    "tag": "12735aedb54e9bcb5473f6e9aa45cadc026a607a62a7b6ff7004b976196c9ac5",
+    "date": "2026-12-31",
+    "images": 12,
+    "pixels": {
+      "604": 13,
+      "604-detail": 59,
+      "640": 1361,
+      "angle": 0,
+      "reverse": 1,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 604,
+        "id": 14010102006424,
+        "removed": 0.01580837344590691
+      },
+      {
+        "original": 640,
+        "id": 14010102006367,
+        "removed": 0.35836311710227164
+      }
+    ]
+  },
+  "f205": {
+    "stamp": "b03342e160cbb6d0363ea28a236255232b4857b87a76bd0ffe74314a879c90fd",
+    "decisions": {
+      "1572": "keep"
+    },
+    "comment": "特寫見短階差，改善不明顯。",
+    "tag": "39e5bc9c194da5e5aa6c8f5f2e63928fa066cbee24930929fc2fa4f82f46156d",
+    "date": "2026-12-31",
+    "images": 10,
+    "pixels": {
+      "1572": 11,
+      "1572-detail": 117,
+      "angle": 1,
+      "reverse": 1,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 1572,
+        "id": 14014176004382,
+        "removed": 0.009924735235472326
+      }
+    ]
+  },
+  "f208": {
+    "stamp": "91f0f15c5550b2b16969d55cb51a612d86523383993c3b91a64dacda6d856fc1",
+    "decisions": {
+      "2431": "keep"
+    },
+    "comment": "斜邊縮回後暗線反而突出。",
+    "tag": "fd72ead13ab04cbb66978aa0cfba224a898342f2fd17486c50cfd10bc6f5ab56",
+    "date": "2026-12-31",
+    "images": 6,
+    "pixels": {
+      "2431": 105,
+      "angle": 5,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 2431,
+        "id": 14034652004042,
+        "removed": 0.1917396102071507
+      }
+    ]
+  },
+  "f288": {
+    "stamp": "2d2d57180d0b5a73b564580d362fe0ec0ce1ee501d956905d76dd2de87e57776",
+    "decisions": {
+      "1023": "keep"
+    },
+    "comment": "特寫僅牆頂線改變，斜拍與遠看無明顯差異。",
+    "tag": "a7331ee092ce5f139a34a5ad905cb4e30911bbf0218c4080b0a5518115fa8fe1",
+    "date": "2026-12-31",
+    "images": 10,
+    "pixels": {
+      "1023": 13,
+      "1023-detail": 106,
+      "angle": 0,
+      "reverse": 2,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 1023,
+        "id": 14014183012723,
+        "removed": 0.005475096197187668
+      }
+    ]
+  },
+  "f324": {
+    "stamp": "79afa3460d233079538dbd1a81a611a8ffffaf83f70d56106775a90ee5d5b55e",
+    "decisions": {
+      "79": "keep"
+    },
+    "comment": "林間小屋的接角極小，前後輪廓接近。",
+    "tag": "8779bf1f8ea0c05d503dcd6b7a24fc15704d73d989dddf56731bfd5acb34fef2",
+    "date": "2026-12-31",
+    "images": 10,
+    "pixels": {
+      "79": 6,
+      "79-detail": 94,
+      "angle": 0,
+      "reverse": 1,
+      "far": 0
+    },
+    "proposed": [
+      {
+        "original": 79,
+        "id": 14014177009179,
+        "removed": 0.008491825074543158
+      }
+    ]
+  }
+}
