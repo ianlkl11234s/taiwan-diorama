@@ -64,9 +64,11 @@ python tests/landmark-studio/gallery.py http://127.0.0.1:4394
 1. 用 `node scripts/landmark-studio/preview.mjs --patch` 對照 [最小補丁](integration.patch)。正常開發伺服器完全不套用。隔離伺服器只在記憶體插入 places/index.js、places/spatial.js、places-adapter.js 的鉤子。正式接入前由 A 與 B 審核，不得直接把測試版帶入正式地圖。補丁只辨識 viewer 的 `studio=all` 或單一 ID，無參數保持原版。若決定預設開啟，另設明確的回退選項。
 2. registry 只先載入站點資料。planPlaces 排除取景框外模型，依 ID 匯入單一模型。生成完成後才執行 replaceFootprints。精修沿用既有 ID。站點資料中的 outlines 為東、南公尺，原點為 WGS84 的 center。angle、shift 與 scale 只用於模型。給 B 的 [GeoJSON](exclusions.geojson) 是經、緯度，按 ID 分組，與原建物重疊比例大於 0.48 才排除，禁止再次旋轉或清空外接框。三貂角僅有估計範圍，現有包未移除建物。
 3. [地面報告](geo-report.json) 的 excluded 數字是該版 pack 索引，不是跨版本的建物 ID。將底部任一頂點低於 1.8 m 的三角形投影，對照鄰棟、水域多邊形、道路中心線及半路寬緩衝。排除步道、自行車道、階梯及田間小徑。忽略鄰棟 0.01 m² 以下碎片。onSitePercent 是基座投影落在輪廓內的比例，屋前階梯與塔座可略超出。它不代表建築測量精度。樹木、路面高度、屋簷與高架仍要逐鏡檢視。
-4. integration.py 在真實瀏覽器測試兩廳院雙棟、林百貨與測候所和孔廟三棟，確認鏡頭裁切、動態載入、無意外排除、水面格網標高與道路輸入不變。白沙岬、鵝鑾鼻、三貂角與航港局點位相差約 30、146、68 m，均匹配一座 beacon。鵝鑾鼻距離 150 m 門檻很近，未來若改定位須複查。正式夜景光束仍須與 A 共同驗收。
+4. integration.py 在真實瀏覽器測試兩廳院雙棟、林百貨與測候所和孔廟三棟，確認鏡頭裁切、動態載入、無意外排除、水面格網標高與道路輸入不變。白沙岬、鵝鑾鼻、三貂角與專案海岸燈塔點位相差約 30、146、68 m，均匹配一座 beacon。鵝鑾鼻距離 150 m 門檻很近，未來若改定位須複查。正式夜景光束仍須與 A 共同驗收。
 
 ## 本輪再驗
+
+[政府資料來源覆核](SOURCES.md) 發現上游海岸圖層標示的資料集編號指向大專校院名錄。需由海岸圖層維護者追溯原始快照。三座燈塔的匹配測試只針對現有專案點位。
 
 二次核對來源為 73 筆地名、110 筆 POI 與 5 筆原站點。重跑用 verify-sources.mjs，必要時傳入兩個現成檔案路徑（placenames.json、poi_z14.pmtiles）。POI 為點時查一公尺內同名點，為面時查面內或邊界五公尺內。研究資料的 sourcePoint 與修正後的塔心或建築中心分開。此測試驗證點面一致性，不能證明營運現況。
 

@@ -68,7 +68,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/chengen-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。地名點在路上，改用屋體，拱洞朝向依道路推定",
-    "order": 1
+    "order": 1,
+    "followUpDatasets": [
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "ntm",
@@ -139,7 +145,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/ntm-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。北側正面，圓頂高度與鼓座比例待側照",
-    "order": 6
+    "order": 6,
+    "followUpDatasets": [
+      {
+        "title": "博物館",
+        "url": "https://data.gov.tw/dataset/6242"
+      }
+    ]
   },
   {
     "id": "theatre",
@@ -352,7 +364,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/palace-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。僅正館，山坡接地與後棟高差待確認",
-    "order": 5
+    "order": 5,
+    "followUpDatasets": [
+      {
+        "title": "博物館",
+        "url": "https://data.gov.tw/dataset/6242"
+      }
+    ]
   },
   {
     "id": "shihsan",
@@ -423,7 +441,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/shihsan-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。倒錐傾斜與坡度缺側照",
-    "order": 10
+    "order": 10,
+    "followUpDatasets": [
+      {
+        "title": "博物館",
+        "url": "https://data.gov.tw/dataset/6242"
+      }
+    ]
   },
   {
     "id": "sandiao",
@@ -475,8 +499,7 @@
       "evidence": [
         "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
         "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/19/224508/439821",
-        "web/gen/coastal-sites.json#lighthouses",
-        "https://data.gov.tw/dataset/6091"
+        "web/gen/coastal-sites.json#lighthouses"
       ],
       "verifiedDimensions": null,
       "navigationPoint": [
@@ -491,7 +514,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/sandiao-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。v7 缺塔身，依正射判位，門向未定",
-    "order": 18
+    "order": 18,
+    "followUpDatasets": [
+      {
+        "title": "燈塔燈質表",
+        "url": "https://data.gov.tw/dataset/28142"
+      },
+      {
+        "title": "台灣燈塔",
+        "url": "https://data.gov.tw/dataset/38866"
+      }
+    ]
   },
   {
     "id": "baisha",
@@ -552,8 +585,7 @@
       "evidence": [
         "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
         "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/19/224455/438474",
-        "web/gen/coastal-sites.json#lighthouses",
-        "https://data.gov.tw/dataset/6091"
+        "web/gen/coastal-sites.json#lighthouses"
       ],
       "verifiedDimensions": null,
       "navigationPoint": [
@@ -568,7 +600,24 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/baisha-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。原地名點偏西南，門向待確認",
-    "order": 2
+    "order": 2,
+    "governmentRecord": {
+      "url": "https://data.gov.tw/dataset/174419",
+      "title": "桃園市市定古蹟觀音白沙岬燈塔修復及再利用工程(第1期)工作報告書",
+      "agency": "交通部航港局",
+      "license": "政府資料開放授權條款-第1版",
+      "scope": "政府資料開放平臺目錄的名稱與修復計畫摘要。未取得報告內文，不作尺寸或照片依據。"
+    },
+    "followUpDatasets": [
+      {
+        "title": "燈塔燈質表",
+        "url": "https://data.gov.tw/dataset/28142"
+      },
+      {
+        "title": "台灣燈塔",
+        "url": "https://data.gov.tw/dataset/38866"
+      }
+    ]
   },
   {
     "id": "fragrant",
@@ -642,7 +691,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/fragrant-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。正面朝西，待查屋脊高",
-    "order": 22
+    "order": 22,
+    "followUpDatasets": [
+      {
+        "title": "新竹市古蹟一覽表",
+        "url": "https://data.gov.tw/dataset/67578"
+      },
+      {
+        "title": "臺鐵車站基本資料集",
+        "url": "https://data.gov.tw/dataset/33425"
+      }
+    ]
   },
   {
     "id": "rinan",
@@ -716,7 +775,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/rinan-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。v7 雙層重疊面需一起排除",
-    "order": 24
+    "order": 24,
+    "followUpDatasets": [
+      {
+        "title": "臺鐵車站基本資料集",
+        "url": "https://data.gov.tw/dataset/33425"
+      }
+    ]
   },
   {
     "id": "asia",
@@ -787,7 +852,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/asia-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。旋轉量推估，保留三角外緣",
-    "order": 11
+    "order": 11,
+    "followUpDatasets": [
+      {
+        "title": "博物館",
+        "url": "https://data.gov.tw/dataset/6242"
+      }
+    ]
   },
   {
     "id": "cien",
@@ -929,7 +1000,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/jiji-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。取歷史站房外觀，施工狀態待核",
-    "order": 23
+    "order": 23,
+    "followUpDatasets": [
+      {
+        "title": "臺鐵車站基本資料集",
+        "url": "https://data.gov.tw/dataset/33425"
+      }
+    ]
   },
   {
     "id": "chiayi",
@@ -1000,7 +1077,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/chiayi-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。屋頂局部疑施工，依站體外框",
-    "order": 20
+    "order": 20,
+    "followUpDatasets": [
+      {
+        "title": "臺鐵車站基本資料集",
+        "url": "https://data.gov.tw/dataset/33425"
+      }
+    ]
   },
   {
     "id": "hayashi",
@@ -1071,7 +1154,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/hayashi-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。圓角朝路口，女兒牆與塔屋位置推估",
-    "order": 7
+    "order": 7,
+    "followUpDatasets": [
+      {
+        "title": "臺南市古蹟資料",
+        "url": "https://data.gov.tw/dataset/7544"
+      },
+      {
+        "title": "臺南市歷史建築清冊",
+        "url": "https://data.gov.tw/dataset/139627"
+      }
+    ]
   },
   {
     "id": "weather",
@@ -1142,7 +1235,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/weather-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。只做胡椒管主體，塔高待查",
-    "order": 15
+    "order": 15,
+    "followUpDatasets": [
+      {
+        "title": "臺南市古蹟資料",
+        "url": "https://data.gov.tw/dataset/7544"
+      },
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "confucius",
@@ -1214,7 +1317,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/confucius-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。內外兩層足跡同址，需保留院外建物",
-    "order": 13
+    "order": 13,
+    "followUpDatasets": [
+      {
+        "title": "臺南市古蹟資料",
+        "url": "https://data.gov.tw/dataset/7544"
+      },
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "pine",
@@ -1285,7 +1398,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/pine-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。v7 高度疑含樹冠，依雙層估高",
-    "order": 14
+    "order": 14,
+    "followUpDatasets": [
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      },
+      {
+        "title": "文資局歷史建築",
+        "url": "https://data.gov.tw/dataset/6965"
+      }
+    ]
   },
   {
     "id": "eluanbi",
@@ -1346,8 +1469,7 @@
       "evidence": [
         "https://data.itsmigu.com/diorama/v7/buildings_z14.pmtiles",
         "https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/19/229440/438148",
-        "web/gen/coastal-sites.json#lighthouses",
-        "https://data.gov.tw/dataset/6091"
+        "web/gen/coastal-sites.json#lighthouses"
       ],
       "verifiedDimensions": null,
       "navigationPoint": [
@@ -1362,7 +1484,24 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/eluanbi-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。地名點落在草地，改依園內圓形外框",
-    "order": 17
+    "order": 17,
+    "governmentRecord": {
+      "url": "https://data.gov.tw/dataset/174425",
+      "title": "屏東縣歷史建築鵝鑾鼻燈塔修復及再利用工程(第1期)工作報告書",
+      "agency": "交通部航港局",
+      "license": "政府資料開放授權條款-第1版",
+      "scope": "政府資料開放平臺目錄的名稱與修復計畫摘要。未取得報告內文，不作尺寸或照片依據。"
+    },
+    "followUpDatasets": [
+      {
+        "title": "燈塔燈質表",
+        "url": "https://data.gov.tw/dataset/28142"
+      },
+      {
+        "title": "台灣燈塔",
+        "url": "https://data.gov.tw/dataset/38866"
+      }
+    ]
   },
   {
     "id": "makung",
@@ -1438,7 +1577,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/makung-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。屋脊分段依正射，立面未確認",
-    "order": 8
+    "order": 8,
+    "followUpDatasets": [
+      {
+        "title": "澎湖縣國定古蹟目錄",
+        "url": "https://data.gov.tw/dataset/157002"
+      },
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "taichung",
@@ -1513,7 +1662,13 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/taichung-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。舊版正面朝軌道，翻向廣場並核對後方長棚",
-    "order": 0
+    "order": 0,
+    "followUpDatasets": [
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "beimen",
@@ -1584,7 +1739,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/beimen-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。屋脊沿軌道，木色與雨庇比例待核",
-    "order": 21
+    "order": 21,
+    "followUpDatasets": [
+      {
+        "title": "林鐵處_林鐵車站基本資料",
+        "url": "https://data.gov.tw/dataset/136446"
+      },
+      {
+        "title": "文資局歷史建築",
+        "url": "https://data.gov.tw/dataset/6965"
+      }
+    ]
   },
   {
     "id": "gate",
@@ -1655,7 +1820,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/gate-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。舊版拱向南北，調為東西向",
-    "order": 16
+    "order": 16,
+    "followUpDatasets": [
+      {
+        "title": "新竹市古蹟一覽表",
+        "url": "https://data.gov.tw/dataset/67578"
+      },
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "redhouse",
@@ -1726,7 +1901,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/redhouse-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。原十字翼太近主樓，按輪廓拉長",
-    "order": 9
+    "order": 9,
+    "followUpDatasets": [
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      },
+      {
+        "title": "文資局歷史建築",
+        "url": "https://data.gov.tw/dataset/6965"
+      }
+    ]
   },
   {
     "id": "hsinchu",
@@ -1797,7 +1982,17 @@
     "updated": "2026-12-31",
     "images": "work/landmark-studio/hsinchu-{before-A,after-[A-E]}.png",
     "issues": "通過五視角檢查，待外觀與量測覆核。原正面朝軌道，改向站前",
-    "order": 19
+    "order": 19,
+    "followUpDatasets": [
+      {
+        "title": "新竹市古蹟一覽表",
+        "url": "https://data.gov.tw/dataset/67578"
+      },
+      {
+        "title": "文資局古蹟",
+        "url": "https://data.gov.tw/dataset/6246"
+      }
+    ]
   },
   {
     "id": "tw-001",
@@ -2637,7 +2832,17 @@
         121.536583,
         25.298222
       ]
-    }
+    },
+    "followUpDatasets": [
+      {
+        "title": "燈塔燈質表",
+        "url": "https://data.gov.tw/dataset/28142"
+      },
+      {
+        "title": "台灣燈塔",
+        "url": "https://data.gov.tw/dataset/38866"
+      }
+    ]
   },
   {
     "id": "tw-022",
@@ -6875,7 +7080,24 @@
         121.466472,
         22.676278
       ]
-    }
+    },
+    "governmentRecord": {
+      "url": "https://data.gov.tw/dataset/174427",
+      "title": "臺東縣歷史建築綠島燈塔修復及再利用工程(第1期)工作報告書",
+      "agency": "交通部航港局",
+      "license": "政府資料開放授權條款-第1版",
+      "scope": "政府資料開放平臺目錄的名稱與修復計畫摘要。未取得報告內文，不作尺寸或照片依據。"
+    },
+    "followUpDatasets": [
+      {
+        "title": "燈塔燈質表",
+        "url": "https://data.gov.tw/dataset/28142"
+      },
+      {
+        "title": "台灣燈塔",
+        "url": "https://data.gov.tw/dataset/38866"
+      }
+    ]
   },
   {
     "id": "tw-137",
@@ -6918,7 +7140,17 @@
         121.503028,
         22.080917
       ]
-    }
+    },
+    "followUpDatasets": [
+      {
+        "title": "燈塔燈質表",
+        "url": "https://data.gov.tw/dataset/28142"
+      },
+      {
+        "title": "台灣燈塔",
+        "url": "https://data.gov.tw/dataset/38866"
+      }
+    ]
   },
   {
     "id": "tw-138",
