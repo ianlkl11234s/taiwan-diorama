@@ -59,6 +59,9 @@ f208,feature-1461098644,1,關西老街,service,4.353,259,14034652001483,same-cla
 f208,feature-1889188528,1,關西老街,residential,3.057,892,14034652001929,same-class,hold
 f208,feature-2007716140,1,關西老街,living_street,2.536,246,14034652001528,same-class,hold
 f228,feature-596955862,1,霧峰林家,service,1.393,115,14014181007831,same-class,hold
+f232,feature-2819934352,1,葫洲站,secondary,3.702,1756,14055129042596,same-class,hold
+f232,feature-634061774,1,葫洲站,service,4.429,1694,14055129037974,same-class,hold
+f232,feature-634062278,1,葫洲站,service,2.53,2106,14055129036562,same-class,hold
 f250,feature-414861076,1,臺北小城站,residential,4.245,1167,14051034011687,same-class,hold
 f250,feature-414861082,1,臺北小城站,residential,4.923,1167,14051034011687,same-class,hold
 f282,feature-847337558,1,雙城站,tertiary,3.636,1226,14051034002901,same-class,hold
@@ -67,6 +70,7 @@ f290,feature-1381807770,1,牡丹老街,service,7.656,270,14067417002273,same-cla
 f290,feature-1381809092,1,牡丹老街,service,5.248,265,14067417002381,same-class,hold
 f290,feature-1381809096,1,牡丹老街,service,0.4,293,14067417002360,same-class,hold
 f290,feature-539811918,1,牡丹老街,service,5.319,232,14067417002089,same-class,hold
+f293,feature-2463687336,1,峨眉彌勒大道大自然文化世界,service,5.355,103,14026462007511,same-class,hold
 f308,feature-468753264,1,山佳站,service,4.942,256,14046938011870,same-class,hold
 f308,feature-468753268,1,山佳站,service,8.365,548,14046938011285,same-class,hold
 f314,feature-1919364706,1,清水老街,residential,2.819,8400,14005987108799,same-class,hold

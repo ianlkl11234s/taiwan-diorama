@@ -1,0 +1,6 @@
+frame,tile_feature_or_building,count,place,road_kind,max_sample_depth_m,frame_indices,building_ids,comparison,action
+f103,feature-2930493216,2,大甲鎮瀾宮,tertiary,4.109,5970 5971,14010082029741 14010082029771,same-class,hold
+f103,feature-969495088,2,大甲鎮瀾宮,service,5.139,5264 6267,14010082037808 14010082037901,same-class,hold
+f205,feature-2080313824,1,通霄神社,service,2.313,1101,14014176003247,same-class,hold
+f205,feature-2081781600,1,通霄神社,service,3.502,376,14014176004488,same-class,hold
+f288,feature-981421078,1,草屯光慧文教館,service,3.467,827,14014183012356,same-class,hold
