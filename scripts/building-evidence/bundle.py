@@ -10,6 +10,7 @@ def package():
     reviews=read(DOC/'visual-review.json')
     assert summary['qa']['frames']+len(summary['partial'])==summary['frames']
     assert len(summary['qaVersions'])==1
+    assert summary['verifiedInReplay']==summary['qa']['overlays']
     data,gen,quality=summary['qaVersions'][0]
     expected={'all':[f[0] for f in frames],'factory':['guishan','hsinchu'],'arcade':['lukang']}
     with ZipFile(WORK/'webgl.zip','w',ZIP_DEFLATED,compresslevel=2) as z:
@@ -35,8 +36,9 @@ def package():
             z.write(path,path.name)
     with ZipFile(WORK/'evidence.zip','w',ZIP_DEFLATED) as z:
         for name in ['candidates.jsonl','corrections.jsonl','tiles.json','research.json','references.json',
-                     'known.json','seams.json','seams.jsonl','census.json','integration.json']:
+                     'known.json','seams.json','seams.jsonl','census.json','integration.json','roundtrip.json','heap.json']:
             z.write(WORK/name,name)
+        for p in (WORK/'replay').glob('*.json'): z.write(p,p.relative_to(WORK))
         for p in (WORK/'report').glob('*'): z.write(p,p.relative_to(WORK))
         for p in (WORK/'runs').glob('*/*/*.json'):
             if p.name in ['checkpoint.json','issues.json','overlay.json','audit.json','raw.json']:

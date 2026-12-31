@@ -1,5 +1,5 @@
 """Generate a review index. Never set the original backlog's completion flag."""
-import csv, json, statistics
+import csv, hashlib, json, statistics
 from collections import Counter
 from sources import WORK, ROOT, digest
 
@@ -30,7 +30,6 @@ def inventory():
                       status=Counter(r['status'] for r in queue.values()),existing=aggregates)
 
 def capture_id(folder):
-    import hashlib
     names=[folder/(v+'-'+m+'.png') for v in ('top','angle','far') for m in ('before','after')]
     return hashlib.sha256(''.join(digest(p) for p in names).encode()).hexdigest()
 
@@ -132,14 +131,22 @@ def report():
                             calls=v['calls'],triangles=v['triangles'],geometries=v['geometries'],gpuMiB=v['gpuMB']['total'],
                             heapMiB=round(v['heap']/1048576,1),frameMs=round(statistics.median(v['frames']),1),
                             changedPct=delta.get(view,{}).get('above12')))
+            replay=WORK/'replay'/(key+'.json')
+            verified=0
+            if replay.exists() and edits and (WORK/'replay/roundtrip.js').exists():
+                tag=hashlib.sha256((digest(WORK/'replay/roundtrip.js')+digest(cp)+digest(folder/'overlay.json')).encode()).hexdigest()
+                record=read(replay)
+                if record['tag']==tag and not record['residual']:
+                    verified=record['applied']
             rows.append(dict(id=key,title=s['title'],region=s['region'],bbox=s['bbox'],center=[s['lon'],s['lat']],size=s['size_m'],
-                             batch=s['batch'],lastCheck=d['date'],data=d['data'],generator=d['generator'],quality=d.get('quality'),audit=d['audit'],partial=d.get('partial'),
-                             confirmed=conf['confirmed'],overlay=len(edits),probable=conf['probable'],unknown=conf['unknown'],
+                             batch=s['batch'],originalStatus=queue.get(key,{}).get('status'),lastCheck=d['date'],data=d['data'],generator=d['generator'],quality=d.get('quality'),audit=d['audit'],partial=d.get('partial'),
+                             confirmed=conf['confirmed'],overlay=len(edits),verifiedInReplay=verified,remainingConfirmed=conf['confirmed']-verified,probable=conf['probable'],unknown=conf['unknown'],
                              fixedInPreview=actions['void']+actions['roof-fit'],procedural=sum(actions.values())-actions['void']-actions['roof-fit'],
                              types=types,renderChanges=actions,visual=status,results=str(folder.relative_to(ROOT)),
                              next='acquire terrain and independent footprints' if d.get('partial') else 'review '+','.join(k for k,_ in types.most_common(3)) if issues else 'check independent footprints'))
     summary=dict(**base,qa=total,partial=partial,qaVersions=sorted(versions,key=str),
                  preview12ProceduralHosts=len(proceduralHosts),preview12CorrectedHosts=len(confirmedHosts),issueTypes=checks,confidence=confidence,patches=patches,uniquePatchHosts=len(ids),preview12=changes)
+    summary['verifiedInReplay']=sum(r['verifiedInReplay'] for r in rows if r['batch'])
     print(json.dumps(summary,ensure_ascii=False,indent=2))
     dump(root/'summary.json',summary)
     dump(root/'benchmark.json',{label:benchmark(perf,{t[0] for t in group})

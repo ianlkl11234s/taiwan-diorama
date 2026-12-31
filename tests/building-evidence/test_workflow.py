@@ -69,3 +69,27 @@ class Workflow(TestCase):
             self.assertTrue((skill/ref).is_file(),ref)
         self.assertGreaterEqual(len(list((skill/'references').glob('*.md'))),6)
         self.assertTrue((ROOT/'scripts/building-evidence/run.py').is_file())
+
+    def test_published_ledger_consistency(self):
+        docs=ROOT/'docs/building-evidence'
+        summary=json.loads((docs/'summary.json').read_text())
+        ledger=[json.loads(row) for row in (docs/'progress.jsonl').read_text().splitlines()]
+        queue=[row for row in ledger if row['batch']]
+        self.assertEqual(len(set(row['id'] for row in queue)),summary['frames'])
+        self.assertEqual(sum(row['audit'] for row in queue),summary['qa']['frames'])
+        for level in ['probable','unknown','confirmed']:
+            self.assertEqual(sum(row[level] for row in queue),summary['confidence'][level])
+        self.assertEqual(sum(row['verifiedInReplay'] for row in queue),summary['verifiedInReplay'])
+        self.assertEqual(sum(row['overlay'] for row in queue),summary['qa']['overlays'])
+        self.assertTrue(all(row['verifiedInReplay']<=row['overlay']<=row['confirmed'] for row in queue))
+        official=json.loads((docs/'tc114.json').read_text())
+        self.assertEqual(sum(len(b['edits']) for b in official['frames']),summary['patches']['void'])
+        reviews=json.loads((docs/'visual-review.json').read_text())
+        for r in ledger:
+            if r['visual']!='reviewed': continue
+            review=reviews[r['id']]
+            self.assertEqual(review['data'],r['data'])
+            self.assertEqual(review['generator'],r['generator'])
+            self.assertEqual(review['site']['bbox'],r['bbox'])
+            self.assertTrue(all(review[k] for k in ('top','angle','far','notes')))
+            self.assertRegex(review['capture'],r'^[0-9a-f]{64}$')

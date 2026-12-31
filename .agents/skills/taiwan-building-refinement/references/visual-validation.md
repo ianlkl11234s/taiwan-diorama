@@ -7,4 +7,6 @@
 5. 將人工結果寫至 docs/building-evidence/visual-review.json，鍵為框 ID，值包括 generator、data、三視角觀察與狀態。僅在同版同框下複用。無對應審圖檔視為只拍未驗。另三框保留到規則固定再測，不用結果反向硬編碼。
 
 6. 用 report.py 取得 work/evidence/report/review-index.json 的 site、data、generator、capture。實際看完該六張圖才可抄入 visual-review.json 對應鍵，填 top、angle、far、notes、date 和 status。capture 是依序串接三對 PNG SHA-256 再雜湊。圖片重拍且雜湊改變後需重審，禁止自動通過。指定類型用 類型/框名 作鍵，依 report.capture_id 求指紋。更新審圖後再跑報表。
+
+同頁依序載入會暫留上一個 iframe 的物件。若 heap 變化過大，跑 `python scripts/building-evidence/review/heap.py`。各模式另開 context、交換載入順序並請求回收。保留原量測，不從單張畫面外推手機幀率。
 7. 圖面檢查重點包含折面設備是否漂浮或被遮、內院中間有沒有面板、棟間是否留出原巷道。本輪彰濱重拍後跳過平屋頂設備，未驗證真實太陽能板位置。七期遠景幾乎無變化、三星沒命中農舍都要如實記錄。
