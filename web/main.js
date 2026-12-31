@@ -27,7 +27,7 @@ import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
 import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
 import { coastTexture, swellTexture, strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture, withLanterns } from './textures.js';
-import { tmerc, inRing } from './gen/geom.js';
+import { tmerc, inRing, fitsLandmark } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVector, readVectorOptional } from './gen/sources.js';
 import { vegetation, ridgeMist } from './vegetation.js';
@@ -193,7 +193,8 @@ if (!genPack && PACK_NAME === 'xiangshan-xinyi') {
     if (Math.abs(lx) > half || Math.abs(ly) > half) continue;
     pickerPre ??= new BuildingPicker(blds, 50);
     const bid = pickerPre.pick(lx, ly, lm.radius_m || 60);
-    if (bid >= 0 && !blds[bid].lm) {
+    if (bid >= 0 && !blds[bid].lm && fitsLandmark(lm, blds[bid].rings, lx, ly, half, clipRing)) {
+      if (lm.site) blds[bid].lm_at = [lx, ly];
       blds[bid].lm = lm.kind;
       blds[bid].lm_name = lm.name;
       if (lm.color) blds[bid].lm_color = lm.color;
@@ -709,9 +710,21 @@ const tops = bldGeo.userData.tops, roofZ = bldGeo.userData.roofZ;
 let maxTopM = Math.max(...tops, meta.height.max_m - BASE);
 
 // 地標近景跟隨建包後的主軸和實際地面，避免以絕對海拔移動相機。
-const portrait = tower101 || blds.find(b => b.rect && ['85sky','opera'].includes(b.lm));
+const galleries = ['tnam2','tnam1'].map(id => blds.find(b => b.lm === id && b.lm_at)).filter(Boolean);
+const portrait = tower101 || blds.find(b => b.rect && ['85sky','opera'].includes(b.lm)) || galleries[0];
+let portraitSubject = portrait;
+function galleryView(b) {
+  portraitSubject = b;
+  const [x,y] = b.lm_at;
+  const [az,el,dist] = b.lm === 'tnam2' ? [202,34,.289] : [215,32,.186];
+  const mid = tops[blds.indexOf(b)] - b.h*.5;
+  VIEWS.landmark = { az, el, dist:dist*exag, target:[x*S,mid*S*exag,-y*S] };
+  setView('landmark');
+}
 function landmarkView() {
   if (!portrait) return;
+  if (galleries.includes(portrait)) return galleryView(portrait);
+  portraitSubject = portrait;
   const { rect: r, lm } = portrait;
   const [height, dist, el] = { '101': [508,1.13,17], '85sky': [378,0.82,17], opera: [37.7,0.27,25] }[lm];
   const mid = tops[blds.indexOf(portrait)] - height * 0.5;
@@ -723,6 +736,13 @@ if (portrait && !tower101) {
   $('xinyiViews').hidden = false;
   $('towerView').textContent = portrait.lm === 'opera' ? '歌劇院' : '85 大樓';
   $('towerView').onclick = landmarkView;
+  galleries.forEach(b => {
+    const button = b === portrait ? $('towerView') : document.createElement('button');
+    button.textContent = b.lm === 'tnam2' ? '原二館' : '一館';
+    button.title = b.lm_name;
+    button.onclick = () => galleryView(b);
+    if (b !== portrait) $('towerView').after(button);
+  });
   $('districtView').onclick = () => setView('float');
   controls.minDistance = Math.min(controls.minDistance, 0.12);
 }
@@ -2650,7 +2670,7 @@ async function enrichCuratedPois() {
   const PRIO = { temple: 95, transit: 90, med: 82, edu: 78, safety: 72, civic: 66, park: 58, comm: 50, life: 32 };
   const LM_CAT = {
     '101': 'comm', '85sky': 'comm', dome: 'park', memorial: 'civic', sys_hall: 'civic',
-    tpac: 'civic', tnt: 'civic', kmc: 'civic', taozhu: 'comm',
+    tnam1: 'civic', tnam2: 'civic', tpac: 'civic', tnt: 'civic', kmc: 'civic', taozhu: 'comm',
     grand_hotel: 'comm', presidential: 'civic', station_gable: 'transit', chimei: 'civic', kex: 'comm',
   };
   const bPrio = new Int16Array(blds.length);
@@ -5150,8 +5170,8 @@ function savePoster() {
   let resized = false;
   let posterMeta = meta;
   if (portrait && VIEWS.landmark && controls.target.distanceTo(new THREE.Vector3(...VIEWS.landmark.target)) < 0.001) {
-    const [lon,lat] = P_PROJ.inv(portrait.rect.cx,portrait.rect.cy);
-    posterMeta = { ...meta, title: portrait.lm_name, center: { lon, lat } };
+    const [lon,lat] = P_PROJ.inv(...(portraitSubject.lm_at ?? [portraitSubject.rect.cx,portraitSubject.rect.cy]));
+    posterMeta = { ...meta, title: portraitSubject.lm_name, center: { lon, lat } };
   }
   try {
     return exportPosterPNG({

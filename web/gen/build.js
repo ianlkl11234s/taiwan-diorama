@@ -11,7 +11,7 @@ import pc from 'polygon-clipping';
 import { stationFootprint, isStationPOI } from './underground.js';
 import { isHeightReviewCandidate, reviewHeights } from './height-review.js';
 import {
-  tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
+  fitsLandmark, tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
 } from './geom.js';
 import { readCover, readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
@@ -236,7 +236,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const splits = applyLandmarks(lm, region, P, half, blds, os.parts, o);
   const partSplits = applyBuildingParts(blds, os.parts, o);
   blds.sort((a, b) => b.h - a.h);
-  const lmStats = markLandmarks(blds, os.temples, lm, P, half);
+  const lmStats = markLandmarks(blds, os.temples, lm, P, half, clipRing);
   const landmarkBridges = buildLandmarkBridges(lm, P, half, water, sea, clipRing);
   const lmBridgeNames = new Set(landmarkBridges.map((br) => br.name));
   const filteredBridges = os.bridges.filter((br) => !br.name || !lmBridgeNames.has(br.name));
@@ -799,7 +799,7 @@ function applyLandmarks(lm, region, P, half, blds, parts, o) {
   }
   return done;
 }
-function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1200) {
+function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1200, clipRing = null) {
   let n101 = 0, nLm = 0;
   for (const b of blds) if (b.h >= 500 && (b.split || '').includes('塔樓')) { b.lm = '101'; b.lm_name = '台北101'; b.rect = minRect(b._g); n101++; nLm++; }
   // 其他代表性建築地標（大巨蛋、高雄85、中正紀念堂、陶朱隱園、國父紀念館、北藝、歌劇院、高流…）
@@ -824,6 +824,8 @@ function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1
       }
       if (hit !== undefined) {
         const b = blds[hit];
+        if (!fitsLandmark(L, b.rings, lx, ly, half, clipRing)) continue;
+        if (L.site) b.lm_at = [lx, ly];
         b.lm = L.kind; b.lm_name = L.name; if (L.color) b.lm_color = L.color;
         if (L.h) b.h = L.h;
         if (L.eave) b.lm_eave = L.eave;
@@ -965,7 +967,7 @@ function applyPOIs(P, half, blds, poiRaw, clipRing = null, clipPoly = null) {
   // 先依已知建築地標性質預設語意分類
   const LM_CAT = {
     cks: 'civic', swept_roof: 'civic', presidential: 'civic', classical_dome: 'civic',
-    opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic', banyan: 'civic', tent: 'park', stand: 'park', bowl: 'park', parts: 'civic', compound: 'civic', rampart: 'civic', pagoda: 'civic', buddha: 'civic',
+    tnam1: 'civic', tnam2: 'civic', opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic', banyan: 'civic', tent: 'park', stand: 'park', bowl: 'park', parts: 'civic', compound: 'civic', rampart: 'civic', pagoda: 'civic', buddha: 'civic',
     station_gable: 'transit', dome: 'park', palace: 'comm',
   };
   for (let i = 0; i < blds.length; i++) {

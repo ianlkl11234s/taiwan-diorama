@@ -220,3 +220,13 @@ export function fnv1a(s) {
   return h;
 }
 export const round = (v, d = 1) => Math.round(v * 10 ** d) / 10 ** d;
+
+// 有固定基地的地標只在完整輪廓上建模。裁到基地或只選到隔壁建物時沿用原形。
+export function fitsLandmark(lm, rings, x, y, half, clipRing) {
+  if (!lm.site) return true;
+  const [radius, minArea, maxArea] = lm.site;
+  if (Math.max(Math.abs(x),Math.abs(y)) + radius > half) return false;
+  if (clipRing && (!inRing(x,y,clipRing) || distRings(x,y,[clipRing]) < radius)) return false;
+  const area = polyArea(rings);
+  return area >= minArea && area <= maxArea && inPoly(x,y,rings);
+}

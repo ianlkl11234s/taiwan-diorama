@@ -2,6 +2,7 @@
 // 所有函式接收 Solids 實例 sol，座標單位公尺（x 東、y 北、z 上）。
 // accent 參數為 [r, g, b]（0..1），開啟「地標色」時呈現，關閉或切單色／POI 時自動融入模型色。
 
+import { buildHeritageGallery, buildCanopyGallery } from './tainan-art.js';
 import { joinSections, curvedCurtainWall, rooftopEquipment, steppedSetbacks } from './landmark-parts.js';
 import { buildBowl, buildVault, buildStand, buildTent, buildBanyan, buildFoldedTower, buildParts, buildCompound, buildRampart, buildPagoda, buildBuddha } from './landmark-roofs.js';
 
@@ -559,6 +560,8 @@ export function buildHexCluster(sol, b, bid, gmin, gmean) {
 }
 
 export const LANDMARK_BUILDERS = {
+  tnam1: buildHeritageGallery,
+  tnam2: buildCanopyGallery,
   '101': buildTower101,
   '85sky': build85Sky,
   dome: buildDome,
