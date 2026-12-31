@@ -33,11 +33,11 @@ function draw(){
   add(main,'h2',row.key+'　'+row.site);
   add(main,'p',row.text);
   if(row.probe)add(main,'b',(row.probe.status==='hold'?'保留原狀 · ':'獨立複驗 · ')+row.probe.text);
-  for(const {label,file,changed} of row.views){
+  for(const {label,file,changed,wide} of row.views){
     add(main,'strong',label+'　·　'+changed+' px');
     const pair=add(main,'article');
     for(const mode of ['before','after']){
-      const path=row.key+'/'+file+'-'+mode+'.png';
+      const path=(wide?'wide/':'')+row.key+'/'+file+'-'+mode+'.png';
       const a=add(pair,'a');a.href=path;a.target='_blank';
       const img=add(a,'img');img.src=path;img.alt=row.key+' '+label+' '+mode;
     }

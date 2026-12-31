@@ -4,7 +4,8 @@ import json
 from statistics import median
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from render import ROOT, HERE, inputs, read, write
+from render import ROOT, HERE, inputs, read
+from wide import WIDE, LEDGER, widen
 from inspect_scene import NOTES, verify, NEAR, ANGLE, FAR
 
 LABELS={'angle':'45° 街廓','far':'34° 全景','reverse':'45° 反向',
@@ -16,6 +17,9 @@ def package():
     notes=read(NOTES)
     if notes.keys()!=jobs.keys():
         raise ValueError('Incomplete observations')
+    wide=read(LEDGER) if LEDGER.is_file() else {}
+    if {p.parent.name for p in WIDE.glob('f*/checkpoint.json')}!=wide.keys() or wide.keys()-jobs.keys():
+        raise ValueError('Unreviewed wide captures')
     gallery=[]
     counts=Counter()
     progress=[]
@@ -76,11 +80,22 @@ def package():
         block=note['block']
         text='' if not row else ANGLE[block[0]]+' · '+FAR[block[1]]
         details=[dict(label=labels[l],file=l,changed=v['changed']) for l,v in shots.items()]
+        if k in wide:
+            wide_folder=WIDE/k
+            wide_cp=read(wide_folder/'checkpoint.json')
+            if verify(wide_cp,wide_folder,widen(jobs[k]))!=wide[k]['stamp']:
+                raise ValueError('Revisit wide '+k)
+            paths.append(wide_folder/'checkpoint.json')
+            paths.extend(wide_folder/n for n in wide_cp['images'])
+            text+=' · '+wide[k]['comment']
+            counts.update(wideImages=len(wide_cp['images']))
+            details.extend(dict(label='重拍 · '+labels[l],file=l,changed=v['changed'],wide=True)
+                           for l,v in wide_cp['shots'].items())
         gallery.append(dict(key=k,site=site['title'],hosts=[a[1] for a in row]+([c['id']] if c else []),
             text=text+' '+note['comment'],probe=note['probe'],views=details))
         progress.append(dict(frame=k,title=site['title'],date=cp['date'],tag=tag,proof=note['stamp'],
             block=block,roofs=row,comment=note['comment'],probe=note['probe'] and note['probe']['status'],
-            images=len(cp['images']),skips=len(cp['pitchSkips']),
+            wide=wide.get(k),images=len(cp['images']),skips=len(cp['pitchSkips']),
             context={v:shots[v]['changed'] for v in ('angle','far','reverse') if v in shots}))
     def metrics(name,op=sum,rows=pairs):
         return [round(op(pair[i][name] for pair in rows),2) for i in (0,1)]
@@ -99,6 +114,8 @@ def package():
         tmp.replace(ROOT/(name+'.jsonl'))
     data=json.dumps(gallery,ensure_ascii=False).replace('<','\\u003c')
     (ROOT/'index.html').write_text((HERE/'gallery.html').read_text().replace('/*DATA*/[]',data))
+    if wide:
+        paths.append(LEDGER)
     tmp=ROOT.with_suffix('.tmp')
     with ZipFile(tmp,'w',ZIP_DEFLATED) as z:
         for path in paths+[ROOT/'index.html',ROOT/'scene-results.json',ROOT/'scene-progress.jsonl',ROOT/'scene-conflicts.json']:
