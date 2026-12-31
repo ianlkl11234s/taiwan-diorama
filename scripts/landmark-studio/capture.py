@@ -19,12 +19,13 @@ out.mkdir(exist_ok=True,parents=True)
 seed="""let seed=20261211;Math.random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 if(self!==top){
   const next=requestAnimationFrame.bind(window);
-  window.requestAnimationFrame=cb=>next(t=>{if(!window.__diorama?.ready)cb(t)});
+  window.requestAnimationFrame=cb=>next(t=>{if(!window.__diorama?.settled)cb(t)});
 }"""
 measure="""([index,theme,id])=>{
  const {d,aim}=studio;
  if(theme)d.setStyle(theme);
  const shot=aim(index);
+ d.setCityFrame(0);
  const {renderer,model,blds}=d._dbg();
  const gl=renderer.getContext(), px=new Uint8Array(4);
  const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);
@@ -111,7 +112,7 @@ def capture(browser,key,phase):
         page.wait_for_function('!!window.studio',polling=150,timeout=240000)
         # ready only covers the first render. Wait until optional rail and street
         # objects are present on both sides of every pair before freezing a frame.
-        page.wait_for_function('!!studio.d.transit()',polling=100,timeout=90000)
+        page.wait_for_function('studio.d.settled && !!studio.d.transit()',polling=100,timeout=90000)
         print('ready',key,time.monotonic()-start,flush=True)
         if args.control:
             result=page.evaluate(control,key)

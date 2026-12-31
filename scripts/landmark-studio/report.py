@@ -34,7 +34,7 @@ def sheet(filename,title,items,columns,w=320):
     canvas=Image.new('RGB',(columns*(w+16)+48,rows*(h+56)+116),'#f5f1e8')
     draw=ImageDraw.Draw(canvas)
     draw.text((32,15),title,fill='#1c3931',font=font(32))
-    draw.text((33,65),'某處　／　TAIWAN DIORAMA　　　　800 m　·　WebGL　·　20261211',font=font(15),fill='#995139')
+    draw.text((33,65),'某處　／　TAIWAN DIORAMA　　　　800 m　·　WebGL　·　seed 20261211',font=font(15),fill='#995139')
     for i,(k,view,caption) in enumerate(items):
         x=32+(i%columns)*(w+16)
         y=107+(i//columns)*(h+56)
@@ -83,7 +83,7 @@ sheet('themes','同一個高角度　／　三種現有主題',
       [(k,v,name(k)+' · '+label) for k in ('ntm','taichung','makung') for v,label in [('B','city'),('white','white'),('jade','jade')]],3,420)
 
 html=['''<!doctype html><html lang=zh-Hant><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>某處 · 地標驗收</title><style>body{margin:auto;padding:3vw;max-width:1450px;background:#f6f2e9;color:#213c36;font:16px/1.6 system-ui}h2{margin-top:2em}a{color:inherit;text-underline-offset:.25em}section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}img{width:100%;height:auto;display:block}figure{margin:0}nav{position:sticky;top:0;background:#f6f2e9;padding:.7em 0}select{font:inherit}article{scroll-margin-top:4em}</style>
+<title>某處 · 地標驗收</title><style>body{margin:auto;padding:3vw;max-width:1450px;background:#f6f2e9;color:#213c36;font:16px/1.6 system-ui}h2{margin-top:2em}a{color:inherit;text-underline-offset:.25em}section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}img{width:100%;height:auto;display:block}figure{margin:0}nav{position:sticky;top:0;background:#f6f2e9;padding:.7em 0}select{font:inherit;max-width:100%}article{scroll-margin-top:4em}@media(max-width:580px){select{display:block;width:100%}article{scroll-margin-top:6em}}</style>
 <h1>台灣地標圖鑑　／　驗收版</h1><p>第一張為原版，第二張為同鏡頭工作室模型。點圖可開啟原尺寸。資料僅供非商業用途。</p>
 <nav><select aria-label="地標" onchange="location.hash=this.value"><option value="">跳至地標</option>''']
 html.extend(f'<option value="{k}">{escape(name(k))}</option>' for k in ranking)
@@ -110,15 +110,22 @@ for k,(b,a,t,base) in data.items():
 def med(seq):
     return round(statistics.median(seq),2)
 stats+=['','## 說明','',
-    '- 25 組視窗個別計算，主題 city、固定 480 × 360、800 m、time=0.39、seed=20261211、地形倍率 1、關閉景深。Chromium 156、Linux、Mesa 軟體 WebGL、Vite 開發模式。每相位 3 次同步繪製，先讀取一像素完成 GPU 同步，再取中位數。兩組工作程序共用 Cloud CPU。時間是軟體渲染的診斷值，不能換算一般使用者 FPS。交通與街區元件必須就緒，圖層隨地標改變可能重新分批。',
+    '- 25 組視窗個別計算，主題 city、固定 480 × 360、800 m、time=0.39、seed=20261211、地形倍率 1、關閉景深。Chromium 156、Linux、Mesa 軟體 WebGL、Vite 開發模式。每相位 3 次同步繪製，先讀取一像素完成 GPU 同步，再取中位數。Cloud 配額為 4 核、16 GiB，最多三個擷取程序共用。時間是軟體渲染的診斷值，不能換算一般使用者 FPS。交通與街區元件必須就緒，圖層隨地標改變可能重新分批。',
     '- 載入由首次請求單一模型模組到 kit 可用，含本機 Vite 轉譯、解析及匯入，頁面間可能有快取。建模為 create 到材質合併完成，不含街區、地圖請求或 GPU 上傳。開啟 studio 才會載入該視窗的模型。正式首頁不匯入此 registry。',
     f"- 模型三角形合計 {sum(v[1][1] for v in data.values()):,}，中位數 {med(v[1][1] for v in data.values())}。25 組的整景繪製呼叫差中位數 {med(v[1][3]-v[0][3] for v in data.values())}，同步幀差中位數 {med(v[1][5]-v[0][5] for v in data.values())} ms。",
     f"- 首次匯入中位數 {med(v[2]['loadMs'] for v in data.values())} ms，建模中位數 {med(v[2]['buildMs'] for v in data.values())} ms。所有模型模組共 {sum(p.stat().st_size for p in (models/'models').glob('*.js')):,} B，含共用元件與資料、排除預覽入口共 {sum(p.stat().st_size for p in models.rglob('*') if p.is_file() and p.name not in ('index.html','preview.js')):,} B，皆未壓縮。"]
 nodeData=json.loads((docs/'generation.json').read_text())
 for k,(_,a,*_) in data.items():
     assert a[:2]==[nodeData[k]['after'][field] for field in ('meshes','triangles')], k
+outliers=[]
+for k,(before,after,*_) in data.items():
+    calls=(after[3]-after[0])-(before[3]-before[0])
+    triangles=(after[4]-after[1])-(before[4]-before[1])
+    if abs(calls)>=3 or abs(triangles)>5000:
+        outliers.append(f'{k}（呼叫 {calls:+d}，三角形 {triangles:+d}）')
+check='仍超過檢查門檻的地點為 '+'、'.join(outliers)+'。' if outliers else '最後 25 組都在上述檢查門檻內。'
 stats+=['','## 核對模型成本','',
-    '完整場景兩次開頁可能呈現不同的街景細節和可見物件。即使等待交通計數完成，背景仍有非同步工作，尤其劇院、音樂廳與舊臺中站有較大的整景計數差異。不能把整景差直接歸給模型。表內的載入與生成保留驗收當次數據。合批前後的圖元與法線逐位元相同，最後程式的生成時間另以 Node 測試。','',
+    '完整場景兩次開頁可能呈現不同的街景細節和可見物件。第一輪有些街景細節較晚出現。交通層就緒後，若扣除地標的整景呼叫差絕對值達 3 或整景三角形差絕對值超過 5,000，另等 viewer.settled 並鎖定 city frame 0 後成對重拍。這是檢查背景不一致的方法。地標替換本來就會減少一般建築或影響周邊樹木，不能把整景差直接歸給模型。表內的載入與生成保留驗收當次數據。合批前後的圖元與法線逐位元相同，最後程式的生成時間另以 Node 測試。'+check,'',
     f"Node 24 直接呼叫 create，3 次暖機後各測 9 次。新版生成耗時的跨站中位數為 {med(v['after']['medianMs'] for v in nodeData.values())} ms。詳見 generation.json。舊站屋三角形增幅較大，保持單一材質一批。預覽使用依取景範圍載入及材質合批，目前沒有第二套遠景 LOD。若同框密度再上升，優先簡化遠景券洞分段。",'',
     '|精修 ID|幾何數|模型三角形|生成中位數 ms|','|---|---:|---:|---:|']
 for k,v in nodeData.items():
@@ -136,6 +143,7 @@ if controls:
         assert len(b)==len(a)==8
         def delta(field):
             return med(x[field]-y[field] for x,y in zip(a,b))
+        assert [delta('calls'),delta('triangles')]==data[k][1][:2], k
         stats.append(f"|{k}|{delta('calls')}|{delta('triangles')}|{med(r['ms'] for r in b)}|{med(r['ms'] for r in a)}|{delta('ms')}|")
     stats+=['','軟體繪製有排程雜訊，負值不代表加速。呼叫數與三角形差可用來核對單件的繪製成本。']
 stats+=['','圖鑑靜態 WebP 共 '+format(sum(p.stat().st_size for p in Path('public/landmarks').glob('*.webp')),',')+' B。每張卡初始只指向一張 lazy 主圖，街區與原版在切換或開啟對照時才要求下載。']
@@ -145,9 +153,10 @@ if args.zip:
     target=Path('work/landmarks-review.zip')
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as archive:
         for source in sorted(files):archive.write(source,source.name)
-        for doc in ['PERFORMANCE.md','generation.json','VISUAL-REVIEW.md','geo-report.json','exclusions.geojson','coverage.md','catalog.json','catalog.csv','STATUS.md']:
+        for doc in ['PERFORMANCE.md','generation.json','VISUAL-REVIEW.md','geo-report.json','exclusions.geojson','coverage.md','catalog.json','catalog.csv','STATUS.md','BACKLOG.md','SOURCES.md','SKILL-TESTS.md','HANDOFF.md','INVENTORY.md','ENTRIES.md','integration.patch']:
             archive.write(docs/doc,doc)
         archive.write('data/SOURCE.md','SOURCE.md')
+        archive.write(models/'sites.json','sites.json')
     with zipfile.ZipFile(target) as archive:
         assert archive.testzip() is None
         print(target,len(archive.namelist()),target.stat().st_size)

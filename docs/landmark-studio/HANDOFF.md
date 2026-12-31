@@ -72,4 +72,10 @@ python tests/landmark-studio/gallery.py http://127.0.0.1:4394
 
 二次核對來源為 73 筆地名、110 筆 POI 與 5 筆原站點。重跑用 verify-sources.mjs，必要時傳入兩個現成檔案路徑（placenames.json、poi_z14.pmtiles）。POI 為點時查一公尺內同名點，為面時查面內或邊界五公尺內。研究資料的 sourcePoint 與修正後的塔心或建築中心分開。此測試驗證點面一致性，不能證明營運現況。
 
-原始 A 版 ready 早於交通載入，會出現前後缺軌道。capture.py 現在等 transit 回報後才量測。新增的 panels.js 依顏色暫存連續面片再交給原合批流程。以 panels.mjs 核對 25 件的頂點、法線與材質順序逐位元相同，舊的 WebGL 影像可比。generation.json 的 3 次暖機、9 次計時為 Node create 測試，與瀏覽器時間分開。新版圖鑑滑桿只比較相同 A 鏡頭，原版及街區圖按使用者操作載入。
+原始 A 版 ready 早於交通載入，會出現前後缺軌道。capture.py 現在等 transit 和 settled 回報，並將 city frame 固定為 0。新增的 panels.js 依顏色暫存連續面片再交給原合批流程。以 panels.mjs 核對 25 件的頂點、法線與材質順序逐位元相同，舊的 WebGL 影像可比。generation.json 的 3 次暖機、9 次計時為 Node create 測試，與瀏覽器時間分開。新版圖鑑滑桿只比較相同 A 鏡頭，原版及街區圖按使用者操作載入。
+
+## 可重現的測試基準
+
+- 第一批工作從 main 的 3e59538 開始。最終圖鑑及量測以 dev 的 46eccd3 加本工作室分支為基準。另在 dev 的 51e8003 隔離副本測試 PR 差異、補丁生成、Skill、政府目錄與同框場景。三個共用入口均未直接修改。
+- 測試執行 25 棟生成、頂點法線與材質合批一致性、188 筆原始來源對照、25 個街區的低層投影、兩廳院及臺南三館同框、三塔匹配。390 與 1280 px 圖鑑測試會解碼全部展示圖並檢查首次載入、篩選、對照、鍵盤及回圖連結。
+- 先看 work/landmark-studio/overview.jpg，再開 work/landmark-studio/index.html。若從封存檔開始，將整包解壓後打開 index.html。歷次截圖不隨 Git 送出，僅保留通過的圖鑑縮圖與報告。重新驗收要保存新的輸出檔，並按資料改動檢查影像與同框效果。
