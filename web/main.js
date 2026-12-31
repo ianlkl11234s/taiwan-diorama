@@ -1,3 +1,6 @@
+import { createAir, airProfile, airState } from './air.js';
+import { solarClock, artHour } from './solar-clock.js';
+import { solarDirection } from './solar.js';
 import { landscapeLabels } from './landscape-labels.js';
 import { preparePlaces, dropBuried, ringMask } from './places-adapter.js';
 import lmCfg from './landmarks.json';
@@ -9,7 +12,8 @@ import { farmLandscape, farmPresets } from './farm-presets.js';
 // 互動微縮地景模型：6 套實體模型風格＋立面微結構＋深淺水體＋移軸景深＋
 // 3 種表現法（單色／我家紅塊往外擴散／迷你台灣 POI 分色與插針）＋Worker 非同步 AO 與節流烘焙。
 import * as THREE from 'three';
-import { displayStand } from './studio.js';
+import { contactMask, applyContact, grainShader, BEVEL_NORMAL } from './craft.js';
+import { displayStand, standBase } from './studio.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cameraFloor } from './camera-floor.js';
 import { CAR_STYLES, DEFAULT_CARS } from './car-models.js';
@@ -22,8 +26,12 @@ import {
 import { towerFrame, T101 } from './landmarks-geo.js';
 import { ptInRing } from './shape-utils.js';
 import { STYLES, THEME_GROUPS, WINDOW, MONO_PALETTE, POI_CATEGORIES, HEIGHT_RAMPS } from './styles.js';
+import { shopMask, SPILL_GLSL } from './light-masks.js';
+import { CLOCK_GLSL } from './shop-lighting.js';
+import { arcadeFrames, poolMap, ARCADE_GLSL, POOL_GLSL } from './lighting-study.js';
+import { plazaLights, localLamps, lampSource } from './plaza-lights.js';
 import { coastTexture, swellTexture, strataTexture, contactShadowTexture, groundMaskTexture, streetLightTexture, withLanterns } from './textures.js';
-import { tmerc, inRing } from './gen/geom.js';
+import { tmerc, inRing, fitsLandmark } from './gen/geom.js';
 import { stationFootprint, isStationPOI } from './gen/underground.js';
 import { readVector, readVectorOptional } from './gen/sources.js';
 import { vegetation, ridgeMist } from './vegetation.js';
@@ -39,6 +47,7 @@ import { loadRailForBox, createRailOverlay } from './rail.js';
 import { createCityGrowth } from './growth.js';
 import tintGrid from '../data/landscape-tints.json';
 import { landscapeTint } from './gen/landscape-tints.js';
+import { paintDistrict } from './finishes.js';
 import { ruralFinishes } from './gen/height-review.js';
 import { wallFrames, FACADE_GLSL, FACADE_VERTEX, FACADE_VERTEX_MAIN } from './facades.js';
 import { markFrontages, districtDetails, streetLayout, cityParts } from './xinyi.js';
@@ -48,6 +57,7 @@ import { applyTwilight, goldAmount, blueAmount } from './twilight.js';
 import { createPlaque, plaqueSide } from './plaque.js';
 import { canyonTexture, CANYON_GLSL } from './canyon.js';
 import { survey, placeParts, vernacularLayer } from './vernacular.js';
+import { BREEZE_GLSL, createAlive, LIFE_GLSL, windowRhythm, streetRhythm, cityGlow } from './alive.js';
 import { planRoofs } from './lowroof.js';
 import { loadSettlements, settleHouses, applyHouses, clearHouseTrees, townDetails, bindNight, roadClearance } from './settlements.js';
 import { setCarSun } from './car-light.js';
@@ -70,7 +80,7 @@ const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','w
   'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk','festiveChk'];
 if (shared) {
   for (const [key, choices] of Object.entries({
-    weather:['clear','cloudy','drizzle','rain','snow','snowsun'], dof:['off','lens','tilt'], glass:['0','1'],
+    weather:['clear','cloudy','drizzle','rain','afterrain','mist','snow','snowsun'], dof:['off','lens','tilt'], glass:['0','1'],
     studio:['oak','walnut','black'], lens:['0','35','50','85'], light:['soft','side','sun'],
   })) if (choices.includes(shot.get(key))) qParams.set(key,shot.get(key));
   for (const [key,min,max] of [['time',0,1],['exag',1,3]]) {
@@ -79,7 +89,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
+const LAB = { lighting:1, life:1, air:1, shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -129,6 +139,9 @@ for (const b of blds) {
 const P_PROJ = tmerc(meta.center.lon, meta.center.lat);
 const half = meta.size_m / 2;
 const clipRing = meta.clip?.ring && meta.clip.ring.length >= 3 ? meta.clip.ring : null;
+const lampData = !genPack && !feats.lamps && LAB.night && LAB.plaza !== 0
+  ? readVectorOptional('streetlights',['county_streetlights'],[...P_PROJ.inv(-half,-half),...P_PROJ.inv(half,half)])
+  : null;
 const landscapeData = genPack?.landscape ?? (qParams.get('scene') ? [] :
   readVector('landscape',['landscape'],[...P_PROJ.inv(-half,-half),...P_PROJ.inv(half,half)],13)
     .then(raw => localLandscapes(raw.landscape,P_PROJ,half,clipRing)).catch(() => null));
@@ -187,7 +200,8 @@ if (!genPack && PACK_NAME === 'xiangshan-xinyi') {
     if (Math.abs(lx) > half || Math.abs(ly) > half) continue;
     pickerPre ??= new BuildingPicker(blds, 50);
     const bid = pickerPre.pick(lx, ly, lm.radius_m || 60);
-    if (bid >= 0 && !blds[bid].lm) {
+    if (bid >= 0 && !blds[bid].lm && fitsLandmark(lm, blds[bid].rings, lx, ly, half, clipRing)) {
+      if (lm.site) blds[bid].lm_at = [lx, ly];
       blds[bid].lm = lm.kind;
       blds[bid].lm_name = lm.name;
       if (lm.color) blds[bid].lm_color = lm.color;
@@ -334,6 +348,8 @@ room.dispose();
 pmrem.dispose();
 const studioLight = scene.environment, skyLight = createSkyLight(renderer);
 // 戶外材質：玻璃反射、柏油的光澤與樹葉透光。0 為其他主題，維持原樣。
+const air = createAir(), surfaceRain = { value: 0 };
+let airLook;
 const outdoor = { value: 0 };
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 80);
@@ -450,7 +466,14 @@ stationFootprints(blds,feats,P_PROJ);
 const picker2D = new BuildingPicker(blds, 40);
 // 街屋類型與騎樓先判斷，建物網格依結果開出店面的凹口。
 const insideBlock = (x, y) => clipRing ? pointInRing(x, y, clipRing) : Math.max(Math.abs(x), Math.abs(y)) < half - 0.5;
-const surveyStreets = () => LAB.street ? survey({ blds, surf, roads, picker: picker2D, inside: insideBlock, reserved: (x, y) => !!placePlan?.covers(x, y) }) : null;
+const study = LAB.lighting === 1 && LAB.night && LAB.life && LAB.plaza !== 0;
+const studyOn = {value:!!study};
+function surveyStreets() {
+  if (!LAB.street) return null;
+  const plan = survey({ blds, surf, roads, picker: picker2D, inside: insideBlock, reserved: (x, y) => !!placePlan?.covers(x, y) });
+  if (study) for (const rec of plan.info) if (rec?.arcade) rec.arcade.trackLighting=true;
+  return plan;
+}
 let streetPlan = surveyStreets(), streetParts = null;
 // 低矮房屋的斜屋頂：坡度取周圍 25 公尺的地形高差。
 const allTanks = feats?.tanks;
@@ -461,7 +484,7 @@ const surveyRoofs = () => { if (!LAB.roof) return 0; const n = planRoofs(blds, {
 let lowRoofs = surveyRoofs();
 let bldGeo = buildingGeometry(blds, surf, feats);
 // 石階、墓座、燈籠、礦水與水舌
-const litNight = {value:0}, waterDark = {value:0};
+const shopNight = {value:0}, litNight = {value:0}, waterDark = {value:0};
 const townLayer = LAB.town ? townDetails(towns, { roads, ground: groundM, inside: inSite, dry: dryAt, seaLevel: SEA, half, night: litNight, streetHouses: (x, y) => [0, 1, 2, 3, 4, 5].reduce((n, k) => n + (picker2D.pick(x + 5.5 * Math.cos(k * 1.047), y + 5.5 * Math.sin(k * 1.047), 0) >= 0), 0) >= 2,
   wallAlong: (x, y, nx, ny, most) => { if (picker2D.pick(x, y, 0) >= 0) return null; for (let d = 0.6; d <= most; d += 0.2) if (picker2D.pick(x + nx * d, y + ny * d, 0) >= 0) return d; return null; } }) : null;
 if (townLayer) { bindNight(townLayer, litNight); model.add(townLayer.group); }
@@ -472,6 +495,9 @@ model.add(buildings);
 const finishes = ruralFinishes(blds,genPack?.cover,water);
 markFrontages(bldGeo,pois,picker2D,blds,finishes);
 wallFrames(bldGeo,blds,picker2D);
+if (study) arcadeFrames(bldGeo,streetPlan,P_PROJ,blds);
+const districtPaint = { project: P_PROJ, surf, finishes, palette: qParams.get('palette') };
+paintDistrict(bldGeo, blds, districtPaint);
 let facades, sites, walkers, walkTime = 0;
 const detailLayers = new Map();
 if (tower101) {
@@ -507,7 +533,7 @@ function prepareShops() {
   if (!tower101 || !facades || !['city', 'white'].includes(id) || detailLayers.has(id)) return;
   sites ??= streetLayout(facades.userData.fronts, blds, surf, roads, picker2D, clipRing, feats);
   detailLayers.set(id, null);
-  cityParts(sites, litNight, id === 'white').then(group => {
+  cityParts(sites, litNight, id === 'white', shopNight, signClock).then(group => {
     group.visible = false;
     detailLayers.set(id, group);
     model.add(group);
@@ -552,9 +578,9 @@ treeMat.onBeforeCompile = shader => {
       vec2 wind = uWindDir;
       float along = dot(metres,wind);
       float across = dot(metres,vec2(-wind.y,wind.x));
-      float gust = vnoise2(vec2((along-14.0*uTreeTime)*0.016,across*0.008));
-      float wave = sin(along*0.084 - uTreeTime*1.32 + 4.8*gust);
-      float strength = (0.048*wave + 0.018*sin(along*0.32-uTreeTime*2.9))*position.y*uTreeWind*uWindAmp;
+      float gust = gustAt(along,across,14.,uTreeTime);
+      float wave = sin(along*0.084 - uTreeTime*1.30899694 + 4.8*gust);
+      float strength = (0.048*wave + 0.018*sin(along*0.32-uTreeTime*2.87979327))*position.y*uTreeWind*uWindAmp;
       transformed.xz += strength*vec2(dot(wind,normalize(instanceMatrix[0].xz)),dot(wind,normalize(instanceMatrix[2].xz)));
     }`);
   // 近看時的葉團：像模型用的海綿樹粉，有凹凸、深淺與不整齊的邊緣。葉團小於像素時淡出，遠景照舊。
@@ -589,6 +615,7 @@ treeMat.onBeforeCompile = shader => {
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Leaf`);
+  if (LAB.air) air.install(shader);
 };
 const landscapeFeatures = await landscapeData;
 const coast = SEA === null ? null : coastTexture(surf, water, landscapeFeatures || []);
@@ -644,12 +671,17 @@ landscapeMode.onchange = () => {
 };
 let festive = null, loadingFestive = false, festiveTime = 0;
 let treeInst, forestClasses, mountainFeatures, streetClearings = [];
+let contacts;
 let unshadedAO;
 function treeShade(rebaked) {
   const tex = terrainGeo.userData.aoTex;
   if (rebaked || !unshadedAO) unshadedAO = tex.image.data.slice();
   else tex.image.data.set(unshadedAO);
   treeInst?.userData.shade(tex.image.data);
+  if (!lowPower) {
+    contacts ??= contactMask(surf, blds, bldGeo.userData.piers);
+    applyContact(tex.image.data, contacts);
+  }
   tex.needsUpdate = true;
 }
 function refreshTrees() {
@@ -693,9 +725,21 @@ const tops = bldGeo.userData.tops, roofZ = bldGeo.userData.roofZ;
 let maxTopM = Math.max(...tops, meta.height.max_m - BASE);
 
 // 地標近景跟隨建包後的主軸和實際地面，避免以絕對海拔移動相機。
-const portrait = tower101 || blds.find(b => b.rect && ['85sky','opera'].includes(b.lm));
+const galleries = ['tnam2','tnam1'].map(id => blds.find(b => b.lm === id && b.lm_at)).filter(Boolean);
+const portrait = tower101 || blds.find(b => b.rect && ['85sky','opera'].includes(b.lm)) || galleries[0];
+let portraitSubject = portrait;
+function galleryView(b) {
+  portraitSubject = b;
+  const [x,y] = b.lm_at;
+  const [az,el,dist] = b.lm === 'tnam2' ? [202,34,.289] : [215,32,.186];
+  const mid = tops[blds.indexOf(b)] - b.h*.5;
+  VIEWS.landmark = { az, el, dist:dist*exag, target:[x*S,mid*S*exag,-y*S] };
+  setView('landmark');
+}
 function landmarkView() {
   if (!portrait) return;
+  if (galleries.includes(portrait)) return galleryView(portrait);
+  portraitSubject = portrait;
   const { rect: r, lm } = portrait;
   const [height, dist, el] = { '101': [508,1.13,17], '85sky': [378,0.82,17], opera: [37.7,0.27,25] }[lm];
   const mid = tops[blds.indexOf(portrait)] - height * 0.5;
@@ -707,6 +751,13 @@ if (portrait && !tower101) {
   $('xinyiViews').hidden = false;
   $('towerView').textContent = portrait.lm === 'opera' ? '歌劇院' : '85 大樓';
   $('towerView').onclick = landmarkView;
+  galleries.forEach(b => {
+    const button = b === portrait ? $('towerView') : document.createElement('button');
+    button.textContent = b.lm === 'tnam2' ? '原二館' : '一館';
+    button.title = b.lm_name;
+    button.onclick = () => galleryView(b);
+    if (b !== portrait) $('towerView').after(button);
+  });
   $('districtView').onclick = () => setView('float');
   controls.minDistance = Math.min(controls.minDistance, 0.12);
 }
@@ -794,16 +845,24 @@ const trafficRoads = momentId === 'nye' ? outsideFestival(roads) : roads;
 const trafficOverlay = createTrafficOverlay(trafficRoads, surf, crowdMode);
 model.add(trafficOverlay.group);
 let trafficOn = false, trafficPreference = null;
+const trafficRhythm = new THREE.Vector3();
+function syncTrafficLight(time) {
+  let opacity = trafficOn ? cityPower.value : 0;
+  if (opacity && trafficPreference === null && current.id === 'city' && LAB.life) {
+    opacity *= .12 + .88 * streetRhythm(localHour(time), trafficRhythm).z;
+  }
+  trafficOverlay.uniforms.uOpacity.value = opacity;
+}
 function syncTraffic() {
-  trafficOn = trafficOverlay.count > 0 && (trafficPreference ?? (tTimeTarget >= 0.85));
+  trafficOn = trafficOverlay.count > 0 && (trafficPreference ?? (solarDial.active ? nightAmount(tTimeTarget) > .6 : tTimeTarget >= 0.85));
   $('trafficChk').checked = trafficOn;
   $('trafficChk').disabled = !trafficOverlay.count;
   trafficOverlay.group.visible = trafficOn && cityPower.value>0;
-  trafficOverlay.uniforms.uOpacity.value = trafficOn ? cityPower.value : 0;
+  syncTrafficLight(tTimeTarget);
   dirty = true;
 }
 
-const base = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+const base = new THREE.Mesh(standBase());
 base.receiveShadow = true; base.castShadow = true;
 solid.add(base);
 // 方形底座側面的小銘牌，預設關閉，?lab=plaque:1 才畫。貼在第一眼面向鏡頭的那一側；之後轉動模型不會跟著換邊。
@@ -1220,6 +1279,7 @@ function ensurePostTargets(poster) {
 }
 
 function renderMain(poster = false, ambient = false) {
+  syncLife();
   // At kilometre distances a fixed 20 m near plane cannot distinguish
   // turf, pavement and paint. Keep the near plane inside clear air, with
   // headroom for aircraft, and retain the original range at street level.
@@ -1232,11 +1292,17 @@ function renderMain(poster = false, ambient = false) {
     const near=Math.max(Math.min(.02,dist*.038),Math.min(dist*.32,Math.max(clear,side)*.5));
     if (camera.near!==near) { camera.near=near; camera.updateProjectionMatrix(); }
   }
+  if (airLook && !lowPower) {
+    air.update(airLook,camera.position.distanceTo(controls.target),region.size,reduceMotion?0:cityTime,windDir.value);
+  } else air.off();
   if (hazeAmount) scene.fog.density = fogBase + hazeAmount * haze(camera.position.distanceTo(controls.target) / model.scale.x);
   if (outdoor.value || backdrop.uTopK.value) { const near = aimBackdrop(camera, ...sunRad); backdrop.uGlow.value.copy(backGlow).multiplyScalar(near * near); }
   const useBloom = bloomStrength > 0.015;
   const photo = focusMode === 'lens';
-  if (focusMode === 'off' && !useBloom && !crowdMode) {
+  // 日照縮時跨越柔光門檻時，不能在 sRGB 和線性 HDR 之間切換霧色及混合。
+  // 只在放映期間保留既有合成目標，正午仍略過柔光擷取與模糊。
+  const solarFilm = filmOn.value && !lowPower && $('realSun').checked && ($('dayFilm').checked || movie?.active);
+  if (focusMode === 'off' && !useBloom && !crowdMode && !solarFilm) {
     if (rtScene && !poster) disposePostTargets();
     renderer.setRenderTarget(null);
     backSky.visible = backdrop.uTopK.value > 0;
@@ -1325,7 +1391,9 @@ function renderMain(poster = false, ambient = false) {
   if (reuse && !rtDofA) rtDofA = new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false});
   const horizontal = reuse ? rtDofA : rtDofB;
   dofHMat.uniforms.tSrc.value = hdr.texture;
-  dofHMat.uniforms.uDir.value.set(1.2 / w, 0);
+  // 同一構圖輸出到不同尺寸時，焦外半徑跟短邊等比。上限避免取樣間距太大。
+  const blurStep = Math.min(1.82, Math.max(.54, Math.min(w, h) / 820));
+  dofHMat.uniforms.uDir.value.set(blurStep / w, 0);
   quad.material = dofHMat;
   renderer.setRenderTarget(horizontal);
   renderer.render(quadScene, quadCam);
@@ -1333,7 +1401,7 @@ function renderMain(poster = false, ambient = false) {
   dofFinalMat.uniforms.tSrc.value = horizontal.texture;
   dofFinalMat.uniforms.tBloom.value = rtBloomA.texture;
   dofFinalMat.uniforms.uBloomI.value = bloomI;
-  dofFinalMat.uniforms.uDir.value.set(0, 1.2 / h);
+  dofFinalMat.uniforms.uDir.value.set(0, blurStep / h);
   dofFinalMat.uniforms.uBg.value.copy(savedBg);
   dofFinalMat.uniforms.uExposure.value = exp;
   quad.material = dofFinalMat;
@@ -1377,6 +1445,7 @@ const COMMON_GLSL = /* glsl */`
     float c = hsh(vec3(i + vec2(0.0, 1.0), 0.0)), d = hsh(vec3(i + vec2(1.0, 1.0), 0.0));
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
   }
+  ${BREEZE_GLSL}
   vec3 pondColor(vec2 p, float depth, vec3 eye, vec3 sun, float cloud, float time, bool district) {
     float ripple = vnoise2(p * vec2(105., 460.) + vec2(0.0,time*0.85));
     float haze = vnoise2(p * 13.);
@@ -1429,10 +1498,36 @@ const farmMap = { value: null };
 const farmEnabled = { value: false };
 const farmReveal = { value: 1 };
 let farmStart = 0;
+const planLighting = () => plazaLights({
+  lamps:feats.lamps, blds, pois, roads, landuse, inside:inSite, dry:dryAt,
+  blocked:(x,y)=>picker2D.pick(x,y,0)>=0,
+  green:(x,y)=>{
+    const {width:w,data}=groundTex.userData.image;
+    const i=Math.floor((.5-y/(2*half))*w)*w+Math.floor((.5+x/(2*half))*w);
+    return data[i*4+1]>128;
+  },
+});
+const lightPlan = LAB.night && LAB.plaza !== 0 ? planLighting() : null;
+const studyPools = {value:null}, shopMap={value:null}, localTime={value:0};
+function refreshShopMap(){
+  shopMap.value?.dispose();
+  shopMap.value=shopMask(streetPlan?.info,blds,half,lowPower ? 512 : 1024);
+}
+function makeLightMap() {
+  if (study) lightPlan.fallback=[];
+  const lights=withLanterns(streetLightTexture(roads, half, 1536, LAB.night > 0, lightPlan), townLayer?.lanterns, half);
+  if (study) {
+    studyPools.value?.dispose();
+    refreshShopMap();
+    studyPools.value=poolMap(lightPlan,roads,half,lowPower ? 768 : 1536,blds);
+  }
+  return lights;
+}
 const groundUniforms = {
+  uStudy:studyOn, uStudyPools:studyPools, uShopMap:shopMap, uLocalHour:localTime,
   ...rice, uPondTime: pondTime, uPondDistrict: pondDistrict, uFarmSun: exprUniforms.uSunDir, uFarm: farmMap, uFarmEnabled: farmEnabled, uFarmReveal: farmReveal,
   uDistrictAO:{value:1}, uPaving:{value:1}, uGround: { value: groundTex }, uLanes: laneTex, uLandscape:landscapeMap, uLandscapeEnabled:landscapeEnabled,
-  uLights: { value: withLanterns(streetLightTexture(roads, half, 1536, LAB.night > 0), townLayer?.lanterns, half) },
+  uLights: { value: makeLightMap() },
   uLantern: { value: townLayer?.lanterns?.length ? 1 : 0 },
   uHalf: { value: half },
 };
@@ -1453,14 +1548,24 @@ function setMoonlight(dark, level=.65, az=215, shadow=1, blackout=1) {
   applyLook(true,true);
   if (relight) renderer.shadowMap.needsUpdate=true;
   if (!opening) trafficOverlay.group.visible=trafficOn && power>0;
-  trafficOverlay.uniforms.uOpacity.value=trafficOn ? power : 0;
+  syncTrafficLight(tTime);
   transitLayer?.animate(cityTime,nightAmount(tTime),power);
 }
 const duskRig = { value: 1 };    // 逐戶亮燈：1 為每扇窗各有開燈時刻，0 為全城同步淡入
 const bevelAmount = { value: 1 };   // 牆角與女兒牆的細倒角，只彎法線、不加幾何
 const nightRig = { value: 1 };   // 夜間光池：1 為新版，0 為原本的整片暖光
 const canyonAmount = { value: 1 }, canyonMap = { value: canyonTexture(blds, half) };
+const glowDensity = cityGlow(blds, meta.size_m);
+function signGain() {
+  const shops=windowUniforms.uStreetLife.value.x;
+  return studyOn.value && current.id==='city' && exprMode==='style' && shops>=0 ? .02+.84*shops : 1;
+}
+const signClock=study ? {uLocalHour:localTime,uShopDark:{value:0},uShopPower:cityPower,uUseShops:{value:true}} : null;
+const boardNight = {get value() {return windowUniforms.uNight.value*cityPower.value;}};
 const windowUniforms = {
+  uStudy:studyOn, uShopMap:shopMap, uLocalHour:localTime,
+  uStreetLife: { value: new THREE.Vector3(-1,-1,-1) },
+  uAwake: { value: new THREE.Vector3(1,1,1) },
   uCityPower:cityPower,
   uNight: { value: 0 },
   uWarm: { value: new THREE.Color(WINDOW.warm) },
@@ -1468,6 +1573,7 @@ const windowUniforms = {
   uFrac: { value: WINDOW.frac },
 };
 
+if(signClock) signClock.uShops=windowUniforms.uStreetLife;
 function terrainMaterial(st) {
   const t = st.terrain;
   const g = st.ground;
@@ -1488,12 +1594,12 @@ function terrainMaterial(st) {
     uAO: { value: terrainGeo.userData.aoTex }, uAON: { value: surf.N }, uOutdoor: outdoor, uGroundN: { value: st.id === 'city' && LAB.film ? groundNormalTexture(surf) : null }, uTurf: { value: lowPower ? Math.min(LAB.turf, 0.6) : LAB.turf }, uRoadEdge: { value: LAB.edge },
   };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, groundUniforms, weather.uniforms, { uNightRig: nightRig, uDuskRig: duskRig, uCityPower:cityPower, uNight: windowUniforms.uNight, uMode: exprUniforms.uMode });
+    Object.assign(sh.uniforms, u, groundUniforms, weather.uniforms, { uNightRig: nightRig, uDuskRig: duskRig, uCityPower:cityPower, uNight: windowUniforms.uNight, uStreetLife: windowUniforms.uStreetLife, uMode: exprUniforms.uMode });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aElev; attribute float aSlope; varying float vElev; varying float vSlope; varying vec2 vXZ;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = aElev; vSlope = aSlope; vXZ = position.xz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uGroundN, uLanes; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${study && st.id==='city' ? 'uniform bool uStudy; uniform sampler2D uStudyPools;'+CLOCK_GLSL+SPILL_GLSL : ''} uniform sampler2D uGroundN, uLanes; uniform float uOutdoor; ${st.id === 'city' && LAB.film ? 'uniform mat3 normalMatrix;' : ''} uniform float uPondTime, uTurf, uRoadEdge, uLantern; uniform vec3 uFarmSun, uRegionTint, uStreetLife; uniform vec2 uWindDir; uniform float uNightRig, uDuskRig, uWindAmp, uRiceStage, uRiceWind, uRiceTime; uniform float uSeaOpacity, uContour, uSea, uRange; uniform vec3 uBed, uLow, uHigh, uSlopeC, uRoadC, uTrailC, uGreenC, uPavedC, uLaneC, uLampC; uniform float uMin, uMax, uHalf, uGrain, uCurb, uLaneI, uEtch, uWarmBase, uLampI, uNight, uCityPower, uAON, uMode, uCloud, uRain, uWeatherTime; uniform sampler2D uGround, uLights, uAO, uFarm, uLandscape; uniform bool uLandscapeEnabled; uniform float uFarmReveal, uPaving, uDistrictAO; uniform bool uFarmEnabled, uPondDistrict; varying float vElev; varying float vSlope; varying vec2 vXZ;`)
       .replace('#include <color_fragment>', /* glsl */`
         float te = clamp((vElev - uMin) / max(1.0, uMax - uMin), 0.0, 1.0);
         vec3 tc = mix(uLow, uHigh, smoothstep(0.0, 1.0, te));
@@ -1566,8 +1672,8 @@ function terrainMaterial(st) {
             vec2 grainDir = vec2(cos(angle), -sin(angle));
             float along = dot(metres, wind);
             float across = dot(metres, vec2(-wind.y,wind.x));
-            float gust = vnoise2(vec2((along - 10.0*uRiceTime)*0.016, across*0.008));
-            float wave = sin(along * 0.070 - uRiceTime * 0.70 + 3.2 * gust);
+            float gust = gustAt(along,across,10.,uRiceTime);
+            float wave = sin(along * 0.070 - uRiceTime * 0.65449847 + 3.2 * gust);
             float bend = uRiceWind * min(1.5, uWindAmp) * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65*gust);
             float tipPhase = dot(metres,grainDir) * 2.1 + phase * 0.3;
             float tips = sin(tipPhase + 3.5*bend);
@@ -1673,7 +1779,7 @@ function terrainMaterial(st) {
           tc = mix(tc, tc * 0.62, worn * uSnow.k * (1.0 - 0.8 * uNight));   // 融雪打濕的柏油
         }` : ''}
         // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
-        if (uCloud > 0.01) {
+        if (uCloud > 0.01 ${LAB.air && st.id==='city' ? '&& uVeil.w<.5' : ''}) {
           float cm = cloudMask(vXZ, uWeatherTime);
           tc *= 1.0 - 0.30 * uCloud * cm * (1.0 - 0.75 * uNight);
         }
@@ -1708,6 +1814,7 @@ function terrainMaterial(st) {
             // 寫實城市夜間路燈：細緻針點燈芯＋克制琥珀柔光暈＋區域暖冷色溫微變（不再變成亮黃大條帶）
             float lampTone = vnoise2(vXZ * 4.5);
             vec3 amberC = mix(vec3(1.0, 0.70, 0.36), vec3(1.0, 0.87, 0.68), smoothstep(0.35, 0.72, lampTone));
+            ${study && st.id==='city' ? 'if(uStudy && uMode<.5){'+POOL_GLSL+'}' : ''}
             float lampCore = pow(ltex.r, 1.9);
             float lampHalo = pow(ltex.r, 0.80) * 0.48;
             float lampGain = (0.82 + 0.42 * min(1.0, uLampI)) * (1.0 + 0.36 * uRain);
@@ -1723,15 +1830,32 @@ function terrainMaterial(st) {
               vec2 delta = dir * (2.0 + broken) / (2.0 * uHalf);
               float glint = 0.0;
               for (int i = 1; i <= 4; i++) {
-                glint += texture2D(uLights, guv - delta * float(i)).r * (1.0 - 0.18 * float(i));
+                vec2 sampleAt=guv-delta*float(i);
+                ${study && st.id==='city' ? 'if(uStudy && uMode<.5 && texture2D(uShopMap,sampleAt).a>.5) break;' : ''}
+                glint += texture2D(uLights,sampleAt).r * (1.0 - 0.18 * float(i));
               }
               totalEmissiveRadiance += amberC * glint * (0.3 + broken) * uNight * uRain * roadM * mix(1.0, 0.35, uNightRig);
               if (uNightRig > 0.01) {
                 // 雨夜的主角是倒影：路燈與店招在濕柏油上沿視線拉長，被積水與車痕打斷；店招顏色為示意。
                 float ripple = vnoise2(vec2(dot(vXZ, vec2(-dir.y, -dir.x)) * 1350.0, dot(vXZ, vec2(dir.x, -dir.y)) * 240.0) + uWeatherTime * 0.31);
                 float streak = 0.0;
-                for (int i = 1; i <= 7; i++) streak += texture2D(uLights, guv - dir * (float(i) * 3.6 + ripple * 2.2) / (2.0 * uHalf)).r * (1.0 - float(i) * 0.11);
+                for (int i = 1; i <= 7; i++){
+                  vec2 sampleAt=guv-dir*(float(i)*3.6+ripple*2.2)/(2.*uHalf);
+                  ${study && st.id==='city' ? 'if(uStudy && uMode<.5 && texture2D(uShopMap,sampleAt).a>.5) break;' : ''}
+                  streak+=texture2D(uLights,sampleAt).r*(1.-float(i)*.11);
+                }
                 vec3 signs = vec3(0.0);
+                ${study && st.id==='city' ? `if(uStudy && uMode<.5){
+                  // Walk away from the eye. A building blocks the remaining reflection.
+                  vec3 reflected=vec3(0.);
+                  for(int j=0;j<9;j++){
+                    vec2 at=guv-dir*(float(j)*1.55+ripple*.85)/(2.*uHalf);
+                    vec4 hit=texture2D(uShopMap,at);
+                    if(hit.a>.5) break;
+                    reflected+=shopSpill(hit,uNight)*(1.-float(j)*.105);
+                  }
+                  totalEmissiveRadiance+=reflected*.19*uNight*uRain*roadM*(.35+.65*ripple);
+                }else` : ''}
                 for (int i = 0; i < 5; i++) {
                   vec2 q = (vXZ + vec2(-dir.x, dir.y) * float(i) * 0.0040) * 62.0, c = floor(q);
                   vec2 f = fract(q) - 0.5 - (vec2(hsh(vec3(c, 2.0)), hsh(vec3(c, 4.0))) - 0.5) * 0.5;
@@ -1747,6 +1871,13 @@ function terrainMaterial(st) {
           // 低調街道環境漫射底光（勾勒城市路網脈絡，絕不過曝成螢光黃）
           float dayWarm = uWarmBase * 0.44 * (1.0 - 0.76 * uNight);
           float nightWash = uNight * mix(0.79 + 0.21 * uRain * roadM, mix(0.66, 0.34, uRain * roadM), uNightRig);
+          if (uStreetLife.x >= 0.0 && uMode < 0.5) {
+            // 商街溢光與路燈分開，關店後仍可讀出道路。
+            ${study && st.id==='city' ? 'if(uStudy && uNight>0.) nightWash=0.;' : ''}
+            nightWash *= 0.38 + 1.01 * uStreetLife.x;
+            float spill = smoothstep(0.018,0.28,ltex.b) * (0.3 + 0.7 * roadM);
+            totalEmissiveRadiance += vec3(0.052,0.031,0.023) * spill * uNight * uStreetLife.z;
+          }
           totalEmissiveRadiance += vec3(1.0, 0.38, 0.085) * ltex.b * dayWarm + mix(vec3(1.0, 0.38, 0.085), mix(vec3(1.0, 0.50, 0.19), vec3(1.0, 0.72, 0.43), smoothstep(0.35, 0.72, vnoise2(vXZ * 4.5))), uNightRig) * ltex.b * nightWash;
           if (uLantern > 0.5 && uNight > 0.0) {
             float glow = texture2D(uLights, guv).a;
@@ -1755,6 +1886,8 @@ function terrainMaterial(st) {
           ${LAB.snow ? 'totalEmissiveRadiance *= 1.0 + 0.7 * uSnow.k * snowKeep * uNight;   // 燈光落在雪地上比柏油亮' : ''}
           totalEmissiveRadiance *= uCityPower;
         }`);
+    sh.uniforms.uRain = surfaceRain;
+    if (LAB.air && st.id==='city') air.install(sh);
   };
   m.customProgramCacheKey = () => 'terrain-v14-' + st.id;
   return m;
@@ -1812,7 +1945,6 @@ function buildingMaterial(st) {
   const m = new THREE.MeshStandardMaterial({ color: b.color, roughness: b.rough, metalness: 0, emissive: 0x000000 });
   // 各主題已有獨立的材質快取，讓編譯器移除其他主題才用到的著色分支。
   m.defines.CITY_STYLE = st.id === 'city' ? 1 : 0;
-  m.defines.CARD_STYLE = st.id === 'card' ? 1 : 0;
   snowRule(m, 'SNOW_ADD', 'snowLedge');
   const u = {
     uLights: groundUniforms.uLights, uLantern: groundUniforms.uLantern,
@@ -1827,22 +1959,18 @@ function buildingMaterial(st) {
     uSssC: { value: new THREE.Color(b.sssColor || '#ff9e8a') },
   };
   const CITY_FACADE = st.id === 'city';
+  const bays = study && CITY_FACADE;
+  if (bays) m.defaultAttributeValues = {aArcade:[0,0,0,0]};
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, windowUniforms, exprUniforms, weather.uniforms, { uOutdoor: outdoor, uRoofAge: { value: LAB.age }, uPlinth: { value: LAB.plinth }, uCanyon: canyonMap, uCanyonI: canyonAmount, uNightRig: nightRig, uDuskRig: duskRig, uBevel: bevelAmount });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n' + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <common>', '#include <common>\n' + (bays ? 'attribute vec4 aArcade; varying vec4 vArcade;' : '') + FACADE_VERTEX + '\nattribute float aShop; attribute float aBid; attribute float aH; attribute float aBase; attribute vec3 aColor; varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position / 0.001; vON = objectNormal; vColor = aColor; ' + (bays ? 'vArcade = aArcade / vec4(256.,1024.,1024.,1.);' : '') + FACADE_VERTEX_MAIN + ' vShop = aShop; vBid = aBid; vH = aH; vBase = aBase; vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\nuniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop;
+      .replace('#include <common>', `#include <common>\n${COMMON_GLSL}\n${LIFE_GLSL} ${bays ? ARCADE_GLSL+SPILL_GLSL : ""} uniform sampler2D uLights; uniform float uOutdoor, uLantern, uBevel, uNightRig, uDuskRig, uHalf, uNight, uCityPower, uFrac, uFacade, uParapet, uInterior, uPaper, uSss, uMode, uLandmarkColor, uPoiDim, uHomeBid, uRippleR, uRippleMaxR, uRippleGrad, uCloud, uRain, uWeatherTime; uniform vec3 uWarm, uCool, uInteriorC, uPaperC, uSssC, uMonoColor, uSunDir; uniform vec2 uHomeXZ; uniform sampler2D uBldColorTex, uCanyon; uniform float uCanyonI; ${CANYON_GLSL} varying vec3 vLP; varying vec3 vON; varying vec3 vColor; varying vec3 vWP; varying vec3 vWN; flat varying float vBid; flat varying float vH; flat varying float vBase; flat varying float vShop; flat varying vec2 vFinish;
 ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
       .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
-        if (uBevel > 0.0 && vWall.x > 0.0 && vON.y < 0.5 && isBld > 0.5 && vH > 2.5) {
-          // 倒角寬度跟著像素走，中景仍有一道細亮邊；像素超過約 0.9 m 就淡出，避免遠景閃爍。
-          float px = fwidth(above) + 1e-4, r = clamp(px * 1.25, 0.24, 1.1), keep = uBevel * (1.0 - smoothstep(0.55, 1.15, px));
-          float side = smoothstep(r, 0.0, vWall.x - vU) - smoothstep(r, 0.0, vU), lip = smoothstep(r, 0.0, vH - above);
-          vec3 bent = vON + (vec3(vON.z, 0.0, -vON.x) * side * 0.85 + vec3(0.0, lip, 0.0)) * keep;
-          normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
-        }
+        ${BEVEL_NORMAL}
         if (glassy > 0.0) normal = normalize(normal + (viewMatrix * vec4(-vON.z * paneTilt.x, paneTilt.y, vON.x * paneTilt.x, 0.0)).xyz);`)
       .replace('#include <color_fragment>', /* glsl */`
         #include <color_fragment>
@@ -1861,22 +1989,13 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           if (uLantern > 0.5) lantern = max(lightMap.a, texture2D(uLights, 0.5 + (vLP.xz + vON.xz * 2.5) * vec2(1.0, -1.0) / (2.0 * uHalf), 1.0).a);
         }
         if (CITY_STYLE == 1 && uMode < 0.5 && isBld > 0.5 && vH > 0.0) {
-          float finish = hsh(vec3(vBid, 12.6, 9.1));
-          vec3 tile = mix(vec3(0.65, 0.44, 0.33), vec3(0.94, 0.89, 0.78), smoothstep(0.0, 0.55, finish));
-          vec3 glass = mix(vec3(0.23, 0.41, 0.46), vec3(0.62, 0.72, 0.74), finish);
-          vec3 roof = mix(vec3(0.57, 0.56, 0.51), vec3(0.85, 0.82, 0.73), finish);
-          if (vH < 21.0 && finish < 0.19) roof = finish < 0.08 ? vec3(0.48, 0.17, 0.11) : vec3(0.18, 0.38, 0.42);
+          ${CITY_FACADE ? `
+          vec3 tile = vPaint, glass = mix(vPaint, vec3(.24,.405,.46), .42), roof = vRoof.rgb;
           if (vShop < -0.5) {
-            tile = mix(vec3(0.57,0.51,0.42),vec3(0.82,0.79,0.67),finish);
-            roof = mix(vec3(0.26,0.36,0.35),vec3(0.62,0.62,0.54),finish);
-            if (finish < 0.17) roof = vec3(0.43,0.21,0.14);
             if (vShop < -33.5) {
               // 低矮房屋的斜屋頂：浪板、油毛氈、瓦。板紋順坡而下，像素大過一片時改成平均色，不閃爍。
               float code = floor(-vShop - 34.0 + 0.5), family = floor(code / 32.0), angle = mod(code, 32.0) * 0.09817477;
-              float across = dot(vLP.xz, vec2(sin(angle), cos(angle))), span = fwidth(across), tone = hsh(vec3(vBid, 5.7, 2.3));
-              if (family < 0.5) roof = tone < 0.22 ? vec3(0.20,0.31,0.27) : tone < 0.42 ? vec3(0.27,0.38,0.44) : tone < 0.56 ? vec3(0.44,0.19,0.13) : tone < 0.76 ? vec3(0.50,0.52,0.50) : vec3(0.62,0.62,0.57);
-              else if (family < 1.5) roof = mix(vec3(0.125,0.125,0.13), vec3(0.24,0.23,0.215), tone);
-              else roof = mix(vec3(0.40,0.165,0.10), vec3(0.47,0.25,0.17), tone);
+              float across = dot(vLP.xz, vec2(sin(angle), cos(angle))), span = fwidth(across);
               if (tinted > 0.5) roof = vColor + 2.0;
               float rust = 0.65 * vnoise2(vLP.xz * 0.35 + vBid) + 0.35 * vnoise2(vLP.xz * 1.3 + vBid); roof *= 0.90 + 0.20 * rust;
               float pitch = family < 0.5 ? 0.9 : family < 1.5 ? 1.0 : 0.32, near = 1.0 - smoothstep(0.18, 0.55, span / pitch);
@@ -1892,17 +2011,16 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 + 0.075*cos(across*4.8)*(1.0-smoothstep(0.2,0.65,span));
             }
           }
-          ${CITY_FACADE ? `
+          if (tinted > 0.5 && isRoof < 0.5) tile = glass = vColor + 2.0;
           if (vShop > -0.5) {
-            if (vWall.x > 0.0) tile = vPaint;
-            if (tinted > 0.5 && isRoof < 0.5) tile = glass = vColor + 2.0;
             if (vWall.y < 1.5 || vWall.y > 2.5) {
               float ca = cos(vWall.z), sa = sin(vWall.z), sheet;
               if (isRoof > 0.5) roof = roofPaint(vBid, vH, vec2(vLP.x * ca - vLP.z * sa, -vLP.x * sa - vLP.z * ca), sheet);
               if (isRoof > 0.5 && tinted > 0.5) roof = (vColor + 2.0) * (0.80 + 0.26 * vnoise2(vLP.xz * 0.45 + vBid) + 0.14 * vnoise2(vLP.xz * 1.9 + vBid));
             }
-          }` : ''}
-          diffuseColor.rgb = mix(mix(tile, glass, ${CITY_FACADE ? '(vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH))' : 'smoothstep(32.0, 80.0, vH)'}), roof, isRoof);
+          }
+          float curtainWall = vWall.x > 0.0 && vShop > -0.5 ? step(3.5, vKind) : smoothstep(32.0, 80.0, vH);
+          diffuseColor.rgb = mix(mix(tile, glass, curtainWall), roof, isRoof);` : ''}
         }
         if (CITY_STYLE == 1 && uMode < 0.5 && isRoof > 0.5 && abs(vH + 0.5) < 0.1) {
           diffuseColor.rgb = vec3(0.175, 0.175, 0.18) * (1.0 - 0.9 * uNight);
@@ -2062,15 +2180,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           float hang = 0.42 + 0.34 * vnoise2(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)) * 0.55, vBid)), soft = max(0.08, fwidth(above));
           snowLedge = max(snowLedge, smoothstep(vH - hang - soft, vH - hang + soft * 0.4, above) * step(abs(vON.y), 0.5) * min(1.0, 2.2 * hang / soft));
         }
-        if (CARD_STYLE == 1) {
-          // 纖維固定在模型表面，遠處淡出，切面露出較深的紙芯。
-          vec2 sheet = mix(vec2(dot(vLP.xz, vec2(-vON.z, vON.x)), above), vLP.xz, isRoof);
-          float fibre = vnoise2(sheet * vec2(0.8, 3.6)) - 0.5;
-          float tooth = vnoise2(sheet * 0.78) - 0.5;
-          float edge = 1.0 - smoothstep(0.18, 0.55 + fwidth(above), abs(vH - above));
-          diffuseColor.rgb *= 1.0 + (0.12 * fibre + 0.09 * tooth) * (1.0 - smoothstep(0.25, 2.0, length(fwidth(sheet))));
-          diffuseColor.rgb *= 1.0 - vec3(0.09, 0.14, 0.22) * edge * (1.0 - isRoof);
-        }
+        ${grainShader(b.surface)}
         // 紙質透光模型：細膩美術紙纖維微粒肌理
         if (uPaper > 0.01) {
           float pFib1 = vnoise2(vWP.xz * 260.0 + vWP.y * 180.0);
@@ -2079,7 +2189,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           diffuseColor.rgb *= 1.0 + paperGrain * 0.065 * uPaper;
         }
         // 多雲雲影＋下雨濕潤暗化＋夜間建築本體沉穩壓暗（讓窗光／街光／冠光拉開對比）
-        if (uCloud > 0.01) {
+        if (uCloud > 0.01 ${LAB.air && st.id==='city' ? '&& uVeil.w<.5' : ''}) {
           float cm = cloudMask(vWP.xz, uWeatherTime);
           diffuseColor.rgb *= 1.0 - 0.20 * uCloud * cm * (1.0 - 0.8 * uNight);
         }
@@ -2110,6 +2220,12 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           vec2 footprint = fwidth(vec2(uCoord, yy));
           if (uNight > 0.01) {
             vec3 nightEmit = vec3(0.0);
+            bool timed = CITY_STYLE == 1 && uMode < 0.5 && uStreetLife.x >= 0.0;
+            float accent = timed ? uStreetLife.y : 1.0;
+            ${bays ? `float circuit = abs(vArcade.w)>.5 ? abs(vArcade.w) : floor(vArcade.x*256.+.5);
+            bool scheduled=timed && uStudy && circuit>.5;
+            bool hotel=scheduled && businessType(circuit)==4.;
+            if(scheduled) accent*=smoothstep(.15,.65,uNight);` : ''}
             // 燈籠街兩側的牆面被暖紅光由下往上染亮。
             if (lantern > 0.004 && wall > 0.5) nightEmit += mix(vec3(1.0, 0.20, 0.045), vec3(1.0, 0.40, 0.13), lantern) * lantern * 0.80 * exp(-max(yy, 0.0) / 4.6);
 
@@ -2122,9 +2238,11 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
               float streetScale = smoothstep(0.026, 0.085, distance(cameraPosition, vWP));
               float streetBounce = mix(0.045, street + 0.16, streetScale) * exp(-max(yy, 0.0) / 19.0);
               nightEmit += mix(vec3(0.53, 0.175, 0.038) * streetBounce, vec3(0.56, 0.252, 0.092) * mix(0.03, street + 0.05, streetScale) * exp(-max(yy, 0.0) / 7.5), uNightRig);
+              if (timed) nightEmit *= .49 + .99 * uStreetLife.x;
               // (A) 摩天與商辦大樓（≥ 52 m）：整層辦公室連片燈帶＋冷暖白自然混搭＋機械暗層＋窗內垂直景深漸層
               if (isSky > 0.5${CITY_FACADE ? ' && !(vWall.x > 0.0 && vShop > -0.5 && uMode < 0.5 && vKind < 3.5)' : ''}) {
                 float flrIdx = floor(yy / 3.8);
+                ${bays ? `if(scheduled && vH>=450.) flrIdx=floor((yy-${T101.base.toFixed(1)})/${(T101.module / 8).toFixed(2)});` : ''}
                 float bayIdx = floor(uCoord / 14.0);
                 float winU = fract(uCoord / 2.2);
                 float winV = fract(yy / 3.8);
@@ -2153,34 +2271,50 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 // 樓層背光柔和連續，亮窗保留局部差異，主塔用獨立的八層節距。
                 float strip = mix(slat, 0.42, smoothstep(1.6, 4.8, footprint.y));
                 vec3 roomLight = mix(offCol, tint, 0.63 + 0.37 * distant) * glow * tower;
+                float shift = 1.0;
+                if (timed) {
+                  // 同一樓層的辦公區接近同時下班，仍有個別窗口加班。
+                  float suite = .85 * floorOn + .15 * tempR;
+                  // 少量值班室獨立留燈，不能因整層下班變成全黑。
+                  if (tempR > .96) suite = .01;
+                  shift = lifeLights(vFinish, suite, distant, uNight);
+                  ${bays ? `if(scheduled && (hotel || vFinish.x==1.)){
+                    shift=floorLight(circuit,flrIdx,tempR,uNight,distant,uAwake.y);
+                    if(hotel)roomLight=mix(roomLight,vec3(1.,.63,.32)*glow*tower,.78);
+                    else roomLight*=.91;
+                    shift*=1.-isMech*(1.-distant);
+                  }` : ''}
+                  roomLight *= 1.0 + .49 * uStreetLife.z;
+                }
+                roomLight *= shift;
                 if (vH >= 450.0) {
                   float fl = fract((yy - ${T101.base.toFixed(1)}) / ${(T101.module / 8).toFixed(2)});
                   float pane101 = 1.0 - smoothstep(0.21, 0.46, abs(fl - 0.48));
                   float band101 = mix(pane101, 0.58, smoothstep(1.8, 4.5, footprint.y));
                   vec3 gold = mix(vec3(1.0, 0.47, 0.16), vec3(1.0, 0.86, 0.64), smoothstep(65.0, 390.0, yy));
-                  nightEmit += gold * (0.055 + band101 * (0.36 + 0.31 * floorOn) * mix(0.55, 1.0, smoothstep(30.0, 110.0, yy))) + roomLight * 0.64;
+                  nightEmit += gold * (timed ? .17*accent + .83*shift : 1.0) * (0.055 + band101 * (0.36 + 0.31 * floorOn) * mix(0.55, 1.0, smoothstep(30.0, 110.0, yy))) + roomLight * 0.64;
                 } else {
-                  nightEmit += (roomLight * 1.28 + tint * strip * (0.024 + 0.14 * occupancy)) * duskGain;
+                  nightEmit += (roomLight * 1.28 + tint * strip * (0.024 + 0.14 * occupancy) * shift * (timed ? 1.0 + .48*uStreetLife.z : 1.0)) * duskGain;
                 }
 
                 // 高樓建築冠頂光帶（≥ 85 m）：柔和金白建築洗牆冠光
                 if (vH >= 85.0) {
                   float crownBand = smoothstep(vH - 5.5, vH - 1.2, yy) * step(yy, vH + 0.2);
                   vec3 crownCol = mix(vec3(1.0, 0.82, 0.52), vec3(0.85, 0.92, 1.0), step(0.65, hsh(vec3(vBid, 4.1, 2.7))));
-                  nightEmit += crownCol * crownBand * (0.22 + 0.58 * occupancy);
+                  nightEmit += crownCol * crownBand * accent * (0.22 + 0.58 * occupancy);
                 }
                 // 台北 101（≥ 450 m）：每節斗簷上洗暖金光＋塔冠金輝
                 if (vH >= 450.0) {
                   float modV = fract((yy - ${T101.base.toFixed(1)}) / ${T101.module.toFixed(1)});
                   float bambooUp = step(${T101.base.toFixed(1)}, yy) * step(yy, ${(T101.base + T101.module * T101.modules).toFixed(1)}) * smoothstep(0.76, 0.98, modV);
                   float c101 = smoothstep(395.0, 446.0, yy) * step(yy, 452.0);
-                  nightEmit += vec3(1.0, 0.80, 0.44) * (bambooUp * 0.68 + c101 * 0.19);
+                  nightEmit += vec3(1.0, 0.80, 0.44) * accent * (bambooUp * 0.68 + c101 * 0.19);
                 }
                 // 高雄 85 大樓（320–420 m）：經典門洞上緣洗光＋金字塔冠頂暖光
                 if (vH >= 320.0 && vH < 420.0) {
                   float portalGlow = smoothstep(148.0, 160.0, yy) * (1.0 - smoothstep(166.0, 180.0, yy));
                   float pyrGlow = smoothstep(304.0, 344.0, yy) * step(yy, 350.0);
-                  nightEmit += vec3(1.0, 0.78, 0.46) * (portalGlow * 0.85 + pyrGlow * 1.45);
+                  nightEmit += vec3(1.0, 0.78, 0.46) * accent * (portalGlow * 0.85 + pyrGlow * 1.45);
                 }
               } else {
                 // (B) 中低樓層與臺灣住宅／街屋：溫暖鎢絲室內燈光（自然散落、柔和色溫變化）
@@ -2203,6 +2337,13 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 float br = 0.60 + 0.70 * hsh(vec3(cell + 9.7, vBid));
                 float rooms = mix(lit * depthGrad * br, (0.024 + 0.13 * litProb * tempR) * mix(1.0, smoothstep(0.10, 0.88, uNight), uDuskRig), smoothstep(0.52, 3.4, max(footprint.x, footprint.y)));
                 float soft = mix(rooms, 0.036, distant) * (0.12 + occupancy * occupancy);
+                if (CITY_STYLE == 1 && uMode < 0.5) soft *= lifeLights(vFinish, br - 0.53, distant, uNight);
+                ${bays ? `if(scheduled && (hotel || vFinish.x==1.)){
+                  float rhythm=floorLight(circuit,cell.y,tempR,uNight,distant,uAwake.y);
+                  soft=mix(rooms,.036,distant)*(.12+occupancy*occupancy)*rhythm;
+                  if(hotel) resCol=vec3(1.,.62,.32);
+                }` : ''}
+                if (timed) soft *= 1.0 + .39 * uStreetLife.z;
                 nightEmit += mix(resCol, vec3(1.0, 0.47, 0.16), mix(0.62 + 0.38 * distant, 0.10 + 0.42 * distant, uNightRig)) * soft * 1.52 * duskGain;
               }
 
@@ -2215,6 +2356,31 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
                 shopOn = 1.0;
                 shopCol = vec3(1.08,1.12,0.96);
               }
+              if (timed) {
+                float bay = floor(uCoord / 5.5);
+                float till = openShop(hsh(vec3(bay,3.1,vBid)),distant);
+                if (vShop == 1.0) till = .72 + .28 * till;
+                ${bays ? `if(scheduled){
+                  till=shopLevel(circuit,uNight);
+                  shopCol=shopHue(circuit);
+                  if(vWall.y>.5) shopOn=0.;
+                }` : ''}
+                shopCol *= till;
+                // 商場挑高櫥窗與門廳。保留招牌間的暗縫，遠景漸變至平均亮度。
+                if (vWall.y < .5 && vFinish.x < 1.5 && yy < 12.0) {
+                  float business = step(.5,vFinish.x);
+                  float frontage = max(business,step(.5,vShop));
+                  float high = min(vH-.8, mix(4.0,8.6,business));
+                  float lod = smoothstep(.55,3.8,max(footprint.x,footprint.y));
+                  float pane = smoothstep(.01,.12,fract(uCoord/5.5)) * (1.0-smoothstep(.88,.99,fract(uCoord/5.5)));
+                  float lobby = smoothstep(.0,.9,yy)*(1.0-smoothstep(high-.9,high,yy));
+                  float band = mix(lobby * pane, .65 * (1.0-smoothstep(high-2.5,high+2.5,yy)),lod);
+                  vec3 display = mix(vec3(1.,.43,.15),vec3(.63,.86,1.),smoothstep(.63,.92,occupancy));
+                  ${bays ? 'if(scheduled) display=mix(display,shopCol/max(till,.01),.48);' : ''}
+                  float edge = mix(.22*business,1.0,street);
+                  nightEmit += display * edge * band * till * streetScale * (.11 + .57 * frontage) * (.62 + .38*shopOn);
+                }
+              }
               nightEmit += shopCol * street * streetScale * mix(shopBand * shopOn, 0.23 * exp(-abs(yy - 2.0) / 2.2), distant) * mix(1.28, 0.92, uNightRig);
             }
 
@@ -2225,12 +2391,25 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
             }
 
             // (E) 地標橋梁夜間建築投光（關渡大橋紅拱、淡江大橋主塔拉索、大直橋等，aH = -2）
-            if (vH == -1.0) nightEmit += vec3(0.42, 0.33, 0.24);
+            ${bays ? `if(uStudy && timed && vH==-.5 && vON.y>.5){
+              vec2 deck=vArcade.yz*32.;
+              float along=mod(deck.x,36.)-18.;
+              float pool=1./(1.+along*along*.009+deck.y*deck.y*.023);
+              nightEmit+=vec3(1.,.80,.57)*(.018+.125*pool)*smoothstep(.19,.44,uNight);
+            }` : ''}
+            if (vH == -1.0) nightEmit += vec3(0.42, 0.33, 0.24) * accent;
             if (vH < -1.5) {
               vec3 brGlow = hasLmCol > 0.5 ? mix(vec3(1.0, 0.76, 0.44), vColor * 1.6 + vec3(0.35, 0.18, 0.08), uLandmarkColor) : vec3(1.0, 0.80, 0.50);
-              nightEmit += brGlow * 0.62;
+              nightEmit += brGlow * 0.62 * accent;
             }
 
+            ${bays ? `if(scheduled && abs(vArcade.w)>.5){
+              nightEmit=arcadeLight(vArcade,uNight,smoothstep(.4,2.,max(footprint.x,footprint.y)),vON.y,vH);
+            }else if(uStudy && timed && wall>.5 && yy<6. && yy>=0. && vWall.y<.5){
+              vec2 outside=.5+(vLP.xz+vON.xz*1.15)*vec2(1.,-1.)/(2.*uHalf);
+              vec4 hit=texture2D(uShopMap,outside);
+              nightEmit+=shopSpill(hit,uNight)*.11*(1.-smoothstep(.25,5.8,yy));
+            }` : ''}
             totalEmissiveRadiance += nightEmit * uNight;
           }
 
@@ -2287,6 +2466,8 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= sky;
         }`);
+    sh.uniforms.uRain = surfaceRain;
+    if (LAB.air && st.id==='city') air.install(sh);
   };
   m.customProgramCacheKey = () => 'bld-v14-' + st.id;
   return m;
@@ -2498,6 +2679,7 @@ function waterMaterial(st) {
       // The optical gradient follows the shoreline, not the earcut triangles.
       sh.fragmentShader='uniform sampler2D uLakeDistance; varying float vInland;\n'+sh.fragmentShader;
     }
+    if (LAB.air && st.id==='city') air.install(sh);
   };
   m.customProgramCacheKey = () => 'water-v16-' + (lakeMap ? 'inland-' : '') + st.id;
   return m;
@@ -2640,7 +2822,7 @@ async function enrichCuratedPois() {
   const PRIO = { temple: 95, transit: 90, med: 82, edu: 78, safety: 72, civic: 66, park: 58, comm: 50, life: 32 };
   const LM_CAT = {
     '101': 'comm', '85sky': 'comm', dome: 'park', memorial: 'civic', sys_hall: 'civic',
-    tpac: 'civic', tnt: 'civic', kmc: 'civic', taozhu: 'comm',
+    tnam1: 'civic', tnam2: 'civic', tpac: 'civic', tnt: 'civic', kmc: 'civic', taozhu: 'comm',
     grand_hotel: 'comm', presidential: 'civic', station_gable: 'transit', chimei: 'civic', kex: 'comm',
   };
   const bPrio = new Int16Array(blds.length);
@@ -3160,7 +3342,7 @@ function refreshHeightTexture() {
 }
 
 const MODE_NAMES = { style: '原色', mono: '單色', home: '我家', poi: 'POI', height: '高度' };
-const WEATHER_NAMES = { satellite:'衛星雲影', replay: '資料回放', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨', snow: '飄雪', snowsun: '雪晴' };
+const WEATHER_NAMES = { satellite:'衛星雲影', replay: '資料回放', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨', afterrain:'雨後', mist:'薄霧', snow: '飄雪', snowsun: '雪晴' };
 function updateDockSummary() {
   const el = $('dockSummaryText');
   if (!el) return;
@@ -3372,7 +3554,7 @@ function layout(bake = true) {
   if (stand) stand.group.visible = mounted;
   floor.visible = mounted || !st.floor.shadowOnly;
   shadowFloor.visible = !mounted && !!st.floor.shadowOnly && !st.floor.baked;
-  contact.visible = mounted || !!st.floor.shadowOnly;
+  contact.visible = mounted || !clipRing && (!!st.floor.shadowOnly || !!st.base);
   bakedShadow.visible = !mounted && !!st.floor.baked;
   document.body.classList.toggle('seamless', !mounted && !!st.floor.shadowOnly);
   floor.position.y = shadowFloor.position.y = floorY;
@@ -3424,11 +3606,23 @@ const SLICES = ['taipei-20261001', 'gfs-20260628'];
 const loadSlice = async (id) => { const r = await fetch(new URL(`./world/${id}.json`, import.meta.url)); if (!r.ok) throw new Error('資料檔沒有回應'); return r.json(); };
 const replay = createReplay(loadSlice);
 let replayId = null, beforeReplay = 'clear';
+const solarDial = solarClock(meta.center, {
+  read: () => tTimeTarget, write: setTime, stopMovie: exitMovie, leaveReplay: closeReplay,
+});
+function localHour(t) {
+  if (solarDial.active) return t*24;
+  return $('dayFilm').checked && !worldLook ? cityTime/2 : artHour(t)%24;
+}
 function nightAmount(t) {
+  if (solarDial.active) return 1-sstep(-11,1.6,solarDial.at(t).el);
   if (worldLook) return worldLook.night;
   return $('dayFilm').checked && cityTime<12 ? 1-sstep(6,12,cityTime) : sstep(.76,.93,t);
 }
 function sunAt(T) {
+  if (solarDial.active) {
+    const {az,el} = solarDial.at(T);
+    return {az,el:Math.max(0,el)};
+  }
   if (worldLook) return { az: worldLook.sunAz, el: Math.max(1.5, worldLook.sunEl) };
   const s = Math.min(1, T / 0.8), w = snowState.k;
   // 冬天的太陽從東南升起、西南落下，正午也不高：雪景的長影與暖光來自這裡（示意，不是當地實際仰角）。
@@ -3504,13 +3698,32 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   canyonAmount.value = LAB.canyon; nightRig.value = LAB.night; duskRig.value = LAB.dusk; bevelAmount.value = LAB.bevel;
   // 棚燈只調整既有光源，不增加投影燈或改動城市的時間與窗燈。
   const mounted = frameType !== 'off';
-  if (LAB.sunset && !(mounted && lightMode !== 'sun')) applyTwilight(p, { style: st.id, ...sunAt(tTime), night: nightAmount(tTime), moon: { az: st.night.sunAz, el: st.night.sunEl }, amount: LAB.sunset });
+  if (LAB.sunset && !(mounted && lightMode !== 'sun')) applyTwilight(p, { style: st.id, ...sunAt(tTime), solar: solarDial.active, night: nightAmount(tTime), moon: { az: st.night.sunAz, el: st.night.sunEl }, amount: LAB.sunset });
+  if (solarDial.active) {
+    // Fade direct light near the horizon. At night the original blue key
+    // represents moonlight. Exchange directions only while the key is off.
+    const {az,el} = solarDial.at(tTime);
+    const lunar = el < -3;
+    p.sunEl = lunar ? st.night.sunEl : Math.max(.1,el);
+    p.sunAz = lunar ? st.night.sunAz : az;
+    p.sunI *= lunar ? sstep(-3,-9,el) : sstep(0,4,el);
+    p.shadowK *= lunar ? sstep(-3,-9,el) : sstep(0,5,el);
+    p.rimI *= lunar ? sstep(-3,-9,el) : sstep(0,5,el);
+    if (lunar) p.sun.set(st.night.sun);
+    // Leave blue-hour façades legible before window and street lights take over.
+    const twilight = sstep(-11,-5,el)*(1-sstep(-4,.8,el));
+    p.win *= 1-.36*twilight;
+    p.hemiI += .20*twilight;
+    p.env += .065*twilight;
+    p.bg.lerp(new THREE.Color('#6984a9'), .32*twilight);
+    p.fog.copy(p.bg);
+  }
   if (mounted && lightMode !== 'sun') {
     const soft = lightMode === 'soft';
     Object.assign(p, {
       sunAz: soft ? 218 : 54, sunEl: soft ? 52 : 24, sun: soft ? '#fff3df' : '#ffe0b9',
-      sunI: soft ? 2.08 : 3.35, sky: '#e4efff', gnd: '#b2a493', hemiI: soft ? 0.65 : 0.45,
-      fillAz: 132, fillI: soft ? 0.38 : 0.22, rim: '#dceaff', rimI: 0.38,
+      sunI: soft ? 2.24 : 3.24, sky: '#e8f1fc', gnd: '#b2a493', hemiI: soft ? 0.61 : 0.45,
+      fillAz: 132, fillI: soft ? 0.31 : 0.22, rim: '#e1edff', rimI: soft ? 0.46 : 0.36,
       env: soft ? 0.27 : 0.16, exposure: 0.92, floorK: 1, bg: '#bcb5ab', fogD: 0,
     });
   }
@@ -3525,8 +3738,32 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     }
   }
   const nightK = nightAmount(tTime);
+  localTime.value=localHour(tTime);
+  const streets = windowUniforms.uStreetLife.value;
+  if (st.id === 'city' && LAB.life) {
+    streetRhythm(localHour(tTime), streets);
+    const glow = glowDensity * nightK * streets.z * cityPower.value;
+    if (glow > 0 && skyOn && !worldLook && exprMode === 'style') {
+      p.bg.lerp(new THREE.Color('#675682'), .33*glow);
+      p.sky.lerp(new THREE.Color('#c5b7e2'), .32*glow);
+      p.hemiI += .085*glow;
+      p.env += .021*glow;
+    }
+  } else streets.setScalar(-1);
   const cloudK = weather.uniforms.uCloud.value;
   const rainK = weather.uniforms.uRain.value, snowK = snowState.k, fallK = snowState.falling;
+
+  // Wet surfaces are independent of airborne drops and water ripples.
+  surfaceRain.value = weather.mode()==='afterrain' ? .57 : rainK;
+  airLook = film && skyOn && LAB.air && !snowK ?
+    airState(region,weather.mode(),sunAt(tTime).el,nightK,rainK,cloudK) : null;
+  if (airLook) {
+    p.sun.lerp(new THREE.Color('#ffe2bf'),airLook.warmth);
+    p.sky.lerp(SHADE_COOL,.15*(1-nightK));
+    // Move part of the uniform haze behind the focal plane.
+    hazeAmount *= lowPower ? 1+airLook.haze : .75;
+    if (weather.mode()==='afterrain') { p.sunI*=.91; p.hemiI*=1.12; }
+  }
 
   // 天氣氛圍微調（多雲柔化直射光、下雨加冷灰霧氣與陰雨氛圍）
   const bgCol = new THREE.Color(p.bg);
@@ -3541,8 +3778,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   scene.fog.color.copy(fogCol);
   scene.fog.density = fogBase = p.fogD + rainK * lerpN(0.046, 0.036, nightK) + cloudK * 0.008 + fallK * 0.075;
 
-  const az = THREE.MathUtils.degToRad(p.sunAz), el = THREE.MathUtils.degToRad(p.sunEl);
-  const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az));
+  const dir = new THREE.Vector3(...solarDirection({azimuth:p.sunAz,altitude:p.sunEl}));
   exprUniforms.uSunDir.value.copy(dir);
   key.position.copy(dir.clone().multiplyScalar(8));
   key.target.position.set(0, 0, 0);
@@ -3591,10 +3827,19 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   { const up = Math.max(0, dir.y); setCarSun(dir, key.intensity * luma(key.color) * up * key.shadow.intensity, hemi.intensity * luma(hemi.color) + Math.PI * 1.58 * scene.environmentIntensity, hemi.color); }
   slabBounce.value = LAB.light && LAB.bounce ? LAB.bounce * tableBounce({ sunI: key.intensity, sunEl: p.sunEl, floorL: luma(bgCol) }) * (1 - nightK) : 0;
   windowUniforms.uNight.value = p.win;
+  if(signClock){
+    signClock.uShopDark.value=p.win;
+    signClock.uUseShops.value=studyOn.value && st.id==='city' && exprMode==='style';
+  }
+  if (st.id === 'city') {
+    if (LAB.life) windowRhythm(localHour(tTime), windowUniforms.uAwake.value);
+    else windowUniforms.uAwake.value.setScalar(-1);
+  }
   litNight.value=p.win*cityPower.value;
+  shopNight.value=litNight.value*(streets.x < 0 ? 1 : .08+.92*streets.x);
   lightPlaque();
   // 日落後天色先暗，水面要跟著天色走，不等路燈全亮。
-  waterDark.value = LAB.mirror && !(frameType !== 'off' && lightMode !== 'sun') ? Math.max(litNight.value, 0.92 * Math.min(1, Math.max(0, (tTime - 0.785) / 0.055))) : litNight.value;
+  waterDark.value = !solarDial.active && LAB.mirror && !(frameType !== 'off' && lightMode !== 'sun') ? Math.max(litNight.value, 0.92 * Math.min(1, Math.max(0, (tTime - 0.785) / 0.055))) : litNight.value;
   windowUniforms.uFrac.value = p.winFrac;
 
   // 樹冠隨夜色沉靜壓暗，保留月光下可辨識的山形層次
@@ -3632,7 +3877,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   shadowFloor.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
   bakedShadow.material.color.copy(lerpC('#7d776d', '#03060c', nightK));
   bakedShadow.material.opacity = (st.floor.shadow || 0.2) * p.shadowK * shWeather;
-  contact.material.opacity = mounted ? 0.46 : (st.floor.contact || 0) * p.shadowK;
+  contact.material.opacity = mounted ? 0.48 : st.base ? 0.23 : (st.floor.contact || 0) * p.shadowK;
   const L = scene.background.r * 0.3 + scene.background.g * 0.59 + scene.background.b * 0.11;
   document.body.classList.toggle('light', L > 0.45);
 
@@ -3786,6 +4031,7 @@ function setNight(on, instant = false) {
   setTime(on ? 0.96 : 0.40, instant);
 }
 function clockLabel(T) {
+  if (solarDial.active) return new Date(Math.min(1439,Math.round(T*1440))*60000).toISOString().slice(11,16);
   const h = T <= 0.8 ? 6 + (T / 0.8) * 12 : 18 + ((T - 0.8) / 0.2) * 6;
   const hh = Math.floor(h) % 24, mm = Math.floor((h % 1) * 60);
   return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
@@ -3795,11 +4041,12 @@ function syncTimeQuick(T) {
   document.querySelectorAll('#timeQuick button').forEach(b => markSelected(b, b.dataset.t === k));
 }
 function setTime(T, instant = false) {
+  solarDial.stop();
   $('dayFilm').checked=false;
   tTimeTarget = T;
   syncTraffic();
-  $('time').value = T;
-  if (!replay.active) $('timeLabel').textContent = clockLabel(T);
+  solarDial.show(T);
+  if (!replay.active && !solarDial.active) $('timeLabel').textContent = clockLabel(T);
   syncTimeQuick(T);
   updateDockSummary();
   if (instant) { tTime = T; applyLook(false); }
@@ -3825,6 +4072,7 @@ function updateCredits() {
     meta.trees?.estimated ? '林地：ESA WorldCover 2021（CC BY 4.0）推估樹群，無實測樹高。' : '樹冠高：Meta × WRI Global Canopy Height v2（CC BY 4.0）',
     `道路、高架、綠地、水面、廟宇、建物分段：© OpenStreetMap contributors（ODbL${date}）`,
     '步道：Mini Taiwan Pulse 全台步道（2026-06-08）｜林業保育署、雪霸及金門國家公園、臺北市與新北市政府（政府資料開放授權條款第 1 版）、© OpenStreetMap contributors（ODbL）',
+    src.streetlights ? `${src.streetlights.label}（${src.streetlights.license}）。未涵蓋處按道路推估，亮度與商圈補光為示意。` : null,
     src.poi ? `POI 分色：${src.poi.label}（${src.poi.license}）` : null,
     towns.length ? `山城：${towns.some((t) => t.doc.houses.length) ? '房屋位置與' : ''}屋頂色系判讀自內政部國土測繪中心正射影像（2024／2025 年）。樓層與屋頂形式為推估，石階、燈籠與墓座造型為示意。` : null,
     campuses.length ? `${campuses.map((c) => c.short).join('、')}周邊：屋頂顏色、樹冠與鋪面判讀自內政部國土測繪中心正射影像。${campuses.some((c) => c.doc.houses.length) ? '街屋依縣市門牌坐標（政府資料開放授權條款第 1 版）切分，進深與多數樓層為推估。' : ''}${campuses.some((c) => c.doc.note.mapped.includes('校區範圍')) ? '校區範圍為國土測繪中心各級學校範圍圖。' : ''}有公開資料可查的校舍與站體已核對樓層，其餘沿用圖資。` : null,
@@ -3917,8 +4165,9 @@ function closeReplay() {
   applyLook(false);
 }
 async function openReplay(id = null, date = null) {
+  if (solarDial.active) solarDial.switchMode(false);
   closeSatellite();
-  if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain', 'snow', 'snowsun'].includes(weather.mode()) ? weather.mode() : 'clear';
+  if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain', 'afterrain', 'mist', 'snow', 'snowsun'].includes(weather.mode()) ? weather.mode() : 'clear';
   markReplay(true);
   $('replayText').textContent = '讀取資料…';
   try {
@@ -4011,8 +4260,15 @@ if (reviewed.length) {
     const next = buildingGeometry(blds, surf, feats);
     markFrontages(next, pois, picker2D, blds, finishes);
     wallFrames(next, blds, picker2D);
+    if (study) {
+      arcadeFrames(next,streetPlan,P_PROJ,blds);
+      refreshShopMap();
+    }
+    paintDistrict(next, blds, districtPaint);
     bldGeo.dispose();
     buildings.geometry = bldGeo = next;
+    contacts = null;
+    alive?.dispose(); alive = undefined;
     tops.set(next.userData.tops); roofZ.set(next.userData.roofZ);
     maxTopM = Math.max(...tops, meta.height.max_m - BASE);
     maxBldHAll = tallestBuilding();
@@ -4289,7 +4545,7 @@ if (SEA !== null) {
     layout();
   };
 }
-$('time').oninput = (e) => setTime(+e.target.value);
+$('time').oninput = (e) => setTime(solarDial.active ? e.target.value/1440 : +e.target.value, solarDial.active);
 $('glass').onchange = (e) => setGlass(e.target.checked);
 $('floatChk').onchange = (e) => {
   floatOn = e.target.checked;
@@ -4303,6 +4559,30 @@ let transitLayer, loadingTransit, readyPois;
 // a frame, independent of requestAnimationFrame cadence, loading time or tab focus.
 const cityMotion=$('cityMotion');
 let cityTime=0, lastCityTick=null, filmFrame=null;
+// 沿用城市的絕對時鐘。暫停保留當下的姿勢，逐格輸出也會在 renderMain 前取樣。
+let alive;
+const lifeEnabled = () => LAB.life && !lowPower && !reduceMotion && !momentId && !places?.airfield &&
+  current.id === 'city' && exprMode === 'style' && !opening && !$('fireOn').checked;
+const breezeEnabled = () => ($('treeBreeze').checked && treeInst.userData.count > 0) ||
+  (farmEnabled.value && rice.uRiceWind.value);
+function syncLife() {
+  treeWind.value = $('treeBreeze').checked && treeInst.userData.count > 0 ? 1 : 0;
+  if (treeWind.value) treeClock.value = cityTime;
+  if (rice.uRiceWind.value) rice.uRiceTime.value = cityTime;
+  const enabled = lifeEnabled();
+  if (alive === undefined && enabled && (cityMotion.checked || cityTime > 0)) {
+    alive = createAlive({ blds, tops, picker:picker2D, inside:insideBlock, half, ground:groundM, windDir, windAmp,
+      tanks:feats?.tanks, reserved:(x,y)=>!!placePlan?.covers(x,y) });
+    if (alive) model.add(alive.group);
+  }
+  if (!alive) return;
+  alive.group.visible = enabled;
+  if (enabled) alive.seek(cityTime,nightAmount(tTime),Math.max(weather.uniforms.uRain.value,snowState.k),
+    camera.position.distanceTo(controls.target));
+}
+for (const id of ['treeBreeze','riceWind']) $(id).addEventListener('change',e=>{
+  if (e.isTrusted && e.target.checked && !cityMotion.checked && !reduceMotion) playFilm();
+});
 // Airport turnarounds span several 48 s city cycles. Movie scrubbing and
 // fixed-frame exports use their own absolute sample instead of wall time.
 let cityEpoch=0;
@@ -4469,6 +4749,7 @@ function installMovie(showTool,createMovie) {
       if (floatOn) $('floatChk').click();
       if (controls.autoRotate) $('autoRot').click();
       dayFilm.checked=false;
+      solarDial.stop();
     },
     clock(play,seconds,intro) {
       cityMotion.checked=play;
@@ -4683,16 +4964,17 @@ $('filmPlay').onclick=()=>filmFrame===null ? cityMotion.click() : playFilm();
 $('filmStart').onclick=()=>{ exitMovie(); setCityFrame(0); playFilm(); };
 dayFilm.onchange=()=>{
   if (dayFilm.checked) {
+    solarDial.stop();
     if ($('fireOn').checked) $('fireOn').click();
     // Start from the selected sun position instead of cutting to midnight.
     if (filmFrame===null && !opening) {
-      cityTime=(tTime<=.8 ? 12+30*tTime : 36+60*(tTime-.8))%48;
+      cityTime=solarDial.active ? tTime*48 : (tTime<=.8 ? 12+30*tTime : 36+60*(tTime-.8))%48;
     }
     playFilm();
   }
   else {
     // The manual dial has no pre-dawn hours. Match its evening brightness.
-    const manual=cityTime<12 ? .76+.17*(1-THREE.MathUtils.clamp((cityTime-6)/6,0,1)) : tTime;
+    const manual=!solarDial.active && cityTime<12 ? .76+.17*(1-THREE.MathUtils.clamp((cityTime-6)/6,0,1)) : tTime;
     setTime(manual,true);
   }
 };
@@ -4700,10 +4982,10 @@ function directFrame() {
   if (shotView) cameraPass(cityTime);
   if (dayFilm.checked) {
     const hour=cityTime/2;
-    tTime=tTimeTarget=hour<6?0:hour<18?(hour-6)/15:.8+(hour-18)/30;
-    $('time').value=tTime;
-    const label=new Date(Math.floor(hour*60)*60000).toISOString().slice(11,16);
-    if ($('timeLabel').textContent!==label) {
+    tTime=tTimeTarget=solarDial.active ? hour/24 : hour<6?0:hour<18?(hour-6)/15:.8+(hour-18)/30;
+    solarDial.show(tTime);
+    const label=solarDial.active ? clockLabel(tTime) : new Date(Math.floor(hour*60)*60000).toISOString().slice(11,16);
+    if (solarDial.active || $('timeLabel').textContent!==label) {
       $('timeLabel').textContent=label;
       syncTimeQuick(hour<5?1:tTime);
       updateDockSummary();
@@ -4713,7 +4995,8 @@ function directFrame() {
     if (trafficPreference===null) {
       // Dusk traffic builds, then subsides after the evening rush.
       const rush=sstep(15,19,hour)*(1-sstep(20,24,hour));
-      const opacity=.44*rush*nightAmount(tTime);
+      const intensity=current.id==='city' && LAB.life ? .12+.88*windowUniforms.uStreetLife.value.z : rush;
+      const opacity=.44*intensity*nightAmount(tTime)*cityPower.value;
       trafficOverlay.group.visible=trafficOn=trafficOverlay.count>0 && opacity>0;
       trafficOverlay.uniforms.uOpacity.value=opacity;
       $('trafficChk').checked=trafficOn;
@@ -4755,11 +5038,14 @@ cityMotion.onchange=()=>{
 function setCityFrame(index) {
   if(index!==null && (!Number.isSafeInteger(index) || index<0)) throw new RangeError('city frame');
   filmFrame=index;
-  if (index!==null) cityEpoch=0;
+  if (index!==null) { cityEpoch=0; solarDial.stop(); }
   lastCityTick=null;
   if (opening && index!==null) openingSeconds=index/24;
   else if(index!==null) cityTime=(index%1152)/24;
   if (!opening) tickCity(performance.now(),windowUniforms.uNight.value);
+  if (['mist','afterrain'].includes(weather.mode())) {
+    weather.update(performance.now(),exag,nightAmount(tTime),exprUniforms.uSunDir.value,reduceMotion?0:cityTime);
+  }
   walkers?.userData.update?.(cityTime,true);
   dirty=true;
   wakeFrame();
@@ -4804,7 +5090,7 @@ async function syncTransit() {
     try {
       const { makeTransit } = await import('./transit.js');
       const built = carPick;
-      transitLayer = await makeTransit({ carStyle:built, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
+      transitLayer = await makeTransit({ carStyle:built, lightPlan, signClock, P:P_PROJ, surf, ring:clipRing, pois, blds, buildings, roads, feats, water, trees, lowPower, reserved:(x,y)=>!!placePlan?.covers(x,y), picker:picker2D, tops, roofZ, readyPois });
       if (carPick!==built) transitLayer.setCars(carPick);   // 載入期間換過車款
       model.add(transitLayer.group);
       // Trees keep out of the stairwells. Replant only when one really stands there.
@@ -4952,7 +5238,7 @@ const shotName = (s) => s.intent === 'guide' ? (GUIDE_NAME[s.subject] || SHOT_NA
 const styleSun = (T) => { const l = timeLook(current, T); return { az: l.sunAz, el: l.sunEl }; };
 const shotInput = (aspect, lock) => ({ meta, blds, tops, water, roads, landuse, heightAt: (x, y) => sampleE(surf.E, half, surf.N, x, y), clipRing, sea: SEA, exag, aspect, fov: camera.fov, sunAt: styleSun, time: tTimeTarget, lockTime: lock });
 function autoShots() {
-  const aspect = camera.view?.enabled ? camera.aspect : Math.max(0.3, (innerWidth - dockSpace()) / innerHeight), lock = replay.active, key = [aspect.toFixed(2), exag, camera.fov.toFixed(1), current.id, lock ? `${replay.date}${tTimeTarget}` : ''].join();
+  const aspect = camera.view?.enabled ? camera.aspect : Math.max(0.3, (innerWidth - dockSpace()) / innerHeight), lock = replay.active || solarDial.active, key = [aspect.toFixed(2), exag, camera.fov.toFixed(1), current.id, lock ? `${replay.date}${tTimeTarget}` : ''].join();
   if (shotSet && shotKey === key) return shotSet;
   shotKey = key;
   try {
@@ -4972,7 +5258,7 @@ function applyShot(shot, index, setClock) {
     target: [shot.target[0] + Math.cos(a) * shift, shot.target[1] * exag, shot.target[2] + Math.sin(a) * shift] };
   if (floatOn) $('floatChk').click();
   setView('composed');
-  if (setClock && !replay.active) setTime(shot.time, true);
+  if (setClock && !replay.active && !solarDial.active) setTime(shot.time, true);
   if (frameType === 'off') setFocus(shot.focus);
   framed = { index, key: shotKey };
   $('shotReason').textContent = `${shotName(shot)}：${shot.reason}`; $('shotReason').hidden = false;
@@ -5029,7 +5315,7 @@ $('quickLook').onchange = e => {
   setMode('style');
   setStyle(id === 'white' ? 'white' : id === 'sunset' ? 'warm' : 'city');
   setFocus(id === 'tilt' ? 'tilt' : 'off');
-  setTime(id === 'night' ? 0.96 : id === 'sunset' ? 0.74 : 0.40);
+  setTime(solarDial.active ? (id==='night'?21:id==='sunset'?17:12)/24 : id === 'night' ? 0.96 : id === 'sunset' ? 0.74 : 0.40);
   bestView();
   e.target.value = '';
 };
@@ -5059,8 +5345,8 @@ function savePoster() {
   let resized = false;
   let posterMeta = meta;
   if (portrait && VIEWS.landmark && controls.target.distanceTo(new THREE.Vector3(...VIEWS.landmark.target)) < 0.001) {
-    const [lon,lat] = P_PROJ.inv(portrait.rect.cx,portrait.rect.cy);
-    posterMeta = { ...meta, title: portrait.lm_name, center: { lon, lat } };
+    const [lon,lat] = P_PROJ.inv(...(portraitSubject.lm_at ?? [portraitSubject.rect.cx,portraitSubject.rect.cy]));
+    posterMeta = { ...meta, title: portraitSubject.lm_name, center: { lon, lat } };
   }
   try {
     return exportPosterPNG({
@@ -5255,6 +5541,7 @@ addEventListener('pagehide', event => {
   disposePostTargets();
   wonders?.dispose();
   fireworks?.dispose();
+  alive?.dispose();
   renderer.dispose();
   renderer.forceContextLoss();
 });
@@ -5389,7 +5676,9 @@ function frame(now) {
     $('filmPlay').textContent=playLabel;
     if (movie?.active) movie.refreshTime();
   }
-  const advancing=cityRunning && (opening || movie?.active || directing() || cityLayers.size || transitLayer?.moving() || walkers?.visible);
+  const continuous = opening || movie?.active || directing() || cityLayers.size || transitLayer?.moving() ||
+    walkers?.visible || breezeEnabled() || (airLook && !lowPower && !reduceMotion && !momentId);
+  const advancing=cityRunning && (continuous || (lifeEnabled() && alive !== null));
   if (advancing) tickCity(now,nightAmount(tTime));
   else {
     lastCityTick=null;
@@ -5397,7 +5686,7 @@ function frame(now) {
   }
   const nightK = nightAmount(tTime);
   const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value, wPrevS = snowState.k;
-  const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
+  const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value, reduceMotion?0:cityTime);
   if (snowState.k !== wPrevS) applyLook(true);   // 積雪時太陽跟著壓低，影子要重算
   else if (weather.uniforms.uCloud.value !== wPrevC || weather.uniforms.uRain.value !== wPrevR) {
     applyLook(false, true);
@@ -5406,7 +5695,7 @@ function frame(now) {
   let overlayAnim = updateMoment?.(now, viewChanged || crowdChanged) ?? false;
   if (fireworks?.update(now)) overlayAnim=true;
   if (wonders?.update(now)) overlayAnim=true;
-  if (advancing) overlayAnim=true;
+  if (advancing && (continuous || alive?.active(cityTime,nightK,Math.max(weather.uniforms.uRain.value,snowState.k)))) overlayAnim=true;
   else if (dirty) transitLayer?.animate(cityTime,nightK,cityPower.value);
   const crossing=transitLayer?.crossings;
   if (crossing) {
@@ -5452,13 +5741,6 @@ function frame(now) {
   if (festive?.group.visible) {
     if (!reduceMotion && tSec - festiveTime >= 1 / (lowPower ? 10 : 20)) { festiveTime = tSec; overlayAnim = true; }
     if (dirty || overlayAnim) festive.update(festiveTime, camera.position.distanceTo(controls.target), nightK, cityPower.value);
-  }
-  const riceWindOn = farmEnabled.value && rice.uRiceWind.value;
-  const breeze = ($('treeBreeze').checked && treeInst.userData.count > 0) || riceWindOn;
-  treeWind.value = breeze ? 1 : 0;
-  if (breeze && tSec - treeClock.value >= 1 / (lowPower ? 12 : 24)) {
-    treeClock.value = rice.uRiceTime.value = tSec;
-    overlayAnim = true;
   }
   if (swell && $('seaMotion').checked && seaOpacity.value > 0 && tSec - seaClock.value >= 1 / 24) {
     seaClock.value = tSec;
@@ -5523,7 +5805,7 @@ function frame(now) {
     if (closeRice) riceMesh.userData.place(controls.target);
   }
   const streetDist = camera.position.distanceTo(controls.target) / exag;
-  transitLayer?.update(streetDist,nightK*cityPower.value);
+  transitLayer?.update(streetDist,nightK*cityPower.value,signGain());
   if (!facades && current.id === 'city' && streetDist < 1.65 && blds.length) {
     const district = districtDetails(blds, surf, null, clipRing, lowPower);
     facades = new THREE.Mesh(district.geometry, buildings.material);
@@ -5532,7 +5814,7 @@ function frame(now) {
     model.add(facades);
   }
   if (LAB.parts && streetPlan && !streetParts && streetDist < 1.5 && exprMode === 'style') {
-    streetParts = vernacularLayer(placeParts({ blds, tops: roofZ, info: streetPlan.info, tanks: feats?.tanks, inside: insideBlock, picker: picker2D }), { night: windowUniforms.uNight, lowPower, simplify: () => LAB.lod });
+    streetParts = vernacularLayer(placeParts({ blds, tops: roofZ, info: streetPlan.info, tanks: feats?.tanks, inside: insideBlock, picker: picker2D }), { night: windowUniforms.uNight, boardNight:study ? boardNight : undefined, signClock, lowPower, simplify: () => LAB.lod });
     streetParts.restyle(current);
     model.add(streetParts.group);
     // 屋頂的鐵皮屋夠大，兩張陰影圖都畫；其餘小構件只進細緻陰影。
@@ -5587,10 +5869,12 @@ function snapshot() {
   });
   for (const id of ['seaClear','seaScale','riceStage','farmMode']) params.set(id,$(id).value);
   if (weather.mode()==='satellite') params.set('cloud',weather.uniforms.uCloud.value.toFixed(3));
+  if (solarDial.active) params.set('solar',solarDial.date);
   if (replay.active) params.set('replay',`${replayId}@${replay.date}`);
   return params.toString();
 }
 function restoreShot() {
+  if (solarDial.valid(shot.get('solar'))) solarDial.set(shot.get('solar'),Math.min(1439.999,tTimeTarget*1440));
   const strength = Number(shot.get('cloud'));
   if (strength >= .08 && strength <= .8) {
     manualWeather = weather.mode();
@@ -5627,6 +5911,8 @@ function restoreShot() {
   }
 }
 window.__diorama = {
+  setSolar: (date,minute) => { exitMovie(); solarDial.set(date,minute); },
+  solar: () => solarDial.active && {date:solarDial.date,minute:tTime*1440,...solarDial.at(tTime)},
   snapshot,
   transit: () => transitLayer?.counts,
   bursts: () => fireworks?.queue.length,
@@ -5638,6 +5924,18 @@ window.__diorama = {
   camera: () => [...camera.position.toArray(),...controls.target.toArray()],
   setCityFrame, attachCityLayer,
   cityTime: () => cityTime,
+  lightingStudy: study ? (enabled=studyOn.value) => {
+    studyOn.value=!!enabled;
+    signClock.uUseShops.value=!!enabled && current.id==='city' && exprMode==='style';
+    transitLayer?.update(camera.position.distanceTo(controls.target)/exag,nightAmount(tTime)*cityPower.value,signGain());
+    dirty=true;
+    return {...bldGeo.userData.litArcades, intercepted:studyPools.value.userData.intercepted,
+      outlets:shopMap.value.userData.sources, pools:studyPools.value.userData.counts,
+      width:studyPools.value.image.width, reduced:studyPools.value.userData.reduced, fallback:lightPlan.fallback.length};
+  } : undefined,
+  lighting: () => lightPlan && ({source:feats.lamps?.length || 0, fixtures:lightPlan.fixtures.length,
+    fills:lightPlan.fills.length, walks:lightPlan.fills.filter(p=>p[2]==='walk').length}),
+  life: () => alive && { route:alive.route, site:alive.site, visible:alive.group.children.filter(m=>m.visible && alive.group.visible).map(m=>m.name) },
   landscape: () => landscapeLayer?.counts || {},
   // 巡檢才取樣，避免透視、動畫與光影被誤判成地物變化。北在上，格心取樣。
   surfaceMask: (n=160, baseOnly=false) => {
@@ -5657,6 +5955,12 @@ window.__diorama = {
   settled: false,
   setStyle: (id) => (setStyle(id), 'ok'),
   style: () => current.id,
+  setPalette: (palette) => {
+    districtPaint.palette = palette;
+    paintDistrict(bldGeo, blds, districtPaint);
+    dirty = true;
+    wakeFrame();
+  },
   setMode: (m) => (setMode(m), 'ok'),
   setMonoColor: (hex) => { monoHex = hex; exprUniforms.uMonoColor.value.set(hex); setMode('mono'); return 'ok'; },
   setHome: (lat, lon, r = 600, anim = false) => {
@@ -5672,7 +5976,7 @@ window.__diorama = {
   setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
   setLandmarkColor: (on) => { landmarkChoice = !!on; syncLandmarkColor(); return 'ok'; },
   setDof: (on) => { setFocus(on ? 'lens' : 'off'); return 'ok'; },
-  setWeather: (w, instant = true) => { closeSatellite(); setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
+  setWeather: (w, instant = true) => { closeSatellite(); setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value, reduceMotion?0:cityTime); applyLook(false); return 'ok'; },
   setFestive: async (on) => { $('festiveChk').checked = !!on; await syncFestive(); return 'ok'; },
   festive: () => festive && { tree: festive.tree, counts: festive.counts },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
@@ -5813,6 +6117,7 @@ if (new URLSearchParams(location.search).has('perf')) {
 // ---------- 啟動 ----------
 initAOWorker();
 const profile = sceneProfile({ meta, blds, landuse, water, trees, surf, clipRing });
+const region = airProfile({meta,kind:profile.kind,buildings:blds.length,trees:trees.length/3,water:water.length});
 const automatic = !!GEN && !momentId;
 $('looks').hidden = !!momentId;
 $('sceneLabel').textContent = profile.label;
@@ -5888,7 +6193,31 @@ if (qParams.get('home')) {
 }
 $('exagLabel').textContent = `${exag.toFixed(1)}×`;
 updateDockSummary();
-readyPois = enrichCuratedPois();
+// The original bundled scenes have no fixture layer. Show their local lighting
+// immediately, then rebuild the shared map once both optional layers settle.
+async function enrichLighting() {
+  if (!lampData) return enrichCuratedPois();
+  const [raw] = await Promise.all([lampData,enrichCuratedPois()]);
+  feats.lamps=localLamps(raw.county_streetlights,P_PROJ,half,clipRing);
+  if(study && pois.length){
+    markFrontages(bldGeo,pois,picker2D,blds,finishes);
+    arcadeFrames(bldGeo,streetPlan,P_PROJ,blds);
+    paintDistrict(bldGeo,blds,districtPaint);
+  }
+  if (feats.lamps.length) {
+    meta.sources ??= {};
+    meta.sources.streetlights=lampSource;
+    updateCredits();
+  }
+  if (!feats.lamps.length && !pois.length) return;
+  Object.assign(lightPlan,planLighting());
+  const previous=groundUniforms.uLights.value;
+  groundUniforms.uLights.value=makeLightMap();
+  previous.dispose();
+  dirty=true;
+  wakeFrame();
+}
+readyPois = enrichLighting();
 if (momentId) {
   const { createMoment } = await import('./moments.js');
   setTime(momentId === 'nye' ? 0.98 : 0.36, true);

@@ -25,7 +25,7 @@ export const keyAmount = (night) => Math.max(1 - sstep(0, LOW - 0.02, night), ss
 export const lampAmount = (night) => sstep(0, 0.55, night);
 
 // p 是當下的光（顏色為 THREE.Color）。el、az 為太陽位置，moon 為夜間主光方向。
-export function applyTwilight(p, { style, el, az, night, moon, amount = 1 }) {
+export function applyTwilight(p, { style, el, az, night, moon, solar = false, amount = 1 }) {
   const share = (SHARE[style] ?? 1) * amount;
   if (!share || (night >= 1) || (night <= 0 && el >= 24)) return p;
   const gold = goldAmount(el, night) * share, blue = blueAmount(night) * share, key = mix(1, keyAmount(night), share);
@@ -45,7 +45,9 @@ export function applyTwilight(p, { style, el, az, night, moon, amount = 1 }) {
     p.sunAz = mix(p.sunAz, az + swing * t, share); p.sunEl = mix(p.sunEl, mix(p.dayEl ?? el, moon.el, t), share);
   }
   // 地平線上的餘暉：低角度、不投影，只染亮面西的牆。
-  const glow = sstep(0, 0.16, night) * (1 - sstep(0.34, 0.80, night)) * share;
+  // 天文日出至直射光可見之間，保留低角度的天空補光。主光仍按幾何高度單獨淡入。
+  const horizon = solar ? 0.094 * (1 - sstep(0.5, 3.9, el)) : 0;
+  const glow = sstep(0, 0.16, Math.max(night, horizon)) * (1 - sstep(0.34, 0.80, night)) * share;
   if (glow > 0) { p.fillI = mix(p.fillI || 0, 0.62, glow); p.fillAz = az; p.fillEl = mix(32, 9, glow); p.fillC = color.blue.glow; p.fillK = glow; }
   p.win = mix(p.win, Math.max(p.win, 0.95 * lampAmount(night)), share);
   return p;

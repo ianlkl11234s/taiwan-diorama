@@ -41,9 +41,9 @@ export function wallFrames(geometry, blds, picker) {
   geometry.setAttribute('aWall', new THREE.BufferAttribute(frame, 4));
 }
 
-// Colours and window type are fixed per building, so they are picked per vertex.
+// 色票由 finishes.js 計算，窗型由原本的立面規則決定。
 export const FACADE_VERTEX = /* glsl */`
-uniform float uRoofAge; attribute vec4 aWall; varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
+attribute vec4 aFinish, aWall; flat varying vec2 vFinish; varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;
 float fHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float wallKind(float bid, float h) {
   float pick = fHash(vec3(bid, 4.4, 2.2));
@@ -51,27 +51,15 @@ float wallKind(float bid, float h) {
   if (h > 46.0) return pick < (h > 80.0 ? 0.20 : 0.40) ? 1.0 : pick < (h > 80.0 ? 0.28 : 0.58) ? 3.0 : 4.0;
   return h > 15.0 ? (pick < 0.30 ? 0.0 : pick < 0.58 ? 1.0 : pick < 0.78 ? 2.0 : 3.0) : (pick < 0.46 ? 0.0 : pick < 0.72 ? 1.0 : pick < 0.86 ? 2.0 : 3.0);
 }
-vec3 wallPaint(float bid, float h) {
-  float k = fHash(vec3(bid, 12.6, 9.1)), v = fHash(vec3(bid, 3.1, 6.7));
-  // Small tiles in cream, grey, buff, brick and pale green; bare white is rare.
-  vec3 c = k < 0.20 ? vec3(0.74, 0.69, 0.58) : k < 0.38 ? vec3(0.66, 0.65, 0.61) : k < 0.53 ? vec3(0.56, 0.37, 0.28)
-    : k < 0.67 ? vec3(0.67, 0.54, 0.43) : k < 0.78 ? vec3(0.52, 0.51, 0.49) : k < 0.87 ? vec3(0.72, 0.61, 0.41)
-    : k < 0.94 ? vec3(0.51, 0.59, 0.55) : (h > 15.0 ? vec3(0.36, 0.37, 0.38) : vec3(0.62, 0.42, 0.35));
-  return c * (0.93 + 0.12 * v);
-}
-vec4 roofTint(float bid, float h) {
-  float k = fHash(vec3(bid, 7.7, 1.9)), v = fHash(vec3(bid, 2.6, 8.8));
-  float sheet = 0.0;
-  vec3 c = mix(vec3(0.42, 0.41, 0.39), vec3(0.63, 0.60, 0.55), v);
-  if (h < 21.0 && k < 0.34) {
-    sheet = 1.0;
-    c = k < 0.11 ? vec3(0.50, 0.19, 0.12) : k < 0.20 ? vec3(0.20, 0.42, 0.46) : k < 0.27 ? vec3(0.62, 0.65, 0.65) : vec3(0.36, 0.46, 0.38);
-    // 日曬褪色的烤漆浪板：明度降下來、彩度收斂，每棟深淺不同。
-    if (uRoofAge > 0.5) c = (k < 0.09 ? vec3(0.33, 0.150, 0.105) : k < 0.15 ? vec3(0.135, 0.235, 0.265) : k < 0.27 ? vec3(0.43, 0.445, 0.435) : vec3(0.205, 0.285, 0.235)) * (0.78 + 0.50 * v);
-  } else if (k > 0.86) c = uRoofAge > 0.5 ? mix(vec3(0.215, 0.315, 0.255), vec3(0.335, 0.41, 0.35), v) : mix(vec3(0.30, 0.47, 0.37), vec3(0.42, 0.55, 0.46), v);
-  return vec4(c, sheet);
-}`;
-export const FACADE_VERTEX_MAIN = 'vU = aWall.x * 0.1; vWall = vec3(aWall.y * 0.1, mod(aWall.z, 8.0), aWall.w * 0.001); vPaint = wallPaint(aBid, aH); vRoof = roofTint(aBid, aH); vKind = aWall.z > 7.5 ? floor(aWall.z / 8.0) - 1.0 : wallKind(aBid, aH);';
+`;
+export const FACADE_VERTEX_MAIN = /* glsl */`
+  vU = aWall.x * 0.1;
+  vWall = vec3(aWall.y * 0.1, mod(aWall.z, 8.0), aWall.w * 0.001);
+  vFinish = vec2(mod(floor(aFinish.a / 32.0), 4.0), mod(aFinish.a, 32.0) / 31.0);
+  vPaint = aFinish.rgb / 255.0;
+  vRoof = vec4(vPaint, step(128.0, aFinish.a));
+  vKind = aWall.z > 7.5 ? floor(aWall.z / 8.0) - 1.0 : wallKind(aBid, aH);
+`;
 
 export const FACADE_GLSL = /* glsl */`
 varying float vU; flat varying vec3 vWall, vPaint; flat varying vec4 vRoof; flat varying float vKind;

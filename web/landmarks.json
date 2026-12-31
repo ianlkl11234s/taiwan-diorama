@@ -1,6 +1,8 @@
 {
  "_doc": "臺灣代表性建築與橋梁地標表（Python 01_build_pack.py 與瀏覽器 web/gen/build.js 共用；新增地標只需在此登記並對應 web/landmarks-geo.js 的 kind）。",
  "landmarks": [
+  {"id": "tainan-art-2", "name": "臺南國家美術館（原南美館2館）", "kind": "tnam2", "where": "臺南市中西區", "at": [120.2015734, 22.9904626], "site": [82, 8200, 11600], "radius_m": 3, "h": 23.9, "est": true},
+  {"id": "tainan-art-1", "name": "臺南市美術館1館", "kind": "tnam1", "where": "臺南市中西區", "at": [120.205387, 22.9913024], "site": [55, 3200, 5100], "radius_m": 3, "h": 14, "est": true},
   {"id": "taipei101", "name": "台北101", "kind": "101", "where": "臺北市信義區", "at": [121.5648, 25.0337], "side": 62, "podium_h": 30},
   {"id": "taipei-dome", "name": "臺北大巨蛋", "kind": "dome", "where": "臺北市信義區", "at": [121.55940, 25.04242], "radius_m": 120, "color": "#e6eaef"},
   {"id": "sys-memorial", "name": "國父紀念館", "kind": "swept_roof", "where": "臺北市信義區", "at": [121.56031, 25.04000], "radius_m": 85, "color": "#c89e3c"},

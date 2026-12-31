@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>某處 · 從騎樓看城市的夜燈</title>
+<style>
+:root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#0f1720;color:#f6f1e7}
+body{margin:28px auto 40px;width:min(94%,1024px)}
+header,nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1{font:500 clamp(24px,4vw,34px)/1.4 serif;letter-spacing:.07em;margin:0}
+small,p,footer{color:#b7c6d2}
+header small{font-size:13px;letter-spacing:.12em}
+p{margin:10px 0 18px}
+button{font:inherit;font-size:14px;border:1px solid #435261;background:#172534;color:inherit;border-radius:5px;cursor:pointer;padding:6px 12px}
+button[aria-pressed=true]{background:#ffd9a3;border-color:#ffd9a3;color:#172031}
+button:focus-visible,button:hover{border-color:#ffd9a3}
+figure{position:relative;margin:12px 0;aspect-ratio:16/9;overflow:hidden;background:#0a0e13}
+img{width:100%;display:block}
+#base{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+#bar{position:absolute;inset:0 auto 0 50%;width:2px;background:#ffdea7}
+input{width:100%;margin:0;accent-color:#ffd9a3;cursor:ew-resize}
+label{display:flex;justify-content:space-between;font-size:13px;color:#e6d8bf;margin:0 0 8px}
+#tip{margin:12px 0 4px;color:#f8e6ce}
+#data{color:#9eb3c3;font-size:14px}
+footer{font-size:13px;border-top:1px solid #344354;margin-top:20px;padding-top:12px}
+a{color:#ffdda9}
+@media(max-width:640px){body{margin:16px auto}button{font-size:13px;padding:5px 9px}p{font-size:14px}nav{gap:5px}}
+</style>
+<header><h1>從騎樓看城市的夜燈</h1><small>某處　SOMEWHERE　／　2026.10.01–02</small></header>
+<p>選一個地方，拖曳滑桿比較同一個鏡位。試著切換到凌晨，看看街邊還留下哪些光。</p>
+<div class="row">
+<nav aria-label="地點" id="places"></nav>
+<nav aria-label="時段"><button data-time="0" aria-pressed="true">20:45</button><button data-time="1" aria-pressed="false">02:30</button></nav>
+</div>
+<figure><img id="new" alt="分時照明"><img id="base" alt="關閉效果街景"><div id="bar"></div></figure>
+<label for="slider"><span>左　關閉效果</span><span>右　分時照明</span></label>
+<input id="slider" type="range" min="0" max="100" value="50" aria-label="關閉效果畫面比例">
+<div class="row"><nav><button data-side="100">關閉效果</button><button data-side="50">左右比較</button><button data-side="0">看正式版</button></nav><small id="caption"></small></div>
+<div id="tip"></div>
+<div id="data"></div>
+<footer>這是 WebGL 模型的固定時刻渲染。左側關閉分時照明材質，保留同一批實體燈具。已知燈位來自縣市政府路燈清冊。缺漏處依道路、店面和建物估計，燈色與營業狀態為藝術推估。<br>
+<a href="https://github.com/ianlkl11234s/mini-taiwan-pulse">Mini Taiwan Pulse</a> ·
+<a href="https://data.gov.tw/dataset/128270">臺北市</a> · <a href="https://data.gov.tw/dataset/123962">新北市</a> · 政府資料開放授權條款第 1 版 · © OpenStreetMap contributors (ODbL) · Overture Maps · 內政部 DTM · Meta × WRI · ESA WorldCover · GBA (CC BY-NC 4.0)。僅供驗收。</footer>
+<script>
+const items=/*REVIEW_DATA*/[];
+const el=id=>document.getElementById(id);
+let scene=0, time=0;
+function display(){
+  const entry=items[scene];
+  const pair=entry.pairs[time];
+  el('new').src=pair[1]; el('base').src=pair[0];
+  el('caption').textContent=entry.place+'　'+(time?'10/02　02:30':'10/01　20:45');
+  el('tip').textContent=entry.tip[time];
+  el('data').textContent=entry.data;
+  document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.scene===scene));
+  document.querySelectorAll('[data-time]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.time===time));
+}
+items.forEach(({place},i)=>{
+  const b=document.createElement('button');
+  b.dataset.scene=i;b.textContent=place;
+  b.onclick=()=>{scene=i;display()};
+  el('places').append(b);
+});
+document.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>{time=+b.dataset.time;display()});
+function compare(){
+  const v=+el('slider').value;
+  el('base').style.clipPath='inset(0 '+(100-v)+'% 0 0)';
+  el('bar').style.left=v+'%';
+  el('bar').hidden=v===0||v===100;
+  document.querySelectorAll('[data-side]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.side===v));
+}
+document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{el('slider').value=b.dataset.side;compare()});
+el('slider').oninput=compare;
+display();compare();
+</script>
+</html>

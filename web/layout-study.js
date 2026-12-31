@@ -133,7 +133,7 @@ export function mountStudy(initial,shift) {
       $('runCity').setAttribute('aria-label',playing?'暫停城市':'播放城市');
     }
     $('watchTime').textContent=$('timeLabel').textContent;
-    $('scrubSun').value=$('time').value;
+    for (const prop of ['max','step','value']) $('scrubSun')[prop]=$('time')[prop];
   }
   const observer=new MutationObserver(refresh);
   for (const node of [$('timeLabel'),$('filmPlay')]) observer.observe(node,{childList:true});

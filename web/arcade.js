@@ -4,6 +4,7 @@ export function arcadeWall(sol, p, q, zb, zt, arcade, bid, h, base) {
   const L = Math.hypot(q[0] - p[0], q[1] - p[1]), tx = (q[0] - p[0]) / L, ty = (q[1] - p[1]) / L, nx = ty, ny = -tx, d = arcade.depth, zh = base + arcade.head;
   const P = [p[0] - nx * d, p[1] - ny * d], Q = [q[0] - nx * d, q[1] - ny * d], at = (c, z) => [c[0], c[1], z];
   sol.quad(at(p, zh), at(q, zh), at(q, zt), at(p, zt), bid, h, base);
+  const first = sol.vLen;
   sol.quad(at(P, zb), at(Q, zb), at(Q, zh), at(P, zh), bid, h, base);
   sol.quad(at(P, zh), at(Q, zh), at(q, zh), at(p, zh), bid, 0, base);
   sol.quad(at(P, arcade.floor), at(p, arcade.floor), at(q, arcade.floor), at(Q, arcade.floor), bid, 0, base);
@@ -16,4 +17,5 @@ export function arcadeWall(sol, p, q, zb, zt, arcade, bid, h, base) {
     const c = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => [cx + (a * tx + b * nx) * w, cy + (a * ty + b * ny) * w]);
     for (let i = 0; i < 4; i++) sol.quad(at(c[i], arcade.floor), at(c[(i + 1) % 4], arcade.floor), at(c[(i + 1) % 4], zh), at(c[i], zh), bid, 0, base);
   }
+  if (arcade.trackLighting) arcade.span = [first,sol.vLen];
 }

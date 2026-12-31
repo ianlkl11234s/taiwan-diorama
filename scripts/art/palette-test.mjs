@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import { tmerc } from '../../web/gen/geom.js';
+import { buildingGeometry, BuildingPicker } from '../../web/geometry.js';
+import { markFrontages } from '../../web/xinyi.js';
+import { estimateFinish, paintDistrict } from '../../web/finishes.js';
+
+const surf = { half: 100, step: 1, N: 200, M: 201, E: new Float32Array(201**2) };
+const project = tmerc(121, 23);
+const box = (x, y, h, props={}) => ({ h, rings: [[[x,y], [x+8,y], [x+8,y+16], [x,y+16]]], ...props });
+const list = [box(0,0,9), box(11,0,10), box(21,0,55,{poi:'comm'}), box(32,0,12,{kind:'warehouse'})];
+const opts = { surf, project }, finish = list.map(b => estimateFinish(b, opts));
+assert.equal(finish[0].block, finish[1].block);
+assert.deepEqual(finish.map(r=>r.use), [0,0,1,2]);
+assert.deepEqual(estimateFinish(list[0], opts), estimateFinish(list[0], {...opts, palette:'impression'}));
+assert.notDeepEqual(estimateFinish(list[0], {...opts, palette:'original'}), finish[0]);
+assert.notDeepEqual(estimateFinish(list[0], {...opts, palette:'memory'}), finish[0]);
+assert.equal(estimateFinish({...list[0], low:{cover:0}}, opts).sheet, true);
+assert.equal(estimateFinish({...list[0], low:{cover:2}}, opts).sheet, false);
+const geo = buildingGeometry(list, surf);
+markFrontages(geo, [], new BuildingPicker(list,40), list);
+const { position, aBid, normal, aColor } = geo.attributes;
+const existing = aColor.array.slice();
+paintDistrict(geo, list, opts);
+const { aFinish } = geo.attributes;
+assert.equal(aFinish.count, position.count);
+for (let i = 0; i < position.count; i++) {
+  const a = aFinish.getW(i), f = finish[aBid.getX(i)];
+  assert.equal((a >> 5) & 3, f.use);
+  assert.equal(!!(a & 128), f.sheet);
+  assert.equal(a & 31, Math.floor(f.block*32));
+  assert.deepEqual([aFinish.getX(i), aFinish.getY(i), aFinish.getZ(i)], normal.getY(i)>.5 ? f.roof : f.wall);
+}
+const initial = aFinish.array.slice();
+paintDistrict(geo, list, {...opts, palette:'memory'});
+assert.equal(geo.attributes.aFinish, aFinish);
+assert.notDeepEqual(aFinish.array, initial);
+paintDistrict(geo, list, opts);
+assert.deepEqual(aFinish.array, initial);
+assert.deepEqual(aColor.array, existing);
+geo.dispose();
+console.log('pass: neighbourhood, use, roof, palette grading, packing and replay');

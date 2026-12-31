@@ -46,7 +46,7 @@ export function overlaps(a, b, long = 1.7) {
   const reach = (q, [x, y]) => { const [u, v] = ax(q); return long * Math.abs(u[0] * x + u[1] * y) + q.half * Math.abs(v[0] * x + v[1] * y); };
   return [...ax(a), ...ax(b)].every((n) => Math.abs(dx * n[0] + dy * n[1]) < reach(a, n) + reach(b, n));
 }
-export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, picker, points = [], water = [], lines = [] } = {}) {
+export function roadDetails({ roads = [], feats = {}, lightPlan, lowPower, surf, inside=()=>true, picker, points = [], water = [], lines = [] } = {}) {
   const group = new THREE.Group();
   group.name = 'road-details';
   const counts = { lanes: 0, curbs: 0, sidewalks: 0, medians: 0, guardrails: 0, crossings: 0, signals: 0, lamps: 0, railCrossings: 0 };
@@ -102,6 +102,59 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     return false;
   };
   const signals=new Map(), crossingMarks=[], crossed=[], cases=[], lenses=[[],[],[]], lanes = [], centres = [], curbs = [], sidewalks = [], medians = [], guards = [], zebra = [], stops = [], poles = [], arms = [], heads = [], railCrossings = [];
+
+  // Near-view pedestrian fixtures share the existing instanced poles and heads.
+  // Never stand a pole inside a carriageway. Preserve the road fittings budget.
+  if(lightPlan?.posts) {
+    // The head remains over the texel that owns the pool. For a point just
+    // inside a road, put only the mast on the verge and cantilever the arm.
+    const seen=new Grid(8);
+    const budget=lowPower ? 550 : 3200;
+    for(const {x,y,h,channel,weight} of lightPlan.posts){
+      if(counts.lamps>=budget)break;
+      if(weight<.17 || !inside(x,y,.2) || inWater(x,y))continue;
+      let px=x,py=y,angle=0,reach=0;
+      if(onOther({layer:0},x,y,-.26)){
+        const r=nearestRoad(roadIndex,x,y,26);
+        if(!r || r.d<.1 || h<4.2)continue;
+        reach=r.road.w/2+.65-r.d;
+        if(reach<=0 || reach>3.6)continue;
+        px+=(x-r.p[0])*reach/r.d;
+        py+=(y-r.p[1])*reach/r.d;
+        angle=Math.atan2(py-y,px-x);
+      }
+      if(!valid(px,py,.12) || onOther({layer:0},px,py,-.21) || inWater(px,py))continue;
+      if([...seen.query([px-2,py-2,px+2,py+2])].some(([a,b])=>Math.hypot(a-px,b-py)<2))continue;
+      seen.insert([px,py,px,py],[px,py]);
+      const z=ground(px,py),top=ground(x,y)+h;
+      if(top-z<.35) continue;
+      poles.push({x:px,y:py,z:z-.1,w:.125,d:.125,h:top-z+.1});
+      if(reach)arms.push({x:(px+x)*.5,y:(py+y)*.5,z:top-.03,angle,w:reach,d:.10,h:.10});
+      heads.push({x,y,z:top-.10,angle,w:h<2 ? .22 : .47,d:.3,h:.20,channel,weight});
+      counts.lamps++;
+    }
+  } else if (lightPlan && !lowPower) {
+    const seen = new Grid(10);
+    function post(x,y,h) {
+      if (!valid(x,y,.5) || onOther({layer:0},x,y,-.4)) return;
+      for (const [a,b] of seen.query([x-7,y-7,x+7,y+7])) if (Math.hypot(x-a,y-b)<7) return;
+      const z=ground(x,y);
+      seen.insert([x,y,x,y],[x,y]);
+      poles.push({x,y,z:z-.14,w:.13,d:.13,h:h+.14});
+      poles.push({x,y,z:z-.14,w:.28,d:.28,h:.56});
+      heads.push({x,y,z:z+h,w:.48,d:.48,h:.38});
+      poles.push({x,y,z:z+h+.38,w:.59,d:.59,h:.12});
+      counts.lamps++;
+    }
+    for (const [x,y] of lightPlan.fills) {
+      if (counts.lamps>=180) break;
+      post(x,y,3.2);
+    }
+    for (const [x,y,level] of lightPlan.fixtures) {
+      if (counts.lamps>=300) break;
+      if (level===0) post(x,y,3);
+    }
+  }
 
   // The base bridge generator already supplies guardrails. Draw only deck markings on those spans.
   for (const road of usable) {
@@ -176,7 +229,7 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
         }
         if(divider) fitted(medians,u,end,0,.64,.29,-.035,angle);
       }
-      if(!road.b && road.w>=7) for(let u=(66-distance%44)%44;u<L && counts.lamps<DETAIL_CAP;u+=44) {
+      if(!lightPlan?.posts && !road.b && road.w>=7) for(let u=(66-distance%44)%44;u<L && counts.lamps<DETAIL_CAP;u+=44) {
         const [x,y,z]=sample(u,road.w/2+.8);
         if(!clear(road,x,y,11) || !valid(x,y,1.5) || onOther(road,x,y,-.2)) continue;
         poles.push({x,y,z:z-.13,angle,w:.13,d:.13,h:5.93});
@@ -275,6 +328,24 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
   // 標線被車輪磨出來，人行道有人踩過，都不會整片蓋滿。
   for (const [paint, level] of [[white, 0.2], [yellow, 0.2], [side, 0.8]]) snowRule(paint, 'SNOW_LEVEL', level.toFixed(2));
   const meshes = [addMesh(group,'signal-housing',new THREE.MeshStandardMaterial({color:0x262b2c}),cases), addMesh(group, 'road-lanes', white, lanes), addMesh(group, 'road-centre-lines', yellow, centres), addMesh(group, 'road-curbs', grey, curbs), addMesh(group, 'road-sidewalks', side, sidewalks), addMesh(group, 'road-medians', grey, medians), addMesh(group, 'road-guardrails', metal, guards), addMesh(group, 'road-crossings', white, zebra), addMesh(group, 'rail-crossings', metal, railCrossings), addMesh(group, 'road-stop-lines', white, stops), addMesh(group, 'road-poles', metal, poles), addMesh(group, 'road-light-arms', metal, arms), addMesh(group, 'road-light-heads', light, heads)].filter(Boolean);
+  if(lightPlan?.posts && heads.length){
+    const mesh=group.getObjectByName('road-light-heads');
+    const codes=new Float32Array(heads.length*2);
+    heads.forEach(({channel,weight},i)=>codes.set([channel,weight],2*i));
+    mesh.geometry.setAttribute('aLamp',new THREE.InstancedBufferAttribute(codes,2));
+    const shopping={value:1};
+    light.userData.shopping=shopping;
+    light.onBeforeCompile=shader=>{
+      shader.uniforms.uShopping=shopping;
+      shader.vertexShader='attribute vec2 aLamp; varying vec2 vLamp;\n'+shader.vertexShader
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vLamp=aLamp;');
+      shader.fragmentShader='varying vec2 vLamp; uniform float uShopping;\n'+shader.fragmentShader
+        .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+          vec3 hue=vLamp.x<.5 ? vec3(.94,.89,.78) : vLamp.x<1.5 ? vec3(1.,.75,.52) : vec3(1.,.60,.29);
+          totalEmissiveRadiance=emissive.r*hue*vLamp.y*(vLamp.x>2.5 ? .15+.85*uShopping : 1.);
+        `);
+    };
+  }
   const bulbs=[];
   for(const offset of [0,8]) [0x42c277,0xf4ae25,0xeb3928].forEach((color,i)=>{
     const mesh=addMesh(group,'signal-'+offset+'-'+i,new THREE.MeshStandardMaterial({color:0x342e2a,emissive:color}),lenses[i].filter(v=>v.offset===offset));
@@ -286,7 +357,8 @@ export function roadDetails({ roads = [], feats = {}, surf, inside=()=>true, pic
     }
   }
   animate(0);
-  function update(distance = 0, night = 0) {
+  function update(distance = 0, night = 0, shops=1) {
+    if(light.userData.shopping) light.userData.shopping.value=shops;
     const close = distance < 1.1, mid = distance < 2.8, opacity = mid ? 1 : Math.max(0, 1 - (distance - 2.8) / 1.2);
     for (const mesh of meshes) {
       mesh.visible=close || (opacity>0 && ['road-lanes','road-centre-lines','road-guardrails','road-crossings','road-stop-lines'].includes(mesh.name));

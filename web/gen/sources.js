@@ -19,6 +19,7 @@ export const DATA = {
   buildings: dataURL('buildings'),
   osm: dataURL('osm'),
   canopy: dataURL('canopy'),
+  streetlights: SRC_FILES.streetlights ? dataURL('streetlights') : null,
   poi: SRC_FILES.poi ? dataURL('poi') : null,
   rail: SRC_FILES.rail ? dataURL('rail') : null,
   bathy: (z, x, y) => `https://tiles.itsmigu.com/bathy/${z}/${x}/${y}.png`,
@@ -26,9 +27,9 @@ export const DATA = {
 
 const pm = {};
 const getPM = (k) => (pm[k] ||= new PMTiles(DATA[k]));
-// 衛星分類只影響地表細節；逾時就用原有地表，不讓整個模型等它。
-const COVER_TIMEOUT = 8000;
-const coverSignal = (k) => k === 'worldcover' || k === 'watercover' ? AbortSignal.timeout?.(COVER_TIMEOUT) : undefined;
+// 衛星分類與路燈屬於補充資料，逾時就沿用原有地表與路網。
+const OPTIONAL_TIMEOUT = 8000;
+const optionalSignal = (k) => k === 'worldcover' || k === 'watercover' || k === 'streetlights' ? AbortSignal.timeout?.(OPTIONAL_TIMEOUT) : undefined;
 
 // 建包會同時讀多種圖層；每種圖層又可能跨多張圖磚。以一個共享隊列限制實際讀取，
 // 避免多位使用者或大範圍模型同時把瀏覽器、電池和圖磚來源塞滿。
@@ -106,7 +107,7 @@ function loadTile(key, work, cache = false, source = 'terrain') {
 }
 function getZxy(key, z, x, y) {
   return loadTile(`pm:${key}:${z}/${x}/${y}`, async () => {
-    const tile = await timed(getPM(key).getZxy(z, x, y, coverSignal(key)));
+    const tile = await timed(getPM(key).getZxy(z, x, y, optionalSignal(key)));
     if (tile?.data) stats.bytes += tile.data.byteLength;
     return tile;
   }, immutableTileKeys.has(key), key);
