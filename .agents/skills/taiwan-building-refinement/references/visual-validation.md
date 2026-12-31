@@ -93,3 +93,5 @@ python "$R/report.py" --frames f098
 先讀 [一般建築接入與複驗](../../../../docs/building-evidence/BUILDING-REVIEW.md)。用 release/batch.py 選取下一批，不用重新排序原始 400 框。從 repo 根目錄執行 release/pinned.py 鎖定原始 Worker。逐框看 top、angle、far、detail 和每個牆腳，畫面受阻才用 detail 補拍。把不可見和不確定案例記為待查。用 recheck.mjs 複核相鄰圖磚，不以門牌高度離群值調整樓層。人工筆記以框號為鍵，按實際批次順序交給 batch.py --record。不要改舊審查以放行新的資料。
 
 正式接入試跑分成 replay.mjs 原始依賴、target.py 指定版本的 Worker、--viewer 實際套 patch 及 pinned.py compat 同鏡位複拍。新版須再檢查配色、遮擋、手工保護及站區替換。不要把 Worker 通過算成看過完整場景。公開對照頁更新後執行 npm run build 和 release/page.py，再看桌機與手機的圖。保持網站入口與部署由整合者處理。
+
+交付前在 repo 根目錄執行 `python scripts/building-evidence/release/verify.py`，比較核准指紋、圖集與各批的審查記錄。保留整輪原始 WebGL 圖檔的環境另加 `--captures`。要輸出逐筆來源紀錄，在 recheck.mjs 既有框號參數後加 `--jsonl`。若 lab 服務中斷，先恢復同一版 lab 和資料，再以原框號與 --resume 補跑，檢查仍待審的個案。每一批都以 batch.py 當下的進度決定起點。

@@ -20,6 +20,10 @@ class Review(unittest.TestCase):
         self.assertFalse(ids&reviewed)
         self.assertEqual(len(ids|reviewed),219)
 
+    def test_release_records(self):
+        subprocess.run([sys.executable,'scripts/building-evidence/release/verify.py'],
+                       cwd=ROOT,check=True,capture_output=True)
+
     def test_comparison_pairs(self):
         folder=ROOT/'public/building-review'
         for key in ['f008','f335','f175','f105']:

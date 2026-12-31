@@ -51,4 +51,8 @@ for(const key of process.argv[2].split(',')){
     return info;
   });
 }
-console.log(JSON.stringify(results));
+if(process.argv.includes('--jsonl')){
+  for(const [frame,rows] of Object.entries(results)){
+    for(const row of rows) console.log(JSON.stringify({frame,...row}));
+  }
+} else console.log(JSON.stringify(results));
