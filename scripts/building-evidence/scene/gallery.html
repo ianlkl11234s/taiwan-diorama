@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>臺灣屋面校正 · 完整場景驗收</title>
+<style>
+body{margin:auto;max-width:960px;background:#f7f5ef;color:#193739;font:16px/1.55 system-ui;padding:16px}
+h1{font-size:23px}h2{font-size:19px;margin-bottom:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;background:#f7f5ef;padding:10px 0;border-bottom:1px solid #b0bab8}
+button,select,input{font:inherit;max-width:100%;padding:6px;border:1px solid #9aa7a2;background:white;color:inherit;border-radius:4px}
+button{cursor:pointer}input{width:9em}select{flex:1;min-width:12em}
+p{margin:.5em 0}article{display:grid;grid-template-columns:1fr 1fr;gap:3px}img{width:100%;display:block}
+b{color:#973e25}small{color:#4b6461}strong{display:block;margin-top:14px}
+</style>
+<h1>臺灣屋面校正　完整場景驗收</h1>
+<small>隔離場景 · 程序推估 · 僅供內部核對，請勿另行發布。點圖查看原始大小。</small>
+<nav><input placeholder="框號、地名、母棟 ID" aria-label="搜尋"><select aria-label="選擇取景框"></select>
+<button id="prev">上一框</button><button id="next">下一框</button><span>左前 / 右後</span></nav>
+<main></main>
+<script>
+const rows=/*DATA*/[];
+const main=document.querySelector('main'),select=document.querySelector('select'),q=document.querySelector('input');
+function add(parent,tag,text){
+  const node=document.createElement(tag);
+  if(text)node.textContent=text;
+  parent.append(node);
+  return node;
+}
+function draw(){
+  main.replaceChildren();
+  const row=rows.find(r=>r.key===select.value);
+  if(!row){add(main,'p','沒有符合的取景框');return}
+  add(main,'h2',row.key+'　'+row.site);
+  add(main,'p',row.text);
+  if(row.probe)add(main,'b',(row.probe.status==='hold'?'保留原狀 · ':'獨立複驗 · ')+row.probe.text);
+  for(const {label,file,changed} of row.views){
+    add(main,'strong',label+'　·　'+changed+' px');
+    const pair=add(main,'article');
+    for(const mode of ['before','after']){
+      const path=row.key+'/'+file+'-'+mode+'.png';
+      const a=add(pair,'a');a.href=path;a.target='_blank';
+      const img=add(a,'img');img.src=path;img.alt=row.key+' '+label+' '+mode;
+    }
+  }
+  location.hash=row.key;
+  window.scrollTo(0,0);
+}
+function filter(){
+  const old=location.hash.slice(1);
+  select.replaceChildren();
+  for(const row of rows){
+    if((row.key+row.site+row.hosts.join(' ')).includes(q.value.trim()))select.add(new Option(row.key+' '+row.site,row.key));
+  }
+  if([...select.options].some(o=>o.value===old))select.value=old;
+  draw();
+}
+function move(n){
+  if(!select.length)return;
+  select.selectedIndex=(select.selectedIndex+n+select.length)%select.length;
+  draw();
+}
+document.querySelector('#prev').onclick=()=>move(-1);
+document.querySelector('#next').onclick=()=>move(1);
+q.oninput=filter;
+select.onchange=draw;
+filter();
+</script>
+</html>

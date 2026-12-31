@@ -40,3 +40,21 @@ python "$C/review.py" --package
 python "$C/review.py" --finish --package
 node "$C/assemble.mjs"
 ```
+
+### 完整場景與鄰棟遮蔽
+
+前一批完成後，依 [完整場景紀錄](../../../../docs/building-evidence/SCENE.md) 進行。不可拿只畫建物的結果當作完整場景。
+
+```sh
+S=scripts/building-evidence/scene
+python "$S/restore.py"
+python "$S/render.py" --frames f064,f103 --jobs 1 --resume
+python "$S/render.py" --jobs 2 --resume
+python "$S/contact.py" --frames f064,f103 --width 180
+```
+
+- 已有 cohort/overlay.jsonl 及整套本機 QA 時可略過 restore.py。新工作區用真實 Worker 及既有進度重算支撐和收邊，只在版本、框與內容指紋全符時回放。重建、拍攝都可加 `--running` 沿用 lab。試跑 `restore.py --limit 2` 只驗證依賴，不會發出整套資料。輸入已變需從 QA、支撐和審查重來，不能以換指紋沿用舊批准。
+- 逐張查看 work/evidence/scene 的配對表與必要的原圖。roof 表第二對是特寫或裁切，block 是 45° 與全景，reverse 是補拍。probe 左起為另案試切的正常俯視、斜看與隱藏鄰棟外殼的診斷。最後一對可能保留鄰棟設備，只用來查被擋住的接縫。不可把剖看時的懸空誤報為完整場景缺陷。
+- 檢查地形及街廓是否移位、角落是否截斷、天際線與遠景密度、設備支撐和新生薄翼。像素差為零不代表沒有掛接，像素差很大也不保證修好。查同一個母棟 ID、加蓋實體、相對標高和位置。若場景遮蔽記「遮」，難辨記「同」，不得當成親眼看到收邊。疑點標「疑」並附說明，修復後重拍且重新判讀。
+- 每批按畫面順序以 `inspect_scene.py --frames 框清單 --blocks 各框兩字 --roofs 各框逐棟代碼` 記錄。每框一組，空白分隔，每組近景字數必須等於該框已批准棟數。第一組為斜視「街樓界疏疑」和全景「密疏混坡疑」，第二組每棟取「角邊凹微遮同疑」。無已批准建物用兩個選項各填一個 `-`。代碼定義在 inspect_scene.py。說明用 `--comments` 傳入以框號為鍵的 JSON。舊暫緩另以 `--probes` 傳入框號對應的物件，其中 status 為 hold 或 isolated，text 為實際觀察。僅在母棟、鄰棟及垂向交疊有模型依據，設備支撐無損且圖像核對後才可列入獨立複驗。
+- 全部完成後先確認續跑為 0，再執行 `python "$S/report_scene.py"`。逐框核對觀察指紋和截圖後才可封存。只提交 scene-results.json、scene-conflicts.json 和 scene-progress.jsonl 摘要及文件。完整幾何、驗收包、混合來源均留在工作區。未啟用正式入口。

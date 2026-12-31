@@ -29,7 +29,7 @@ description: 在 taiwan-diorama 研究臺灣實景建築、核對門牌和樓高
 6. 依 [品質標準](references/quality-standards.md) 看 issues.json，優先核對切半、針塔、門牌、校舍及廠房。比對原始 ID，不把圖磚重複讀取當重複房屋。
 7. 依 [建築類型](references/building-typologies.md) 決定能否重用規則。禁止地名條件，特殊地標另作有出處的校正表。
 8. 校正獨立 overlay，保留原資料。僅用可重現證據修正，程序化外觀標 procedural，推論標 inferred。加負面、保護與種子測試。
-   - 屋面已有設備時，另依 [支撐檢查](references/quality-standards.md) 做第二輪，記錄保留原因。批次驗收另依 [跨框逐棟複核](references/visual-validation.md) 進行合批、近照、斜視、遠景及收邊重驗。
+   - 屋面已有設備時，另依 [支撐檢查](references/quality-standards.md) 做第二輪，記錄保留原因。批次驗收另依 [跨框逐棟複核](references/visual-validation.md) 進行合批、近照、斜視、遠景及收邊重驗。再進行完整場景與鄰棟遮蔽檢查，以 scene/ 重建既有批准、逐框掛接、逐對看圖和封存。
 9. 用同包、同時間、同主題和同相機產生 After，記下改動清單。
 10. 用 `python scripts/building-evidence/gallery.py` 製表，實際逐對打開看。依 [視覺驗收](references/visual-validation.md) 記錄三個角度。
 11. 檢查輪廓、天際線、街廓節奏、載入與幀時間、三角形、draw calls 和記憶體。
