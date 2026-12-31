@@ -67,3 +67,9 @@ node scripts/verify/verify_screening.mjs
 | 嘉義車站 | 687 | 688 | 687 | 114 |
 
 [坪林](https://ianlkl11234s.github.io/taiwan-diorama/building-review/#f124/2)與[獅頭山](https://ianlkl11234s.github.io/taiwan-diorama/building-review/#f158/2)的三對圖片均為 960 × 720，手機與桌機尺寸皆可切換。[橋頭](https://ianlkl11234s.github.io/taiwan-diorama/building-review/live/#f126)的獨立 3D 展頁只替換核准的一處屋頂，切換前後頂點數 209104 和 209111。
+
+### 北門回歸
+
+[定位修正 #57](https://github.com/ianlkl11234s/taiwan-diorama/pull/57) · f6f5c6e · [發行 #58](https://github.com/ianlkl11234s/taiwan-diorama/pull/58) · main 9e25e68 · [部署 53024924074](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53024924074)
+
+台灣時間 03:26–03:28，公開站讀回 app-CfD3tYo3.js。實際 Worker 兩次均回傳「臺北府城北門」與 121.5112232、25.0477289，附近地點、同名鍵縮圖及同座標的自訂名稱仍可讀取。另從圖鑑切換原臺南測候所，底圖為 2158、2159、2158 棟，三次均為 48 片太陽能板。手機版可回到同張卡片。放映室四個時刻的跨裝置連結均通過。
