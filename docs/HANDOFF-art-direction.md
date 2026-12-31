@@ -230,3 +230,102 @@ node scripts/art/lighting-review.mjs
 **本輪檢查結果**　建置成功，dist 與交付站台檔案一致。原有 gate.js 載入方式及大型分塊仍可能產生 Vite 提示。15 組 Node 測試、WebGL 商戶與樓層時序、內建信義線上與無網路回退、近景 15 批店面材質、雨夜與白模切換、九份省電及四區 20 組材質比較通過。四組正午對照灰階差為零。檢視器單檔與相對路徑版本通過跳時刻、半速、逐格、12 張圖片和 390 px 寬度測試，四區圖庫 32 張照片均可解碼。兩支影片各 343 格，通過 FFmpeg 完整解碼。相鄰原始畫面的平均灰階絕對差，午夜前後均約 0.67／255，峰值在日出前 05:38，為 4.74／255。每格的時間、太陽、鏡位、雜湊和記憶體計數見 timelapse.json，亮度見 review.json。
 
 **版本對照**　長片使用開啟分時照明預設的建置。渲染期間又補上近景專用店面、橋面配光、濕地遮擋及近景燈牌斷電處理。無雨全景不含上述店面或高架車道頂面。補完橋面及濕地等修正後用相同鏡位抽拍 8 格，對應平均灰階絕對差最高 0.020／255。近景燈牌的最後調整另以交付建置的內建信義區離線測過。四地定格取自加強雨中公燈遮擋及橋面配光前，驗收用的材質對照不代表逐像素重播。詳細說明見 work/release/QA.md。
+
+## P0–P6 上線與 P7–P8 分支
+
+經使用者授權上線後，PR #29 已合併至 dev 的 2cf578c，再透過 PR #30 合併至 main 的 3e59538。GitHub Pages 發布成功，兩份 HTML 與 187 個 JS 和本機發布版一致。Cloudflare 的 somewhere.itsmigu.com 在這次檢查時仍使用 viewer-BQxYRF4s.js，發布版為 viewer-Baqymuxj.js。Wrangler 未登入，正式網域尚待有權限的部署環境發布。私人部署包 work/exhibit/release/Cloudflare-3e59538.zip 已檢查 ZIP 並完成 Wrangler dry-run，內含發布版 dist 和 110 個舊場景檔，排除後續開發。請勿拿 P7/P8 分支的建置結果覆蓋此包。
+
+P7 和 P8 接在 dev 的 2cf578c 上，分支 codex/collection-terrain，程式檢查點 e1adcb5。仍在雲端分支，尚未發版。這一節更新前面各輪的發布與待辦狀態。
+
+### 操作
+
+1. 生成地景後選「工具 → 攝影 → 藝術構圖與地形標本」。選「自動全景」或「走近取景」，可繼續旋轉和調整時刻。可先在光線工具指定日期。選「回到構圖前」回復原視角。
+2. 同一面板選等高紙雕、木雕、半透壓克力、地質分層、懸浮地景或拼圖標本。調整層間距後放開滑桿。選「原始地景」返回。標本模式保留原始場景並暫時隱藏，以免切片和建物穿插。GLB 保留分件和底色，程式木紋與透明光感以網頁為準。此時不提供水密 STL。
+3. 右上角「收藏畫面」後開「我的展間」，或在「換地點」中選展覽模式。使用既有 diorama.savedViews，舊收藏沒有縮圖也能開啟。縮圖、展籤和重建連結存在該站的本機瀏覽器，無跨裝置同步。空間不足先嘗試略過新縮圖。日後圖資更新可能改變重建畫面，請另存圖片保留當下成品。
+
+### 生成規則與範圍
+
+- web/collection.js 先讀 sceneProfile、高差、密度、最高建物及海面占比。再比較 composeShots 的可見度、遮擋、留白、街道或水岸引導、模型底座和日照分數。每八分鐘取樣當地日出至日落，平衡主體方位、太陽高度與側光。全景及近景分開選，無可用近景時退回全景。相同輸入下，重新取景不會用上一次作品的光線作起點。色彩用既有原色、柔彩與暖褐三套建物處理。展籤短文採類型模板，沒有推測地方史。
+- web/terrain-art.js 在選區高程上取 97 × 97 格點，海底裁至海面。用三角形等值線、邊界閉合、洞與多邊形裁切，生成最多十四層的獨立立體網格。加上木底、黃銅嵌線，拼圖以共用榫接曲線切成四區。低起伏減少層數，平地保留單片。高程垂直比例、色帶及間隔供展示，不能當成地質測量、材質鑑定或製造用公差。標本初始時刻統一為 09:15，便於比材質。
+- 未在生成器為樣區指定角度或時間。樣區名稱和位置只出現在取景腳本。實測七塊地，不代表全臺每個選區皆已驗收。非常狹長的選區、複雜孔洞、不同手機 GPU 以及長時間連續重建仍待更多實機驗證。
+
+### 驗證與重現
+
+在具備 Chromium、Playwright 和專案依賴的 Linux 環境執行。靜態預覽用獨立目錄，不在渲染中重建該目錄。
+
+```sh
+node scripts/verify/verify_collection.mjs
+node scripts/verify/verify_scene_profile.mjs
+node scripts/verify/verify_compose.mjs
+node scripts/art/solar-test.mjs
+npm run build -- --outDir work/exhibit/studio
+python3 -m http.server 4421 --bind 127.0.0.1 --directory work/exhibit/studio
+```
+
+另開終端機執行以下指令。
+
+```sh
+BASE=http://127.0.0.1:4421 OUT=work/exhibit/final SHELF=pinglin node scripts/art/exhibit-shots.mjs
+node scripts/art/exhibit-gallery.mjs work/exhibit/final
+node scripts/art/exhibit-check.mjs
+node scripts/art/exhibit-plates.mjs work/exhibit/final
+```
+
+取景固定 1120 × 800、2026-10-17 臺灣時間。原景是預設鏡頭與風格搭配正午，P7 會一併改變鏡頭、配色、時刻。關閉動態車流，固定城市動畫取樣點。這是整體作品比較，無法單獨歸因於鏡頭。三組標本取自坪林、九份和蘭嶼。保留原圖、JSON、圖庫、GLB 與操作驗收截圖在 work/exhibit 下，未提交至 Git。
+
+### 本輪驗收與修正
+
+- 實拍後提高山區近景對底邊空白及地景覆蓋的要求。坪林原先只取到邊緣山頭，修正後拍到河曲。高樓需保留塔尖上方天空，6745b00 讓此類鏡位使用原有主體完整度評分。蘭嶼兼有高差和海面，另依海面占比識別山海交界。
+- 建置、日照 24 個地點日期組合和 240 個太陽位置、構圖、場景分類、切片及展覽測試均通過。坪林拼圖輸出 GLB 2.0，有 44 個獨立網格。實際開啟「工具 → 攝影」後，從展間點回已收藏的拼圖，比對鏡頭座標、日期、時刻、配色、取景模式、材質和間距一致。離線圖庫在 Chromium 以 1320 px 與 390 px 測試，檢查各圖解碼、對照及下載指向。雲端瀏覽器限制 file 協定，測試將單檔內容載入空白頁，不需對外連線。
+- 首輪池上拍攝期間重建目錄，請求中的 farm-worker 暫時 404。最終池上另以穩定建置重拍，確認 worker 回 200。高雄港的 13 級水深圖磚 6832/3568 仍回 404，沿用專案既有低一級回退。這些資料不適合實際航行。
+- 補充測試使用 2 km、97 × 97 的合成起伏面與方形、圓形、凹多邊形三種輪廓。雲端 4 核同時跑軟體渲染，切片單次 123–317 ms，拼圖切分及正體積檢查單次 184–1176 ms。這是開發機樣本，非瀏覽器幀率。切片只在首次要求時運算，材質與間距變更時重建網格，滑桿放開才處理。下一步優先考慮將拼圖布林運算移至 Worker 或快取四區遮罩，並測試低階手機。
+
+## P9 紙上城市 · 動態試映
+
+從 116cfbb 接續，沿用雲端的 codex/collection-terrain。P9 是可操作的試映，尚未發版。原始地景可以在「工具 → 電影 → 紙上城市」或「工具 → 攝影 → 藝術構圖與地形標本」開啟。放映器支援播放、暫停、重播、循環、進度拖曳、旋轉與 PNG 存圖。按返回或 Escape 離開。啟用系統減少動態時預設停在中段。離線展件需要 WebGL 2 及 DecompressionStream，可使用新版 Chrome、Edge 或 Safari。
+
+### 六個段落
+
+- 城市呼吸依離中心的距離錯開抬升時間，建物沿地基伸縮。鏡頭接近較高的建物後退回。
+- 房屋漂浮將同一母建物的網格綁在一起。依固定種子分配升空順序與高度，地面留有屋基和路網。
+- 街廓升空用 6 × 6 個地形單元錯開起降。這是抽象的方格街廓，尚未依路網切割真實街廓。跨格的建物由足跡中心決定所屬單元，因此可能露出邊緣或短暫穿插。
+- 爆炸分解由下至上展示高程色帶、地圖印刷頁與建築。地圖使用原始街道、水面、土地利用及樹冠的簡化配色。
+- 紙模型折疊先將高差壓扁，再收起六頁。山地與大型建物在折角附近可能重疊。
+- 解構重組用錯開相位和旋轉讓各單元向外散開再歸位。動作為藝術設計，沒有剛體碰撞模擬。
+
+### 檔案與重現
+
+web/kinetic.js 讀取目前選區的高程、輪廓和建物網格。為減少對主檢視器的影響，另建 Three.js 放映器，深度與可見著色器共用同一套幾何變換，退出時釋放放映資源。選區輪廓與格線求交，單元內以 16 × 16 網格重取樣。離線版直接使用專案內附的象山信義、九份和日月潭三包，與正式檢視器的動態資料更新及地標修正可能有差異。配色和光影專為動畫設計，不跟隨真實太陽時鐘。全臺生成器可用同一入口，尚未全域抽測。
+
+在已裝 Chromium、FFmpeg、Noto CJK、Playwright 及專案套件的雲端環境執行。影片擷取採 20 fps，六幕各五秒。互動版每段八秒，允許自選視角及切換地點。
+
+```sh
+node scripts/verify/verify_kinetic.mjs
+node scripts/art/kinetic-build.mjs
+node scripts/art/kinetic-film.mjs
+node scripts/verify/verify_kinetic_film.mjs
+node scripts/art/kinetic-cut.mjs
+npm run build -- --outDir work/kinetic/verified
+python3 -m http.server 4438 --bind 127.0.0.1 --directory work/kinetic/verified
+```
+
+另開終端機執行 `BASE=http://127.0.0.1:4438 node scripts/art/kinetic-check.mjs`。輸出位於 work/kinetic，Somewhere-P9.html 為獨立離線試映，Somewhere-P9-screening.mp4 附章名與地點，Somewhere-P9.mp4 是無字影像。原始幀與資料包副本不進 Git。
+
+方形、圓形、凹多邊形已驗證投影面積、高程陣列不被改寫和每個三角形的單元一致性。離線試映用 Chromium 測三地六幕、播放與拖曳、循環切換、PNG 下載及 390 px 窄螢幕，不需要網路請求。手機版保留播放與拖曳，小於 416 px 隱藏存圖。大量建物及剪裁複雜的地點仍需驗證顯示卡負載及行動裝置效能。
+
+兩個入口都實測可以開啟，分別用 Escape 與返回按鈕離開後，原檢視器的相機參數保持一致。600 張原始畫格逐張檢查，每段 100 張中有 99 張不同，第一張與最後一張的 JPEG 位元組相同。這個首尾檢查在加上段名及影片有損編碼前進行。
+
+## P9 人走了以後，光還在
+
+在 scripts/art/afterglow 新增固定鏡位的離線影片流程，沿用動態地景包、路網、場所與真實日照。台南中西區 24 小時試映，兩版共享 6,976 趟生成行程。工作區的 work/after/public 包含影片與前作放映室。重現步驟、跨地區測試及限制見[製作說明](../scripts/art/afterglow/README.md)。獨立實驗，沒有改正式檢視器或發佈至正式站。
+
+## 非商業放映室
+
+Pages 的公開入口為 [藝術放映室](https://ianlkl11234s.github.io/taiwan-diorama/art/)。根目錄進入 web 後，可在地圖左上與手機提示頁直接開啟。Vite 原樣複製 art 內已審查的靜態作品，正常建站不依賴工作區。主頁有三支台南對照影片，選集含七組前作。手機可透過 MP4 觀看紙上城市。若要將成品另存，使用各影片下載連結。大型離線 ZIP、圖磚快取、原始 GIS 與工作目錄不隨網站公開。
+
+生成用的程式碼在 scripts/art。estuary 與 clockprints 保留當時的工作目錄相對路徑，請複製到 work/tide、work/time 後執行，避免把原始影格寫進版控。所有程式在雲端以專案根目錄為基準。
+
+- 淡水雙片執行 render.sh 和 echo.sh。review.sh 與 build.mjs 另做離線版。
+- 切片使用 render.sh、map.mjs、pack.mjs、shutter.sh、movie.sh。pack.mjs 核對信義和高雄港原始影格的雜湊，需有既有工作區影格庫。純線上播放不依賴這些原始檔。
+- publish-exhibits.mjs 讀取上述切片、39 張 exhibit/prints 和 kinetic-build.mjs 產物，產生展間。publish-film.sh 在舊作已經由 afterglow/collection.sh 整理好後轉出有關鍵影格的 H.264 壓縮影片。保留來源署名、非商業和示意標示。
+- 執行 npm run build，從 Vite preview 供應建置成果，再以 BASE 指定含結尾斜線的站台根網址，執行 node scripts/verify/verify_screening.mjs。測試含影片切換、分段讀取、作品及手機門口。
