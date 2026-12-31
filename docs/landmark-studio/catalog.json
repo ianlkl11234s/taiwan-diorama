@@ -28,7 +28,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -67,7 +67,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/chengen-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。地名點在路上，改用屋體，拱洞朝向依道路推定",
+    "order": 1
   },
   {
     "id": "ntm",
@@ -98,7 +99,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -137,7 +138,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/ntm-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。北側正面，圓頂高度與鼓座比例待側照",
+    "order": 6
   },
   {
     "id": "theatre",
@@ -381,7 +383,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -420,7 +422,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/shihsan-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。倒錐傾斜與坡度缺側照",
+    "order": 10
   },
   {
     "id": "sandiao",
@@ -451,7 +454,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -487,7 +490,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/sandiao-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。v7 缺塔身，依正射判位，門向未定",
+    "order": 18
   },
   {
     "id": "baisha",
@@ -518,7 +522,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -563,7 +567,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/baisha-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。原地名點偏西南，門向待確認",
+    "order": 2
   },
   {
     "id": "fragrant",
@@ -594,7 +599,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -636,7 +641,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/fragrant-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。正面朝西，待查屋脊高",
+    "order": 22
   },
   {
     "id": "rinan",
@@ -667,7 +673,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -709,7 +715,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/rinan-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。v7 雙層重疊面需一起排除",
+    "order": 24
   },
   {
     "id": "asia",
@@ -882,7 +889,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -921,7 +928,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/jiji-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。取歷史站房外觀，施工狀態待核",
+    "order": 23
   },
   {
     "id": "chiayi",
@@ -1023,7 +1031,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1062,7 +1070,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/hayashi-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。圓角朝路口，女兒牆與塔屋位置推估",
+    "order": 7
   },
   {
     "id": "weather",
@@ -1093,7 +1102,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1132,7 +1141,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/weather-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。只做胡椒管主體，塔高待查",
+    "order": 15
   },
   {
     "id": "confucius",
@@ -1235,7 +1245,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1274,7 +1284,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/pine-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。v7 高度疑含樹冠，依雙層估高",
+    "order": 14
   },
   {
     "id": "eluanbi",
@@ -1305,7 +1316,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1350,7 +1361,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/eluanbi-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。地名點落在草地，改依園內圓形外框",
+    "order": 17
   },
   {
     "id": "makung",
@@ -1532,7 +1544,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1571,7 +1583,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/beimen-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。屋脊沿軌道，木色與雨庇比例待核",
+    "order": 21
   },
   {
     "id": "gate",
@@ -1602,7 +1615,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1641,7 +1654,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/gate-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。舊版拱向南北，調為東西向",
+    "order": 16
   },
   {
     "id": "redhouse",
@@ -1672,7 +1686,7 @@
     "dataVersion": "v7+v2+v1",
     "modelVersion": "1.1",
     "preview": true,
-    "visual": "pending",
+    "visual": "pass",
     "integrated": false,
     "deployed": false,
     "research": {
@@ -1711,7 +1725,8 @@
     },
     "updated": "2026-12-31",
     "images": "work/landmark-studio/redhouse-{before-A,after-[A-E]}.png",
-    "issues": "待新 dev 核對鏡頭、地面與效能"
+    "issues": "通過五視角檢查，待外觀與量測覆核。原十字翼太近主樓，按輪廓拉長",
+    "order": 9
   },
   {
     "id": "hsinchu",

@@ -55,7 +55,14 @@ for k in sites:
     frames=load(k,'after')
     a=frames['A']
     assert b['shot']==a['shot'] and a['meshes']>0 and (b['meshes']>0)==bool(sites[k].get('refine')), k
-    assert b.get('transit') is not None and a.get('transit') is not None,k
+    assert b.get('transit') and a.get('transit'),k
+    assert len({json.dumps(frames[v]['shot'],sort_keys=True) for v in 'ABCDE'})==5,k
+    if k in ('ntm','makung','taichung'):
+        for v in ('white','jade'):
+            assert frames[v]['shot']==frames['B']['shot'],(k,v)
+            with Image.open(img(k,v)) as source:
+                assert source.size==(480,360)
+                source.verify()
     assert k in a['places']['active'],k
     assert len(a['samples'])==len(b['samples'])==3
     for view in views:
@@ -107,13 +114,38 @@ stats+=['','## 說明','',
     '- 載入由首次請求單一模型模組到 kit 可用，含本機 Vite 轉譯、解析及匯入，頁面間可能有快取。建模為 create 到材質合併完成，不含街區、地圖請求或 GPU 上傳。開啟 studio 才會載入該視窗的模型。正式首頁不匯入此 registry。',
     f"- 模型三角形合計 {sum(v[1][1] for v in data.values()):,}，中位數 {med(v[1][1] for v in data.values())}。25 組的整景繪製呼叫差中位數 {med(v[1][3]-v[0][3] for v in data.values())}，同步幀差中位數 {med(v[1][5]-v[0][5] for v in data.values())} ms。",
     f"- 首次匯入中位數 {med(v[2]['loadMs'] for v in data.values())} ms，建模中位數 {med(v[2]['buildMs'] for v in data.values())} ms。所有模型模組共 {sum(p.stat().st_size for p in (models/'models').glob('*.js')):,} B，含共用元件與資料、排除預覽入口共 {sum(p.stat().st_size for p in models.rglob('*') if p.is_file() and p.name not in ('index.html','preview.js')):,} B，皆未壓縮。"]
+nodeData=json.loads((docs/'generation.json').read_text())
+for k,(_,a,*_) in data.items():
+    assert a[:2]==[nodeData[k]['after'][field] for field in ('meshes','triangles')], k
+stats+=['','## 核對模型成本','',
+    '完整場景兩次開頁可能呈現不同的街景細節和可見物件。即使等待交通計數完成，背景仍有非同步工作，尤其劇院、音樂廳與舊臺中站有較大的整景計數差異。不能把整景差直接歸給模型。表內的載入與生成保留驗收當次數據。合批前後的圖元與法線逐位元相同，最後程式的生成時間另以 Node 測試。','',
+    f"Node 24 直接呼叫 create，3 次暖機後各測 9 次。新版生成耗時的跨站中位數為 {med(v['after']['medianMs'] for v in nodeData.values())} ms。詳見 generation.json。舊站屋三角形增幅較大，保持單一材質一批。預覽使用依取景範圍載入及材質合批，目前沒有第二套遠景 LOD。若同框密度再上升，優先簡化遠景券洞分段。",'',
+    '|精修 ID|幾何數|模型三角形|生成中位數 ms|','|---|---:|---:|---:|']
+for k,v in nodeData.items():
+    if v['before']:
+        stats.append('|'+k+'|'+'|'.join(str(v['before'][field])+'→'+str(v['after'][field]) for field in ('meshes','triangles','medianMs'))+'|')
+controls=[k for k in ('theatre','baisha','taichung') if (shots/f'{k}-control.json').exists()]
+if controls:
+    stats+=['','## 同一 WebGL 場景的切換測試','',
+        '在新版 A 的同一頁面中鎖住動畫，保持原本已完成的建築排除、地形、相機及其餘圖層，交替隱藏與顯示單一地標群組，各暖機 2 次後量 8 次。同步讀像素等待 GPU 完成。這項測試隔離繪製增量，隱藏時沒有回填舊建築。真正的原版與新版比較見第一表。','',
+        '|ID|呼叫差|三角形差|隱藏 ms|顯示 ms|配對差中位數 ms|','|---|---:|---:|---:|---:|---:|']
+    for k in controls:
+        run=load(k,'control')
+        assert run['shot']==load(k,'after')['A']['shot']
+        b,a=([r for r in run['frames'] if r['visible']==flag] for flag in (False,True))
+        assert len(b)==len(a)==8
+        def delta(field):
+            return med(x[field]-y[field] for x,y in zip(a,b))
+        stats.append(f"|{k}|{delta('calls')}|{delta('triangles')}|{med(r['ms'] for r in b)}|{med(r['ms'] for r in a)}|{delta('ms')}|")
+    stats+=['','軟體繪製有排程雜訊，負值不代表加速。呼叫數與三角形差可用來核對單件的繪製成本。']
+stats+=['','圖鑑靜態 WebP 共 '+format(sum(p.stat().st_size for p in Path('public/landmarks').glob('*.webp')),',')+' B。每張卡初始只指向一張 lazy 主圖，街區與原版在切換或開啟對照時才要求下載。']
 (docs/'PERFORMANCE.md').write_text('\n'.join(stats)+'\n')
 print('\n'.join(stats[-2:]))
 if args.zip:
     target=Path('work/landmarks-review.zip')
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as archive:
         for source in sorted(files):archive.write(source,source.name)
-        for doc in ['PERFORMANCE.md','VISUAL-REVIEW.md','geo-report.json','exclusions.geojson','coverage.md','catalog.json']:
+        for doc in ['PERFORMANCE.md','generation.json','VISUAL-REVIEW.md','geo-report.json','exclusions.geojson','coverage.md','catalog.json','catalog.csv','STATUS.md']:
             archive.write(docs/doc,doc)
         archive.write('data/SOURCE.md','SOURCE.md')
     with zipfile.ZipFile(target) as archive:

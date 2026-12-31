@@ -6,6 +6,15 @@
 - 目錄只涉及 web/places/landmark-studio、scripts/landmark-studio、tests/landmark-studio、docs/landmark-studio、本專案的 taiwan-landmark-modeling Skill 以及靜態 public/landmarks。保護 [#27](https://github.com/ianlkl11234s/taiwan-diorama/pull/27) 總統府、中正紀念堂、臺北大巨蛋、桃園巨蛋、國父紀念館及臺南美術館兩館。
 - 分開讀 [清單](coverage.md)、[現況](STATUS.md)、[既有入口](INVENTORY.md)、[下一批](BACKLOG.md)、[技能測試](SKILL-TESTS.md)。模型與靜態展示的狀態各自獨立。catalog.json 的 research 有逐棟參考、層次、取捨與不確定性，沒有實測的高度保留空值。所有模型使用手寫幾何。專案資料依 [SOURCE.md](../../data/SOURCE.md) 限非商用，勿提交原始照片或驗收檔。
 
+## 驗收與續跑
+
+先看 [各棟畫面判讀](VISUAL-REVIEW.md)、[同場景效能](PERFORMANCE.md) 與 [Skill](../../.agents/skills/taiwan-landmark-modeling/SKILL.md)。可直接在新工作階段指定 `$taiwan-landmark-modeling 研究下一批三座候選，先核對位置與影像權利，批次命名 wave2`。以下第一行建立批次，第二行供中斷後使用。只有選取、排程與進度寫入由這支工具處理，研究與建模仍照 Skill 流程執行。
+
+```sh
+python .agents/skills/taiwan-landmark-modeling/scripts/select.py --mode next -n 3 --batch wave2
+python .agents/skills/taiwan-landmark-modeling/scripts/select.py --batch wave2 --resume
+```
+
 ## 乾淨 checkout
 
 在專案根目錄使用 Node 24、Python 3、系統 Chromium、Mesa、curl、diff 與 Noto Sans CJK。Cloud 無需 Mac。僅需研究時 select.py 使用 Python 標準函式庫。
@@ -35,6 +44,7 @@ python scripts/landmark-studio/pack.py
 python tests/landmark-studio/integration.py
 python scripts/landmark-studio/audit.py work/landmark-studio/packs
 python scripts/landmark-studio/capture.py --cache work/landmark-studio/packs --sources --resume
+python scripts/landmark-studio/capture.py --cache work/landmark-studio/packs --sources --control theatre baisha taichung
 node scripts/landmark-studio/generation.mjs
 python scripts/landmark-studio/report.py
 ```
