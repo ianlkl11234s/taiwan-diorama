@@ -1,4 +1,4 @@
-"""Smoke test dist/building-review at a nested base. No site deployment."""
+"""Smoke test dist/building-review via local HTTP. No site deployment."""
 from functools import partial
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
