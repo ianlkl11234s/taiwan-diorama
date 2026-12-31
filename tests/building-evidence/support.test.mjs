@@ -92,3 +92,13 @@ test('viewer accepts index-only remapping and rejects copied replacements, road 
   pack.buildings[1]=structuredClone(row.host);
   assert.throws(()=>resolve(pack),/Replaced/);
 });
+
+import {optionalPitch} from '../../scripts/building-evidence/support/guard.js';
+
+test('an incomplete pitch is discarded as a unit; unrelated errors still fail',()=>{
+  const log=[],report=message=>log.push(message);
+  assert.equal(optionalPitch(()=>42,report),42);
+  assert.equal(optionalPitch(()=>{throw Error('Unable to complete output ring starting at [1,2]');},report),null);
+  assert.equal(log.length,1);
+  assert.throws(()=>optionalPitch(()=>{throw Error('Invalid source');},report),/Invalid source/);
+});

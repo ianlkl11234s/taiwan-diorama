@@ -31,3 +31,7 @@ python scripts/building-evidence/review/integration.py
 - `b.hip` 借用既有屋頂三角面格式。退縮塔以基座高更新 viewer 的 b.h，塔頂另由 hip 補到原高。挑選器、樓層文字、匯出、AO、動態切換街道和高度實驗須再核對。只驗固定 camera、city、eco、無景深。不能直接宣告完整產品相容。
 - 以同版原包重新計算，避免在已改過的 blds 上反覆套。若正式支援切換，要保留原始資料、重建 picker、屋頂及街道裝飾並釋放舊 GPU buffer。既有 LOD 會裁掉遠距設備，程序輪廓仍列入建物合批。資源受限可傳 `detail:false` 只關閉街屋小量體。
 - 先做單類型或純幾何校正，重新驗收 12+3 框。與其他 Session 檢查共用入口、合併後圖層與色彩。回退時去掉 URL 參數，或撤銷以上三處接線。禁直接上傳候選圖磚。
+
+## 第二輪有設備的屋頂
+
+[支撐校正與驗收說明](SUPPORT.md) 的 link 函式可在主程式的資料複製點建立，再到 buildingGeometry 之前解析。隔離範例見 [viewer.mjs](../../scripts/building-evidence/support/viewer.mjs)。先讀本版計畫與套用前排除清單，拒絕失配的整組，不准拿原包索引套進經過聚落或校園替換的陣列。不要先改原包再讓 viewer 重複套用。可選坡頂的交集閉合錯誤僅在第二輪 viewer 退回原頂，移植時需保留此保護，舊版 integration.patch 本身沒有包含該邏輯。

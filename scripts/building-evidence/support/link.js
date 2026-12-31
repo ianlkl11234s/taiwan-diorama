@@ -12,7 +12,12 @@ export function link(pack,bundle,current) {
       const {roof,host}=links[k];
       const index=positions.get(roof),parent=positions.get(host);
       if(index===undefined || parent===undefined || roof.on!==parent) throw Error('Replaced attachment '+e.index);
-      return {...e,index,parent,tanks:e.tanks.map(t=>t.with(4,index))};
+      const tanks=e.tanks.map(t=>t.with(4,index));
+      const live={base:host.rings,from:roof.rings,hostH:host.h,h:roof.h,
+        tanks:scene.features.tanks.filter(t=>t[4]===index)};
+      const changed=Object.keys(live).filter(k=>JSON.stringify(live[k])!==JSON.stringify(k==='tanks'?tanks:e[k]));
+      if(changed.length) throw Error('Unverified correction '+index+' changed '+changed.join(','));
+      return {...e,index,parent,tanks};
     });
     const result=replaySupported(scene,{...frozen,edits},current,reserved);
     return edits.map(({index})=>({index,rings:result.buildings[index].rings}));

@@ -33,12 +33,13 @@ def capture(browser, current, name, index):
     page,errors = open_lab(browser)
     page.on("pageerror",lambda error:print(name,error,flush=True))
     page.on('console',lambda m: print(name,m.text[:300],flush=True) if m.type=='error' else None)
-    page.on('requestfailed',lambda r: print(name,r.url[:140],r.failure,flush=True))
+    failures=set()
+    page.on('requestfailed',lambda r: failures.add((urlparse(r.url).path,r.failure or 'unknown')))
     page.route('**/assets/*',serve)
     page.route('**/web/viewer.html?*',serve)
     ms = page.evaluate('s=>labAPI.load(s)',cp['site'])
     stats = {}
-    sheet = Image.new('RGB',(1024,1221))
+    sheet = None
     for col,mode in enumerate(['before','after']):
         page.evaluate('args=>document.querySelector("#lab").contentWindow.__support=args',
                       dict(bundle=bundle,current=current,index=index,apply=bool(col)))
@@ -65,6 +66,10 @@ def capture(browser, current, name, index):
         result['localIndex'] = local
         if proof != dict(rings=edit['to' if col else 'from'],host=edit['id'],tanks=tanks):
             raise ValueError((name,proof))
+        result['pitchSkips'] = page.evaluate("""()=>document.querySelector('#lab').contentWindow.document
+            .querySelector('#v').contentWindow.__pitchSkips??[]""")
+        if col and result['pitchSkips']!=stats['before']['pitchSkips']:
+            raise ValueError('Different pitch fallback')
         result.pop('changes')
         print(name,mode,round(result['loadMs']),flush=True)
         for r,(label,cam) in enumerate(VIEWS.items()):
@@ -74,7 +79,10 @@ def capture(browser, current, name, index):
             im = Image.open(path).convert('RGB')
             if im.width<500 or sum(n>0 for n in im.convert('L').histogram())<40:
                 raise ValueError('Blank frame')
-            sheet.paste(im.resize((512,407),Image.Resampling.LANCZOS),(512*col,407*r))
+            w,h = 512,round(512*im.height/im.width)
+            if sheet is None:
+                sheet = Image.new('RGB',(2*w,3*h))
+            sheet.paste(im.resize((w,h),Image.Resampling.LANCZOS),(w*col,h*r))
             if col:
                 if data['camera']!=stats['before'][label]['camera']:
                     raise ValueError('Camera drift')
@@ -86,10 +94,12 @@ def capture(browser, current, name, index):
         stats[mode]=result
     if errors:
         raise RuntimeError(errors)
+    if failures:
+        print(name,'Resource failures',sorted(failures),flush=True)
     sheet.save(folder/'sheet.jpg',quality=95)
-    write(folder/'perf.json',dict(packMs=ms,views=VIEWS,**stats))
+    write(folder/'perf.json',dict(packMs=ms,views=VIEWS,failures=sorted(failures),**stats))
     write(folder/'checkpoint.json',dict(site=cp['site'],**current,edit=edit,seed=20261211,
-        viewer=digest(SCRIPTS/'viewer.mjs'),link=digest(SCRIPTS/'link.js'),capture=digest(Path(__file__)),
+        viewer=digest(SCRIPTS/'viewer.mjs'),guard=digest(SCRIPTS/'guard.js'),link=digest(SCRIPTS/'link.js'),capture=digest(Path(__file__)),
         images={p.name:digest(p) for p in sorted(folder.glob('*.png'))}))
     page.close()
 

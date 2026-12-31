@@ -28,6 +28,18 @@ const focused=inject(withPass,'d.setCamera(az,el,distance*KS,[0,groundM(0,0)*.00
 await build({configFile:false,logLevel:'warn',publicDir:false,base:'./',
   build:{...config.build,outDir:'work/evidence/support/viewer',rollupOptions:{input:config.build.rollupOptions.input.viewer}},
   plugins:[{name:'support-preview',enforce:'pre',transform(code,id){
+    if(id.endsWith('/scripts/building-evidence/refine.js')) {
+      // Isolate only the optional generated roof. No fallback for overlay checks.
+      const guarded=inject(code,'export function ridge(rings,r,rise,count=1) {',`
+import {optionalPitch} from './support/guard.js';
+export function ridge(rings,r,rise,count=1) {
+  return optionalPitch(()=>generatePitch(rings,r,rise,count),error=>{
+    (window.__pitchSkips??=[]).push({at:[r.cx,r.cy],error});
+  });
+}
+function generatePitch(rings,r,rise,count) {`);
+      return guarded;
+    }
     if(id.endsWith('/web/gen/sources.js'))
       return inject(code,'|| SRC_BASE;', "|| '/tiles/';");
     if(id.endsWith('/web/rooftops.js'))
