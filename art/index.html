@@ -34,7 +34,7 @@ h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 
 <div id="timing" class="line"><output>封面 20:00</output><div class="jumps">
 <button data-t="0">凌晨<span> 04:00</span></button><button data-t="4">早市<span> 06:00</span></button><button data-t="8">上學<span> 08:00</span></button><button data-t="16">午間<span> 12:00</span></button><button data-t="28">傍晚<span> 18:00</span></button><button data-t="33">入夜<span> 20:30</span></button><button data-t="40">午夜<span> 00:00</span></button><button data-t="44">深夜<span> 02:00</span></button></div></div>
 <p id="note">同一條街，白天看得見屋頂與樹影，夜裡記得的是誰在這裡停過。試著在入夜時切換到「只看光跡」，看看最後還亮著的地方。每秒走過半小時，切換時保留進度。這是依街道與場所生成的模擬人流。</p>
-<div class="links"><a href="pair.mp4" download>對照版 MP4 ↓</a><a href="city.mp4" download>建築版 MP4 ↓</a><a href="light.mp4" download>光跡版 MP4 ↓</a></div>
+<div class="links"><a href="echo/" id="echo" style="color:var(--gold)">拖開建築，調整餘光 ↗</a><a href="pair.mp4" download>對照版 MP4 ↓</a><a href="city.mp4" download>建築版 MP4 ↓</a><a href="light.mp4" download>光跡版 MP4 ↓</a></div>
 <h2 id="archive">作品選集</h2>
 <div class="gallery"></div>
 <footer id="credits"><details open><summary>作品說明與圖資</summary>
@@ -45,7 +45,14 @@ h2{font-size:1.7rem;padding:3.5rem 0 1.2rem}h3{font-size:1.32rem;margin:.8rem 0 
 <script>
 const v=document.querySelector('video'),o=document.querySelector('output'),btns=[...document.querySelectorAll('[data-film]')]
 let hasPlayed=false,current='pair',playhead=0,playing=false,serial=0
+const echo=document.querySelector('#echo')
+function echoLink(){
+ const minute=hasPlayed||v.currentTime>0?240+Math.min(1440,Math.round(v.currentTime*30)):1200
+ echo.href='echo/?at='+minute+'&view='+current
+}
+echo.addEventListener('click',echoLink)
 function clock(){
+ echoLink()
  if(!hasPlayed&&v.currentTime===0)return
  const n=240+Math.min(1440,Math.floor(v.currentTime*30+.01))
  o.textContent=(n>=1440?'翌日 ':'')+String(Math.floor(n/60)%24).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
@@ -57,6 +64,7 @@ function change(id){
  const job=++serial
  if(v.readyState>=1){playhead=v.currentTime;playing=!v.paused}
  current=id
+ echoLink()
  v.pause();v.classList.toggle('single',id!=='pair')
  v.poster=id+'.jpg'
  v.src=id+'.mp4'
@@ -71,6 +79,7 @@ function change(id){
 btns.forEach(b=>b.onclick=()=>change(b.dataset.film))
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{playhead=Number(b.dataset.t);playing=true;v.currentTime=playhead;v.play().catch(()=>{})})
 const works=[
+['echo/evening','光的記憶','在台南的同一條街，試試時間切片與長短不同的餘光。',['互動光跡','echo/'],['一日切片','echo/?cut=24']],
 ['sky/fire','雲過某處','從日月潭晨光、九份雨歇到淡水河口與晚燈。',['互動光景','sky/'],['薄暮','sky/#blue']],
 ['Estuary','河的另一個時辰','淡水、信義與高雄港的時間切片。',['互動展間','Somewhere-Time.html'],['影片','River-Time.mp4'],['下載','River-Time.mp4']],
 ['Vigil-still','留一個位置','在淡水的街巷之間，看人群聚集與散去。',['互動展間','Somewhere-Time.html#vigil'],['影片','Vigil.mp4'],['下載','Vigil.mp4']],

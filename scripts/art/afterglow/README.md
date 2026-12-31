@@ -51,4 +51,22 @@ bash scripts/art/afterglow/collection.sh
 node scripts/art/afterglow/serve.mjs
 ```
 
-另一個終端執行 `node scripts/art/afterglow/verify.mjs`。放映頁只服務 work/after/public 裡的展覽成品，監聽雲端機器的 127.0.0.1，支援影片範圍讀取。適合私人檢視，未提供公開部署授權。
+另一個終端執行 `node scripts/art/afterglow/verify.mjs`。放映頁只服務 work/after/public 裡的展覽成品，監聽雲端機器的 127.0.0.1，支援影片範圍讀取。此腳本只供私下檢視。公開版另由專案 art 目錄發布。
+
+## 光的記憶・台南互動版
+
+視覺來自同一組 camera.json、walks.txt 及 sky 影格。從專案根目錄跑完 capture.mjs 與 routes.py 後，使用下列步驟重建互動素材。換地點請先輸出到另一個目錄，沿用 art/echo 的播放程式，並調整展示文字和封面。生成器只使用投影、時刻與步行資料，街道類別由上游決定。
+
+```sh
+python3 scripts/art/afterglow/echo.py work/after work/echo-assets
+```
+
+- day.webp 是 4 × 6 張、每張 960 × 600 的地面曝光。每張的分鐘索引列於 day.json，清晨和黃昏較密集。24 小時循環的最後一段回到 04:00 首幀。
+- paths.bin 只有畫框附近的投影資料。以距離為參數簡化曲線，容許螢幕定位誤差 0.38 像素。台南示範含 116,896 個線段、3,734 個停留點。用 16 bytes 表達一段或一點，座標為 1/16 像素，時刻為 1/40 分鐘，均可由 echo.py 的 record 與 draw.js 的 layout 追溯。
+- WebGL 2 的道路發光長度依通過時間、步速和停留時間決定。停留後的殘光比路徑長。三種餘光把時間常數乘以 0.08、1、2.8。長尾仍有上限。為了保持瀏覽器互動流暢，使用加法混合與多層解析度模糊，省略原片的零星微粒和離開時的小光圈。畫面是由同一組路徑即時再繪。
+- 切片模式下，畫面左側是中央時間減十二小時，右側是加十二小時。每片使用區間中點。連續模式依橫向位置推移時間。停留點按中心取時，亮暈可溢到相鄰切片。
+- 在發行版的 art/echo/ 可用 `?at=1230&view=light` 開啟 20:30 光跡，或 `?cut=24` 開啟全天切片。若 WebGL 2 或材質大小不足，會顯示夜景對照和原放映室連結。
+
+```sh
+ECHO_URL=https://ianlkl11234s.github.io/taiwan-diorama/art/echo/ node scripts/verify/verify_echo.mjs
+```
