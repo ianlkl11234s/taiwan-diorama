@@ -1,0 +1,50 @@
+{
+  "status": "pending",
+  "data": "de3def1d519e0abb",
+  "generator": "ec898c56530ec3c7",
+  "rule": "2012fcd09e8de7e1b750e58c153d7a419a3fd6b6a71debe0b294383d6c34a23c",
+  "midpoints": {
+    "count": 1798,
+    "before": 0.4195089082623879,
+    "after": 0.030686040514839884,
+    "worse": 0
+  },
+  "centroids": {
+    "count": 7192,
+    "before": 0.36166194176497835,
+    "after": 0.23300673123684057,
+    "worse": 0
+  },
+  "independent": {
+    "count": 7192,
+    "before": 0.3778148482648861,
+    "after": 0.18352414627607547,
+    "worse": 1
+  },
+  "frames": 4,
+  "images": 204,
+  "landmarks": 0,
+  "inspected": 10513,
+  "hold": 35,
+  "walls": 86,
+  "ids": 86,
+  "largestGap": 0.38647806619300695,
+  "loadMs": 7919.0,
+  "planningMs": 165.55000000074506,
+  "assemblyMs": 255.19999999925494,
+  "totals": [
+    {
+      "calls": 15325,
+      "triangles": 188027852,
+      "bytes": 68800956,
+      "angleFarMs": 848.0499999970198
+    },
+    {
+      "calls": 15325,
+      "triangles": 188430948,
+      "bytes": 68844108,
+      "angleFarMs": 557.1999999992549
+    }
+  ],
+  "additionalImages": 24
+}

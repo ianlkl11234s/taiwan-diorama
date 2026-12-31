@@ -110,3 +110,7 @@
 {"frame":"f198","id":14046937053925,"bid":319,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":1571573374,"kind":"residential","length_m":5.4}]}
 {"frame":"f198","id":14046937053885,"bid":320,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":1571573374,"kind":"residential","length_m":6.18}]}
 {"frame":"f198","id":14046937054008,"bid":336,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":1571573374,"kind":"residential","length_m":7.28}]}
+{"frame":"f232","id":14055129037974,"bid":1694,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":634061774,"kind":"service","length_m":13.76}]}
+{"frame":"f232","id":14055129042596,"bid":1756,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":2819934352,"kind":"secondary","length_m":9.82}]}
+{"frame":"f232","id":14055129036562,"bid":2106,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":634062278,"kind":"service","length_m":9.24}]}
+{"frame":"f293","id":14026462007511,"bid":103,"reason":"centreline","confidence":"probable","action":"hold","crossings":[{"feature":2463687336,"kind":"service","length_m":10.98}]}
