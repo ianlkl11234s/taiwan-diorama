@@ -96,3 +96,5 @@ report.py 產生 work/evidence/candidates.jsonl、corrections.jsonl 及 report/�
 完整封存另需 `python scripts/building-evidence/review/heap.py` 與 [整合測試](HANDOFF.md) 產生 heap.json、integration.json，並完成 roundtrip.py。打包時核對同版、覆核總數和已審案例的六圖指紋。不同機器若重拍像素有變化，請重新驗圖並存入本輪紀錄，不能沿用隨附的 capture。webgl.zip 解壓後從 all/index.html 進入，另有 arcade/、factory/。evidence.zip 含全量檢查與局部修正，不含原始圖磚或影像。
 
 資料日期欄請區分版次與調查時間。v7 的 2026-12-24 取自建置紀錄，無法推定逐棟完工或拍攝日期。若切換圖磚版本，也需檢查 audit.js 中的來源標籤及內環適用範圍。
+
+後續批次請讀 [一般建物與坡地複驗](BUILDING-REVIEW.md)，包含獨立對照頁、核准屋頂掛接、固定版本重跑與新版 Worker 驗證。

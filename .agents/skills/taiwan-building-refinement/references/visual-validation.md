@@ -87,3 +87,9 @@ python "$R/report.py" --frames f098
 2. 從 repo 根目錄執行 `python scripts/building-evidence/office/render_office.py --resume`，再執行 `python scripts/building-evidence/office/gallery.py`。打開 work/evidence/office/index.html。對照基準是 relief 已對位版本。不要把圖磚或舊版幾何當作實景照。
 3. 逐對看八方位、正俯視、門廊、塔冠、角樓、庭院與遠景。特別查拱門是否被不相關屋頂遮住、屋脊有無蓋住內庭、背立面和旗桿是否截斷。圖面有疑點先查實際附著物，不移除鄰棟來取景。
 4. 重新拍攝後以 capture.json 中每對原圖指紋與 docs/building-evidence/office-progress.json 比對，有變更需重新人工審圖。更新 OFFICE.md 和進度，記錄量測與推估的界線。這是單一地標研究，不能套至其他官署。
+
+## #27 後續坡地佇列與網站驗證
+
+先讀 [一般建築接入與複驗](../../../../docs/building-evidence/BUILDING-REVIEW.md)。用 release/batch.py 選取下一批，不用重新排序原始 400 框。從 repo 根目錄執行 release/pinned.py 鎖定原始 Worker。逐框看 top、angle、far、detail 和每個牆腳，畫面受阻才用 detail 補拍。把不可見和不確定案例記為待查。用 recheck.mjs 複核相鄰圖磚，不以門牌高度離群值調整樓層。人工筆記以框號為鍵，按實際批次順序交給 batch.py --record。不要改舊審查以放行新的資料。
+
+正式接入試跑分成 replay.mjs 原始依賴、target.py 指定版本的 Worker、--viewer 實際套 patch 及 pinned.py compat 同鏡位複拍。新版須再檢查配色、遮擋、手工保護及站區替換。不要把 Worker 通過算成看過完整場景。公開對照頁更新後執行 npm run build 和 release/page.py，再看桌機與手機的圖。保持網站入口與部署由整合者處理。

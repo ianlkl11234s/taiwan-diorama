@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="從高雄壽山到臺北指南宮，拉動同一鏡位的微縮地景，比較建物牆腳與山坡的接合。">
+<title>房子怎麼站在山坡上？ · 某處</title>
+<link rel="icon" href="../somewhere.svg">
+<link rel="stylesheet" href="review.css">
+<script defer src="review.js"></script>
+</head>
+<body>
+<header><a class="brand" href="../web/"><img src="../somewhere.svg" width="32" height="32" alt="">某處 <span>SOMEWHERE</span></a>
+<a href="../web/">回到地圖 ↗</a></header>
+<main>
+<div class="heading"><h1>房子怎麼站在山坡上？</h1><span>建築觀察誌　／　坡地篇</span></div>
+<div class="layout">
+<section aria-label="模型前後對照">
+<div id="stage" aria-busy="true">
+<div id="pair"></div>
+<span class="tag">調整前</span><span class="tag right">調整後</span>
+<div id="divider" aria-hidden="true"><span>‹　›</span></div>
+<input id="ratio" type="range" min="0" max="100" value="46" aria-label="調整前的畫面比例" aria-describedby="hint">
+<p id="status" role="status">載入同一鏡位的兩張模型圖…</p>
+</div>
+<div class="tools"><span id="hint">拖曳分隔線或按方向鍵比較</span>
+<div id="modes"><button>看調整前</button><button>對照</button><button>看調整後</button></div></div>
+</section>
+<article>
+<div class="eyebrow"><span id="count"></span><span id="region"></span></div>
+<h2 id="title" aria-live="polite"></h2>
+<nav id="views" aria-label="鏡位"><button></button><button></button><button></button></nav>
+<p id="observation"></p>
+<div id="facts"><strong id="measure"></strong><span id="unit"></span><small id="context"></small></div>
+<div class="pager"><button id="prev" aria-label="上一處">←</button><button id="next">下一處　→</button></div>
+</article>
+</div>
+<nav id="places" aria-label="四處坡地"></nav>
+<details>
+<summary>關於這組對照與資料來源</summary>
+<p>這些是同一臺相機、同一時間與相同隨機種子的 WebGL 模型截圖。兩邊共用內政部 20 公尺網格高程資料。右圖在坡面補回簡化時略去的頂點，再把部分懸空的牆下緣延伸到坡面以下。屋頂高度、平面輪廓和道路位置保持不變。數字是模型內的幾何差，現場的地基、擋土牆與門窗仍需查證。</p>
+<p>每個取景框邊長 1.4 公里。選圖來自第 2 批坡地測試，基準版 769d89c，種子 20261211。這是隔離試作，和即時地圖的生成版本可能不同。</p>
+<p>資料含內政部 20 m DTM、GEBCO、臺北市政府與各縣市門牌（<a href="https://data.gov.tw/license">政府資料開放授權條款第 1 版</a>）、Overture Maps Buildings 2026-11-18、© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>（ODbL）、Shi et al. 2023、Meta × WRI Global Canopy Height Map v2、Fields of The World 2025、林業及自然保育署、ESA WorldCover 2021 v200。Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>。</p>
+</details>
+</main>
+<footer>非商業模型示意　·　高度補值含 GlobalBuildingAtlas（TUM, Zhu et al. 2025，<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>）　·　© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></footer>
+</body>
+</html>
