@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>某處 · 地標工作室</title>
+<style>
+body{margin:0;background:#f4f1e9;font:14px system-ui;color:#28443f}
+nav{position:fixed;z-index:1;top:12px;left:12px;background:#fffef9;padding:10px 14px;border-radius:14px;box-shadow:0 3px 18px #312c2326}
+select,button{font:inherit;background:transparent;color:inherit;border:1px solid #ccc9bf;padding:6px;border-radius:8px;cursor:pointer}
+iframe{display:block;border:0;width:100vw;height:100vh}output{position:absolute;top:48%;left:45%}
+</style>
+<nav>地標工作室　<select aria-label="地標" id="pick"></select> <button id="toggle">原版</button> <select id="view" aria-label="角度"></select></nav>
+<output id="status"></output><iframe title="模型"></iframe>
+<script type="module" src="./preview.js"></script>
+</html>

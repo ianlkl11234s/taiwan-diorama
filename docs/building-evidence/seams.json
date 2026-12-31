@@ -1,0 +1,11 @@
+{
+  "tiles": 5580,
+  "near": 6046,
+  "crossing": 67070,
+  "noCopy": 6,
+  "different": 3126,
+  "equal": 67495,
+  "withinOneUnit": 3081,
+  "largerDelta": 45,
+  "crossingWithoutCopy": 0
+}

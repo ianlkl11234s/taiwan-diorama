@@ -1,0 +1,645 @@
+{
+  "dadaocheng": {
+    "site": {
+      "name": "dadaocheng",
+      "title": "台北大稻埕",
+      "region": "臺北市大同區",
+      "lon": 121.51025,
+      "lat": 25.0563,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        121.5062835,
+        25.0526899,
+        121.5142165,
+        25.0599101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "093a20a97ada71bec0af1955408defeb01baaf216a106c396ec97e24d84ef022",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "中間狹長街廓的屋頂後段可辨，大片橘屋頂留原形。",
+    "angle": "後巷多了小量體，臨街線仍清楚。",
+    "far": "遠景完整，低層屋脊只微變。",
+    "notes": "初版量體重複，調低出現率並重拍。未查核各戶屋面。",
+    "actions": {
+      "walkup": 61,
+      "arcade": 96,
+      "row": 254,
+      "roof-fit": 3
+    }
+  },
+  "wanhua": {
+    "site": {
+      "name": "wanhua",
+      "title": "台北萬華",
+      "region": "臺北市萬華區",
+      "lon": 121.49975,
+      "lat": 25.0362,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        121.4957841,
+        25.0325899,
+        121.5037159,
+        25.0398101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "a19d8d626ec6a221e86a293567393263d9ac726b23fbcadb246973ceb48a52d6",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "廟院、綠地和操場保留，周邊平屋頂稍有起伏。",
+    "angle": "左側密集街屋的梯間較明顯。後排高樓在兩版都超出近景上邊。",
+    "far": "全框可見，廟宇和兩邊樓群關係不變。",
+    "notes": "高樓輪廓以遠景判讀，不用切框推定缺層。",
+    "actions": {
+      "walkup": 55,
+      "row": 363,
+      "arcade": 47,
+      "school": 6
+    }
+  },
+  "sanchong": {
+    "site": {
+      "name": "sanchong",
+      "title": "新北三重",
+      "region": "新北市三重區",
+      "lon": 121.4951,
+      "lat": 25.0642,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        121.4911332,
+        25.0605899,
+        121.4990668,
+        25.0678101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "93d24b11fcba3d4cc6430321ec4fd722903e82e9a1aca3a7d9144600a5b56eba",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "校園南側整排街屋的屋頂量體不再完全齊平。",
+    "angle": "沿巷後排起伏增加，未侵入操場。",
+    "far": "仍可辨認密集平行街廓，沒有整排額外高樓。",
+    "notes": "部分屋距仍規整。門牌分戶需獨立圖資。",
+    "actions": {
+      "walkup": 127,
+      "row": 239,
+      "arcade": 23,
+      "school": 1,
+      "roof-fit": 4
+    }
+  },
+  "guishan": {
+    "site": {
+      "name": "guishan",
+      "title": "桃園龜山",
+      "region": "桃園市龜山區",
+      "lon": 121.3272,
+      "lat": 24.9891,
+      "size_m": 1000,
+      "batch": null,
+      "bbox": [
+        121.3222446,
+        24.9845874,
+        121.3321554,
+        24.9936126
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "bbf676893de03ef00f5ff3f85cb8d14528ab2113e003aca72266748ac62e7882",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "工業區和住宅交界的大面屋頂出現平行坡脊。",
+    "angle": "左下廠房輪廓可辨，大型不規則平屋頂保留。",
+    "far": "操場及開闊地仍可見，推估退縮對天際線影響小。",
+    "notes": "七座退縮屬推估，未移動塔址或更改總高。",
+    "actions": {
+      "tower": 7,
+      "walkup": 62,
+      "row": 80,
+      "arcade": 24,
+      "factory": 20,
+      "school": 3,
+      "hill": 5,
+      "roof-fit": 6
+    }
+  },
+  "hsinchu": {
+    "site": {
+      "name": "hsinchu",
+      "title": "新竹科學園區",
+      "region": "新竹市東區",
+      "lon": 121.0054,
+      "lat": 24.776,
+      "size_m": 1100,
+      "batch": null,
+      "bbox": [
+        120.9999584,
+        24.7710361,
+        121.0108416,
+        24.7809639
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "9b8c11ddb3bb7eb594ea81698ce67fa872280642219841d00eb927b5f336f171",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "道路下方異形廠房折線順著凹角，仍有未套用的大平頂。",
+    "angle": "左下方多跨屋脊明顯，重拍後沒有成排破碎太陽能板。",
+    "far": "路網與廠區空地仍主導構圖，屋面變化較淡。",
+    "notes": "工業用地不保證皆為廠房，辦公棟待複核。跳過既有程序平頂設備。",
+    "actions": {
+      "factory": 30,
+      "walkup": 15,
+      "row": 16,
+      "arcade": 1,
+      "hill": 2,
+      "roof-fit": 1
+    }
+  },
+  "phase7": {
+    "site": {
+      "name": "phase7",
+      "title": "台中七期",
+      "region": "臺中市西屯區",
+      "lon": 120.6419,
+      "lat": 24.1624,
+      "size_m": 1000,
+      "batch": null,
+      "bbox": [
+        120.6369771,
+        24.1578874,
+        120.6468229,
+        24.1669126
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "ff20f1872a5e21a3295271be627a0daf7e44a7e1d7d2b067fcd00feebd32ea9e",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "歌劇院與綠地維持原狀。",
+    "angle": "密集高樓、裙樓和原有退縮幾乎相同，邊緣高樓在近景有裁切。",
+    "far": "天際線無明顯改善或退化。",
+    "notes": "保護測試。14010084068259 原始高度與小面積可疑，沒有改樓高。",
+    "actions": {
+      "row": 33,
+      "arcade": 21,
+      "walkup": 6,
+      "roof-fit": 1
+    }
+  },
+  "qianzhen": {
+    "site": {
+      "name": "qianzhen",
+      "title": "高雄前鎮",
+      "region": "高雄市前鎮區",
+      "lon": 120.3172,
+      "lat": 22.59366,
+      "size_m": 1000,
+      "batch": null,
+      "bbox": [
+        120.3123351,
+        22.5891474,
+        120.3220649,
+        22.5981726
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "8c03e038052d057ef764f4dde303e33f32bbc2fc0b23ba1eefbcf0ce88ac3f93",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "重選前鎮高中站框，左側密集市街與右側開放地形成對照。",
+    "angle": "西側住宅屋頂和兩座推估退縮略變，中央寬路留空。",
+    "far": "稠密與稀疏的邊界仍清楚。",
+    "notes": "第一框港區空地過多已退件。現框偏向居住街廓，不代表整個加工區。",
+    "actions": {
+      "tower": 2,
+      "walkup": 48,
+      "row": 51,
+      "arcade": 1,
+      "roof-fit": 5
+    }
+  },
+  "sanxing": {
+    "site": {
+      "name": "sanxing",
+      "title": "宜蘭三星",
+      "region": "宜蘭縣三星鄉",
+      "lon": 121.6528,
+      "lat": 24.6672,
+      "size_m": 1000,
+      "batch": null,
+      "bbox": [
+        121.6478574,
+        24.6626874,
+        121.6577426,
+        24.6717126
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "6925ace8bb98ee86bd51f28b345e6294d20320dfa1ea9f358dd1134ecff8c281",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "重選聚落後可見十字街、分散小棟及操場。",
+    "angle": "低屋面與田地的過渡沒有被填滿。",
+    "far": "遠看前後差異甚小。",
+    "notes": "沒有命中農舍或三合院。屋頂尺度和農地邊界待證，不能宣稱農舍已校準。",
+    "actions": {
+      "arcade": 1,
+      "school": 3,
+      "row": 1,
+      "roof-fit": 4
+    }
+  },
+  "hold-factory": {
+    "site": {
+      "name": "hold-factory",
+      "title": "彰化彰濱工業區",
+      "region": "彰化縣鹿港鎮",
+      "lon": 120.391,
+      "lat": 24.082,
+      "size_m": 1200,
+      "batch": null,
+      "bbox": [
+        120.3850963,
+        24.0765848,
+        120.3969037,
+        24.0874152
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "b119644d2a5afd5c639e449a03689010f105808494b2df990cdad36e1da28dc6",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "右側綠屋頂及左邊白屋頂出現多跨坡脊。",
+    "angle": "第一次折面上殘留破碎面板，修正後橘、綠屋面連續。",
+    "far": "遠景保留大幅廠間空地與原本的工業地塊。",
+    "notes": "原保留集的失敗例，修正共用平頂設備邏輯後回歸。沒有以彰濱調整分類門檻。",
+    "actions": {
+      "factory": 26
+    }
+  },
+  "point-120.6918416-24.2393813-400.0": {
+    "site": {
+      "name": "point-120.6918416-24.2393813-400.0",
+      "title": "point-120.6918416-24.2393813-400.0",
+      "region": "自選",
+      "lon": 120.6918416,
+      "lat": 24.2393813,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        120.6879009,
+        24.2357712,
+        120.6957823,
+        24.2429914
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "c136168e86905bae5703ad34364fa45a51ab183410f403346cc1e33bbbb67bff",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "中央原有兩列程序設備的白矩形出現內院，設備避開洞口。",
+    "angle": "院落內部透出地面，外牆仍為原矩形。",
+    "far": "分散田宅格局不變，院落已難辨。",
+    "notes": "額外資料校正驗證。來源 tc114 ID 14014179050936，恢復 v7 內環，不認定現況用途。",
+    "actions": {
+      "row": 44,
+      "walkup": 9,
+      "arcade": 3,
+      "void": 1,
+      "roof-fit": 5
+    },
+    "label": "臺中潭雅神綠園道周邊（官方內環）"
+  },
+  "lukang": {
+    "site": {
+      "name": "lukang",
+      "title": "鹿港老街",
+      "region": "彰化縣鹿港鎮",
+      "lon": 120.4326,
+      "lat": 24.05665,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        120.428665,
+        24.0530399,
+        120.436535,
+        24.0602601
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "0a07da925f7d42dfcc517fa457cf7b407e7da8953f6d3b1baf56fb3a3c8acbc2",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "紅、灰狹長屋頂仍依彎曲街道排列，橫街保持開放。",
+    "angle": "主要斜街兩旁的後段梯間產生細小高差。",
+    "far": "老街曲線保留，右方空地與原框相同。",
+    "notes": "85 筆騎樓類指既有騎樓房屋上的量體，不代表找出 85 段實測騎樓。",
+    "actions": {
+      "walkup": 22,
+      "school": 5,
+      "arcade": 85,
+      "row": 181,
+      "market": 1,
+      "roof-fit": 1
+    }
+  },
+  "zhushan": {
+    "site": {
+      "name": "zhushan",
+      "title": "南投竹山",
+      "region": "南投縣竹山鎮",
+      "lon": 120.683,
+      "lat": 23.7563,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        120.6790741,
+        23.7526899,
+        120.6869259,
+        23.7599101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "cf9c3b6522d2171aa17f8d09852315a0a86a8e563ecada288d824768d59fb8db",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "屋頂分布較零散，中央與左側有小型量體。",
+    "angle": "街角小屋與大片淺色市場量體仍分明。",
+    "far": "街廓稀疏段未補滿，綠地空隙仍多。",
+    "notes": "有兩筆市場推估，棚頂形式未經現地確認。",
+    "actions": {
+      "walkup": 45,
+      "arcade": 13,
+      "row": 31,
+      "school": 1,
+      "market": 2,
+      "roof-fit": 6
+    }
+  },
+  "point-121.5106-23.8697-400.0": {
+    "site": {
+      "name": "point-121.5106-23.8697-400.0",
+      "title": "point-121.5106-23.8697-400.0",
+      "region": "自選",
+      "lon": 121.5106,
+      "lat": 23.8697,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        121.5066707,
+        23.8660899,
+        121.5145293,
+        23.8733101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "de7387ce555d1b0031ae5748832b2f3962665a1ce8e45bbbe0dc36812e412b41",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "鐵路與長形站棚貫穿中央，左上操場保留。",
+    "angle": "原道路兩側低矮街屋及田側散屋並存，變動小。",
+    "far": "站場仍主導構圖，未加密原空地。",
+    "notes": "修正設備後額外保留的花蓮壽豐站附近測試，1 筆 farm 程序判定，沒有證據稱為真實農舍。",
+    "actions": {
+      "row": 2,
+      "arcade": 11,
+      "farm": 1,
+      "school": 2,
+      "roof-fit": 3
+    },
+    "label": "花蓮壽豐站周邊（額外保留框）"
+  },
+  "chiayi": {
+    "site": {
+      "name": "chiayi",
+      "title": "嘉義市區",
+      "region": "嘉義市東區",
+      "lon": 120.451,
+      "lat": 23.4795,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        120.4470824,
+        23.4758899,
+        120.4549176,
+        23.4831101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "c353eb184d5503b5e8030913995f07efa983cc0b1e3addc72819c97f4761b6c5",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "圓環放射街道與沿街屋列保留，中段小型屋頂略變。",
+    "angle": "前景低樓有少量階梯狀突出，校園綠地與大屋頂仍易辨認。",
+    "far": "整體近似，未把街角空地塞滿。",
+    "notes": "一處市場推估需核用途，兩處越界加蓋裁回。",
+    "actions": {
+      "row": 21,
+      "arcade": 11,
+      "walkup": 24,
+      "market": 1,
+      "roof-fit": 2
+    }
+  },
+  "chengkung": {
+    "site": {
+      "name": "chengkung",
+      "title": "台南成功大學",
+      "region": "臺南市東區",
+      "lon": 120.2177,
+      "lat": 22.9983,
+      "size_m": 900,
+      "batch": null,
+      "bbox": [
+        120.2133086,
+        22.9942386,
+        120.2220914,
+        23.0023614
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "11e2601e5217cff14dfdf0ffaf1578cf4674888c7ec6659a93d028faae0a218c",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "中央紅色校舍和南側有內院的量體未被封口。",
+    "angle": "操場、成排校舍和行道樹保留，變動集中校外街屋。",
+    "far": "校園仍以樹冠和低層學院群為主，西側高樓保留。",
+    "notes": "校舍保護通過，未新量測樓高。雲平大樓以既有校方樓層校正為準。",
+    "actions": {
+      "walkup": 27,
+      "arcade": 24,
+      "row": 136
+    }
+  },
+  "hold-row": {
+    "site": {
+      "name": "hold-row",
+      "title": "雲林斗六",
+      "region": "雲林縣斗六市",
+      "lon": 120.5418,
+      "lat": 23.7097,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        120.5378755,
+        23.7060899,
+        120.5457245,
+        23.7133101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "32e8773dbf8fcf9ee3e8833a10109dd5f0a51191098d823c8b2ecaf531837071",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "鐵路南面的小街屋、放射狀道路和圓環位置均保留。",
+    "angle": "左下數棟屋頂加出梯間，不覆蓋大塊院地。",
+    "far": "低密度街廓變動微小，站區仍易辨認。",
+    "notes": "斗六實際命中老公寓多於透天，四處修剪超界，不據此核定用途。",
+    "actions": {
+      "walkup": 35,
+      "row": 11,
+      "arcade": 4,
+      "school": 2,
+      "roof-fit": 4
+    }
+  },
+  "hold-hill": {
+    "site": {
+      "name": "hold-hill",
+      "title": "新北烏來",
+      "region": "新北市烏來區",
+      "lon": 121.551,
+      "lat": 24.863,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        121.5470397,
+        24.8593899,
+        121.5549603,
+        24.8666101
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "93345ffa26dcc21944c54b61850a2c972c5ccbeb48349cb24f9fab2f5f1abf90",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "沿彎道和坡腳的小屋仍分列兩側，坡地散屋略有屋脊。",
+    "angle": "前景樹冠遮蔽部分屋頂，左上坡面屋群略有高低變化。",
+    "far": "街廓沿山谷地形分布，沒有新增連片房屋。",
+    "notes": "烏來 89 筆坡屋頂示意。20 m DEM 與樹冠遮蔽不足以核對地面入口或單棟懸空。",
+    "actions": {
+      "hill": 89,
+      "row": 4
+    }
+  },
+  "arcade/lukang": {
+    "site": {
+      "name": "lukang",
+      "title": "鹿港老街",
+      "region": "彰化縣鹿港鎮",
+      "lon": 120.4326,
+      "lat": 24.05665,
+      "size_m": 800,
+      "batch": null,
+      "bbox": [
+        120.428665,
+        24.0530399,
+        120.436535,
+        24.0602601
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "4c499ada178b76a3a9041c0c6a85bd942fd7659558d596b94c340acaca9489b5",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "限定騎樓戶後，主街屋面局部凸起，平面輪廓仍沿街。",
+    "angle": "屋面變動集中於既有街屋，未橫跨斜街和巷口。",
+    "far": "遠看差別極少，街區輪廓穩定。",
+    "notes": "Skill A 單一地點。85 筆程序推估，未更動既有騎樓退縮與材質。",
+    "actions": {
+      "arcade": 85
+    }
+  },
+  "factory/guishan": {
+    "site": {
+      "name": "guishan",
+      "title": "桃園龜山",
+      "region": "桃園市龜山區",
+      "lon": 121.3272,
+      "lat": 24.9891,
+      "size_m": 1000,
+      "batch": null,
+      "bbox": [
+        121.3222446,
+        24.9845874,
+        121.3321554,
+        24.9936126
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "261d1a4820169b3ccb7f1f20e134fc03619513e8a58c1cc4ce6fd648c49ac108",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "限定廠房後，大屋頂折線延續原地塊，不規則大型屋頂保留平面。",
+    "angle": "左下的淺色多跨屋脊可見，住宅與學校未套用該規則。",
+    "far": "工業區與住宅的整體分布不變。",
+    "notes": "Skill B 龜山 20 筆廠房推估。用途和實際脊高待查。",
+    "actions": {
+      "factory": 20
+    }
+  },
+  "factory/hsinchu": {
+    "site": {
+      "name": "hsinchu",
+      "title": "新竹科學園區",
+      "region": "新竹市東區",
+      "lon": 121.0054,
+      "lat": 24.776,
+      "size_m": 1100,
+      "batch": null,
+      "bbox": [
+        120.9999584,
+        24.7710361,
+        121.0108416,
+        24.7809639
+      ]
+    },
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "capture": "744fb1845fa1f0dd4caadf785c2674645750ecc43982253b9cd5fe5e70119797",
+    "status": "reviewed",
+    "date": "2026-12-31",
+    "top": "短跨和長跨的折線方向隨原輪廓變化，轉折處未補成矩形。",
+    "angle": "左下和中央下方的多跨廠房最明顯，坡頂已無破碎平面設備列。",
+    "far": "大片停車空地保留，工業區仍辨識得出。",
+    "notes": "Skill B 竹科 30 筆廠房推估。未實測廠房跨度。",
+    "actions": {
+      "factory": 30
+    }
+  }
+}

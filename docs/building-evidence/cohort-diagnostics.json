@@ -1,0 +1,154 @@
+{
+  "date": "2026-12-31",
+  "isolated": {
+    "f064-7463": {
+      "host": 14010084051720,
+      "hostH": 3.2,
+      "additionH": 3,
+      "leak": 0.5999999999985448,
+      "others": [
+        {
+          "i": 1803,
+          "id": 14010084051644,
+          "src": "tc114",
+          "h": 12.8,
+          "overlap": 0.5999999999985448,
+          "remaining": 0
+        }
+      ],
+      "visual": "短橫突出縮回，方桶未移動。",
+      "checkpoint": "ee4a51aadf729e7b99c3ded5fe2a3d6c3c153dd3ad0a68a0b4b578530aa4e495",
+      "status": "unresolved"
+    },
+    "f103-10924": {
+      "host": 14010082042242,
+      "hostH": 3.2,
+      "additionH": 3,
+      "leak": 0.6488258828831022,
+      "others": [
+        {
+          "i": 5020,
+          "id": 14010082042108,
+          "src": "tc114",
+          "h": 9.6,
+          "overlap": 0.6488258828831022,
+          "remaining": 0.019395305833313614
+        }
+      ],
+      "visual": "斜角末端小缺口露出。",
+      "checkpoint": "140fb9375399cab4fb72d90e49163df6ac223e4583f2284b6fd3a795be7a4f1b",
+      "status": "unresolved"
+    },
+    "f152-14650": {
+      "host": 14014179118172,
+      "hostH": 6.4,
+      "additionH": 3,
+      "leak": 0.7609713125675626,
+      "others": [
+        {
+          "i": 6348,
+          "id": 14014179118597,
+          "src": "tc114",
+          "h": 9.6,
+          "overlap": 0.7609713125675626,
+          "remaining": 0
+        }
+      ],
+      "visual": "方桶右側短邊與母棟齊平。",
+      "checkpoint": "f8b75d53e34d2a6ce4798c146b5d5acb5316d5fd9698f4c831ae08d482a4104f",
+      "status": "unresolved"
+    },
+    "f247-1395": {
+      "host": 13989619002256,
+      "hostH": 4.9,
+      "additionH": 3,
+      "leak": 0.8899209485971369,
+      "others": [
+        {
+          "i": 40,
+          "id": 13989619002227,
+          "src": "ov_est",
+          "h": 11,
+          "overlap": 0.7213636363740079,
+          "remaining": 6.684878707354073
+        }
+      ],
+      "visual": "狹長邊線稍微內收，鄰棟投影仍重疊。",
+      "checkpoint": "fc1d9e3941a3cec2aeb009442b8bb88e6c0ecf4ccce3661336e42a87d02e4996",
+      "status": "unresolved"
+    },
+    "f275-9566": {
+      "host": 14014180124239,
+      "hostH": 3.2,
+      "additionH": 3,
+      "leak": 0.925806451610697,
+      "others": [
+        {
+          "i": 322,
+          "id": 14014180124063,
+          "src": "tc114",
+          "h": 25.6,
+          "overlap": 0.919855747379188,
+          "remaining": 0
+        }
+      ],
+      "visual": "三角形突出收短，仍有小尖角。",
+      "checkpoint": "b4efde448a707074b1d2b63acfb532c4b89ac2a14698b9424d87f63b55fed8a5",
+      "status": "unresolved"
+    },
+    "f321-9308": {
+      "host": 14014180044799,
+      "hostH": 3.2,
+      "additionH": 3,
+      "leak": 0.32769242803465204,
+      "others": [
+        {
+          "i": 4880,
+          "id": 14014180044884,
+          "src": "tc114",
+          "h": 6.4,
+          "overlap": 0.32769242803465204,
+          "remaining": 3.74475112039363e-05
+        }
+      ],
+      "visual": "圓桶下方長直邊收回。",
+      "checkpoint": "ebe4bee4b2844c1362f600a19ea615b57d7ca93f3eef2d5499939227de87e11c",
+      "status": "unresolved"
+    },
+    "f373-10124": {
+      "host": 14005988021519,
+      "hostH": 3.2,
+      "additionH": 3,
+      "leak": 0.9893244977574795,
+      "others": [
+        {
+          "i": 3253,
+          "id": 14005988021544,
+          "src": "tc114",
+          "h": 9.6,
+          "overlap": 0.9893244977574795,
+          "remaining": 0
+        }
+      ],
+      "visual": "窄翼末端斜切，保留綠色母棟。",
+      "checkpoint": "975f387fd28e6819c1f3ff8301e07670eb57d0b530a97ad96029430ad102a27a",
+      "status": "unresolved"
+    }
+  },
+  "context": {
+    "f046-1636": {
+      "angle-after.png": "aa9f948f4567034567a7b8df28f6d82de01d098bf5e047aabf76f6f8594f4283",
+      "angle-before.png": "90f5ed3a2c70a9080655552184ccc2a6c9f39af985dad3415a0744ad8ed95195",
+      "far-after.png": "6f279ced0c79cba7fa2f8cc3f90a38a55065edf315e41b89502d996335e91937",
+      "far-before.png": "5d6e347a5fb110648cac3ac79f3b2c211ce5e9946d79dc438889b4272766aee4",
+      "top-after.png": "f37ae5e627284729f99758cd3e35b98860e17dc036f15e4a7cd5f8d766dc05d6",
+      "top-before.png": "ed170f4d43a0b39867d95046e2ef9c5b545709b55ce1317e4ab8142589526552"
+    },
+    "f064-7463": {
+      "angle-before.png": "dee5adf2d59cae29d6b8e0f5cb3822e00463de27e3a576108bf65d301d470664",
+      "far-before.png": "febb3b009e25a7f9e11c2883e863390d63157e8fc7905f02c517958345d0db0a",
+      "top-after.png": "1eca1c7f76075a1efe64d4191a1ff38c7a7d7b3827fe9cbab5e5e8adbbc1331e",
+      "top-before.png": "1eca1c7f76075a1efe64d4191a1ff38c7a7d7b3827fe9cbab5e5e8adbbc1331e"
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "contextPairMedianMs": [
+    728.2,
+    726.2
+  ],
+  "totalImages": 1808,
+  "version": {
+    "data": "de3def1d519e0abb",
+    "generator": "ec898c56530ec3c7",
+    "quality": "753a1364c6c8c8e1",
+    "support": "0225445194c56330"
+  },
+  "framesCaptured": 189,
+  "counts": {
+    "attachments": 429,
+    "tanks": 429,
+    "remapped": 128,
+    "detail": 14,
+    "roofZero": 1,
+    "angleZero": 3,
+    "farZero": 79,
+    "frames": 188,
+    "reverse": 3,
+    "tips": 31,
+    "images": 1686,
+    "pitchSkips": 14,
+    "bevelImages": 74,
+    "isolated": 6,
+    "wideImages": 16,
+    "extraRepairs": 1,
+    "orbitImages": 30,
+    "reverseImages": 2,
+    "hold": 1,
+    "bevelAccepted": 3,
+    "bevelTested": 9
+  },
+  "observations": {
+    "角": 126,
+    "邊": 103,
+    "微": 98,
+    "凹": 99,
+    "遮": 1,
+    "同": 2
+  },
+  "pairs": 822,
+  "gpu": [
+    "ANGLE (Mesa, llvmpipe (LLVM 19.1.7 256 bits), OpenGL ES 3.2)"
+  ],
+  "vertices": [
+    41247750,
+    41253602
+  ],
+  "bytes": [
+    2568716190,
+    2569079850
+  ],
+  "calls": [
+    99156,
+    99156
+  ],
+  "triangles": [
+    977814344,
+    977841656
+  ],
+  "msMedian": [
+    827.35,
+    689.85
+  ],
+  "heapMedian": [
+    213206132.0,
+    213408127.5
+  ],
+  "geometriesMedian": [
+    114.0,
+    114.0
+  ],
+  "packMsMedian": 1990.0,
+  "loadMsMedian": 13832.5,
+  "assemblyMsMedian": 437.8
+}

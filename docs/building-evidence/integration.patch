@@ -1,0 +1,40 @@
+--- a/web/gen/build.js
++++ b/web/gen/build.js
+@@ -757,9 +757,12 @@
+       if (polyArea(q0) < o.min_bld_area) continue;
+       let q = simplifyPoly(q0, o.simplify_m); if (!q || polyArea(q) <= 0) continue;
++      const original = q;
+       if (rules) q = dropSmallHoles(q, rules.building_holes, holes);
+       const c = centroid(q);
+       let base = Infinity;
+       for (const [x, y] of [...q[0], c]) base = Math.min(base, sampleBil(dem, x, y));
+-      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id });
++      const voids = original.slice(1).filter(r => !q.includes(r));
++      out.push({ h: round(p.h), f: p.f ?? null, src: p.src ?? null, base: round(base, 2), rings: ringsOut(q), _g: q, id: f.id,
++        ...(voids.length && ['tc114', 'tc114_est'].includes(p.src) ? { voids: ringsOut(voids) } : {}) });
+     }
+   }
+--- a/web/main.js
++++ b/web/main.js
+@@ -1,2 +1,3 @@
++import { refine } from '../scripts/building-evidence/refine.js';
+ import { landscapeLabels } from './landscape-labels.js';
+ import { preparePlaces, dropBuried, ringMask } from './places-adapter.js';
+@@ -460,4 +461,8 @@
+   return n; };
+ let lowRoofs = surveyRoofs();
++if (qParams.get('buildings') === 'candidate') refine(blds, {
++  info: streetPlan?.info, ground: groundM, half, tanks: feats?.tanks,
++  landscape: genPack?.landscape, landuse, reserved: (x, y) => placePlan?.covers(x, y), project: P_PROJ,
++});
+ let bldGeo = buildingGeometry(blds, surf, feats);
+ // 石階、墓座、燈籠、礦水與水舌
+--- a/web/rooftops.js
++++ b/web/rooftops.js
+@@ -17,5 +17,5 @@
+   const roofs = [];
+   blds.forEach((b, id) => {
+-    if (b.t || b.lm || b.on !== undefined || !b.rings?.[0]?.length || !Number.isFinite(tops[id])) return;
++    if (b.refinement || b.t || b.lm || b.on !== undefined || !b.rings?.[0]?.length || !Number.isFinite(tops[id])) return;
+     const area = ringArea(b.rings[0]);
+     if (area >= 320) roofs.push({ b, id, area, d: Math.hypot(...b.rings[0][0]) });

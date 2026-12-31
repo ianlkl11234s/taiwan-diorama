@@ -37,6 +37,7 @@
       <h1>${/WebGL/.test(msg) ? '這個瀏覽器無法顯示模型' : '3D 模型請用電腦開啟'}</h1>
       <p>${msg}<br>用電腦的 Chrome、Edge、Safari 或 Firefox 開這個網址就能看。</p>
       <a href="../art/" style="color:white;background:#394e45;border-radius:4px;font-size:16px;padding:12px 20px">在這裡看藝術放映室 ↗</a>
+      <a style="color:#394e45;font-size:15px" href="../landmarks/">台灣地標圖鑑 ↗</a>
       <a id="gateForce">仍要嘗試</a>`;
     document.body.appendChild(g);
     g.querySelector('#gateForce').onclick = () => {
