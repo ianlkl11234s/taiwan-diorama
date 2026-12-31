@@ -39,6 +39,8 @@ def collect(notes):
                 if sha(f)!=row['sha256'] or Image.open(f).size!=(960,720):
                     raise ValueError(f)
         data[key]=record
+    if len({r['tag'] for r in data.values()})!=1:
+        raise ValueError('Mixed capture versions')
     return data
 
 

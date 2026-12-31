@@ -21,12 +21,15 @@ class Exhibit(unittest.TestCase):
         docs = load(ROOT / 'docs/building-evidence/live-roofs.json')
         gallery = json.loads((PUBLIC / 'roofs/cases.js').read_text().strip()
                              .removeprefix('const roofCases=').removesuffix(';'))
+        self.assertEqual(len({r['tag'] for r in docs.values()}), 1)
         self.assertEqual(list(docs), [s[0] for s in sites])
         self.assertEqual(list(docs), [s['id'] for s in gallery])
         for (key, city, name, host), item in zip(sites, gallery):
             record = docs[key]
             self.assertEqual((item['city'], item['name']), (city, name))
             self.assertEqual(record['notes'], item['notes'])
+            self.assertGreater(record['packMs'], 0)
+            self.assertGreater(record['readyMs'], record['packMs'])
             self.assertEqual(sorted(r['id'] for r in record['rows']), approved[key])
             focus = record['rows'][record['chosen']]
             self.assertEqual(focus['id'], host)

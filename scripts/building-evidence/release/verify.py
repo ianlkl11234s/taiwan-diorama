@@ -111,6 +111,16 @@ def verify(captures=False):
         if captures:
             require(digest(WORK/'relief'/key/'checkpoint.json')==check['parent'],key)
             images(WORK/'guarded'/key,check['images'])
+    for key,check in json.loads((DOC/'contact-review.json').read_text()).items():
+        probe=check['probe']
+        require(check['tag']==tags[key] and check['note'].strip() and probe['samples']>0,key)
+        require(abs(probe['bottom']-probe['lowest'][2]-probe['clearance'])<1e-7,key)
+        names={f'side-{i}' for i in range(4)}
+        require(set(check['shots'])==names and set(check['images'])=={
+            name+'-'+side+'.png' for name in names for side in ('before','after')},key)
+        if captures:
+            require(digest(WORK/'relief'/key/'checkpoint.json')==check['parent'],key)
+            images(WORK/'contact'/key/str(probe['id']),check['images'])
     print(len(blocked),'wall trials withheld for road checks')
     print(len(reviewed),'frames',len(ids),'distinct wall IDs',count,'renders',sum(expected.values()),'roofs')
 

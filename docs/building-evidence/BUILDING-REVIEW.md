@@ -93,7 +93,7 @@ python scripts/building-evidence/release/verify.py --captures
 
 ```sh
 B=scripts/building-evidence/release
-FRAMES=$(python -c 'import json;print(",".join(json.loads(r)["site"]["name"] for n in (2,3,4,5) for r in open(f"docs/building-evidence/hills-{n}.jsonl")))')
+FRAMES=$(python -c 'import json;print(",".join(json.loads(r)["site"]["name"] for n in (2,3,4,5,6) for r in open(f"docs/building-evidence/hills-{n}.jsonl")))')
 node "$B/road.mjs" "$FRAMES" >work/evidence/road-candidates.jsonl
 diff docs/building-evidence/wall-road-hold.jsonl work/evidence/road-candidates.jsonl
 # 先確認有 769d89c 版 lab 監聽 4379
@@ -102,3 +102,15 @@ python "$B/verify.py" --captures
 ```
 
 guarded 只重播已標記的道路暫緩框或無牆底試作的地形框，重建時核對原始物件、底邊和屋頂。其他受遮蔽、臨邊或未核實的試作一律不進入地圖。完整場景屋頂切換及獨立展頁見 [LIVE.md](LIVE.md)。
+
+## 2027-01-01 第六批
+
+[12 框判讀](hills-6.jsonl)、[統計](hills-6.json)、[來源複核](hills-6-checks.jsonl)。檢查 5,445 筆，32 處牆腳試作，另有 8 處受保護。1,935 個頂點補回後，7,740 個額外樣點相對同包的平均絕對差 0.422 → 0.257 m。主拍 160 張、補拍 12 張。主拍 8,320 次繪製持平，三角形 99,283,606 → 99,369,470。101 筆來源檢查中兩份接縫複本相同，其餘 99 筆未解。道路再攔下四筆，含深坑 513 的兩條服務道路。第二至六批累計 383 筆牆腳試作中 90 筆道路待查，其餘並未放行。
+
+### 知本看似懸空的房子
+
+[實際網格射線與四面複拍](contact-review.json)。在 769d89c lab 執行 `python scripts/building-evidence/release/pinned.py contact f346 14026486000329`。以來源 ID 定位 99 號低樓。對同一物件的渲染頂點取最低值，再從頂部向原場景的地形三角形發射垂直射線。每條邊等距取樣，間隔不超過 0.25 m，涵蓋各角點。195 個樣點的最低地面為 56.968 m，牆底為 56.462 m，最小埋入量約 0.506 m。數值為模型局部高程，未使用獨立測量。有限樣點不能排除所有細縫，這個診斷限一般水平基座。
+
+首個方向有懸空感，第二個方向受樹與鄰棟遮住，第三面坡遮到只看見屋頂，第四面可見坡面沿牆斜切。不能藉此判定應降低基座或抬高整棟。需地形剖面和建物地坪佐證。此案例沒有更動建築。補拍在 work/evidence/contact/ 下。
+
+另跑 `python scripts/building-evidence/release/pinned.py guarded f073 f177 f369`。逐對查看 13 組重新渲染畫面。大湖 320、深坑 513、嶺東 1471 和 1678 退回原底邊，實際頂點比對通過。其他牆腳與坡面仍屬實驗版本，部分畫面仍有像素差。退回不等於確認現地有通道。第 4 至 6 批連同退回及重新取景 40 張、射線診斷四面 8 張，共有 842 張有記錄的畫面。
