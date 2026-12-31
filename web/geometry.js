@@ -1130,6 +1130,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
   });
 
   // 高架與橋梁（升級為帶兩側精細護欄＋圓柱橋墩的箱梁，呼應圖 3 弧形高架質感）
+  const piers = [];
   let nid = DECOR_BID_BASE;
   const decks = (feats.elevated || []).map((e) => {
     const pts = e.pts.map(([x, y, hr]) => [x, y, sampleE(E, half, N, x, y) + hr]);
@@ -1189,6 +1190,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
       const [x, y] = e.pts[i], g = sampleE(E, half, N, x, y);
       if (acc >= SP && pts[i][2] - g > 2.5) {
         acc = 0;
+        piers.push([x, y, pr]);
         sol.ngonFrustum(x, y, 0, 8, pr, pr * 0.92, g - 1.2, pts[i][2] - t + 0.05, bid, 0, g);
       }
     }
@@ -1219,7 +1221,10 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
       const idxP = Math.min(pts.length - 1, Math.round(f * (pts.length - 1)));
       const [px, py, pz] = pts[idxP];
       const g = sampleE(E, half, N, px, py);
-      if (pz - g > 2) sol.ngonFrustum(px, py, 0, 10, 2.6, 2.2, g - 2.0, pz - 1.6, bid, 0, g);
+      if (pz - g > 2) {
+        piers.push([px, py, 2.6]);
+        sol.ngonFrustum(px, py, 0, 10, 2.6, 2.2, g - 2.0, pz - 1.6, bid, 0, g);
+      }
     }
     void total;
   }
@@ -1237,6 +1242,7 @@ export function buildingGeometry(blds, surf, feats = { elevated: [], tanks: [], 
   const g = sol.geometry();
   g.userData.tops = tops;
   g.userData.roofZ = roofZ;
+  g.userData.piers = piers;
   return g;
 }
 

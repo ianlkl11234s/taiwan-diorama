@@ -34,10 +34,12 @@ export function contactShadowTexture(size = 256) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = Math.abs(x / (size - 1) * 2 - 1), v = Math.abs(y / (size - 1) * 2 - 1);
     const d = Math.hypot(Math.max(0, u - 0.55), Math.max(0, v - 0.55)) + Math.min(0, Math.max(u - 0.55, v - 0.55));
-    const a = Math.max(0, 1 - Math.max(0, d + 0.1) / 0.45);
+    // 1.7 倍寬的陰影平面上，約 0.60 是框腳。壓出窄接觸帶，疊上大面柔影。
+    const soft = Math.max(0, 1 - Math.max(0, d + 0.1) / 0.45);
+    const foot = Math.max(0, 1 - Math.max(0, d - 0.034) / 0.088);
     const k = (y * size + x) * 4;
     img.data[k] = img.data[k + 1] = img.data[k + 2] = 0;
-    img.data[k + 3] = Math.round(255 * a * a);
+    img.data[k + 3] = Math.round(255 * (0.58 * soft * soft + 0.42 * foot * foot));
   }
   g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
@@ -191,7 +193,7 @@ export function withLanterns(tex, points, half) {
   return lit;
 }
 
-export function streetLightTexture(roads, half, W = 1536, pools = false) {
+export function streetLightTexture(roads, half, W = 1536, pools = false, plan = null) {
   const c = document.createElement('canvas');
   c.width = c.height = W;
   const g = c.getContext('2d');
@@ -282,7 +284,13 @@ export function streetLightTexture(roads, half, W = 1536, pools = false) {
         // 偶爾微調亮度與輕微留白，模擬真實城市行道樹遮蔽與燈具差異
         if (rand() < 0.12) { idx++; continue; }
         const side = bothSides ? (idx % 2 === 0 ? 1 : -1) : (rand() < 0.5 ? 1 : -1);
-        gR.fillStyle = grads[Math.floor(rand() * (isMaj ? 4 : 2))];
+        const core = grads[Math.floor(rand() * (isMaj ? 4 : 2))];
+        // A deck is lit in its own local coordinates. Never stamp it onto
+        // the surface street directly below. Keep the RNG sequence stable.
+        if (plan?.fallback && (r.b || r.tunnel || r.elevated)) { idx++; continue; }
+        if (plan?.covered(x + side * nx * off, y + side * ny * off, 23)) { idx++; continue; }
+        plan?.fallback?.push([x + side * nx * off, y + side * ny * off, isMaj ? 2 : 1]);
+        gR.fillStyle = core;
         gR.setTransform(1, 0, 0, 1, px(x + side * nx * off), py(y + side * ny * off));
         gR.fillRect(-dotR, -dotR, dotR * 2, dotR * 2);
         if (pools) {
@@ -294,6 +302,22 @@ export function streetLightTexture(roads, half, W = 1536, pools = false) {
       }
       carry = carry >= L ? carry - L : carry + SP * Math.ceil((L - carry) / SP) - L;
     }
+  }
+  // A small fixture has a tighter pool. The strongest sample wins at
+  // overlaps, so a row of lights never accumulates to white.
+  function place(x, y, level, fill) {
+    const size = fill ? .78 : [.46,.67,.88][level];
+    const core = fill ? .84 : [.54,.72,.88][level];
+    gR.setTransform(core,0,0,core,px(x),py(y));
+    gR.fillStyle = grads[fill ? 2 : level];
+    gR.fillRect(-dotR,-dotR,2*dotR,2*dotR);
+    gB.setTransform(size,0,0,size,px(x),py(y));
+    gB.fillStyle = poolGrads[fill ? 0 : 1];
+    gB.fillRect(-poolR,-poolR,2*poolR,2*poolR);
+  }
+  if (plan) {
+    for (const [x,y,level] of plan.fixtures) place(x,y,level,false);
+    for (const [x,y] of plan.fills) place(x,y,1,true);
   }
   gR.setTransform(1, 0, 0, 1, 0, 0); gB.setTransform(1, 0, 0, 1, 0, 0);
 

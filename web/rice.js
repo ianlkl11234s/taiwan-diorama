@@ -1,4 +1,5 @@
 // 近景稻叢：低面數彎曲葉片／稻穗，根部固定並延續遠景的風帶。
+import { BREEZE_GLSL } from './alive.js';
 import * as THREE from 'three';
 import { surfaceHeight, S } from './geometry.js';
 
@@ -45,11 +46,12 @@ export function riceClumps(surf, farm, ground, uniforms, lowPower) {
         float c = hsh(vec3(i + vec2(0.0, 1.0), 0.0)), d = hsh(vec3(i + vec2(1.0, 1.0), 0.0));
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
+      ${BREEZE_GLSL}
       void main(){
         vec2 p = root.xz, windDir = uWindDir;
         float along = dot(p, windDir), across = dot(p, vec2(-windDir.y, windDir.x));
-        float gust = vnoise2(vec2((along - 10.0*uRiceTime)*0.016, across*0.008));
-        float wave = sin(along * 0.070 - uRiceTime * 0.70 + 3.2 * gust);
+        float gust = gustAt(along,across,10.,uRiceTime);
+        float wave = sin(along * 0.070 - uRiceTime * 0.65449847 + 3.2 * gust);
         float bend = uRiceWind * min(1.5, uWindAmp) * smoothstep(-0.68, 1.0, wave) * (0.35 + 0.65 * gust);
         float heading = step(2.5, uRiceStage);
         float bladeSeed = fract(root.w * 17.0 + aLeaf * 0.618);

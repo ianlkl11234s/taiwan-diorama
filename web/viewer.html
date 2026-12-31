@@ -96,6 +96,13 @@
   #landscapeStatus, #landscapeSource, #streetNote, #transitStatus, #walkStatus, #forestStatus, #mountainStatus, #mistStatus, #coastStatus, #farmStatus, #seaPanel output, #seaNote { color: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
   #seaNote { line-height: 1.5; }
   #seaPanel input { accent-color: #358783; }
+  #timeQuick[hidden], #sunPanel[hidden] { display:none }
+  #sunPanel { display:grid; gap:6px; margin:5px 0 10px; font-variant-numeric:tabular-nums }
+  #sunDate { font:inherit; font-size:12px; max-width:55%; background:transparent; color:inherit; border:1px solid var(--line); padding:3px }
+  #sunEvents { display:grid; grid-template-columns:repeat(3,1fr); gap:3px }
+  #sunEvents button { font:inherit; font-size:12px; color:inherit; padding:5px 1px; border:1px solid var(--line); cursor:pointer; background:transparent }
+  #sunEvents button:hover { background:rgba(120,130,130,.15) }
+  #sunEvents span { display:block; opacity:.8; font-size:11px }
   #timeLabel, #exagLabel { font-variant-numeric: tabular-nums; color: var(--ink-soft); font-size: 12px; letter-spacing: .02em; }
 
   /* 主題以實際材質色票預覽，分組切換不更換場景。 */
@@ -127,6 +134,8 @@
   #satellitePreview canvas { display:block; width:100%; height:auto; border-radius:var(--r); }
   #satelliteStatus { font-size:12px; line-height:1.6; color:var(--ink-soft); }
   #modePicker, #weatherPicker { display: flex; width: 100%; }
+  #weatherPicker { flex-wrap:wrap }
+  #weatherPicker button[data-w] { flex-basis:25% }
   #modePicker button, #weatherPicker button { flex: 1 1 0; padding: 3.5px 1px; font-size: 12px; letter-spacing: .02em; text-align: center; }
 
   /* 匯出模型：清楚三列卡片式清單（左：用途與說明，右：格式徽章） */
@@ -312,6 +321,27 @@
     </div>
     </details>
     <div class="grp" id="timeRow">
+      <label class="chk"><input type="checkbox" id="realSun">依日期與地點日照</label>
+      <div id="sunPanel" hidden>
+        <div class="row">
+          <input id="sunDate" type="date" aria-label="日照日期" min="1980-01-01" max="2099-12-31">
+          <label class="chk"><input id="sunLive" type="checkbox">跟隨現在</label>
+        </div>
+        <div id="sunEvents">
+          <button id="sunNow">此刻</button>
+          <button data-at="sunrise">日出<span></span></button>
+          <button data-at="noon">正午<span></span></button>
+          <button data-at="sunset">日落<span></span></button>
+          <button data-at="golden">黃金<span></span></button>
+          <button data-at="blue">藍調<span></span></button>
+          <button data-minute="1245">晚間<span>20:45</span></button>
+          <button data-minute="0">午夜<span>00:00</span></button>
+          <button data-minute="150">凌晨<span>02:30</span></button>
+        </div>
+        <small id="sunPosition"></small>
+        <small>臺灣時間 · 平地天文值，未扣山勢與樓影。棚拍請選日照。</small>
+        <small>微縮街景的夜間亮燈依建物用途推估。</small>
+      </div>
       <div class="row">
         <span class="lbl">時間 <span id="timeLabel"></span></span>
         <div class="time-quick" id="timeQuick">
@@ -331,6 +361,8 @@
         <button data-w="cloudy">多雲</button>
         <button data-w="drizzle">細雨</button>
         <button data-w="rain">驟雨</button>
+        <button data-w="afterrain">雨後</button>
+        <button data-w="mist">薄霧</button>
         <button data-w="snow">飄雪</button>
         <button data-w="snowsun" title="雪停後的冬日暖陽">雪晴</button>
       </div>

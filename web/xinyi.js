@@ -1,5 +1,6 @@
 // 信義區試作。這些細部只參與即時畫面與海報，與列印、建物量測分開。
 import * as THREE from 'three';
+import { shopAt, switchSigns, attachCircuits } from './shop-lighting.js';
 import { S, Solids, sampleE, T101, pointInPoly } from './geometry.js';
 import { distSeg } from './gen/geom.js';
 import { flaredSection } from './landmarks-geo.js';
@@ -213,7 +214,11 @@ export function streetLayout(fronts, blds, surf, roads, picker, clipRing, feats)
       blocks.push(row);
       for (const u of row.bays) {
         const pos = offset(row, u, 0.045);
-        stores.push({ ...row, ...pos, z: ground(pos.x, pos.y), kind: ['tea', 'fruit', 'snack'][stores.length % 3] });
+        const kind = ['tea', 'fruit', 'snack'][stores.length % 3];
+        const building = blds[row.bid];
+        const circuit = shopAt(building,pos.x,pos.y);
+        const code = building?.arcade?.span || circuit >= 256 ? circuit : (kind==='snack' ? 512 : 256) + circuit;
+        stores.push({ ...row, ...pos, z: ground(pos.x, pos.y), kind, code });
       }
       if (row.parking) {
         for (const u of [-1.64, -0.55, 0.54, 1.63]) {
@@ -408,13 +413,13 @@ async function parkedScooters(sites, night) {
   return group;
 }
 
-export async function cityParts(layout, night, white = false) {
+export async function cityParts(layout, night, white = false, shopNight = night, clock = null) {
   const { roofs, balconies, stores, scooters } = layout;
   const tanks = roofs.filter(r => r.tank).map(r => ({ ...r, ...r.tank }));
   const snack = stores.filter(s => s.kind === 'snack');
   const [{ makePart }, { makeStore }, food, bikes] = await Promise.all([
     import('./parts.js'), !white && import('./stores.js'),
-    !white && snack.length && snackShops(snack, night).catch(e => console.warn('小吃店載入失敗', e)),
+    !white && snack.length && snackShops(snack, clock ? night : shopNight).catch(e => console.warn('小吃店載入失敗', e)),
     !white && scooters.length && parkedScooters(scooters, night).catch(e => console.warn('機車載入失敗', e)),
   ]);
   const group = new THREE.Group();
@@ -456,14 +461,31 @@ export async function cityParts(layout, night, white = false) {
       }
     });
   } else {
-    const mat = storeMaterial(night);
+    // Each batch can be re-ordered independently when the camera moves.
+    function timed(mesh, sites) {
+      if(!clock) return mesh;
+      attachCircuits(mesh.geometry,Float32Array.from(sites,s=>s.code));
+      const m=mesh.material;
+      if(!m.userData.circuit){
+        const compile=m.onBeforeCompile;
+        const key=m.customProgramCacheKey();
+        m.onBeforeCompile=function(sh,renderer){
+          compile.call(this,sh,renderer);
+          switchSigns(sh,clock,m.isMeshBasicMaterial);
+        };
+        m.customProgramCacheKey=()=>key+'-store-clock';
+        m.userData.circuit=true;
+      }
+      return mesh;
+    }
+    const mat = storeMaterial(clock ? night : shopNight);
     const paving = new THREE.BoxGeometry(6.02, 0.19, 2.44).translate(0, -0.053, 1.22);
-    street.add(instances('arcade-floor', paving, tileMaterial(night), stores));
+    street.add(timed(instances('arcade-floor', paving, tileMaterial(night), stores),stores));
     for (const kind of ['tea', 'fruit']) {
       const sites = stores.filter(s => s.kind === kind);
-      if (sites.length) street.add(instances(kind, makeStore(kind), mat, sites), sign(kind, sites));
+      if (sites.length) street.add(timed(instances(kind, makeStore(kind), mat, sites),sites),timed(sign(kind, sites),sites));
     }
-    if (food) street.add(food);
+    if (food) { food.children.forEach(mesh=>timed(mesh,snack)); street.add(food); }
     if (bikes) street.add(bikes);
   }
   group.add(roof, balcony, street);
@@ -473,7 +495,7 @@ export async function cityParts(layout, night, white = false) {
   const batches = [];
   for (const layer of [street, balcony]) layer.traverse(mesh => {
     if (!mesh.isInstancedMesh) return;
-    batches.push({ mesh, matrices: mesh.instanceMatrix.array.slice(), colors: mesh.instanceColor?.array.slice() });
+    batches.push({ mesh, codes: mesh.geometry.attributes.aCircuit?.array.slice(), matrices: mesh.instanceMatrix.array.slice(), colors: mesh.instanceColor?.array.slice() });
     mesh.frustumCulled = false;
   });
   const last = new THREE.Vector3(Infinity, 0, Infinity);
@@ -488,17 +510,19 @@ export async function cityParts(layout, night, white = false) {
     if (radius === next && last.distanceToSquared(target) < 0.04 ** 2) return;
     radius = next;
     last.copy(target);
-    for (const { mesh, matrices, colors } of batches) {
+    for (const { mesh, matrices, colors, codes } of batches) {
       let n = 0;
       for (let j = 0; j < matrices.length; j += 16) {
         const dx = target.x - matrices[j + 12], dz = target.z - matrices[j + 14];
         if (dx * dx + dz * dz > radius * radius) continue;
         mesh.instanceMatrix.array.set(matrices.subarray(j, j + 16), n * 16);
+        if (codes) mesh.geometry.attributes.aCircuit.array[n]=codes[j/16];
         if (colors) mesh.instanceColor.array.set(colors.subarray(j / 16 * 3, j / 16 * 3 + 3), n * 3);
         n++;
       }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
+      if (codes) mesh.geometry.attributes.aCircuit.needsUpdate=true;
       if (colors) mesh.instanceColor.needsUpdate = true;
     }
   };

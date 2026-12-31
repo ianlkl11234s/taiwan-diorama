@@ -1,3 +1,4 @@
+import { attachCircuits, shopAt, switchSigns } from './shop-lighting.js';
 // 臺灣街屋的程序化語彙：臨街透天、巷弄公寓、沿街大樓。
 //
 // 觀測（資料來源）：輪廓、高度、道路位置與等級、坡度、廟宇與公共設施標記。
@@ -191,7 +192,7 @@ export function placeParts({ blds, tops, info, tanks = [], inside = () => true, 
       const x = w.p[0] + w.tx * u + w.nx * out, y = w.p[1] + w.ty * u + w.ny * out;
       const ex = x + w.nx * (D + 0.25), ey = y + w.ny * (D + 0.25);
       if (![-1, 0, 1].every((k) => { const a = ex + w.tx * k * W / 2, c = ey + w.ty * k * W / 2; return inside(a, c) && picker.pick(a, c, 0) < 0; })) return false;
-      rows[kind].push({ x, y, z, yaw: Math.atan2(w.nx, -w.ny), w: W, h: H, d: D, color, id: rec.id });
+      rows[kind].push({ x, y, z, yaw: Math.atan2(w.nx, -w.ny), w: W, h: H, d: D, color, id: rec.id, circuit: kind === 'board' ? shopAt(b,x,y) : 0 });
       return true;
     };
     if (rec.type !== TYPE.block && rec.window !== null) for (const w of rec.walls) {
@@ -262,7 +263,7 @@ const LIMIT = { cage: 5200, balcony: 2600, awning: 2400, board: 1600, cooler: 18
 const ROOF = new Set(['shed', 'canopy', 'stair']), SHEETED = new Set(['shed', 'canopy', 'skin']);
 // 中景的陰影圖一格約半公尺，鐵窗、招牌、冷氣與浪板外皮的影子畫不出來，只有這幾種還值得投影。
 const CASTS_FAR = new Set(['balcony', 'awning', 'shed', 'canopy', 'stair']);
-export function vernacularLayer(rows, { night = { value: 0 }, lowPower = false, simplify = () => true } = {}) {
+export function vernacularLayer(rows, { night = { value: 0 }, boardNight = night, signClock, lowPower = false, simplify = () => true } = {}) {
   const group = new THREE.Group(), grow = { value: 0 }, plain = { value: 0 }, paint = new THREE.Color(), parts = [];
   group.name = 'vernacular';
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3(), color = new THREE.Color();
@@ -271,18 +272,25 @@ export function vernacularLayer(rows, { night = { value: 0 }, lowPower = false, 
     const cap = Math.min(list.length, Math.round(LIMIT[kind] * (lowPower ? 0.35 : 1))), material = new THREE.MeshStandardMaterial({ roughness: kind === 'cage' ? 0.5 : 0.82, metalness: 0 });
     const lit = kind === 'board' ? 1 : 0, roof = ROOF.has(kind);
     material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, { uGrow: grow, uPlain: plain, uPlainC: { value: paint }, uPartNight: night });
+      Object.assign(sh.uniforms, { uGrow: grow, uPlain: plain, uPlainC: { value: paint }, uPartNight: lit ? boardNight : night });
       sh.vertexShader = 'attribute float aTone; varying float vTone; varying float vPick; varying vec3 vRib; uniform float uGrow;\n' + sh.vertexShader
         .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed.${roof ? 'y' : 'z'} *= uGrow; vTone = aTone; vPick = fract(sin(dot(instanceMatrix[3].xz, vec2(1271.3, 3117.7))) * 4375.85); vRib = position * vec3(length(instanceMatrix[0].xyz), 1.0, length(instanceMatrix[2].xyz)) * 1000.0;`);
       sh.fragmentShader = 'varying float vTone; varying float vPick; varying vec3 vRib; uniform float uPlain, uPartNight; uniform vec3 uPlainC;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, uPlainC, uPlain) * vTone * mix(1.0, 0.66, uPartNight);' + (SHEETED.has(kind) ? ` { float along = abs(vRib.x) + abs(vRib.z) * step(vTone, 0.9); float w = fwidth(along); diffuseColor.rgb *= 1.0 - (vTone < 0.5 ? 0.0 : 0.16) * (1.0 - uPlain * 0.6) * (0.5 + 0.5 * cos(along * 12.566)) * (1.0 - smoothstep(0.14, 0.32, w)); }` : ''))
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uPartNight * ${lit ? 'step(0.35, vPick) * 1.35' : '0.08'};${roof || kind === 'skin' ? ' totalEmissiveRadiance += vec3(1.0, 0.66, 0.34) * step(vTone, 0.5) * step(0.64, vPick) * uPartNight * 0.85;' : ''}`);   // 約三分之一的頂樓房間夜裡有燈
+      if(lit) switchSigns(sh,signClock);
     };
     material.customProgramCacheKey = () => 'vernacular-3' + kind + lit;
     const full = PARTS[kind](), mesh = new THREE.InstancedMesh(full, material, cap);
     mesh.name = kind; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
     mesh.setColorAt(0, color.set(0xffffff));
-    group.add(mesh); parts.push({ mesh, list, cap, full, slim: PARTS[kind](true) });
+    const slim=PARTS[kind](true);
+    if(lit && signClock){
+      const codes=new Uint16Array(cap);
+      attachCircuits(full,codes);
+      slim.setAttribute('aCircuit',full.getAttribute('aCircuit'));
+    }
+    group.add(mesh); parts.push({ mesh, list, cap, full, slim });
   }
   const at = new THREE.Vector3(Infinity, 0, Infinity), total = Object.values(rows).reduce((n, l) => n + l.length, 0);
   let radius = 0, hidden = new Set(), refills = 0;
@@ -291,10 +299,13 @@ export function vernacularLayer(rows, { night = { value: 0 }, lowPower = false, 
     for (const { mesh, list, cap } of parts) {
       let near = list.filter((o) => !hidden.has(o.id) && (o.x - tx) ** 2 + (o.y - ty) ** 2 < rr);
       if (near.length > cap) near = near.map((o) => [(o.x - tx) ** 2 + (o.y - ty) ** 2, o]).sort((a, b) => a[0] - b[0]).slice(0, cap).map((e) => e[1]);
+      const circuits=mesh.geometry.getAttribute('aCircuit');
       near.forEach((o, i) => {
+        circuits?.setX(i,o.circuit);
         mesh.setMatrixAt(i, matrix.makeRotationY(o.yaw).scale(scale.set(o.w * S, o.h * S, o.d * S)).setPosition(o.x * S, o.z * S, -o.y * S));
         mesh.setColorAt(i, color.set(o.color));
       });
+      if(circuits) circuits.needsUpdate=true;
       mesh.count = near.length;
       mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
     }

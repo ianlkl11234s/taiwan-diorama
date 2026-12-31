@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>某處 · 信義的一夜</title>
+<style>
+:root{color-scheme:dark;font:15px/1.6 system-ui,sans-serif;background:#101923;color:#f4eddf}
+body{max-width:960px;width:93%;margin:18px auto 36px}
+header,.row,nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,.row{justify-content:space-between}h1,h2{font:500 26px/1.4 serif;letter-spacing:.08em;margin:6px 0}h2{font-size:20px;margin:20px 0 10px}
+p,small,footer{color:#bcc7d3}small,footer{font-size:12px}p{margin:10px 0}
+output{color:#ffdcac;font-variant-numeric:tabular-nums;font-size:18px}
+video,img{display:block;width:100%}video{max-height:72vh;background:#0a1018;margin:12px 0}
+button{background:#1a293a;border:1px solid #41516a;color:inherit;font:inherit;border-radius:7px;padding:6px 10px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#f9c591}
+button[aria-pressed=true]{background:#ffdcac;color:#1c1e2a}
+section,footer{margin-top:20px;border-top:1px solid #354656}
+footer{padding:16px 0}a{color:#ffddaa}figure{position:relative;margin:10px 0}
+#reveal{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+#divider{position:absolute;inset:0 auto 0 50%;width:2px;background:#fceacf;pointer-events:none}
+figcaption{position:absolute;inset:10px 10px auto;display:flex;justify-content:space-between;pointer-events:none}
+span{background:#0a101ada;padding:4px 8px;border-radius:4px;font-size:13px}
+input{width:100%;margin:0;accent-color:#ffd398}
+@media(max-width:600px){body{margin:8px auto}h1{font-size:21px}button{font-size:13px;padding:6px 9px}nav{gap:5px}}
+</style>
+<header><h1>某處　信義的一夜</h1><small>臺灣時間　<output>10/01 17:00</output></small></header>
+<video controls playsinline preload="auto" src="Xinyi-1700-0630.mp4"></video>
+<div class="row">
+<nav id="seek" aria-label="跳至時刻">
+<button data-frame="33">日落 17:41</button><button data-frame="126">20:45</button>
+<button data-frame="168">22:30</button><button data-frame="204">午夜</button>
+<button data-frame="240">02:30</button><button data-frame="307">日出 05:46</button>
+</nav>
+<nav aria-label="播放速度"><button data-rate=".5">半速</button><button data-rate="1" aria-pressed="true">原速</button></nav>
+</div>
+<p>日落與日出附近放慢了時間。先看日落後辦公室和街燈亮起的先後，再看 22:30 到午夜之間，塔身和地面燈光的變化。點時刻可暫停，按左右方向鍵逐格看。</p>
+<section>
+<div class="row"><h2>同一刻的信義區</h2><nav id="view" aria-label="比較時段">
+<button data-shot="evening" aria-pressed="true">20:45</button><button data-shot="dusk">18:00</button>
+<button data-shot="closing">22:30</button><button data-shot="midnight">00:00</button>
+<button data-shot="quiet">02:30</button><button data-shot="morning">05:46</button>
+</nav></div>
+<figure>
+<img id="after" src="stills/evening-after.jpg" alt="正式版分時照明">
+<img id="reveal" src="stills/evening-before.jpg" alt="上次縮時畫面">
+<div id="divider"></div><figcaption><span>上次縮時</span><span>正式版</span></figcaption>
+</figure>
+<input type="range" min="0" max="100" value="50" aria-label="拖曳比較兩版">
+<p>拖曳滑桿比較上次和這次的縮時。兩版都用市府路燈清冊，也都有廣場補光。留意 101 和右側高樓，這次同一棟樓會分層收燈，街邊的公共燈會留到天亮。店家作息、燈色及私人廣場燈位均為推估。</p>
+</section>
+<footer>固定鏡位 · 343 張 WebGL 畫面 · 每秒 18 格 · 無聲 · 關閉車流光軌與外罩。日出日落附近每格推進 75 秒，晚間每格 150 秒，00:30 至 05:00 每格 300 秒。時間標示四捨五入至分鐘。<br>
+<a href="https://data.gov.tw/dataset/128270">臺北市政府工務局公園路燈工程管理處</a> · 政府資料開放授權條款第 1 版 ·
+<a href="https://github.com/ianlkl11234s/mini-taiwan-pulse">Mini Taiwan Pulse</a> 路燈圖磚 · © OpenStreetMap contributors (ODbL) · Overture Maps · 內政部 DTM · ESA WorldCover · Meta × WRI。僅供本次驗收。其餘授權及來源詳附檔 SOURCE.md。</footer>
+<script>
+const video=document.querySelector('video'), slider=document.querySelector('input');
+// Native controls can obscure the timestamp while paused on a small screen.
+function showClock(seconds){
+  const frame=Math.min(342,Math.floor(seconds*18+1e-5));
+  const minutes=Math.round(frame<72?1020+frame*1.25:frame<216?1110+(frame-72)*2.5:frame<270?1470+(frame-216)*5:1740+(frame-270)*1.25);
+  const two=n=>String(n).padStart(2,'0');
+  document.querySelector('output').value=(minutes>=1440?'10/02 ':'10/01 ')+two(Math.floor(minutes/60)%24)+':'+two(minutes%60);
+}
+video.onseeked=()=>showClock(video.currentTime);
+if(video.requestVideoFrameCallback){
+  const tick=(_,frame)=>{showClock(frame.mediaTime);video.requestVideoFrameCallback(tick)};
+  video.requestVideoFrameCallback(tick);
+}else video.ontimeupdate=()=>showClock(video.currentTime);
+const jump=f=>{video.pause();video.currentTime=(Math.min(342,Math.max(0,f))+.25)/18};
+for(const b of document.querySelectorAll('[data-frame]')) b.onclick=()=>jump(+b.dataset.frame);
+function mark(b,key){
+  for(const other of document.querySelectorAll('[data-'+key+']'))other.setAttribute('aria-pressed',other===b);
+}
+for(const b of document.querySelectorAll('[data-rate]')) b.onclick=()=>{video.playbackRate=Number(b.dataset.rate);mark(b,'rate')};
+document.addEventListener('keydown',e=>{
+  if(e.target===slider||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();jump(Math.min(342,Math.floor(video.currentTime*18))+(e.key==='ArrowRight'?1:-1));
+});
+const reveal=document.getElementById('reveal');
+for(const b of document.querySelectorAll('[data-shot]')) b.onclick=()=>{
+  const prefix='stills/'+b.dataset.shot;
+  reveal.src=prefix+'-before.jpg';
+  document.getElementById('after').src=prefix+'-after.jpg';
+  mark(b,'shot');
+};
+slider.oninput=()=>{
+  reveal.style.clipPath='inset(0 '+(100-slider.value)+'% 0 0)';
+  document.getElementById('divider').style.left=slider.value+'%';
+};
+</script>
+</html>

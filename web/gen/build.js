@@ -7,11 +7,12 @@ import { localLandscapes, extendBeachSea, offshoreSeeds, protectLowlands } from 
 import { airportLimit } from '../places/limits.js';
 import { guishan, nearGuishan } from './guishan.js';
 import { readHiking, prepareTrails, clearTrailTrees } from './hiking.js';
+import { localLamps, lampSource } from '../plaza-lights.js';
 import pc from 'polygon-clipping';
 import { stationFootprint, isStationPOI } from './underground.js';
 import { isHeightReviewCandidate, reviewHeights } from './height-review.js';
 import {
-  tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
+  fitsLandmark, tmerc, polyArea, centroid, inPoly, inRing, distRings, distSeg, bbox, simplifyLine, simplifyPoly, lineLength,
   interpolate, clipLine, minRect, Grid, mulberry32, fnv1a, round,
 } from './geom.js';
 import { readCover, readVector, readVectorOptional, readCanopy, readDEM, sampleDEM, stats as netStats, lon2x, lat2y } from './sources.js';
@@ -122,7 +123,7 @@ export async function build(params, progress = () => {}, env = {}) {
   progress('下載圖磚', 0.05);
   netStats.bytes = 0; netStats.requests = 0; netStats.ms = 0;
   const tDl = performance.now();
-  const [dem, osm, bv, can, poiRaw, rawTrails, cover, extra] = await Promise.all([
+  const [dem, osm, bv, can, poiRaw, rawTrails, cover, extra, lights] = await Promise.all([
     readDEM(bb).then(data => {
       // 在其他圖層仍下載時，僅取 64² 點，避免複製整份高程。
       if (env.preview) {
@@ -142,7 +143,9 @@ export async function build(params, progress = () => {}, env = {}) {
     readHiking({ lon, lat }, half, P, clipRing),
     readCover(bb,P,half,clipRing).catch(() => null),
     readVector('landscape', ['landscape'], bb, 13).catch(() => null),
+    readVectorOptional('streetlights', ['county_streetlights'], bb),
   ]);
+  const lamps = localLamps(lights.county_streetlights, P, half, clipRing);
   const dlMs = performance.now() - tDl;
   progress('高程', 0.35);
 
@@ -236,7 +239,7 @@ export async function build(params, progress = () => {}, env = {}) {
   const splits = applyLandmarks(lm, region, P, half, blds, os.parts, o);
   const partSplits = applyBuildingParts(blds, os.parts, o);
   blds.sort((a, b) => b.h - a.h);
-  const lmStats = markLandmarks(blds, os.temples, lm, P, half);
+  const lmStats = markLandmarks(blds, os.temples, lm, P, half, clipRing);
   const landmarkBridges = buildLandmarkBridges(lm, P, half, water, sea, clipRing);
   const lmBridgeNames = new Set(landmarkBridges.map((br) => br.name));
   const filteredBridges = os.bridges.filter((br) => !br.name || !lmBridgeNames.has(br.name));
@@ -317,7 +320,7 @@ export async function build(params, progress = () => {}, env = {}) {
     buildings: { file: 'buildings.json', count: bld.length, tile_pieces_in: nPieces, tower_splits: splits, part_splits: partSplits, holes: holeStat && { ...holeStat, rule: 'web/build-rules.json building_holes' }, by_src: bsrc.by_src, covered: coveredAll ? true : covered ? 'partial' : false },
     trees: { file: 'trees.f32', count: trees.length / 3, ...treeStats },
     features: {
-      file: 'features.json', elevated_pieces: elevated.length, landmark_bridges: landmarkBridges.map((b) => b.name), water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
+      file: 'features.json', streetlights: lamps.length, elevated_pieces: elevated.length, landmark_bridges: landmarkBridges.map((b) => b.name), water_tanks: tanks.length, roof_additions: adds.length, ...lmStats,
       temple_names: [...new Set(bld.filter((b) => b.t).map((b) => b.t))].sort(),
     },
     poi: { count: pois.length, matched_buildings: poiStats.matched, by_cat: poiStats.by_cat },
@@ -346,6 +349,7 @@ export async function build(params, progress = () => {}, env = {}) {
       ...(cover?.water?.recent ? { optical: {label:'Sentinel-2 L2A · 西部部分地區水岸推估',license:'Contains modified Copernicus Sentinel data (2025)'} } : {}),
       ...(cover ? { worldcover: {label:'ESA WorldCover 2021 v200 · 約 23 m 分類輔助，非即時影像',license:'CC BY 4.0 · Contains modified Copernicus Sentinel data (2021)'} } : {}),
       osm: { label: 'OpenStreetMap 道路、地面分區、水體、building:part', license: 'ODbL（© OpenStreetMap contributors）' },
+      ...(lamps.length ? { streetlights: lampSource } : {}),
       poi: poiStats.matched ? { label: '迷你台灣開放資料（校地、醫療、軌道站點、運動場館）＋OpenStreetMap POI', license: '政府資料開放授權條款第 1 版／ODbL' } : null,
     },
     built: new Date().toISOString().slice(0, 10),
@@ -359,7 +363,7 @@ export async function build(params, progress = () => {}, env = {}) {
   return {
     meta, trails, landscape, marine:reference?.marine, cover, height: demA.buffer, buildings: bld, trees: trees.buffer,
     water: water.map(({ _g, ...w }) => w), roads: os.roads.map(({ _g, _way, ...r }) => r), landuse: os.land.map(({ _g, ...l }) => l),
-    features: { elevated, tanks, bridges: landmarkBridges },
+    features: { elevated, tanks, lamps, bridges: landmarkBridges },
     pois,
   };
 }
@@ -799,7 +803,7 @@ function applyLandmarks(lm, region, P, half, blds, parts, o) {
   }
   return done;
 }
-function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1200) {
+function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1200, clipRing = null) {
   let n101 = 0, nLm = 0;
   for (const b of blds) if (b.h >= 500 && (b.split || '').includes('塔樓')) { b.lm = '101'; b.lm_name = '台北101'; b.rect = minRect(b._g); n101++; nLm++; }
   // 其他代表性建築地標（大巨蛋、高雄85、中正紀念堂、陶朱隱園、國父紀念館、北藝、歌劇院、高流…）
@@ -824,6 +828,8 @@ function markLandmarks(blds, temples, lm = { landmarks: [] }, P = null, half = 1
       }
       if (hit !== undefined) {
         const b = blds[hit];
+        if (!fitsLandmark(L, b.rings, lx, ly, half, clipRing)) continue;
+        if (L.site) b.lm_at = [lx, ly];
         b.lm = L.kind; b.lm_name = L.name; if (L.color) b.lm_color = L.color;
         if (L.h) b.h = L.h;
         if (L.eave) b.lm_eave = L.eave;
@@ -965,7 +971,7 @@ function applyPOIs(P, half, blds, poiRaw, clipRing = null, clipPoly = null) {
   // 先依已知建築地標性質預設語意分類
   const LM_CAT = {
     cks: 'civic', swept_roof: 'civic', presidential: 'civic', classical_dome: 'civic',
-    opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic', banyan: 'civic', tent: 'park', stand: 'park', bowl: 'park', parts: 'civic', compound: 'civic', rampart: 'civic', pagoda: 'civic', buddha: 'civic',
+    tnam1: 'civic', tnam2: 'civic', opera: 'civic', tpac: 'civic', hex_cluster: 'civic', wave_roof: 'civic', banyan: 'civic', tent: 'park', stand: 'park', bowl: 'park', parts: 'civic', compound: 'civic', rampart: 'civic', pagoda: 'civic', buddha: 'civic',
     station_gable: 'transit', dome: 'park', palace: 'comm',
   };
   for (let i = 0; i < blds.length; i++) {

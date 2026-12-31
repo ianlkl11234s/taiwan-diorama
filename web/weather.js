@@ -605,12 +605,12 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   const tmpTop = new THREE.Color(), tmpMid = new THREE.Color(), tmpBot = new THREE.Color();
 
   function setMode(m, instant = false) {
-    mode = ['cloudy', 'drizzle', 'rain', 'snow', 'snowsun'].includes(m) ? m : 'clear';
+    mode = ['cloudy', 'drizzle', 'rain', 'afterrain', 'mist', 'snow', 'snowsun'].includes(m) ? m : 'clear';
     const snowy = mode === 'snow' || mode === 'snowsun';
     // 雪晴仍飄著零星細雪；離開雪景時積雪逐漸融掉。
     coverTarget = snowy ? 1 : 0; fallTarget = mode === 'snow' ? 1 : mode === 'snowsun' ? 0.10 : 0;
     // 多雲與細雨維持可辨識的天空空隙，驟雨才形成較完整的積雨雲。
-    cloudTarget = mode === 'clear' ? 0 : (mode === 'cloudy' ? 0.78 : (mode === 'drizzle' ? 0.72 : mode === 'snow' ? 0.60 : mode === 'snowsun' ? 0.10 : 0.92));
+    cloudTarget = mode === 'afterrain' ? .26 : mode === 'mist' ? .16 : mode === 'clear' ? 0 : (mode === 'cloudy' ? 0.78 : (mode === 'drizzle' ? 0.72 : mode === 'snow' ? 0.60 : mode === 'snowsun' ? 0.10 : 0.92));
     rainTarget = mode === 'rain' ? 1.0 : (mode === 'drizzle' ? 0.45 : 0);
     if (instant) {
       cloudK = cloudTarget;
@@ -649,9 +649,11 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
   }
 
   let focus = null;   // 鏡頭注視的點；雲層據此讓開視線
-  function update(nowMs, exag, nightK = 0, sunDir = null) {
+  function update(nowMs, exag, nightK = 0, sunDir = null, phase = null) {
     if (focus) cloudMat.uniforms.uFocus.value.set(focus.x, focus.y, focus.z, 1);
-    const tSec = nowMs * 0.001;
+    // 雨後、薄霧使用城市時間，暫停不重繪，48 秒接點的速度連續。
+    const tied = phase !== null && (mode === 'afterrain' || mode === 'mist');
+    const tSec = tied ? 6 * Math.sin(phase*Math.PI/24) : nowMs * 0.001;
     const dt = lastUpdateMs === null ? (1 / 60) : Math.min(0.1, Math.max(0, (nowMs - lastUpdateMs) * 0.001));
     lastUpdateMs = nowMs;
     uniforms.uWeatherTime.value = tSec;
@@ -683,7 +685,7 @@ export function createWeather(halfM, maxTopM, clipRing = null, sampleElevM = nul
     const topY = Math.max(0.52, maxTopM * S * exag + 0.30);
     clouds.visible = cloudK > 0.01;
     if (clouds.visible) {
-      animating = true;
+      if (!tied) animating = true;
       tmpTop.copy(cDayTop).lerp(cRainTop, rainK * 0.85).lerp(cNightTop, nightK * 0.86);
       tmpMid.copy(cDayMid).lerp(cRainMid, rainK * 0.88).lerp(cNightMid, nightK * 0.86);
       tmpBot.copy(cDayBot).lerp(cRainBot, rainK * 0.90).lerp(cNightBot, nightK * 0.88);
