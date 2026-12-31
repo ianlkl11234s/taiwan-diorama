@@ -45,3 +45,25 @@ node scripts/verify/verify_screening.mjs
 - 對照所有卡片的標題、完整中心與 800 公尺方框。含「看 3D 對照」和僅「在地圖取景」的原連結。分享與再次進站沿用完整座標。只有通過另外一層模型審查才可進入對照。
 - 圖鑑的最近地點名稱加上卡片 ID，避免覆寫四位小數相同的私人記錄。從其他連結開地圖時，圖鑑記錄只接受精確中心與尺寸。若指定標題，標題也要一致。一般地圖保留原先的鄰近匹配。
 - 測試使用一次性的瀏覽器設定檔。先重現附近地點，再檢查同一四位小數名稱的既有縮圖和同座標不同名稱的地點。執行 `BASE=http://127.0.0.1:4386/ node scripts/verify/verify_gallery_center.mjs`。此腳本檢查建包和連結，模型與水面另由上方的實景測試處理。
+
+### 核對正規化前的選區
+
+一般地圖會調整大小或在多邊形失效時退回方形。從圖鑑啟動模型時，須先讀原網址，再檢查調整後的範圍與最終建包。原始網址需有唯一的中心、尺寸及核准代號，經緯度使用圖鑑完整數值。尺寸只接受 0.8 公里或 800 公尺（含 .8、0.80、800.0）。重複參數、錯誤單位、帶裁切參數、無效多邊形、0.7 公里或 0.81 公里都不會啟用模型。一般地圖仍按原規則顯示。
+
+執行 `BASE=http://127.0.0.1:4386/ node scripts/verify/verify_landmark_requests.mjs`。共核對 230 組參數，包含 30 組允許及 200 組拒絕。另在瀏覽器隔離測試 11 組應用程式傳給 viewer 的實際網址。此項只驗網址，不用來認定模型載入成功。
+
+## 直接從 Pages 驗收
+
+[地標審查 #52](https://github.com/ianlkl11234s/taiwan-diorama/pull/52) · [建築 #53](https://github.com/ianlkl11234s/taiwan-diorama/pull/53) · [實景 #54](https://github.com/ianlkl11234s/taiwan-diorama/pull/54) · [放映室 #55](https://github.com/ianlkl11234s/taiwan-diorama/pull/55) · [發行 #56](https://github.com/ianlkl11234s/taiwan-diorama/pull/56) · main 15948a2 · [部署 53023728203](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53023728203)
+
+2027 年 1 月 1 日台灣時間 03:17–03:24，使用公開站的程式和圖鑑、雲端圖磚快取及實際 Worker。下表列出三次分別載入模型、原版和模型的底圖建物數。每次模型均只掛載一次，原版未載入新模型。三次原始建物、道路、水面資料與水面幾何位置陣列的指紋一致。鏡頭誤差小於 0.00001，時間與風格一致。
+
+| 地標 | 模型 | 原版 | 再次開啟 | 三次太陽能板件數 |
+| --- | ---: | ---: | ---: | ---: |
+| 林百貨 | 2179 | 2180 | 2179 | 26 |
+| 原臺南測候所 | 2158 | 2159 | 2158 | 48 |
+| 國立臺灣博物館 | 973 | 974 | 973 | 147 |
+| 十三行博物館 | 150 | 151 | 150 | 161 |
+| 嘉義車站 | 687 | 688 | 687 | 114 |
+
+[坪林](https://ianlkl11234s.github.io/taiwan-diorama/building-review/#f124/2)與[獅頭山](https://ianlkl11234s.github.io/taiwan-diorama/building-review/#f158/2)的三對圖片均為 960 × 720，手機與桌機尺寸皆可切換。[橋頭](https://ianlkl11234s.github.io/taiwan-diorama/building-review/live/#f126)的獨立 3D 展頁只替換核准的一處屋頂，切換前後頂點數 209104 和 209111。
