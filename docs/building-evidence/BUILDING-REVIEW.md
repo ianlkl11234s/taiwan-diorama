@@ -28,7 +28,7 @@ node "$B/recheck.mjs" "$NEXT" > work/evidence/recheck.json
 
 ## 網站與接入
 
-**目前 dev** 已由 #42 將核准流程接入，符合條件時預設啟用，viewer 參數 `approvedRoofs=0` 可停用。請勿重套舊 patch。靜態對照頁擴至十處，選用完整街區預覽需要 [額外建置步驟](LIVE.md)。
+**目前 dev** 已由 #42 將核准流程接入，符合條件時預設啟用，viewer 參數 `approvedRoofs=0` 可停用。請勿重套舊 patch。靜態對照頁擴至十二處，選用完整街區預覽需要 [額外建置步驟](LIVE.md)。
 
 ### 歷史回歸基準（接入前）
 
@@ -93,7 +93,7 @@ python scripts/building-evidence/release/verify.py --captures
 
 ```sh
 B=scripts/building-evidence/release
-FRAMES=$(python -c 'import json;print(",".join(json.loads(r)["site"]["name"] for n in (2,3,4,5,6) for r in open(f"docs/building-evidence/hills-{n}.jsonl")))')
+FRAMES=$(python -c 'import json;print(",".join(json.loads(r)["site"]["name"] for n in range(2,9) for r in open(f"docs/building-evidence/hills-{n}.jsonl")))')
 node "$B/road.mjs" "$FRAMES" >work/evidence/road-candidates.jsonl
 diff docs/building-evidence/wall-road-hold.jsonl work/evidence/road-candidates.jsonl
 # 先確認有 769d89c 版 lab 監聽 4379
@@ -114,3 +114,32 @@ guarded 只重播已標記的道路暫緩框或無牆底試作的地形框，重
 首個方向有懸空感，第二個方向受樹與鄰棟遮住，第三面坡遮到只看見屋頂，第四面可見坡面沿牆斜切。不能藉此判定應降低基座或抬高整棟。需地形剖面和建物地坪佐證。此案例沒有更動建築。補拍在 work/evidence/contact/ 下。
 
 另跑 `python scripts/building-evidence/release/pinned.py guarded f073 f177 f369`。逐對查看 13 組重新渲染畫面。大湖 320、深坑 513、嶺東 1471 和 1678 退回原底邊，實際頂點比對通過。其他牆腳與坡面仍屬實驗版本，部分畫面仍有像素差。退回不等於確認現地有通道。第 4 至 6 批連同退回及重新取景 40 張、射線診斷四面 8 張，共有 842 張有記錄的畫面。
+
+## 2027-01-01 第七、八批
+
+鎖版 769d89c，資料 de3def1d519e0abb，生成器 ec898c56530ec3c7，種子 20261211。從 dev 的 3edf31d 接續一般建物，不改正式地形、道路、地標和屋頂核准清單。先重現前 90 筆道路警示，再查每一筆牆腳試作。詳見 [道路複核與重現](ROAD-REVIEW.md)。
+
+|項目|[第七批](hills-7.jsonl)|[第八批](hills-8.jsonl)|
+|---|---:|---:|
+|檢查筆數|11,928|7,303|
+|牆腳試作／另行保護|93／48|56／27|
+|試作中道路暫緩|18|7|
+|補回網格頂點|3,933|2,998|
+|同高程包額外樣點平均絕對差，公尺|0.385 → 0.212|0.391 → 0.216|
+|WebGL 主拍／補拍，張|282／32|208／26|
+|主拍繪製呼叫，前後相同|18,315|11,231|
+|主拍繪製三角形|210,907,830 → 211,178,386|135,922,980 → 136,131,208|
+|建物與地形緩衝合計，bytes|92,055,435 → 92,149,827|66,395,286 → 66,467,238|
+|共同載入中位，ms|12,928.5|6,545.5|
+|追加規劃／組裝中位，ms|220.55／230.85|70.85／71.80|
+|斜視與遠景含讀回中位，ms|846.8 → 692.3|432.55 → 388.8|
+
+統計見 [第七批](hills-7.json) 和 [第八批](hills-8.json)。主拍包含全部試作，暫緩回放另計。以相同輸入一次載入，兩套網格在同一瀏覽器依序渲染，軟繪有快取與負載波動。這些時間無法證明硬體加速。緩衝為分框累加，未量行動裝置峰值。27,724 個額外樣點相對原高程包的平均絕對差為 0.387 → 0.214 m，無退步樣點，未更換 DEM。
+
+[251 筆來源檢查](hills-7-checks.jsonl) 和 [90 筆來源檢查](hills-8-checks.jsonl) 中，霧峰 14014181002496 的兩份跨磚複本一致。其餘 340 條留待判讀，包括 140 條重疊、74 條細高、70 條門牌、31 條道路和 25 條間距。這組警示來自原始稽核，和只比對試調牆腳的道路清單不能相加。
+
+霧峰 3096 第一組近照為單色。遇到這種情況，用同一 lab 執行 `python "$B/pinned.py" rescue --frames "$NEXT"`，保留有效 checkpoint，只針對失敗的牆腳鏡位按固定順序重拍兩張。失敗和選用的姿態在 review.retry，不移出鄰棟。重拍可見路緣，部分仍受遮擋。關西 768、892 及林口 315、336 兩次近照都沒有像素差，沒有目視放行。
+
+### 迴龍站被遮住的基座
+
+在鎖版 lab 執行 `python scripts/building-evidence/release/pinned.py contact f327 14046937011651 --close`。以原場景網格作 1,101 點射線檢查，牆底 15.8073 m，最低交點 15.6514 m，模型落差約 15.6 cm。最低點未被另一主棟的平面包住，仍可能有鄰棟或鋪面遮蔽。四面斜拍看到屋頂與鄰棟，四個低點近照均為淺色表面，前後零像素差。保留幾何紀錄，不列為可見改善。詳見 [判讀與指紋](contact-review.json)。新增 --close 只適用已有牆腳試作且通過普通單輪廓檢查的框。
