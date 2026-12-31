@@ -6,6 +6,7 @@ import {finish} from '../cohort/finish.js';
 import {fingerprint} from './identity.js';
 
 export function selectFrame(meta){
+  if(meta?.clip || !Number.isFinite(meta?.center?.lon) || !Number.isFinite(meta?.center?.lat)) return;
   return manifest.find(([,lon,lat,size])=>meta?.size_m===size &&
     Math.abs(meta.center?.lon-lon)<1e-9 && Math.abs(meta.center?.lat-lat)<1e-9);
 }
@@ -20,6 +21,7 @@ export function bindApproved(meta,buildings){
   // Bind before campus and settlement replacement. Resolve immediately before
   // buildingGeometry. Never mutate a Worker pack, not even on partial failure.
   return async (list,features,reserved)=>{
+    if(!Array.isArray(features?.tanks) || !Array.isArray(list)) return null;
     const positions=new Map(list.map((b,i)=>[b,i])),parents=new Set(list.map(b=>b.on));
     const changes=new Map(),matched=new Set();
     for(const [roof,host] of links){

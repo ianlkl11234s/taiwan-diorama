@@ -44,6 +44,8 @@ def queue():
         ranked=list(csv.DictReader(f))
     done=set()
     for file in sorted(DOC.glob('hills-*.jsonl')):
+        if not file.stem.removeprefix('hills-').isdigit():
+            continue
         for r in map(json.loads,file.read_text().splitlines()):
             key=r['site']['name']
             if key in done or r['tag']!=tag(r['site'],LOCK) or not r['review']['note']:

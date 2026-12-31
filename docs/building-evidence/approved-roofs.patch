@@ -1,0 +1,18 @@
+--- a/web/main.js
++++ b/web/main.js
+@@ -133,2 +133,7 @@
+   ]);
++// Opt in on the viewer URL. genPack was already cloned from the parent.
++const reviewedRoofs = genPack && !meta.clip && qParams.get('approvedRoofs') === '1'
++  ? await import('../scripts/building-evidence/release/approved.js')
++    .then(m => m.bindApproved(meta, blds)).catch(e => { console.warn('Roof review unavailable', e); return null; })
++  : null;
+ const T_FETCHED = performance.now();
+@@ -488,2 +493,7 @@
+ let lowRoofs = surveyRoofs();
++if (reviewedRoofs) {
++  const fit = await reviewedRoofs(blds, feats, (x, y) => !!placePlan?.covers(x, y))
++    .catch(e => { console.warn('Roof review skipped', e); return null; });
++  if (fit) for (const i of fit.indices) blds[i] = fit.buildings[i];
++}
+ let bldGeo = buildingGeometry(blds, surf, feats);

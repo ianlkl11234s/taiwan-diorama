@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-Hant">
+<meta charset="UTF-8"><title>屋頂校正重播</title>
+<script type="module">
+import {bindApproved} from './approved.js';
+window.check=async key=>{
+  const {meta,buildings,features}=parent.__last;
+  const result=await bindApproved(meta,buildings)?.(buildings,features);
+  return {frame:key,matched:result?.key===key?result.indices.length:0,objects:buildings.length};
+};
+</script>

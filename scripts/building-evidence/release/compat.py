@@ -62,7 +62,7 @@ def main():
     rev=subprocess.check_output(['git','rev-parse','--verify',args.rev+'^{commit}'],text=True).strip()
     jobs=render.inputs()
     render.ROOT=stage(rev)
-    code=''.join(render.digest(path) for path in sorted(HERE.iterdir()) if path.suffix in ['.py','.js','.json'])
+    code=''.join(render.digest(path) for path in [HERE/k for k in ('approved.json','approved.js','identity.js','compat.py')])
     ready=[]
     for k in dict.fromkeys(args.frames.split(',') if args.frames else jobs):
         site,data,tag=jobs[k]
