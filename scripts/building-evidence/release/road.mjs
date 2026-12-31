@@ -9,7 +9,7 @@ import {tiles,v7,source} from '../review/tiles.mjs';
 import {groundRoad,interiorMetres,profile} from './road.js';
 
 const roads=source('work/evidence/osm_z14.pmtiles');
-async function* features(layer,pm,P,half){
+export async function* features(layer,pm,P,half){
 
   for await(const [x,y,bytes] of tiles(pm,P,half,14)){
     const l=new VectorTile(new Pbf(bytes)).layers[layer];

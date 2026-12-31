@@ -29,12 +29,29 @@ PROBE="""id=>{
   }
   if(!samples.length)throw Error('Degenerate polygon');
   const lowest=samples.reduce((p,q)=>p[2]<q[2]?p:q);
-  return {id,bid,src:b.src,bottom,lowest,clearance:bottom-lowest[2],samples:samples.length,
+  // Determine whether the target wall is even exposed at the minimum.
+  // Probe plan containment only, not building use or real passage rights.
+  const contains=(ring,x,y)=>{
+    let yes=false;
+    for(const [i,[a,c]] of ring.entries()){
+      const [u,v]=ring[(i+1)%ring.length];
+      if((c>y)!==(v>y) && x<a+(u-a)*(y-c)/(v-c))yes=!yes;
+    }
+    return yes;
+  };
+  const overlaps=[];
+  blds.forEach((other,i)=>{
+    if(i===bid||!other.rings?.length||other.on!==undefined)return;
+    const [first,...holes]=other.rings;
+    const [x,y]=lowest;
+    if(contains(first,x,y)&&!holes.some(r=>contains(r,x,y)))overlaps.push({id:other.id,bid:i});
+  });
+  return {id,bid,src:b.src,bottom,lowest,overlaps,clearance:bottom-lowest[2],samples:samples.length,
           center:[0,1].map(i=>ring.reduce((sum,p)=>sum+p[i],0)/ring.length)};
 }""".replace('VIEW',VIEW)
 
 
-def inspect(browser,key,source):
+def inspect(browser,key,source,close=False):
     path=OUT/key/'checkpoint.json'
     cp=read(path)
     if cp['site']['name']!=key or cp['landmark']:
@@ -57,6 +74,16 @@ def inspect(browser,key,source):
         view=page.evaluate('a=>'+VIEW+'.__reliefShot("detail",a)',pose)
         label='side-'+str(i)
         shots[label]=save(dest,label,view,hashes)
+    if close:
+        # A distant orbit around a large footprint may only show its roof.
+        # Keep neighbours and terrain, centre on the raycast low point.
+        angle=cp['shots']['wall-'+str(probe['bid'])]['pose'][0]
+        x,y,z=probe['lowest']
+        for i,(offset,dist) in enumerate([(0,.85),(-55,1.4),(55,1.4),(0,4)]):
+            pose=[angle+offset,8,dist,x,y,z+.09]
+            view=page.evaluate('a=>'+VIEW+'.__reliefShot("detail",a)',pose)
+            label='foot-'+str(i)
+            shots[label]=save(dest,label,view,hashes)
     if errors:
         raise ValueError(errors)
     write(dest/'checkpoint.json',dict(tag=cp['tag'],parent=digest(path),probe=probe,shots=shots,images=hashes))
@@ -68,10 +95,11 @@ if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('frame',type=str)
     p.add_argument('source',type=int)
+    p.add_argument('--close',action='store_true',help='Also inspect the lowest point of a wall trial')
     args=p.parse_args()
     if len(args.frame)!=4 or not args.frame.startswith('f') or not args.frame[1:].isdigit():
         p.error('Expected ordinary frame ID')
     with sync_playwright() as pw:
         browser=session(pw)
-        inspect(browser,args.frame,args.source)
+        inspect(browser,args.frame,args.source,args.close)
         browser.close()

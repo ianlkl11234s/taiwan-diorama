@@ -126,6 +126,7 @@ def verify(captures=False):
         source_hits[key]=row
     checked=set()
     packs={}
+    traces=[]
     for row in map(json.loads,(DOC/'road-review.jsonl').read_text().splitlines()):
         frame=row['frame']
         key=(frame,row['id'],row['bid'])
@@ -147,9 +148,23 @@ def verify(captures=False):
                         'source-only' if model=='none' else 'same-class' if raw==model else 'different-class')
         require(row['match']==expected_match and row['action']==(
             'review-only' if expected_match=='clear' else 'hold'),key)
+        if expected_match=='pack-only':
+            traces.extend((key,row['packHash'],h['kind'],h['length_m']) for h in row['generated'])
         if row['action']=='hold':
             blocked.add(key)
     require(checked==targets,'Missing generated-road review')
+    for row in map(json.loads,(DOC/'road-trace.jsonl').read_text().splitlines()):
+        key=(row['frame'],row['id'],row['bid'])
+        require(row['action']=='hold' and row['candidates']>=0,key)
+        if row['candidates']==1:
+            require(row['feature'] and row['vertices'][0]>=row['vertices'][1]>=2,key)
+            require(len(row['tileFootprint'])==len(row['generatedFootprint'])==3,key)
+            length=row['generatedFootprint'][-1]
+        else:
+            require('feature' not in row and 'generatedFootprint' not in row,key)
+            length=row['length_m']
+        traces.remove((key,row['packHash'],row['kind'],length))
+    require(not traces,'Missing generated-only diagnosis')
     if captures:
         for frame,sha in packs.items():
             require(digest(WORK/'road-pack'/f'{frame}.json')==sha,frame)
@@ -168,6 +183,9 @@ def verify(captures=False):
         require(check['tag']==tags[key] and check['note'].strip() and probe['samples']>0,key)
         require(abs(probe['bottom']-probe['lowest'][2]-probe['clearance'])<1e-7,key)
         names={f'side-{i}' for i in range(4)}
+        if 'foot-0' in check['shots']:
+            require((key,probe['id'],probe['bid']) in targets,key)
+            names.update(f'foot-{i}' for i in range(4))
         require(set(check['shots'])==names and set(check['images'])=={
             name+'-'+side+'.png' for name in names for side in ('before','after')},key)
         if captures:
