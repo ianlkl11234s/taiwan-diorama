@@ -91,7 +91,7 @@ for(const [id,lon,lat,size,az,y] of sites){
  const d=__diorama,{renderer,key,camera}=d._dbg(),canvas=renderer.domElement;
  const pictures=[];
  for(const j of indices){
- const minute=times[j]??(stage==='weather'?sun.golden:840);
+ const minute=times[j]??(stage==='weather'?times[3]:840);
  const start=performance.now();
  if(stage==='baseline'||stage==='probe'){
  // Art dial has no pre-dawn time. Use matching time on dayFilm.

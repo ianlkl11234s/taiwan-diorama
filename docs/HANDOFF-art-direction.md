@@ -13,3 +13,7 @@ Node 24.22.3、npm 11.19.1、Playwright 1.66.1、Chromium 156、FFmpeg。4 CPU�
 ## P1 天文與操作
 
 web/solar.js、solar-clock.js、main.js、viewer.html、layout-study.js。node scripts/art/solar-test.mjs 與 PYTHONPATH=work/art-solar/py python scripts/art/solar-test.py 通過，含 UTC、臺北、洛杉磯程序時區，誤差見 ART-SOLAR.md。信義中景 6 時間已實拍，日出 −0.833° 主光 0，黃金時刻 4° 主光 3.9。初版清晨／藍調與夜色太接近，P2 再平衡。舊暮色、光比、陰影測試通過。保留藝術模式與棚燈優先，未計算框外地平遮蔽。
+
+## P2 空氣
+
+web/air.js、weather.js、main.js、viewer.html。node scripts/art/air-test.mjs、node scripts/verify/verify_snow.mjs 通過。池上中景 4 張已檢視，薄霧在遠丘可見，田界仍可讀。P1 清晨過暗，已延長曙暮光、藍調增加淡藍補光並暫時壓低窗燈。原版雲影會扣整體亮度，現改由局部直射光負責，消除雲影跨 48 秒跳動。補拍九份多種天氣與最終六景。

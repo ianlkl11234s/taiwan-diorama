@@ -1,3 +1,4 @@
+import { createAir, airProfile, airState } from './air.js';
 import { solarClock, artHour } from './solar-clock.js';
 import { solarDirection } from './solar.js';
 import { landscapeLabels } from './landscape-labels.js';
@@ -72,7 +73,7 @@ const shareLayers = ['farmChk','forestChk','mountainChk','mistChk','coastChk','w
   'trafficChk','treeBreeze','seaContours','seaMotion','pondMotion','coastMotion','riceWind','lmColorChk','floatChk','festiveChk'];
 if (shared) {
   for (const [key, choices] of Object.entries({
-    weather:['clear','cloudy','drizzle','rain','snow','snowsun'], dof:['off','lens','tilt'], glass:['0','1'],
+    weather:['clear','cloudy','drizzle','rain','afterrain','mist','snow','snowsun'], dof:['off','lens','tilt'], glass:['0','1'],
     studio:['oak','walnut','black'], lens:['0','35','50','85'], light:['soft','side','sun'],
   })) if (choices.includes(shot.get(key))) qParams.set(key,shot.get(key));
   for (const [key,min,max] of [['time',0,1],['exag',1,3]]) {
@@ -81,7 +82,7 @@ if (shared) {
   }
 }
 // 畫面實驗開關：?lab=名稱:數值,…。只供比較候選版本，不寫入分享網址。
-const LAB = { shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
+const LAB = { air:1, shadow:1, detail:1, light:1, canyon:1, street:1, parts:1, night:1, dusk:1, compose:1, bevel:1, roof:1, expo:1, bounce:1, curb:1, turf:1, table:1, age:1, edge:1, town:1, campus:1, plinth:1, leaf:1, cover:1, sunset:1, clear:1, plaque:0, lean:1, ripple:1, widths:1, banks:1, seabed:1, trim:1, mirror:1, lod:1, ease:1, film:1, sky:1, glass:1, snow:1 };
 for (const part of (qParams.get('lab') || '').split(',').filter(Boolean)) {
   const [name,value] = part.split(':');
   LAB[name] = value === undefined ? 1 : Number(value);
@@ -336,6 +337,8 @@ room.dispose();
 pmrem.dispose();
 const studioLight = scene.environment, skyLight = createSkyLight(renderer);
 // 戶外材質：玻璃反射、柏油的光澤與樹葉透光。0 為其他主題，維持原樣。
+const air = createAir(), surfaceRain = { value: 0 };
+let airLook;
 const outdoor = { value: 0 };
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 80);
@@ -591,6 +594,7 @@ treeMat.onBeforeCompile = shader => {
     }
     #undef RE_Direct
     #define RE_Direct RE_Direct_Leaf`);
+  if (LAB.air) air.install(shader);
 };
 const landscapeFeatures = await landscapeData;
 const coast = SEA === null ? null : coastTexture(surf, water, landscapeFeatures || []);
@@ -1234,6 +1238,9 @@ function renderMain(poster = false, ambient = false) {
     const near=Math.max(Math.min(.02,dist*.038),Math.min(dist*.32,Math.max(clear,side)*.5));
     if (camera.near!==near) { camera.near=near; camera.updateProjectionMatrix(); }
   }
+  if (airLook && !lowPower) {
+    air.update(airLook,camera.position.distanceTo(controls.target),region.size,reduceMotion?0:cityTime,windDir.value);
+  } else air.off();
   if (hazeAmount) scene.fog.density = fogBase + hazeAmount * haze(camera.position.distanceTo(controls.target) / model.scale.x);
   if (outdoor.value || backdrop.uTopK.value) { const near = aimBackdrop(camera, ...sunRad); backdrop.uGlow.value.copy(backGlow).multiplyScalar(near * near); }
   const useBloom = bloomStrength > 0.015;
@@ -1675,7 +1682,7 @@ function terrainMaterial(st) {
           tc = mix(tc, tc * 0.62, worn * uSnow.k * (1.0 - 0.8 * uNight));   // 融雪打濕的柏油
         }` : ''}
         // 多雲移動雲影（白天與傍晚柔和投射在山坡與市區上，加強立體雲層高空懸浮感）
-        if (uCloud > 0.01) {
+        if (uCloud > 0.01 ${LAB.air && st.id==='city' ? '&& uVeil.w<.5' : ''}) {
           float cm = cloudMask(vXZ, uWeatherTime);
           tc *= 1.0 - 0.30 * uCloud * cm * (1.0 - 0.75 * uNight);
         }
@@ -1757,6 +1764,8 @@ function terrainMaterial(st) {
           ${LAB.snow ? 'totalEmissiveRadiance *= 1.0 + 0.7 * uSnow.k * snowKeep * uNight;   // 燈光落在雪地上比柏油亮' : ''}
           totalEmissiveRadiance *= uCityPower;
         }`);
+    sh.uniforms.uRain = surfaceRain;
+    if (LAB.air && st.id==='city') air.install(sh);
   };
   m.customProgramCacheKey = () => 'terrain-v14-' + st.id;
   return m;
@@ -2081,7 +2090,7 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           diffuseColor.rgb *= 1.0 + paperGrain * 0.065 * uPaper;
         }
         // 多雲雲影＋下雨濕潤暗化＋夜間建築本體沉穩壓暗（讓窗光／街光／冠光拉開對比）
-        if (uCloud > 0.01) {
+        if (uCloud > 0.01 ${LAB.air && st.id==='city' ? '&& uVeil.w<.5' : ''}) {
           float cm = cloudMask(vWP.xz, uWeatherTime);
           diffuseColor.rgb *= 1.0 - 0.20 * uCloud * cm * (1.0 - 0.8 * uNight);
         }
@@ -2289,6 +2298,8 @@ ${CITY_FACADE ? FACADE_GLSL : 'varying float vU; flat varying vec3 vWall;'}`)
           reflectedLight.indirectDiffuse *= sky;
           reflectedLight.indirectSpecular *= sky;
         }`);
+    sh.uniforms.uRain = surfaceRain;
+    if (LAB.air && st.id==='city') air.install(sh);
   };
   m.customProgramCacheKey = () => 'bld-v14-' + st.id;
   return m;
@@ -2500,6 +2511,7 @@ function waterMaterial(st) {
       // The optical gradient follows the shoreline, not the earcut triangles.
       sh.fragmentShader='uniform sampler2D uLakeDistance; varying float vInland;\n'+sh.fragmentShader;
     }
+    if (LAB.air && st.id==='city') air.install(sh);
   };
   m.customProgramCacheKey = () => 'water-v16-' + (lakeMap ? 'inland-' : '') + st.id;
   return m;
@@ -3162,7 +3174,7 @@ function refreshHeightTexture() {
 }
 
 const MODE_NAMES = { style: '原色', mono: '單色', home: '我家', poi: 'POI', height: '高度' };
-const WEATHER_NAMES = { satellite:'衛星雲影', replay: '資料回放', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨', snow: '飄雪', snowsun: '雪晴' };
+const WEATHER_NAMES = { satellite:'衛星雲影', replay: '資料回放', clear: '晴朗', cloudy: '多雲', drizzle: '細雨', rain: '驟雨', afterrain:'雨後', mist:'薄霧', snow: '飄雪', snowsun: '雪晴' };
 function updateDockSummary() {
   const el = $('dockSummaryText');
   if (!el) return;
@@ -3434,7 +3446,7 @@ function localHour(t) {
   return $('dayFilm').checked && !worldLook ? cityTime/2 : artHour(t)%24;
 }
 function nightAmount(t) {
-  if (solarDial.active) return 1-sstep(-9,1.8,solarDial.at(t).el);
+  if (solarDial.active) return 1-sstep(-11,1.6,solarDial.at(t).el);
   if (worldLook) return worldLook.night;
   return $('dayFilm').checked && cityTime<12 ? 1-sstep(6,12,cityTime) : sstep(.76,.93,t);
 }
@@ -3530,6 +3542,13 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     p.shadowK *= lunar ? sstep(-3,-9,el) : sstep(0,5,el);
     p.rimI *= lunar ? sstep(-3,-9,el) : sstep(0,5,el);
     if (lunar) p.sun.set(st.night.sun);
+    // Leave blue-hour façades legible before window and street lights take over.
+    const twilight = sstep(-11,-5,el)*(1-sstep(-4,.8,el));
+    p.win *= 1-.36*twilight;
+    p.hemiI += .20*twilight;
+    p.env += .065*twilight;
+    p.bg.lerp(new THREE.Color('#6984a9'), .32*twilight);
+    p.fog.copy(p.bg);
   }
   if (mounted && lightMode !== 'sun') {
     const soft = lightMode === 'soft';
@@ -3553,6 +3572,18 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   const nightK = nightAmount(tTime);
   const cloudK = weather.uniforms.uCloud.value;
   const rainK = weather.uniforms.uRain.value, snowK = snowState.k, fallK = snowState.falling;
+
+  // Wet surfaces are independent of airborne drops and water ripples.
+  surfaceRain.value = weather.mode()==='afterrain' ? .57 : rainK;
+  airLook = film && skyOn && LAB.air && !snowK ?
+    airState(region,weather.mode(),sunAt(tTime).el,nightK,rainK,cloudK) : null;
+  if (airLook) {
+    p.sun.lerp(new THREE.Color('#ffe2bf'),airLook.warmth);
+    p.sky.lerp(SHADE_COOL,.15*(1-nightK));
+    // Move part of the uniform haze behind the focal plane.
+    hazeAmount *= lowPower ? 1+airLook.haze : .75;
+    if (weather.mode()==='afterrain') { p.sunI*=.91; p.hemiI*=1.12; }
+  }
 
   // 天氣氛圍微調（多雲柔化直射光、下雨加冷灰霧氣與陰雨氛圍）
   const bgCol = new THREE.Color(p.bg);
@@ -3946,7 +3977,7 @@ function closeReplay() {
 async function openReplay(id = null, date = null) {
   if (solarDial.active) solarDial.switchMode(false);
   closeSatellite();
-  if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain', 'snow', 'snowsun'].includes(weather.mode()) ? weather.mode() : 'clear';
+  if (!replay.active) beforeReplay = ['clear', 'cloudy', 'drizzle', 'rain', 'afterrain', 'mist', 'snow', 'snowsun'].includes(weather.mode()) ? weather.mode() : 'clear';
   markReplay(true);
   $('replayText').textContent = '讀取資料…';
   try {
@@ -4790,6 +4821,9 @@ function setCityFrame(index) {
   if (opening && index!==null) openingSeconds=index/24;
   else if(index!==null) cityTime=(index%1152)/24;
   if (!opening) tickCity(performance.now(),windowUniforms.uNight.value);
+  if (['mist','afterrain'].includes(weather.mode())) {
+    weather.update(performance.now(),exag,nightAmount(tTime),exprUniforms.uSunDir.value,reduceMotion?0:cityTime);
+  }
   walkers?.userData.update?.(cityTime,true);
   dirty=true;
   wakeFrame();
@@ -5427,7 +5461,7 @@ function frame(now) {
   }
   const nightK = nightAmount(tTime);
   const wPrevC = weather.uniforms.uCloud.value, wPrevR = weather.uniforms.uRain.value, wPrevS = snowState.k;
-  const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value);
+  const weatherAnim = weather.update(now, exag, nightK, exprUniforms.uSunDir.value, reduceMotion?0:cityTime);
   if (snowState.k !== wPrevS) applyLook(true);   // 積雪時太陽跟著壓低，影子要重算
   else if (weather.uniforms.uCloud.value !== wPrevC || weather.uniforms.uRain.value !== wPrevR) {
     applyLook(false, true);
@@ -5706,7 +5740,7 @@ window.__diorama = {
   setPoiCats: (list) => { for (const c of POI_CATEGORIES) poiActive[c.id] = list.includes(c.id); refreshPoiTexture(); rebuildPoiPins(); renderModeBar(); return 'ok'; },
   setLandmarkColor: (on) => { landmarkChoice = !!on; syncLandmarkColor(); return 'ok'; },
   setDof: (on) => { setFocus(on ? 'lens' : 'off'); return 'ok'; },
-  setWeather: (w, instant = true) => { closeSatellite(); setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value); applyLook(false); return 'ok'; },
+  setWeather: (w, instant = true) => { closeSatellite(); setWeather(w, instant); weather.update(performance.now(), exag, windowUniforms.uNight.value, exprUniforms.uSunDir.value, reduceMotion?0:cityTime); applyLook(false); return 'ok'; },
   setFestive: async (on) => { $('festiveChk').checked = !!on; await syncFestive(); return 'ok'; },
   festive: () => festive && { tree: festive.tree, counts: festive.counts },
   setNight: (on, instant = true) => (setNight(on, instant), 'ok'),
@@ -5847,6 +5881,7 @@ if (new URLSearchParams(location.search).has('perf')) {
 // ---------- 啟動 ----------
 initAOWorker();
 const profile = sceneProfile({ meta, blds, landuse, water, trees, surf, clipRing });
+const region = airProfile({meta,kind:profile.kind,buildings:blds.length,trees:trees.length/3,water:water.length});
 const automatic = !!GEN && !momentId;
 $('looks').hidden = !!momentId;
 $('sceneLabel').textContent = profile.label;

@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {airState,airProfile,createAir} from '../../web/air.js';
+const land=airProfile({meta:{size_m:2400,height:{min_m:80,max_m:445}},buildings:132,trees:3000,water:5,kind:'farm'});
+const clear=airState(land,'clear',45,0,0,0);
+const mist=airState(land,'mist',5,0,0,.16);
+assert.ok(mist.valley>clear.valley && mist.haze>clear.haze);
+assert.ok(airState(land,'clear',0,1,0,0).shade===0);
+const air=createAir(), sh={uniforms:{},fragmentShader:'#include <lights_fragment_end>\n#include <fog_fragment>'};
+air.install(sh);
+assert.ok(sh.fragmentShader.includes('directDiffuse *= cloud'));
+const at=t=>{
+  air.update(mist,2,2.4,t,{x:.8,y:.6});
+  return sh.uniforms.uVeil.value.clone();
+};
+assert.ok(at(0).sub(at(48)).length()<1e-12);
+assert.ok(at(0).sub(at(47.96)).length()<.002);
+assert.ok(at(0).sub(at(12)).length()>.1);
+air.off();
+assert.equal(sh.uniforms.uVeil.value.length(),0);
+console.log('Air and cloud loop passed');

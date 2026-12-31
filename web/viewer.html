@@ -134,6 +134,8 @@
   #satellitePreview canvas { display:block; width:100%; height:auto; border-radius:var(--r); }
   #satelliteStatus { font-size:12px; line-height:1.6; color:var(--ink-soft); }
   #modePicker, #weatherPicker { display: flex; width: 100%; }
+  #weatherPicker { flex-wrap:wrap }
+  #weatherPicker button[data-w] { flex-basis:25% }
   #modePicker button, #weatherPicker button { flex: 1 1 0; padding: 3.5px 1px; font-size: 12px; letter-spacing: .02em; text-align: center; }
 
   /* 匯出模型：清楚三列卡片式清單（左：用途與說明，右：格式徽章） */
@@ -355,6 +357,8 @@
         <button data-w="cloudy">多雲</button>
         <button data-w="drizzle">細雨</button>
         <button data-w="rain">驟雨</button>
+        <button data-w="afterrain">雨後</button>
+        <button data-w="mist">薄霧</button>
         <button data-w="snow">飄雪</button>
         <button data-w="snowsun" title="雪停後的冬日暖陽">雪晴</button>
       </div>
