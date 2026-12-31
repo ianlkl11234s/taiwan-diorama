@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>屋頂的邊界 · 某處</title>
+<link rel="stylesheet" href="./scene.css">
+<link rel="icon" href="../../somewhere.svg">
+<script type="module" src="./scene.js"></script>
+</head>
+<body>
+<header>
+<a href="../" id="back">←　建築觀察誌</a>
+<h1>屋頂的邊界</h1>
+<label>取景 <select id="site"></select></label>
+</header>
+<main>
+<div id="canvas"></div>
+<div id="notice"><span role="status" id="status">正在準備圖磚…</span><button id="retry" hidden>重新載入</button></div>
+<section id="panel" hidden>
+<div class="modes" role="group" aria-label="切換全框屋頂"><button aria-pressed="true">原始模型</button><button aria-pressed="false">校正模型</button></div>
+<p id="count"></p>
+<div class="target"><button id="prev" aria-label="上一棟">←</button><strong id="which"></strong><button id="next" aria-label="下一棟">→</button></div>
+<div class="views" role="group" aria-label="切換鏡位"><button>街區</button><button>屋頂</button><button>邊緣</button></div>
+<p>拖曳旋轉、滾輪縮放。切換模型保留目前視角，按鏡位可回到原構圖。</p>
+</section>
+</main>
+<footer>程序化屋頂示意，非現地測量　·　非商業展示　·　© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>　·　GlobalBuildingAtlas (TUM, Zhu et al. 2025, <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a>)　·　<a href="../#credits">完整來源</a></footer>
+</body></html>

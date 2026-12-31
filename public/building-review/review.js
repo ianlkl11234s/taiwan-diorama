@@ -1,27 +1,40 @@
 'use strict';
-const cases = [
+const hills = [
   { id:'f335', city:'臺北市', name:'指南宮周邊', middle:'街屋', value:'24.3', unit:'公分', fact:'牆角與坡面的模型間隙',
     notes:['從彎路往下看，幾棟樓沿著山坡排成一列。兩版保留相同的屋脊線，變動集中在坡面和牆底。','先看紅磚樓的右下角。平直的牆底遇上斜坡，靠低處的一端會露出縫隙。切到牆腳，看看它怎麼接回草坡。','看牆角下方的深色三角形。把分隔線往左拉，牆面會順著坡度往下補齊。坡面仍遮住部分低窗，還需要現地資料確認。'] },
   { id:'f175', city:'臺北市', name:'萬芳醫院站周邊', middle:'俯視', value:'1.61', unit:'公尺', fact:'牆角與坡面的模型間隙',
     notes:['從高處看，藍色屋頂下方的長牆被屋簷擋住了。切到牆腳，能看到這批模型中最大的一處底部間隙。','屋頂邊線、設備和道路都沒有移動。調整的是建物下方的坡面和牆腳，這個角度很難看出差別。','留意畫面中央的轉角。原本懸在坡面上方的磚牆，往下延伸後接住了地面。這裡沒有改動屋頂的高度。'] },
-  { id:'f008', city:'高雄市', name:'壽山園區', middle:'近景', value:'18.8', unit:'公分', fact:'長牆與坡面的模型間隙',
+  { id:'f008', city:'高雄市', name:'壽山園區', middle:'近景', value:'18.8', unit:'公分', fact:'坡面細化後、牆底延伸前的間隙',
     notes:['沿著林間的淺色長屋看向前院。從這個距離看，樹木和屋頂幾乎重合。把鏡頭靠近，才看得出坡度的影響。','看前院這棵樹後面的長牆。淺色牆和磚砌基座之間的界線不變，接觸草地的那一排磚卻多露出了一點。','把分隔線左右移動，對照最下面一排磚。補回坡面起伏後，牆腳也跟著延伸，消除了牆下的細縫。'] },
   { id:'f105', city:'新北市', name:'金山遊憩區', middle:'俯視', last:'彎道', value:'167', unit:'個頂點', fact:'從原始高程網格補回的地形細節',
     notes:['沿著山路看，屋子之間留著大小不一的空地。這一處只補回地形細節，沒有延長牆腳。','比較道路兩旁的明暗變化。坡面重新細分，樹和街屋的位置保持不變。','觀察彎道內側與路肩相接的草坡。這裡沒有足夠證據調整建物，保留原本的牆底和道路。'] }
 ];
+let cases=hills,placeButtons=[];
 const el=id=>document.getElementById(id);
 const ratio=el('ratio'),stage=el('stage'),modes=[...el('modes').children],views=[...el('views').children];
-const src=(item,view,mode)=>item.id+'-'+view+'-'+mode+'.webp';
-const placeButtons=cases.map((item,i)=>{
-  const button=document.createElement('button'),thumb=new Image();
-  thumb.src=src(item,0,'after');
-  thumb.alt='';
-  thumb.loading='lazy';
-  button.append(thumb,item.name);
-  button.onclick=()=>go(i,0);
-  el('places').append(button);
-  return button;
-});
+const src=(item,view,mode)=>(item.roof?'roofs/':'')+item.id+'-'+view+'-'+mode+'.webp';
+function chapter(roofs){
+  cases=roofs?roofCases:hills;
+  const title=roofs?'屋頂多出來的那一角':'房子怎麼站在山坡上？';
+  document.querySelector('h1').textContent=title;
+  document.title=title+' · 某處';
+  [...el('chapters').children].forEach((a,i)=>a.setAttribute('aria-current',String(i===Number(roofs))));
+  el('places').replaceChildren();
+  el('places').classList.toggle('roofs',roofs);
+  placeButtons=cases.map((item,i)=>{
+    const button=document.createElement('button'),thumb=new Image();
+    thumb.src='thumbs/'+item.id+'.webp';
+    thumb.alt='';
+    thumb.loading='lazy';
+    button.append(thumb,item.name);
+    button.onclick=()=>{
+      go(i,0);
+      if(el('stage').getBoundingClientRect().top<0)el('stage').scrollIntoView();
+    };
+    el('places').append(button);
+    return button;
+  });
+}
 const steps=[100,50,0];
 function split(value){
   ratio.value=value;
@@ -39,8 +52,14 @@ function go(index,view){
 }
 let sequence=0;
 async function show(){
+  if(location.hash==='#credits'){
+    el('credits').open=true;
+    if(placeButtons.length)return;
+  }
   const ticket=++sequence;
   const [key,v]=location.hash.slice(1).split('/');
+  const roofs=roofCases.some(s=>s.id===key);
+  if(!placeButtons.length || roofs!==(cases===roofCases))chapter(roofs);
   const index=Math.max(0,cases.findIndex(s=>s.id===key));
   const item=cases[index],view=/^[012]$/.test(v)?Number(v):1;
   stage.setAttribute('aria-busy','true');
@@ -49,7 +68,9 @@ async function show(){
   el('pair').replaceChildren();
   split(46);
   el('title').textContent=item.name;
-  el('count').textContent='0'+(index+1)+' / 04';
+  el('count').textContent='0'+(index+1)+' / 0'+cases.length;
+  el('live').hidden=!roofs;
+  if(roofs)el('live').href='live/#'+key;
   el('region').textContent=item.city;
   el('observation').textContent=item.notes[view];
   el('measure').textContent=item.value;
