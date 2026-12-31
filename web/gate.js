@@ -22,7 +22,7 @@
         gap: 18px; padding: 32px 26px; box-sizing: border-box; background: #f4f3f0; color: #2a2a28; text-align: center;
         font-family: "PingFang TC", "Noto Sans TC", sans-serif; font-weight: 300; }
       #gate { overflow-y: auto; justify-content: safe center; }
-      #gate img { width: min(520px, 92vw); max-height: 46vh; object-fit: contain; }
+      #gate img { width: min(520px, 92vw); max-height: 32vh; object-fit: contain; }
       #gate .eyebrow { font-size: 12px; letter-spacing: .32em; color: rgba(42,42,40,.5); }
       #gate h1 { margin: 0; font: 500 23px/1.3 "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif; letter-spacing: .14em; }
       #gate p { margin: 0; font-size: 13px; line-height: 1.8; color: rgba(42,42,40,.62); max-width: 22em; }
@@ -38,6 +38,7 @@
       <p>${msg}<br>用電腦的 Chrome、Edge、Safari 或 Firefox 開這個網址就能看。</p>
       <a href="../art/" style="color:white;background:#394e45;border-radius:4px;font-size:16px;padding:12px 20px">在這裡看藝術放映室 ↗</a>
       <a style="color:#394e45;font-size:15px" href="../landmarks/">台灣地標圖鑑 ↗</a>
+      <a style="color:#394e45;font-size:15px" href="../building-review/">坡地建築對照 ↗</a>
       <a id="gateForce">仍要嘗試</a>`;
     document.body.appendChild(g);
     g.querySelector('#gateForce').onclick = () => {
