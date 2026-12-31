@@ -31,6 +31,9 @@ try {
     await page.waitForFunction(text=>document.body.classList.contains('loaded') &&
       document.querySelector('#landmarkCompare button')?.disabled===false &&
       document.querySelector('#viewer').contentWindow.__diorama?.settled,caption);
+    const original=caption==='看地標模型';
+    assert.equal(await page.evaluate(()=>new URLSearchParams(
+      document.querySelector('#viewer').contentWindow.location.search).get('original')),original?'1':null);
     assert.equal(await button.textContent(),caption);
     const url=new URL(page.url());
     assert.equal(url.searchParams.get('lon'),String(sites[id].center[0]));

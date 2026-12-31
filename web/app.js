@@ -1815,6 +1815,7 @@ function showPack(p, release, started) {
   document.body.classList.remove('loaded');
   // 地圖整個拿掉之後才載入模型：兩個 WebGL 同時建立，軟體繪圖環境下模型那個會建不起來
   const f = $('viewer');
+  const edition = editionArgs(p);
   if (!release) f.src = 'about:blank';
   clearTimeout(openPack.start);
   openPack.start = setTimeout(() => {
@@ -1822,7 +1823,7 @@ function showPack(p, release, started) {
     if (release) {
       delete window.__viewerPending;
       release();
-    } else if (editionArgs(p)) f.contentWindow.location.replace(viewerURL(p));
+    } else if (edition) f.contentWindow.location.replace(viewerURL(p));
     else f.src = viewerURL(p);
     state.style = null;
   }, map ? 120 : release ? 32 : 0);
@@ -1830,6 +1831,9 @@ function showPack(p, release, started) {
   let readyAt = 0;
   const wait = (openPack.wait = setInterval(() => {
     const w = f.contentWindow;
+    // Both gallery editions reuse the same gen key. A busy renderer may
+    // still expose the previous frame's ready flag while navigation starts.
+    if (edition && !w?.location.search.endsWith(edition)) return;
     if (w?.__diorama?.failed) { if (release) measure('generate_error'); clearInterval(openPack.wait); backToMap(); hint(w.__diorama.failed, 6000); return; }
     // 確認已經是新的模型頁（換地點時舊頁的 ready 還在）
     if (!w?.__diorama?.ready || !w.location.search.includes(`${p.local ? 'gen' : 'pack'}=${encodeURIComponent(p.name)}`)) return;
