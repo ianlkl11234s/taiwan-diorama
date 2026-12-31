@@ -20,3 +20,25 @@ BASE=https://ianlkl11234s.github.io/taiwan-diorama/ node scripts/verify/verify_s
 ```
 
 試片的人流與殘光規則見 [afterglow](../../scripts/art/afterglow/README.md)。舊有的離線腳本和私用預覽只供重製，網站發行版直接放在 art 資料夾。
+
+## #40 三個入口與五景
+
+[PR #40](https://github.com/ianlkl11234s/taiwan-diorama/pull/40) 將 #36、#37、#38、#39 一起發行。main 084f295，[Pages 53015011968](https://github.com/ianlkl11234s/taiwan-diorama/actions/runs/53015011968) 成功。2027-01-01 02:15–02:17 臺灣時間從公開網址複驗。
+
+- 390 和 1280 像素的[首頁](https://ianlkl11234s.github.io/taiwan-diorama/web/)皆讀到[藝術放映室](https://ianlkl11234s.github.io/taiwan-diorama/art/)、[地標圖鑑](https://ianlkl11234s.github.io/taiwan-diorama/landmarks/)、[建築對照](https://ianlkl11234s.github.io/taiwan-diorama/building-review/)。從窄螢幕實際切換建築對照的第三個鏡位及調整後視圖。入口腳本、光景、建築與地標三頁的公開檔案逐位元與發行內容一致。
+- [雲過某處](https://ianlkl11234s.github.io/taiwan-diorama/art/sky/) 五景成功切換、時間軸往返、播放、暫停、畫質切換。下載畫面得到 fire-1750.jpg。觸控窄螢幕停用 WebGL 仍可切換及解碼五幅劇照。這次發行先展示互動版，五段影片另批上線。
+- 下表為 WebGL 省電畫質的首尾影格差，逐畫面縮至 96×54，對上 27 列、下 11 列分別加總 RGB 絕對差並除以對應的 RGBA 樣本數。此測試只檢查畫面變動與可重現性。每秒的太陽位置與 web/solar.js 同地同時計算的最大角度差低於 0.0013°。
+
+| 光景 | 上方 | 下方 | 時間軸回到開頭 |
+| --- | ---: | ---: | ---: |
+| 金邊 | 27.87 | 4.83 | 0 |
+| 初透 | 17.18 | 17.56 | 0 |
+| 雨歇 | 32.52 | 9.81 | 0 |
+| 渡口 | 12.10 | 7.58 | 0 |
+| 晚燈 | 2.68 | 11.91 | 0 |
+
+```sh
+SKY_URL=https://ianlkl11234s.github.io/taiwan-diorama/art/sky/ node scripts/verify/verify_skylight.mjs
+```
+
+同次檢查的放映室實播至 33.1679 秒，三版本互切前後讀回相同時刻。三片各回傳 HTTP 206 及指定區段的 1000 bytes，所有 27 個站內連結與圖像、五個互動展間、白沙岬街區切換及坡地建築換鏡均通過。
