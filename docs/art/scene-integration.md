@@ -35,3 +35,23 @@ node scripts/verify/verify_screening.mjs
 
 - [五景](https://ianlkl11234s.github.io/taiwan-diorama/art/sky/)的影片各完整下載，均與發行檔一致。Chromium 模擬停用 WebGL 的手機，五片依序正常解碼、定位和切回劇照，所有影片區間讀取皆成功。互動版五景的時間軸、畫面差與存圖通過。三入口、台南三片、五個舊展間及圖鑑、建築對照通過。
 - 公開站載入[松山站](https://ianlkl11234s.github.io/taiwan-diorama/web/?lon=121.578968&lat=25.046665&size=1.4&style=city)的 viewer 讀回 f001、1 筆修整。[草悟道](https://ianlkl11234s.github.io/taiwan-diorama/web/?lon=120.66385&lat=24.151229999999998&size=1.4&style=city)讀回 f064、7 筆修整。每一處再將相同資料包交給關閉修整的 viewer，核對實際變動的母棟與清單相符，原始包、地形及水面資料都一致。這次公開驗證使用雲端圖磚快取，沒有測試每個外部圖資供應站的即時可用性。
+
+## 25 座圖鑑與六處可旋轉的街區
+
+#48 只發布視覺審查通過的 25 組圖片，不把模型補丁直接帶進主地圖。#49 新增六處屋頂的原始與校正模型，街區仍使用主地圖的建包程式。六框分別為新豐 3 筆、二水 6 筆、羅東 4 筆、橋頭 1 筆、金城 1 筆、桃園 2 筆。這 17 筆都在先前核對的 429 筆清單中。牆腳、道路和地形試作沒有接入。
+
+Pages 建置時額外產生約 43 MiB 的獨立 viewer，建置成功後才在建築觀察誌顯示連結。該頁不會預先下載整個 viewer。手機可直接看十處街區的六十張圖。桌機可從屋頂章節進入 3D 場景，比較前後兩版。若資料不再符合對應記錄，場景會停止切換。
+
+本機檢查六框的顯示、逐棟切換、鏡頭與水面物件、回到相同街區。另核對三種螢幕寬度、觸控入口及圖鑑全部 75 張圖，測試搜尋後沿連結跳到不同城市的地標。公開站驗收可改 BASE，網址保留結尾斜線。直接向圖資站請求可加 DIRECT_TILES=1。
+
+```sh
+npm run build
+node scripts/building-evidence/release/live/build.mjs --dist
+npm run preview -- --host 127.0.0.1 --port 4386
+# 在另一終端執行
+export BASE=http://127.0.0.1:4386/
+node scripts/verify/verify_roof_exhibit.mjs
+node scripts/verify/verify_screening.mjs
+python3 tests/landmark-studio/gallery.py "${BASE%/}"
+python3 scripts/building-evidence/release/page.py
+```
