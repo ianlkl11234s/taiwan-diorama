@@ -164,3 +164,29 @@ node scripts/art/xinyi-review-test.mjs --single
 ```
 
 成果在 work/plaza 內。Xinyi-1700-0630.mp4 為無聲縮時，Xinyi-review.html 為單檔圖庫，Xinyi-night-review.zip 含 index.html、影片、比較圖、記錄、來源、從 5192f41 起的增量 patch 與從 b34c8ec 起的分支 bundle。兩種 Git 還原方式擇一使用。未附圖磚、未推送、未合併或部署。
+
+## 城市燈光盤點與四地生成實驗
+
+基準 c720efa，實驗 41efc7d。規則、樣區清冊覆蓋、十四類配燈建議和待辦見 [LIGHTING.md](LIGHTING.md)。實驗畫面需在微縮街景加上 `lab=lighting:1`，預設畫面保留。沒有地名條件或場景專用燈位。未合併、推送或部署。P7–P13 狀態不變。
+
+- web/lighting-study.js、plaza-lights.js、arcade.js、textures.js、main.js 加入分層光池與騎樓局部照明。city-details.js、transit.js、vernacular.js 讓部分燈箱和橫招跟隨打烊。燈種、燈高和功率覆蓋度見 work/lights/inventory.jsonl。原清冊有位置但缺少光色和配光，亮度與作息皆推估。
+- 第一版幹道過白，入口偏暗，櫥窗過亮，凌晨有亮招牌。第二版調暖幹道，修正入口光域、燈箱與櫥窗。最後一輪在無清冊、低密度場景調低遠離建物的推估路燈，重拍符合條件的池上。其他三區不觸發此條件。六個鏡位各有 20:45 和隔天 02:30 的實驗開關對照，另有四區正午對照。畫面使用同次載入的模型，固定相機、種子、日期，關閉玻璃外罩和光軌。
+- Playwright、Chromium、雲端軟體 WebGL 完成 16 組 1024 × 576 對照，無著色器錯誤。四區正午解碼灰階差均為 0。台南騎樓凌晨灰階大於 245 的像素從 4,724 降至 0，信義騎樓從 5,654 降至 0。這只是畫面比較。互動單檔以離線 HTTP 攔截測過 390 px 寬度、24 張圖、時段、切換與滑桿。新增一張 1536² RGBA 遮罩與每頂點 8 bytes，詳見盤點。未測實機幀率、雨中同步、所有樣式、手機 GPU 或新版整夜縮時。下一輪先做辦公樓層錯峰、逐店招牌同步、燈頭和受光位置一致，再處理反射遮擋。
+- 工作區成果在 work/lights/review/Somewhere-lights.html 及 work/lights/Somewhere-lighting.zip。壓縮檔含圖庫、原圖、記錄、盤點、來源、增量 patch 和完整分支 bundle。圖磚不隨附。增量起點 c720efa，分支起點 b34c8ec，擇一還原。
+
+重現依賴同前一輪，先 npm run build，另開 npm run preview 於 4386。圖磚快取沿用 work/art-direction/cache。驗證指令均已通過。
+
+```sh
+node scripts/art/lighting-inventory.mjs
+node scripts/art/lighting-test.mjs
+node scripts/art/plaza-test.mjs
+node scripts/art/evening-test.mjs
+node scripts/art/solar-test.mjs
+for test in facades road_details transit city_details signs vernacular twilight alive
+do
+  node "scripts/verify/verify_${test}.mjs"
+done
+node scripts/art/lighting-shots.mjs
+python3 scripts/art/lighting-metrics.py
+node scripts/art/lighting-review.mjs
+```
