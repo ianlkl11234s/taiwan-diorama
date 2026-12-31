@@ -1,3 +1,4 @@
+import { roofPanel } from '../kit.js';
 import { slab } from '../../kit.js';
 import { stone, zinc, cream, glass, slate, brick } from '../palette.js';
 
@@ -6,7 +7,7 @@ export default function archaeology(s) {
   const p=(i,r,y)=>[8+r*Math.sin(-1.47+i*.094),y,12-r*Math.cos(-1.47+i*.094)];
   for(let i=0;i<24;i++) {
     const q=(j,r)=>p(j,r,9+j*.37);
-    s.face(zinc,q(i,41),q(i+1,41),q(i+1,18),q(i,18));
+    roofPanel(s,zinc,q(i,41),q(i+1,41),q(i+1,18),q(i,18));
     for(const r of [18,41]) {
       s.face(stone,p(i,r,0),p(i+1,r,0),q(i+1,r),q(i,r));
       const v=r+(r===18?-.13:.13);

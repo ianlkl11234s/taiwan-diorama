@@ -7,6 +7,8 @@ sites = json.loads(Path('web/places/landmark-studio/sites.json').read_text())
 parser = argparse.ArgumentParser()
 parser.add_argument('ids', nargs='*')
 parser.add_argument('--cache',type=Path)
+parser.add_argument('--sources',action='store_true',help='Cache public assets using curl and local data/')
+parser.add_argument('--port',type=int,default=4391)
 parser.add_argument('--phase',choices=['before','after','both'], default='both')
 parser.add_argument('--resume',action='store_true')
 parser.add_argument('--output',type=Path,default=Path('work/landmark-studio'))
@@ -54,6 +56,9 @@ def capture(browser,key,phase):
     page.on('pageerror',lambda error:(print(str(error)),errors.append(str(error))))
     page.on('console',lambda m:print(m.location,m.text[:300]) if m.type=='error' or '精選地點' in m.text else None)
     page.add_init_script(seed)
+    if args.sources:
+        from sources import fetch
+        page.route('https://*.itsmigu.com/**',fetch)
     if args.cache:
         raw=(args.cache/f'{key}.json').read_text()
         page.add_init_script("""if(self===top)window.studioPack=JSON.parse(%s,(k,v)=>{
@@ -63,9 +68,9 @@ def capture(browser,key,phase):
         })"""%json.dumps(raw))
     start=time.monotonic()
     try:
-        url='http://127.0.0.1:4391/web/places/landmark-studio/?capture&id='+key
+        url=f'http://127.0.0.1:{args.port}/web/places/landmark-studio/?capture&id='+key
         page.goto(url+('&before' if phase=='before' else ''),wait_until='domcontentloaded')
-        page.wait_for_function('!!window.studio',polling=150,timeout=120000)
+        page.wait_for_function('!!window.studio',polling=150,timeout=240000)
         print('ready',key,time.monotonic()-start,flush=True)
         results={}
         views=[(0,None)] if phase=='before' else [(i,None) for i in range(5)]

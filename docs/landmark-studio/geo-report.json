@@ -1,0 +1,233 @@
+{
+  "chengen": {
+    "excluded": [
+      965
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0,
+    "baseM2": 112.36
+  },
+  "ntm": {
+    "excluded": [
+      578
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 1709.4
+  },
+  "theatre": {
+    "excluded": [
+      26
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 7151.71
+  },
+  "concert": {
+    "excluded": [
+      26
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 7151.71
+  },
+  "palace": {
+    "excluded": [
+      22
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 6238.26
+  },
+  "shihsan": {
+    "excluded": [
+      69
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 2167.68
+  },
+  "sandiao": {
+    "excluded": [],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0,
+    "baseM2": 21.94
+  },
+  "baisha": {
+    "excluded": [
+      96
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 42.12
+  },
+  "fragrant": {
+    "excluded": [
+      583
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 147.48
+  },
+  "rinan": {
+    "excluded": [
+      867,
+      1591,
+      1592
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0,
+    "baseM2": 149.66
+  },
+  "asia": {
+    "excluded": [
+      167
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 1447.49
+  },
+  "cien": {
+    "excluded": [
+      0
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 95.77
+  },
+  "jiji": {
+    "excluded": [
+      392,
+      508
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0,
+    "baseM2": 256.27
+  },
+  "chiayi": {
+    "excluded": [
+      567
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0,
+    "baseM2": 1063.84
+  },
+  "hayashi": {
+    "excluded": [
+      441
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 488.57
+  },
+  "weather": {
+    "excluded": [
+      301
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 254.0
+  },
+  "confucius": {
+    "excluded": [
+      1273,
+      1446
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 1210.07
+  },
+  "pine": {
+    "excluded": [
+      90,
+      91
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 634.65
+  },
+  "eluanbi": {
+    "excluded": [
+      124
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 35.86
+  },
+  "makung": {
+    "excluded": [
+      142,
+      1025
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 388.68
+  },
+  "taichung": {
+    "excluded": [
+      1550,
+      2105
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 791.34
+  },
+  "beimen": {
+    "excluded": [
+      404,
+      533
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 220.86
+  },
+  "gate": {
+    "excluded": [
+      1192
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 76.8
+  },
+  "redhouse": {
+    "excluded": [
+      1246
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0,
+    "baseM2": 1361.42
+  },
+  "hsinchu": {
+    "excluded": [
+      737
+    ],
+    "otherIntersectionsM2": [],
+    "roadEnvelope": [],
+    "waterM2": 0.0,
+    "baseM2": 1890.3
+  }
+}
