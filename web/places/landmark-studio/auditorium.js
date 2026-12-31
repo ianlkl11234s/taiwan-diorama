@@ -4,12 +4,14 @@ import { stone, red, brick, ochre, jade, cream } from './palette.js';
 
 export function auditorium(s,theatre) {
   const top=theatre?27:24;
-  s.box(stone,0,3,0,92,6,82);
+  // Cruciform plinth keeps the corners open for service lanes and the narrow pool.
+  s.box(stone,0,3,0,92,6,50);
+  for (const sign of sides) s.box(stone,0,3,sign*33,60,6,16);
   s.box(cream,0,6,0,94,.65,83);
   steps(s,51,41,6,14,.63);
   for (const sign of sides) {
     const side=frame(s,0,0,sign*Math.PI/2);
-    steps(side,25,46,6,12,.64);
+    steps(side,23,46,6,9,.38);
     s.box(cream,sign*26,3.2,45.4,1.7,6.4,9);
     s.box(red,0,10,sign*31,78,8,6);
     windows(s,13,72,10,sign*34,6,4.2);

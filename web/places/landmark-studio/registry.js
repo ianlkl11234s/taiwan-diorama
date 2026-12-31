@@ -6,7 +6,16 @@ export const selections = selected === 'all' ? sites :
   Object.hasOwn(sites, selected) ? { [selected]: sites[selected] } : {};
 
 const models = import.meta.glob('./models/*.js');
-export async function resolveStudio(id) {
+const sitesById = new Map();
+export function resolveStudio(id) {
+  if (!sitesById.has(id)) sitesById.set(id, loadSite(id).catch(error=>{
+    sitesById.delete(id);
+    throw error;
+  }));
+  return sitesById.get(id);
+}
+
+async function loadSite(id) {
   const load = models['./models/' + id + '.js'];
   if (!load) throw Error('Missing landmark ' + id);
   const start = performance.now();

@@ -1,5 +1,5 @@
 import { frame } from '../kit.js';
-import { hip, row, sides, windows } from './kit.js';
+import { hip, roofPanel, row, sides, windows } from './kit.js';
 import { cream, stone, slate, glass, timber } from './palette.js';
 
 export function timberStation(s,w,d,wall,n,hipLength,rise) {
@@ -39,7 +39,7 @@ export function porch(s,w,y,z,h) {
   for(const sign of sides) {
     const a=[0,y+h,z+1.76], b=[sign*w/2,y,z+1.76];
     s.face(cream,a,b,[0,y,z+1.76]);
-    s.face(slate,a,b,[b[0],y,z-2.8],[0,y+h,z-2.8]);
+    roofPanel(s,slate,a,b,[b[0],y,z-2.8],[0,y+h,z-2.8]);
     s.rod(timber,a,b,.17);
     s.rod(timber,[0,y,z+1.79],[sign*w/4,y+h/2,z+1.79],.09);
     s.box(timber,sign*(w/2-.45),y/2,z+1.46,.27,y,.27);
