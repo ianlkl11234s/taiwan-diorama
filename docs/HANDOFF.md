@@ -217,7 +217,7 @@ P8、P9 於 4f85deb 合回 main，原始試作基準為 `dc0dfbe`。可用 `npm 
 
 1. 用 `npm run dev` 啟動，先開 [信義街屋白模](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=white&view=block&time=0.35&glass=0)，切「屋頂」「騎樓」「台北 101」看不同尺度。用 [同視角彩色版](http://localhost:4385/web/viewer.html?pack=xiangshan-xinyi&style=city&view=block&time=0.35&glass=0) 比較。
 2. 當時共 10 套風格。新增的「白卡紙藝」與原本的「紙質透光」各自獨立。這次選定的素模是「純白建築」搭配「原色」。新街區零件只在含台北 101 地標的場景試作，近景按鈕依可用位置顯示。
-3. `web/main.js` 管理視角、光照與風格切換，`web/xinyi.js` 負責選點和分距離顯示，`web/parts.js` 與 `web/stores.js` 產生幾何。Blender 小吃店與機車的重建方式見 [README](../README.md#台北-101-微縮街景試作)。
+3. `web/main.js` 管理視角、光照與風格切換，`web/xinyi.js` 負責選點和分距離顯示，`web/parts.js` 與 `web/stores.js` 產生幾何。Blender 小吃店與機車的重建方式見 [README](GUIDE.md)。
 4. 附加細節為示意，只用於互動畫面及 PNG 海報。整城 GLB、STL 未納入這批附加零件，未做列印驗收。Chrome 實測、限制與本機截圖目錄見 [實驗紀錄第四節](EXPERIMENTS.md#xinyi-1213)。
 
 ## 東西在哪
