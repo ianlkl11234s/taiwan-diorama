@@ -1,3 +1,6 @@
+import { pave } from './forecourts.js';
+import { localSites } from './places/landmark-studio/free-frame.js';
+import { updateTownSky, townUniforms } from './town-sky.js';
 import { previewAt } from './places/landmark-studio/edition.js';
 import { createAir, airProfile, airState } from './air.js';
 import { solarClock, artHour } from './solar-clock.js';
@@ -142,8 +145,8 @@ const galleryReview = preview && qParams.get('original') !== '1'
   ? await import('./places/landmark-studio/admission.js').then(m => m.admit(galleryId, genPack))
       .catch(() => null)
   : null;
-// Only the reviewed 1.4 km square frames can match. Never edit the source pack.
-const reviewedRoofs = genPack && !meta.clip && meta.size_m===1400 && qParams.get('approvedRoofs') !== '0'
+// Match reviewed buildings within the current crop. Never edit the source pack.
+const reviewedRoofs = genPack && qParams.get('approvedRoofs') !== '0'
   ? await import('../scripts/building-evidence/release/approved.js')
     .then(m => m.bindApproved(meta, blds)).catch(e => { console.warn('Roof review unavailable', e); return null; })
   : null;
@@ -304,12 +307,14 @@ const curbAt = (() => {
 })();
 cutRoads(surf, groundTex.userData.image, curbAt);
 await dropBuried(blds,feats,{project:P_PROJ.fwd,half}).catch(()=>0);
-const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta,galleryReview})
+const courts=localSites(P_PROJ.fwd,half,clipRing);
+const freeSites=genPack && !qParams.has('landmark') && !qParams.has('original') && blds.length && LAB.places!==0 ? courts : [];
+const placePlan=await preparePlaces({project:P_PROJ.fwd,half,clipRing,surf,blds,feats,meta,galleryReview,localSites:freeSites,dryAt})
   .catch(error=>{console.warn('精選地點載入失敗，保留一般街區',error);return null;});
 if (placePlan) trees=placePlan.grade(trees);
 // Gallery replacements omit the source building from the picker and POI
 // counts. Return to the original scene to use the full editing tools.
-const galleryOnly = !!placePlan?.roofSeeds;
+const galleryOnly = !!placePlan?.comparison;
 if (galleryOnly) document.body.classList.add('clean');
 
 for (const ck of meta.checks || []) {
@@ -488,6 +493,11 @@ for (const b of reviewed) {
 }
 stationFootprints(blds,feats,P_PROJ);
 const picker2D = new BuildingPicker(blds, 40);
+if (LAB.walks!==0) {
+  const result=pave({image:groundTex.userData.image,half,roads,blds,courts:courts.filter(s=>placePlan?.has(s.id)),picker:picker2D,ground:groundM,dry:dryAt,inside:inSite});
+  groundTex.needsUpdate=true;
+  document.documentElement.dataset.forecourts=JSON.stringify({...result,models:placePlan?.localIds||[]});
+}
 // 街屋類型與騎樓先判斷，建物網格依結果開出店面的凹口。
 const insideBlock = (x, y) => clipRing ? pointInRing(x, y, clipRing) : Math.max(Math.abs(x), Math.abs(y)) < half - 0.5;
 const study = LAB.lighting === 1 && LAB.night && LAB.life && LAB.plaza !== 0;
@@ -1312,6 +1322,7 @@ function ensurePostTargets(poster) {
 }
 
 function renderMain(poster = false, ambient = false) {
+  townUniforms.uTownTime.value = reduceMotion ? 0 : cityTime;
   syncLife();
   // At kilometre distances a fixed 20 m near plane cannot distinguish
   // turf, pavement and paint. Keep the near plane inside clear air, with
@@ -1741,7 +1752,7 @@ function terrainMaterial(st) {
         }
         if (uLandscapeEnabled) {
           vec4 district = texture2D(uLandscape, guv);
-          tc = mix(tc,district.rgb*(0.94+0.12*gr),district.a*0.85);
+          tc = mix(tc,district.rgb*(0.94+0.12*gr),district.a*0.85*(1.0-smoothstep(.68,.96,gm.b)));
         }
         if (uMode < 0.5) tc *= mix(vec3(1.0),uRegionTint,(1.0-uNight)*(1.0-gm.b));
         // 道路遮罩每格約 1.2 公尺。以周圍四點平均後的值畫路緣，近看是連續的線；取五點最大值判斷車道或步道，路邊不會多出一圈步道色。
@@ -3725,7 +3736,8 @@ function applyLook(fastDrag = false, weatherOnly = false) {
     const high = day * sstep(6, 30, sunAt(tTime).el);
     p.env *= lerpN(1, 0.76, high); p.hemiI *= lerpN(1, 0.90, high); p.exposure *= lerpN(1, 0.95, high) * lerpN(1, 1.24, nightAmount(tTime)); }
   // 環境光換成當下的天空，並由它接手大半的補光：朝上的面總亮度不變，牆面才分得出向陽與背陽。
-  const skyOn = film && LAB.sky && !(frameType !== 'off' && lightMode !== 'sun') && !moonMix;
+  const skyChoice=$('townSky').value;
+  const skyOn = (film || (skyChoice!=='auto' && skyChoice!=='off' && !worldLook)) && LAB.sky && !(frameType !== 'off' && lightMode !== 'sun') && !moonMix;
   outdoor.value = skyOn ? LAB.glass : 0;
   hazeAmount = film * (1 - 0.55 * nightAmount(tTime));
   canyonAmount.value = LAB.canyon; nightRig.value = LAB.night; duskRig.value = LAB.dusk; bevelAmount.value = LAB.bevel;
@@ -3839,6 +3851,12 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   }
   fill.intensity = (p.fillI || 0) * (1 - 0.3 * rainK);
   hemi.color.copy(new THREE.Color(p.sky));
+  if (skyOn) updateTownSky({preset:skyChoice,night:nightK,el:sunAt(tTime).el,cloud:cloudK,rain:rainK});
+  if(skyOn && skyChoice!=='auto' && skyChoice!=='off'){
+    const tint=townUniforms.uTownHorizon.value;
+    key.color.lerp(tint.clone().multiplyScalar(luma(key.color)/Math.max(.035,luma(tint))),.33*(1-veil));
+    hemi.color.lerp(townUniforms.uTownCloudShadow.value,.22);
+  }
   hemi.groundColor.copy(new THREE.Color(p.gnd));
   hemi.intensity = p.hemiI * (1 + 0.14 * cloudK - 0.12 * rainK) * (1 + 0.55 * veil) + (skyOn ? 0.35 * p.rimI * (1 - 0.25 * rainK) : 0);
   scene.environmentIntensity = p.env * (1 - 0.2 * rainK);
@@ -3889,6 +3907,7 @@ function applyLook(fastDrag = false, weatherOnly = false) {
   {
     const at = sunAt(tTime), gold = goldAmount(at.el, nightK), blue = blueAmount(nightK), wet = 1 - Math.min(1, Math.max(cloudK * 0.7, rainK));
     backdrop.uTopK.value = skyOn ? 1 : 0;
+    backdrop.uSkyStrength.value = skyOn && skyChoice!=='off' ? (skyChoice==='auto' ? .62 : .92) : 0;
     tableFade.value.set(...(skyOn ? [2.4 * KS, 7 * KS] : [6, 24]));
     if (skyOn) {
       const top = backdrop.uTop.value.copy(bgCol).lerp(SKY_TOP.day, 0.42 * wet * (1 - nightK));
@@ -4276,6 +4295,7 @@ satCheck.onchange = async () => {
     if (request === satelliteRequest) satelliteRequest = null;
   }
 };
+$('townSky').onchange=()=>{applyLook(false);dirty=true;wakeFrame();};
 document.querySelectorAll('#weatherPicker button').forEach(b => b.onclick = () => {
   closeSatellite(); closeReplay();
   setWeather(b.dataset.w);
