@@ -1,15 +1,19 @@
+import { townUniforms, TOWN_SKY_GLSL } from './town-sky.js';
 import * as THREE from 'three';
 
 // 模型後面的那片天。沿用原本的底色，只在畫面上緣加一點天頂色，太陽或餘暉的方向加一團光。
 // 白天直接畫一張滿版底；夜景與景深走離屏合成，由合成的著色器呼叫同一個函式，兩邊顏色一致。
-export const backdrop = { uTop: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSunAt: { value: new THREE.Vector3(0.5, 1, 1) }, uTopK: { value: 0 } };
+export const backdrop = { ...townUniforms, uSkyStrength:{value:0}, uTop: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uSunAt: { value: new THREE.Vector3(0.5, 1, 1) }, uTopK: { value: 0 } };
 export const BACKDROP_GLSL = /* glsl */`
+  ${TOWN_SKY_GLSL}
+  uniform float uSkyStrength;
   uniform vec3 uTop, uGlow, uSunAt; uniform float uTopK;
   vec3 paintBackdrop( vec3 bg, vec2 uv ) {
     if ( uTopK <= 0.0 ) return bg;
     vec3 c = mix( bg, uTop, uTopK * smoothstep( 0.30, 1.05, uv.y ) );
     vec2 d = vec2( ( uv.x - uSunAt.x ) * uSunAt.z, uv.y - uSunAt.y );
     c += uGlow * ( 0.72 * exp( - dot( d * vec2( 1.0, 1.7 ), d * vec2( 1.0, 1.7 ) ) * 2.6 ) + 0.28 * exp( - d.y * d.y * 7.0 ) );
+    if (uSkyStrength>0.0) c=mix(c,townSky(c,uv,uSunAt),uSkyStrength);
     // 大片漸層在 8 位元畫面上會出現色階，加一點點抖動。
     return max( vec3( 0.0 ), c + ( fract( sin( dot( gl_FragCoord.xy, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) - 0.5 ) * 0.006 * ( 0.2 + c ) );
   }`;

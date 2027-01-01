@@ -13,7 +13,8 @@ export function selectFrame(meta){
 
 export function bindApproved(meta,buildings){
   const frame=selectFrame(meta);
-  if(!frame || !globalThis.crypto?.subtle) return null;
+  if(!frame) return freeFrame(meta,buildings);
+  if(!globalThis.crypto?.subtle) return null;
   const [key,,,,rows]=frame;
   const ids=new Set(rows.map(r=>r[0]));
   const links=buildings.filter(b=>b.src==='roof_add' && ids.has(buildings[b.on]?.id))
@@ -41,5 +42,38 @@ export function bindApproved(meta,buildings){
     }
     if(changes.size!==rows.length) return null;
     return {key,indices:[...changes.keys()],buildings:list.map((v,i)=>changes.get(i)??v)};
+  };
+}
+
+// Reviewed hashes include frame-local coordinates. Recompute support instead
+// of claiming an exact match when the observer moves the frame.
+function freeFrame(meta,buildings){
+  if(!Number.isFinite(meta?.center?.lon)||!Number.isFinite(meta.center.lat)||
+     !Number.isFinite(meta.size_m)||meta.size_m<=0||!Array.isArray(buildings))return null;
+  const half=meta.size_m/2;
+  const links=[];
+  for(const roof of buildings){
+    if(roof.src!=='roof_add'||!Number.isInteger(roof.on))continue;
+    const host=buildings[roof.on];
+    if(!host?.id || host.id===14010084051720 || !host.rings?.length || host.poi ||
+        host.rings.some(r=>r.some(([x,y])=>Math.max(Math.abs(x),Math.abs(y))>=half-1)))continue;
+    links.push([roof,host]);
+  }
+  if(!links.length)return null;
+  return async(list,features,reserved)=>{
+    if(!Array.isArray(features?.tanks))return null;
+    const owners=new Map(),positions=new Map(list.map((b,i)=>[b,i])), parents=new Set(list.map(b=>b.on));
+    for(const t of features.tanks){
+      if(!owners.has(t[4]))owners.set(t[4],[]);
+      owners.get(t[4]).push(t);
+    }
+    const changes=new Map();
+    for(const [roof,host] of links){
+      const i=positions.get(roof);
+      if(i===undefined||roof.on!==positions.get(host)||!owners.has(i))continue;
+      const {edit}=plan({i,roof,host,tanks:owners.get(i),children:parents.has(i)},reserved);
+      if(edit)changes.set(i,{...roof,rings:edit.to});
+    }
+    return changes.size?{key:'procedural',indices:[...changes.keys()],buildings:list.map((b,i)=>changes.get(i)??b)}:null;
   };
 }

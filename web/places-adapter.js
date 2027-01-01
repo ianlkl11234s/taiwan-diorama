@@ -65,7 +65,7 @@ export async function dropBuried(blds, feats, { project, half }) {
 
 // Build before suppressing any features. A missing optional chunk must leave
 // the generated city intact. Never lower or fill cells classified as water.
-export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing,galleryReview}) {
+export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing,galleryReview,localSites=[],dryAt}) {
   let plan=await planPlaces({project,half,clipRing});
   let addition;
   // The normal spatial index always wins. A gallery model must have the
@@ -80,6 +80,9 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing,
     if (!host) return null;
     plan[0].omit=ring=>ring===host.rings[0];
   }
+  const localModels=localSites.length
+    ? await import('./places/landmark-studio/free-frame.js').then(m=>m.matchLocalSites(localSites,{project,half,clipRing,plan,blds,dry:dryAt}))
+    : new Map();
   if (!plan.length) return null;
   const {E,WL,N,M,step,seaLevel}=surf;
   const ground=(x,y)=>sampleE(E,half,N,x,y);
@@ -96,19 +99,23 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing,
   }
   const shadows=plan.some(p=>newPlaces[p.id]?.kind==='airfield')
     ? (await import('./places/aircraft-shadow.js')).aircraftShadows : null;
-  const layer=await loadPlaces({project,addition,inside:()=>true,accept:id=>heights.has(id),
+  const layer=await loadPlaces({project,addition,localModels,inside:()=>true,accept:id=>heights.has(id),
     base:id=>heights.get(id),night:true,turnaround:true,terrain:ground});
   if (addition && (layer.groups.length!==1 || !layer.groups[0].userData.studio ||
       layer.groups[0].userData.placeId!==addition.id)) {
     layer.dispose();
     return null;
   }
+  for(const group of layer.groups){
+    const entry=localSites.find(s=>s.id===group.userData.placeId);
+    if(entry && group.userData.studio)group.userData.studio.name=entry.row.name;
+  }
   if (addition) layer.groups[0].userData.studio.name=galleryReview.name;
   for (const {userData} of layer.groups)
     plan.find(p=>p.id===userData.placeId)?.includePavement?.(userData);
   // The comparison should keep the surrounding rooftop equipment in place.
   // Seed by the pre-removal order, still use the current indices for geometry.
-  const roofSeeds=addition ? new WeakMap(blds.map((b,i)=>[b,i])) : null;
+  const roofSeeds=addition || localModels.size ? new WeakMap(blds.map((b,i)=>[b,i])) : null;
   replaceFootprints(plan,blds,feats);
   if (meta.buildings) meta.buildings.count=blds.length;
   function grade(trees) {
@@ -139,7 +146,9 @@ export async function preparePlaces({project,half,surf,blds,feats,meta,clipRing,
     }
     return trees.slice(0,count);
   }
-  return {grade,roofSeeds,has:id=>heights.has(id),beacons:plan.filter(p=>beacons[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+beacons[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
+  const lights={...beacons};
+  for(const {id,row} of localSites)if(localModels.has(id)&&row.beacon)lights[id]=row.beacon;
+  return {grade,roofSeeds,comparison:!!addition,localIds:[...localModels.keys()],has:id=>heights.has(id),beacons:plan.filter(p=>lights[p.id]).map(p=>[p.x,p.y,heights.get(p.id)+lights[p.id]-2.2]),covers:(x,y)=>coversPoint(plan,x,y)||localSites.some(s=>localModels.has(s.id)&&s.rings.some(r=>inRing(x,y,r))),mount:opts=>mountPlaces({...opts,layer,half,clipRing,heights,shadows})};
 }
 
 // 選取形狀的遮罩，涵蓋邊長兩倍 half 的正方形。grow 是往外多留的公尺數。

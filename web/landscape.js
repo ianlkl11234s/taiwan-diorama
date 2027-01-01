@@ -97,6 +97,7 @@ function obstacles({ surf, clipRing, blds, ground }) {
     const k = Math.round(v * N) * (N + 1) + Math.round(u * N);
     return (
       ground.data[i] > 35 ||
+      (ground.walks?.[i>>5] & (1<<((i>>2)&7))) ||
       ground.data[i + 3] > 40 ||
       (!allowWater && (Number.isFinite(WL[k]) || (seaLevel !== null && E[k] <= seaLevel)))
     );

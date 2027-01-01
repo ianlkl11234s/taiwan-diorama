@@ -53,6 +53,7 @@ export const locations = {
 export async function loadPlaces({
   project,
   addition,
+  localModels = new Map(),
   inside,
   base,
   accept,
@@ -82,12 +83,13 @@ export async function loadPlaces({
   }
   try {
     const entries = addition ? [[addition.id, addition.model.center]] : Object.entries(locations);
+    for (const [id,model] of localModels) if (!Object.hasOwn(locations,id)) entries.push([id,model.center]);
     for (const [id, center] of entries) {
       const [east, north] = project(...center);
       if (!inside(east, north) || !accept(id)) continue;
       const height = base(id, east, north);
       if (!Number.isFinite(height)) continue;
-      const site = addition ? addition.model : newPlaces[id]
+      const site = addition ? addition.model : localModels.has(id) ? localModels.get(id) : newPlaces[id]
         ? await resolvePlace(id)
         : id === 'port'
           ? await import('./port.js')

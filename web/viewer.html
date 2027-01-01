@@ -381,6 +381,14 @@
 
     <div class="grp">
       <span class="lbl">天氣</span>
+      <label class="chk">雲光
+        <select id="townSky" aria-label="雲光風格">
+          <option value="auto">隨日照變化</option><option value="gold">金邊積雲</option>
+          <option value="pink">粉紫晚霞</option><option value="storm">破雲斜光</option>
+          <option value="coast">金藍海岸</option><option value="bluehour">藍調星空</option>
+          <option value="off">原色背景</option>
+        </select>
+      </label>
       <div class="seg" id="weatherPicker">
         <button data-w="clear" class="on">晴朗</button>
         <button data-w="cloudy">多雲</button>

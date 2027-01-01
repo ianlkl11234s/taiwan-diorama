@@ -36,6 +36,20 @@ test('ignore clipped, moved and incomplete inputs',async()=>{
   assert.equal(await resolve([],{}),null);
   assert.equal(await resolve([],{tanks:[]}),null);
 });
+test('free frames trim only unsupported procedural edges with protected equipment',async()=>{
+  const meta={center:{lon:121,lat:24},size_m:860};
+  const list=[{id:147,src:'osm',h:8,rings:[[[0,0],[20,0],[20,20],[0,20]]]},
+    {src:'roof_add',on:0,h:3,rings:[[[10,4],[21,4],[21,14],[10,14]]]}];
+  const resolve=bindApproved(meta,list);
+  const features={tanks:[[14,9,1,2,1,0]]};
+  const fit=await resolve(list,features);
+  assert.equal(Math.max(...fit.buildings[1].rings[0].map(p=>p[0])),20);
+  assert.equal(list[1].rings[0][1][0],21);
+  assert.equal(await resolve(list,features,()=>true),null);
+  assert.equal(await resolve(list,{tanks:[]}),null);
+  list[0].manual=true;
+  assert.equal(await resolve(list,features),null);
+});
 test('fingerprint ignores owner reindexing but binds geometry, heights and equipment',async()=>{
   const e={source:'test',id:12,base:[[[1,2]]],from:[],hostH:9,h:3,tanks:[[1,2,3,4,5,1]]};
   const hash=await fingerprint(e,[]);
